@@ -23,7 +23,7 @@ Every piece of knowledge (a business rule, a constant, a validation) has one aut
 - A wrong abstraction costs more than a little duplication. If an extracted helper grows boolean flags to handle special cases, inline it back.
 
 ### YAGNI: You Aren't Gonna Need It
-Build what is needed now. No speculative parameters, layers, config options or extension points for imagined features. CLAUDE.md lists what is out of scope (custom columns, shared boards, AI, notifications); do not prepare for them in advance.
+Build what is needed now. No speculative parameters, layers, config options or extension points for imagined features.
 
 ### Separation of concerns
 Each part of the system handles one aspect: transport, business logic, persistence, presentation.

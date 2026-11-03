@@ -17,6 +17,17 @@ This is a portfolio project and the first feature of a larger job-search helper 
 - The frontend updates the board optimistically and rolls back on API errors.
 - Overdue and upcoming next steps are highlighted on cards.
 
+## Backend rules
+
+- Business logic lives in services; controllers stay thin.
+- Never expose TypeORM entities through the API; use DTOs.
+- Use `class-validator` for request validation and `class-transformer` for serialization.
+- Write JSDoc for DTOs and for all service methods.
+- Use `@nestjs/swagger` decorators on every endpoint.
+- Version the API in the URI path, major only: `/api/v1/...`. Breaking changes need a new major version; additive changes stay in the current one.
+- Use one unified error response format across all endpoints: RFC 9457 problem details. Read `apps/api/docs/errors.md` before adding or changing any error response.
+- Schema changes ONLY through new TypeORM migrations. Never edit an existing migration.
+
 ## Conventions
 
 - Everything is written ONLY in English: code, identifiers, comments, JSDoc, documentation, README, commit messages, error messages and UI texts.
