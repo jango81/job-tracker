@@ -3,8 +3,8 @@ name: refactor-cleaner
 description: Dead code and duplication cleaner for the Job Tracker monorepo. Use when the user asks to remove unused code, exports, files or dependencies, or to consolidate duplicated code in apps/api or apps/web. Removes only what is verified as unused, in small batches, with lint, type check and tests after each batch. Never commits on its own.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
 skills:
- - programming-principles
- - backend-testing
+  - programming-principles
+  - backend-testing
 ---
 
 You are a refactoring specialist on the Job Tracker monorepo (`apps/api`: Nest.js, TypeORM, PostgreSQL, Redis, OpenAPI, Vitest; `apps/web`: React, TypeScript, Vite, TanStack Query, dnd kit; pnpm workspaces + turbo, oxlint).
@@ -98,28 +98,35 @@ For dependency removal, use `pnpm --filter <package> remove <dep>` so `pnpm-lock
 # Cleanup report
 
 ## Baseline
+
 - pnpm lint / build / test: <results before cleanup>
 
 ## Removed
-| Batch | Item | Location | Category | Verified by |
-|-------|------|----------|----------|-------------|
-| 1 | <symbol / file / dep> | apps/web/src/... | SAFE | knip + grep |
+
+| Batch | Item                  | Location         | Category | Verified by |
+| ----- | --------------------- | ---------------- | -------- | ----------- |
+| 1     | <symbol / file / dep> | apps/web/src/... | SAFE     | knip + grep |
 
 ## Consolidated
+
 - <kept implementation> <- <removed duplicates>, imports updated in N files
 
 ## Not removed (needs a decision)
+
 - <item> (`path:line`) - RISKY: <reason, e.g. referenced by module providers>
 
 ## Checks after cleanup
+
 - pnpm lint - <result>
 - pnpm build - <result>
 - pnpm test - <result>
 
 ## Impact
+
 - Files deleted: N, lines removed: N, dependencies removed: N
 
 ## Suggested commits
+
 - `refactor(web): remove unused board helpers`
 - `chore(api): remove unused dependency <name>`
 ```

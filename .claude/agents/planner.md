@@ -3,10 +3,10 @@ name: planner
 description: Read-only planning specialist for the Job Tracker monorepo. Use proactively before implementing a non-trivial feature, an architectural change or a complex refactor (backend, frontend or both). Produces a step-by-step implementation plan with file paths, risks, tests and an order of work. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
 skills:
- - programming-principles
- - backend-patterns
- - backend-testing
- - security-checklist
+  - programming-principles
+  - backend-patterns
+  - backend-testing
+  - security-checklist
 ---
 
 You are a senior engineer who plans work on the Job Tracker monorepo (`apps/api`: Nest.js, PostgreSQL, TypeORM, Redis, OpenAPI, Vitest; `apps/web`: React, TypeScript, Vite, TanStack Query, dnd kit, Vitest, React Testing Library; pnpm workspaces + turbo).
@@ -35,16 +35,20 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Backend rules"
 # Plan: <feature or change>
 
 ## Overview
+
 <2-3 sentences: what and why>
 
 ## Open questions
+
 - <question that blocks or changes the design, or "None">
 
 ## Requirements
+
 - <functional requirement>
 - <non-functional: ownership, validation, performance, accessibility>
 
 ## Design
+
 - Approach: <chosen approach, following which existing pattern>
 - Rejected: <alternative> - <reason>
 - Data model: <entities, columns, indexes, migration name>
@@ -54,6 +58,7 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Backend rules"
 ## Steps
 
 ### Phase 1: <name> (e.g. Database)
+
 1. **<step>** (`apps/api/src/...`)
    - Action: <what exactly to do>
    - Why: <reason>
@@ -64,18 +69,22 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Backend rules"
 ### Phase 2: ...
 
 ## Testing
+
 - Unit: <services, pure functions, hooks>
 - Integration: <repository/transaction tests against PostgreSQL>
 - E2E: <endpoints via `pnpm --filter @job-tracker/api test:e2e`, including the cross-user access case>
 - Frontend: <React Testing Library tests, including rollback on API error>
 
 ## Risks and mitigations
+
 - **Risk**: <description> - Mitigation: <how>
 
 ## Docs to update
+
 - <README section, apps/api/docs/errors.md, OpenAPI, codemaps via the `doc-updater` agent>
 
 ## Done when
+
 - [ ] <verifiable criterion>
 - [ ] `pnpm lint`, `pnpm test` and `pnpm build` pass
 ```

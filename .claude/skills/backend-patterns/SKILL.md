@@ -11,15 +11,15 @@ Related skills: `security-checklist` (the rules for auth, validation and rate li
 
 ## When to use which section
 
-| Task | Sections |
-|------|----------|
-| New or changed endpoint | 1, 4 |
-| New query, relation, list endpoint | 1 (pagination), 2 |
-| Slow endpoint or query | 2, then 3 |
-| Move card / anything touching several rows | 2 (transactions) |
-| Login, guards, ownership checks | 4 |
-| Public or expensive endpoint | 5 |
-| Reminders, emails, AI vacancy matching, imports | 6 |
+| Task                                            | Sections          |
+| ----------------------------------------------- | ----------------- |
+| New or changed endpoint                         | 1, 4              |
+| New query, relation, list endpoint              | 1 (pagination), 2 |
+| Slow endpoint or query                          | 2, then 3         |
+| Move card / anything touching several rows      | 2 (transactions)  |
+| Login, guards, ownership checks                 | 4                 |
+| Public or expensive endpoint                    | 5                 |
+| Reminders, emails, AI vacancy matching, imports | 6                 |
 
 ## 1. API design patterns
 
@@ -62,7 +62,9 @@ The N+1 problem: one query loads N rows, then code runs one more query per row t
 // Bad: 1 query for applications + N queries for contacts (lazy access in a loop)
 const apps = await this.repo.find({ where: { userId } });
 for (const app of apps) {
-  app.contacts = await this.contactRepo.find({ where: { applicationId: app.id } });
+  app.contacts = await this.contactRepo.find({
+    where: { applicationId: app.id },
+  });
 }
 ```
 
@@ -249,11 +251,11 @@ Move work out of the request when it is slow, unreliable, or does not need to fi
 
 Choose the lightest tool that fits:
 
-| Need | Tool |
-|------|------|
-| Run something at a fixed time on one instance (daily "next step" digest) | `@nestjs/schedule` (`@Cron`) |
-| Reliable async work with retries, delays, concurrency control, several instances | BullMQ via `@nestjs/bullmq` (needs Redis) |
-| Work that must be published only if a DB transaction commits | Transactional outbox: write an `outbox` row in the same transaction, a worker publishes it |
+| Need                                                                             | Tool                                                                                       |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Run something at a fixed time on one instance (daily "next step" digest)         | `@nestjs/schedule` (`@Cron`)                                                               |
+| Reliable async work with retries, delays, concurrency control, several instances | BullMQ via `@nestjs/bullmq` (needs Redis)                                                  |
+| Work that must be published only if a DB transaction commits                     | Transactional outbox: write an `outbox` row in the same transaction, a worker publishes it |
 
 `@Cron` runs on every instance, so with more than one replica a job fires several times. Either run schedulers in a single dedicated process, or have the cron job only enqueue a job with a deterministic `jobId` (BullMQ ignores duplicates), and do the real work in the queue.
 
@@ -262,14 +264,21 @@ Choose the lightest tool that fits:
 await this.reminders.add(
   'send-next-step-reminder',
   { applicationId },
-  { jobId: `reminder:${applicationId}:${nextStepDate}`, attempts: 5, backoff: { type: 'exponential', delay: 5_000 }, removeOnComplete: true },
+  {
+    jobId: `reminder:${applicationId}:${nextStepDate}`,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: true,
+  },
 );
 
 // Consumer
 @Processor('reminders')
 export class RemindersProcessor extends WorkerHost {
   async process(job: Job<{ applicationId: string }>) {
-    const application = await this.repo.findOneBy({ id: job.data.applicationId });
+    const application = await this.repo.findOneBy({
+      id: job.data.applicationId,
+    });
     if (!application || application.reminderSentAt) return; // gone or already done: idempotent
     await this.mailer.send(/* … */);
     await this.repo.update(application.id, { reminderSentAt: new Date() });

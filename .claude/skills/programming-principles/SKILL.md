@@ -12,54 +12,68 @@ This skill is language-agnostic and applies to `api/` and `web/`.
 ## Core principles
 
 ### KISS: Keep It Simple
+
 Choose the simplest solution that solves the actual problem. Plain code beats clever code; a loop and an early return beat a dense one-liner.
+
 - Bad: a generic `StrategyFactory` to pick between two status transitions.
 - Good: a `switch` on the `Status` enum.
 
 ### DRY: Don't Repeat Yourself
-Every piece of knowledge (a business rule, a constant, a validation) has one authoritative place. DRY is about duplicated *knowledge*, not duplicated *characters*: two blocks that look alike but change for different reasons should stay separate.
+
+Every piece of knowledge (a business rule, a constant, a validation) has one authoritative place. DRY is about duplicated _knowledge_, not duplicated _characters_: two blocks that look alike but change for different reasons should stay separate.
+
 - Extract on the third occurrence (rule of three), when the shape of the abstraction is clear.
 - Examples of one source of truth: the `Status` enum shared by validation and logic, a single error response format, one place that checks application ownership.
 - A wrong abstraction costs more than a little duplication. If an extracted helper grows boolean flags to handle special cases, inline it back.
 
 ### YAGNI: You Aren't Gonna Need It
+
 Build what is needed now. No speculative parameters, layers, config options or extension points for imagined features.
 
 ### Separation of concerns
+
 Each part of the system handles one aspect: transport, business logic, persistence, presentation.
+
 - Backend: controllers are thin, logic lives in services, entities stay behind DTOs.
 - Frontend: components render, hooks hold state and data fetching, API functions talk HTTP. Business rules do not live inside JSX.
 
 ### Single Responsibility (SRP)
+
 A class, function or component has one reason to change. If describing it needs "and", split it. Cohesion matters more than size: a 40-line function with one job is better than four tiny ones that must be read together.
 
 ### Law of Demeter (least knowledge)
+
 Talk to your direct collaborators, not to their internals. `application.getUser().getProfile().getEmail()` couples the caller to three classes; ask for what you need through one method or pass the value in.
 
 ### Fail fast
+
 Detect invalid state as early as possible and fail loudly: validate at the boundary (Bean Validation on DTOs, schema validation on the frontend), throw specific errors, never swallow exceptions, do not pass `null` around as a signal.
 
 ### Principle of least surprise
+
 Code does what its name and signature say. `getX` does not mutate, `isX` returns a boolean, a function does not secretly do I/O. Follow the conventions of the surrounding code rather than introducing a second way of doing the same thing.
 
 ### Composition over inheritance
+
 Build behaviour by combining small parts. Inherit only for a real "is-a" relationship. On the frontend this means hooks and composed components instead of component hierarchies.
 
 ### Make illegal states unrepresentable
+
 Use the type system to rule out bad data: enums instead of strings (`Status`), records and immutable objects, TypeScript union types and strict mode, `NOT NULL` and foreign keys in the schema. A state that cannot exist needs no check and no bug report.
 
 ### Boy Scout rule
+
 Leave the code a little better than you found it, but keep the diff focused. Unrelated refactoring goes in its own commit.
 
 ## SOLID
 
-| Letter | Meaning | In this project |
-|--------|---------|-----------------|
-| **S** Single Responsibility | One reason to change | `ApplicationService` moves cards; it does not send email or format HTTP responses |
-| **O** Open/Closed | Extend behaviour without editing stable code | New behaviour per status goes into new code, not into a growing `if/else` chain. Apply only when a second variant really exists |
-| **L** Liskov Substitution | A subtype works wherever its parent is expected | Do not override a method to throw `UnsupportedOperationException`; if you need to, the inheritance is wrong |
-| **I** Interface Segregation | Small, focused interfaces | Do not force a consumer to depend on methods it does not use; split fat interfaces and props types |
-| **D** Dependency Inversion | Depend on abstractions, inject dependencies | Constructor injection in Spring; pass dependencies as props or hook arguments on the frontend instead of importing globals |
+| Letter                      | Meaning                                         | In this project                                                                                                                 |
+| --------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **S** Single Responsibility | One reason to change                            | `ApplicationService` moves cards; it does not send email or format HTTP responses                                               |
+| **O** Open/Closed           | Extend behaviour without editing stable code    | New behaviour per status goes into new code, not into a growing `if/else` chain. Apply only when a second variant really exists |
+| **L** Liskov Substitution   | A subtype works wherever its parent is expected | Do not override a method to throw `UnsupportedOperationException`; if you need to, the inheritance is wrong                     |
+| **I** Interface Segregation | Small, focused interfaces                       | Do not force a consumer to depend on methods it does not use; split fat interfaces and props types                              |
+| **D** Dependency Inversion  | Depend on abstractions, inject dependencies     | Constructor injection in Spring; pass dependencies as props or hook arguments on the frontend instead of importing globals      |
 
 Do not create an interface for every class "because of D". Add an abstraction when there is a second implementation, a real seam for testing, or a module boundary.
 
@@ -75,15 +89,15 @@ Do not create an interface for every class "because of D". Add an abstraction wh
 
 ## When principles conflict
 
-| Conflict | Resolution |
-|----------|-----------|
-| DRY vs KISS | Prefer a little duplication over a complicated shared abstraction |
-| DRY vs SRP | If two similar blocks change for different reasons, keep them separate |
-| YAGNI vs Open/Closed | Add the extension point when the second case appears, not before |
-| SRP vs KISS | Do not split a simple method into many one-line pieces that must be read together |
+| Conflict                   | Resolution                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| DRY vs KISS                | Prefer a little duplication over a complicated shared abstraction                  |
+| DRY vs SRP                 | If two similar blocks change for different reasons, keep them separate             |
+| YAGNI vs Open/Closed       | Add the extension point when the second case appears, not before                   |
+| SRP vs KISS                | Do not split a simple method into many one-line pieces that must be read together  |
 | Performance vs readability | Readable by default; optimize only with a measurement and a comment explaining why |
 
-When in doubt, ask: *which choice makes the next change cheaper and the next reader's job easier?*
+When in doubt, ask: _which choice makes the next change cheaper and the next reader's job easier?_
 
 ## Common smells these principles catch
 

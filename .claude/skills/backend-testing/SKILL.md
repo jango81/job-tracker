@@ -13,11 +13,11 @@ Stack: Vitest, `@nestjs/testing`, supertest for HTTP, a real PostgreSQL for inte
 
 Write many cheap tests at the bottom and few expensive ones at the top.
 
-| Level | What it covers | Dependencies | Speed |
-|-------|----------------|--------------|-------|
-| **Unit** (most tests) | One service, mapper or pure function: business rules, edge cases, error paths | All collaborators (repositories, other services, clock) replaced with test doubles. No database, no network | Milliseconds |
-| **Integration** (some) | Code together with a real PostgreSQL: TypeORM queries, transactions, migrations, constraints | Real database, everything else real or faked | Tens to hundreds of ms |
-| **E2E** (few) | A full HTTP request through the real Nest app: routing, guards, validation, DTO serialization, error format | Real app and database, driven by supertest | Slowest |
+| Level                  | What it covers                                                                                              | Dependencies                                                                                                | Speed                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------- |
+| **Unit** (most tests)  | One service, mapper or pure function: business rules, edge cases, error paths                               | All collaborators (repositories, other services, clock) replaced with test doubles. No database, no network | Milliseconds           |
+| **Integration** (some) | Code together with a real PostgreSQL: TypeORM queries, transactions, migrations, constraints                | Real database, everything else real or faked                                                                | Tens to hundreds of ms |
+| **E2E** (few)          | A full HTTP request through the real Nest app: routing, guards, validation, DTO serialization, error format | Real app and database, driven by supertest                                                                  | Slowest                |
 
 Choosing the level: put each check at the lowest level that can actually catch the bug. A branching business rule belongs in a unit test. "Does this query return the right rows" or "is the whole card move one transaction" needs a real database, so integration. "Does `/api/v1/applications/:id` reject another user's application with the unified error format" is a contract through the whole stack, so e2e. Do not test the same rule at all three levels.
 
@@ -38,11 +38,16 @@ Every test has three visible parts, separated by blank lines (add `// Arrange` s
 ```ts
 it('throws NotFoundException when the application belongs to another user', async () => {
   // Arrange
-  const application = buildApplication({ id: APPLICATION_ID, userId: OWNER_ID });
+  const application = buildApplication({
+    id: APPLICATION_ID,
+    userId: OWNER_ID,
+  });
   applicationsRepository.findOne.mockResolvedValue(application);
 
   // Act
-  const move = service.moveCard(OTHER_USER_ID, APPLICATION_ID, { status: Status.INTERVIEW });
+  const move = service.moveCard(OTHER_USER_ID, APPLICATION_ID, {
+    status: Status.INTERVIEW,
+  });
 
   // Assert
   await expect(move).rejects.toThrow(NotFoundException);

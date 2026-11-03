@@ -24,6 +24,9 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+# claude code personal settings
+.claude/settings.local.json
+
 # turbo
 .turbo/
 

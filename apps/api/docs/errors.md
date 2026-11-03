@@ -28,23 +28,23 @@ Content-Type: application/problem+json
 
 ### Standard members (RFC 9457, section 3.1)
 
-| Member | Required here | Meaning |
-|--------|---------------|---------|
-| `type` | yes | URI that identifies the problem type. It is the **stable identifier clients branch on**. Use `about:blank` only for plain HTTP errors that need no extra meaning (then `title` is the HTTP status phrase). |
-| `title` | yes | Short, human-readable summary of the problem **type**. It is the same for every occurrence of that type. |
-| `status` | yes | The HTTP status code. Must equal the status of the response. |
-| `detail` | optional | Human-readable explanation of **this occurrence**. Safe to show to the user. |
-| `instance` | yes | URI reference for this occurrence. We use the request path. |
+| Member     | Required here | Meaning                                                                                                                                                                                                    |
+| ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`     | yes           | URI that identifies the problem type. It is the **stable identifier clients branch on**. Use `about:blank` only for plain HTTP errors that need no extra meaning (then `title` is the HTTP status phrase). |
+| `title`    | yes           | Short, human-readable summary of the problem **type**. It is the same for every occurrence of that type.                                                                                                   |
+| `status`   | yes           | The HTTP status code. Must equal the status of the response.                                                                                                                                               |
+| `detail`   | optional      | Human-readable explanation of **this occurrence**. Safe to show to the user.                                                                                                                               |
+| `instance` | yes           | URI reference for this occurrence. We use the request path.                                                                                                                                                |
 
 ### Extension members
 
 RFC 9457 allows extra members. Clients must ignore extensions they do not know, so adding one is a backward-compatible change.
 
-| Member | When | Meaning |
-|--------|------|---------|
-| `requestId` | always | The correlation id of the request. The same id is on every log line for that request (see the `logging` skill), so a user report can be traced to server logs. |
-| `errors` | `validation-error` | Array of field problems, see below. |
-| `retryAfterSeconds` | `rate-limited` | Mirrors the `Retry-After` header for convenience. |
+| Member              | When               | Meaning                                                                                                                                                        |
+| ------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requestId`         | always             | The correlation id of the request. The same id is on every log line for that request (see the `logging` skill), so a user report can be traced to server logs. |
+| `errors`            | `validation-error` | Array of field problems, see below.                                                                                                                            |
+| `retryAfterSeconds` | `rate-limited`     | Mirrors the `Retry-After` header for convenience.                                                                                                              |
 
 ## Rules
 
@@ -72,7 +72,10 @@ RFC 9457 section 3 shows validation problems as an extension. We use an `errors`
   "requestId": "b7a1c0de-5a3e-4d8a-8d0a-2f6b9a1c4e77",
   "errors": [
     { "pointer": "#/vacancyUrl", "detail": "vacancyUrl must be a URL address" },
-    { "pointer": "#/company", "detail": "company must be shorter than or equal to 200 characters" }
+    {
+      "pointer": "#/company",
+      "detail": "company must be shorter than or equal to 200 characters"
+    }
   ]
 }
 ```
@@ -85,18 +88,18 @@ RFC 9457 section 3 shows validation problems as an extension. We use an `errors`
 
 The base URI is configured with `PROBLEM_TYPE_BASE_URL` (default `https://job-tracker.example/problems`, a placeholder until the project has a public domain). The URI does not have to resolve, but keep it stable. Ideally it later resolves to a page that describes the problem.
 
-| `type` (suffix) | Status | `title` | Used for |
-|-----------------|--------|---------|----------|
-| `validation-error` | 400 | Request validation failed | DTO validation, malformed ids, malformed JSON, unknown fields (whitelist) |
-| `unauthenticated` | 401 | Authentication required | Missing, invalid or expired token; failed login (one generic `detail`, never says which part was wrong) |
-| `forbidden` | 403 | Forbidden | Authenticated but not allowed, for a non-ownership reason (for example a role check). Not used for other users' records |
-| `application-not-found` | 404 | Application not found | Missing **or not owned** application |
-| `resource-not-found` | 404 | Resource not found | Unknown route, or another entity that does not exist or is not owned |
-| `conflict` | 409 | Conflict | Version conflict (optimistic lock), stale `board_order`, unique-constraint violation mapped to a domain error |
-| `payload-too-large` | 413 | Payload too large | Body over the size limit |
-| `rate-limited` | 429 | Too many requests | Throttled. Also sends the `Retry-After` header |
-| `internal-error` | 500 | Internal server error | Any unhandled exception. Generic `detail` |
-| `service-unavailable` | 503 | Service unavailable | Database or dependency down |
+| `type` (suffix)         | Status | `title`                   | Used for                                                                                                                |
+| ----------------------- | ------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `validation-error`      | 400    | Request validation failed | DTO validation, malformed ids, malformed JSON, unknown fields (whitelist)                                               |
+| `unauthenticated`       | 401    | Authentication required   | Missing, invalid or expired token; failed login (one generic `detail`, never says which part was wrong)                 |
+| `forbidden`             | 403    | Forbidden                 | Authenticated but not allowed, for a non-ownership reason (for example a role check). Not used for other users' records |
+| `application-not-found` | 404    | Application not found     | Missing **or not owned** application                                                                                    |
+| `resource-not-found`    | 404    | Resource not found        | Unknown route, or another entity that does not exist or is not owned                                                    |
+| `conflict`              | 409    | Conflict                  | Version conflict (optimistic lock), stale `board_order`, unique-constraint violation mapped to a domain error           |
+| `payload-too-large`     | 413    | Payload too large         | Body over the size limit                                                                                                |
+| `rate-limited`          | 429    | Too many requests         | Throttled. Also sends the `Retry-After` header                                                                          |
+| `internal-error`        | 500    | Internal server error     | Any unhandled exception. Generic `detail`                                                                               |
+| `service-unavailable`   | 503    | Service unavailable       | Database or dependency down                                                                                             |
 
 Add a specific type (for example `invalid-status-transition`) only when a client needs to react to it differently from the generic type for that status. Otherwise reuse the generic one.
 
@@ -135,7 +138,10 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       this.logger.error('Unhandled exception', exception); // stack stays in logs only
     }
 
-    response.status(problem.status).type('application/problem+json').json(problem);
+    response
+      .status(problem.status)
+      .type('application/problem+json')
+      .json(problem);
   }
 }
 ```

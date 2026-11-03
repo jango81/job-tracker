@@ -19,15 +19,16 @@ Logs exist to answer one question quickly: **"what happened, to whom, and why?"*
 
 Pick the level by **who must react and how fast**, not by how important the code feels.
 
-| Level | Meaning | Who reacts | Typical use |
-|-------|---------|-----------|-------------|
-| `ERROR` | An operation failed and was not completed. Something is broken | A human, soon (alerting) | Unhandled exception, failed external call after retries, data inconsistency, failed startup |
-| `WARN` | Something unexpected or degraded happened, but the operation still succeeded or was safely rejected | A human, eventually (review trends) | Retry that later succeeded, deprecated usage, fallback used, rejected suspicious input, repeated failed logins, nearing a limit |
-| `INFO` | A significant business or lifecycle event happened in normal operation | Nobody, used for history and audit | App started/stopped, user registered, item created/moved/deleted, scheduled job finished, configuration loaded |
-| `DEBUG` | Detail useful while diagnosing a problem | A developer investigating | Intermediate values, branch decisions, query parameters, payload shapes. Off in production by default |
-| `TRACE` | Very fine-grained step-by-step flow | A developer, rarely | Entry/exit of functions, loop iterations. Usually off everywhere |
+| Level   | Meaning                                                                                             | Who reacts                          | Typical use                                                                                                                     |
+| ------- | --------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `ERROR` | An operation failed and was not completed. Something is broken                                      | A human, soon (alerting)            | Unhandled exception, failed external call after retries, data inconsistency, failed startup                                     |
+| `WARN`  | Something unexpected or degraded happened, but the operation still succeeded or was safely rejected | A human, eventually (review trends) | Retry that later succeeded, deprecated usage, fallback used, rejected suspicious input, repeated failed logins, nearing a limit |
+| `INFO`  | A significant business or lifecycle event happened in normal operation                              | Nobody, used for history and audit  | App started/stopped, user registered, item created/moved/deleted, scheduled job finished, configuration loaded                  |
+| `DEBUG` | Detail useful while diagnosing a problem                                                            | A developer investigating           | Intermediate values, branch decisions, query parameters, payload shapes. Off in production by default                           |
+| `TRACE` | Very fine-grained step-by-step flow                                                                 | A developer, rarely                 | Entry/exit of functions, loop iterations. Usually off everywhere                                                                |
 
 Rules of thumb:
+
 - A **client mistake** (invalid input, not found, forbidden) is not an `ERROR` of the system. Use `INFO` or `WARN` at most, or no log at all if it is routine.
 - If nobody would ever act on or read an `ERROR`, it is really a `WARN`. If everything is an `ERROR`, alerting becomes useless.
 - If a message would fire thousands of times per minute in normal operation, it belongs at `DEBUG` or should be sampled/aggregated.
@@ -35,60 +36,77 @@ Rules of thumb:
 ## Types of logs and where they apply
 
 ### Application / lifecycle logs
+
 Start, stop, configuration summary (without secrets), version, connected dependencies, migrations applied, scheduled job start/finish with counts and duration.
+
 - **Level:** `INFO` (failures: `ERROR`).
 - **Where:** application bootstrap and shutdown, schedulers, background workers.
 
 ### Request / access logs
+
 One entry per incoming request or user-triggered action: method/action, route, outcome (status), duration, correlation id, caller identity (id, not credentials).
+
 - **Level:** `INFO` for normal, `WARN` for slow or client errors in bulk, `ERROR` for server failures.
 - **Where:** a single central place (entry point or middleware/interceptor), never copy-pasted into every handler.
 - **Frontend equivalent:** navigation and key user actions (page opened, form submitted, drag/drop completed) when they help reconstruct what the user did before a failure.
 
 ### Business / domain event logs
+
 Meaningful state changes in the domain: created, updated, deleted, moved between states, imported, sent. Include entity id, actor id, and old to new value when relevant.
+
 - **Level:** `INFO`.
 - **Where:** the layer that owns the business rules (service/domain logic), after the change is successfully committed, not before.
 - **Why:** they form the human-readable history of what the system did and help answer "who changed this and when".
 
 ### Error and exception logs
+
 Failures with the full context needed to reproduce: operation, identifiers, input summary (not raw sensitive input), the exception with its stack trace and cause chain.
+
 - **Level:** `ERROR` (or `WARN` if recovered).
 - **Where:** at the boundary that finally handles the error (global error handler, top-level boundary, worker loop). Lower layers add context by wrapping/rethrowing, not by logging.
 - **Frontend:** uncaught exceptions, unhandled promise rejections, failed API calls that the user saw as an error, rendering failures. Include the route/screen, the action the user attempted and the response status.
 
 ### Security / audit logs
+
 Authentication success and failure, logout, token refresh failure, permission denied, access to another user's resource, password or role changes, administrative actions.
+
 - **Level:** `INFO` for successful sensitive actions, `WARN` for denied or suspicious ones.
 - **Where:** authentication and authorization layers, ownership checks.
-- **Rule:** record *who*, *what*, *when*, *from where*, *result*. Never record the credential itself.
+- **Rule:** record _who_, _what_, _when_, _from where_, _result_. Never record the credential itself.
 
 ### Integration / outbound call logs
+
 Calls to external systems (databases with slow queries, third-party APIs, queues, email): target, operation, duration, outcome, retry count.
+
 - **Level:** `DEBUG` for successful routine calls, `WARN` for retries and slowness, `ERROR` for final failure.
 - **Where:** the client or adapter that wraps the external system, so every caller benefits.
 
 ### Performance logs
+
 Duration of operations that matter and thresholds that were exceeded: slow requests, slow queries, long-running jobs, slow page loads or interactions.
+
 - **Level:** `WARN` when above a threshold, `DEBUG` otherwise.
 - **Where:** the same central points as request logs and integration adapters. Log durations as numbers in a fixed unit.
 
 ### Debug / diagnostic logs
+
 Temporary or switchable detail for investigating a specific problem: branch taken, computed values, state before and after.
+
 - **Level:** `DEBUG`/`TRACE`.
 - **Where:** wherever the investigation needs it. Remove ones that were only for a one-off investigation once it is solved, keep the ones that will help next time.
 
 ## Backend vs frontend
 
-| Aspect | Backend | Frontend |
-|--------|---------|----------|
-| Where logs live | Servers, collected centrally | User's device, invisible unless sent out |
-| Trust | Source of truth | Untrusted: users can tamper with or disable it |
-| Main goal | Operations, audit, debugging, alerting | Detecting client-side failures the server never sees, understanding the user's path to a bug |
-| Verbosity in production | `INFO` and above | `WARN`/`ERROR` only; `DEBUG` only in development |
-| Delivery | Written to stdout/files, shipped by infrastructure | Errors batched and sent to a collection endpoint or service, with rate limiting and de-duplication |
+| Aspect                  | Backend                                            | Frontend                                                                                           |
+| ----------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Where logs live         | Servers, collected centrally                       | User's device, invisible unless sent out                                                           |
+| Trust                   | Source of truth                                    | Untrusted: users can tamper with or disable it                                                     |
+| Main goal               | Operations, audit, debugging, alerting             | Detecting client-side failures the server never sees, understanding the user's path to a bug       |
+| Verbosity in production | `INFO` and above                                   | `WARN`/`ERROR` only; `DEBUG` only in development                                                   |
+| Delivery                | Written to stdout/files, shipped by infrastructure | Errors batched and sent to a collection endpoint or service, with rate limiting and de-duplication |
 
 Frontend specifics:
+
 - Never rely on the browser console in production as the log destination; nobody will see it. Send significant errors to the backend or an error-tracking service.
 - Wrap logging behind one small module so the destination, level and redaction can change in one place and debug output can be disabled in production builds.
 - Throttle and de-duplicate: a render loop or retry storm must not flood the collection endpoint.
@@ -96,6 +114,7 @@ Frontend specifics:
 - Backend remains the authority for audit and security events. Do not rely on client-reported logs for those.
 
 Backend specifics:
+
 - Write to standard output in a structured format and let the environment handle storage and rotation.
 - Make the request/correlation id available to every log line produced while handling that request (see below).
 

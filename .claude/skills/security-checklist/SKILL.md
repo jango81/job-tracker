@@ -11,14 +11,14 @@ This skill is the project-specific checklist. It is not the built-in `/security-
 
 ## When to use which section
 
-| Change | Sections |
-|--------|----------|
-| New or changed endpoint | 2, 3, 4, 7 |
-| New DTO or entity field | 2, 3, 5 |
-| Auth, sessions, guards | 3, 6 |
-| New env variable, Docker, CI | 1, 9 |
-| Rendering user text or links in React | 5 |
-| New dependency | 9 |
+| Change                                | Sections   |
+| ------------------------------------- | ---------- |
+| New or changed endpoint               | 2, 3, 4, 7 |
+| New DTO or entity field               | 2, 3, 5    |
+| Auth, sessions, guards                | 3, 6       |
+| New env variable, Docker, CI          | 1, 9       |
+| Rendering user text or links in React | 5          |
+| New dependency                        | 9          |
 
 ## 1. Secrets and configuration
 
