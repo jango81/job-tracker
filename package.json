@@ -10,11 +10,18 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "knip": "knip",
-    "depcheck": "depcheck apps/api && depcheck apps/web"
+    "depcheck": "depcheck apps/api && depcheck apps/web",
+    "lint:fix": "turbo run lint:fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky"
   },
   "devDependencies": {
     "depcheck": "^1.4.7",
+    "husky": "^9.1.7",
     "knip": "^6.44.1",
+    "lint-staged": "^17.6.0",
+    "prettier": "^3.9.10",
     "turbo": "^2.11.10"
   }
 }
