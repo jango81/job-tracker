@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Lockfiles (noise, no architectural information)
+pnpm-lock.yaml
+
+# Generated graph output
+graphify-out/
+
+# Database migrations are generated schema history; entities describe the model
+apps/api/src/migrations/
+
+# Static assets
+apps/web/public/
+apps/web/src/assets/
