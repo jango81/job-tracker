@@ -26,3 +26,6 @@ Thumbs.db
 
 # turbo
 .turbo/
+
+# graphify output (generated, rebuild with /graphify .)
+graphify-out/
