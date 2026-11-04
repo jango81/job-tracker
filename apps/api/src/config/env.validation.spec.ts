@@ -14,6 +14,9 @@ const REQUIRED_STRING_VARIABLES = [
   'REDIS_PASSWORD',
 ] as const;
 
+/** Infrastructure passwords that must be at least 16 characters long. */
+const PASSWORD_VARIABLES = ['POSTGRES_PASSWORD', 'REDIS_PASSWORD'] as const;
+
 /** Port variables that accept integers from 1 to 65535. */
 const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
 
@@ -113,6 +116,33 @@ describe('validateEnv', () => {
       expect(() => validateEnv(raw)).toThrow(new RegExp(name));
     },
   );
+
+  describe.each(PASSWORD_VARIABLES)('%s', (name) => {
+    it('rejects a value shorter than 16 characters', () => {
+      const raw = buildRawEnv({ [name]: 'a'.repeat(15) });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    });
+
+    it('accepts a value of exactly 16 characters', () => {
+      const password = 'a'.repeat(16);
+
+      const env = validateEnv(buildRawEnv({ [name]: password }));
+
+      expect(env[name]).toBe(password);
+    });
+
+    it('never includes the password value in the error message', () => {
+      const shortPassword = 'short-pw-value';
+      const raw = buildRawEnv({ [name]: shortPassword });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(shortPassword),
+        }),
+      );
+    });
+  });
 
   describe.each(PORT_VARIABLES)('%s', (name) => {
     it.each(['', '0', '65536', '-1', '54.32', 'abc'])(

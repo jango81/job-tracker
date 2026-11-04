@@ -4,6 +4,7 @@ import { plainToInstance, Transform } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsEnum,
   IsIn,
   IsInt,
   IsString,
@@ -14,14 +15,18 @@ import {
   validateSync,
   type ValidationError,
 } from 'class-validator';
-import { LOG_LEVELS, NODE_ENVIRONMENTS } from '@/common/constants.js';
-import type { LogLevel, NodeEnvironment } from '@/common/types.js';
+import { LOG_LEVELS } from '@/common/constants.js';
+import { Environment } from '@/common/enums/environment.enum.js';
+import type { LogLevel } from '@/common/types.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;
 
 /** Contains at least one non-whitespace character. */
 const NON_BLANK_PATTERN = /\S/;
+
+/** Minimum length of infrastructure passwords (PostgreSQL, Redis). */
+const MIN_INFRASTRUCTURE_PASSWORD_LENGTH = 16;
 
 /**
  * Validates a required string that must not be empty or whitespace-only.
@@ -59,8 +64,8 @@ export class EnvironmentVariables {
    * Runtime environment. Required, with no default, so a deployment never runs
    * with development behavior (such as pretty logs) by accident.
    */
-  @IsIn(NODE_ENVIRONMENTS)
-  NODE_ENV: NodeEnvironment;
+  @IsEnum(Environment)
+  NODE_ENV: Environment;
 
   /** TCP port the HTTP server listens on. */
   @IsInt()
@@ -86,8 +91,9 @@ export class EnvironmentVariables {
   @IsNonBlankString()
   POSTGRES_USER: string;
 
-  /** PostgreSQL user password. Never logged. */
+  /** PostgreSQL user password. At least 16 characters. Never logged. */
   @IsNonBlankString()
+  @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   POSTGRES_PASSWORD: string;
 
   /** Name of the PostgreSQL database. */
@@ -104,8 +110,9 @@ export class EnvironmentVariables {
   @Max(65535)
   REDIS_PORT: number = 6379;
 
-  /** Redis password. Required and never logged. */
+  /** Redis password. Required, at least 16 characters, never logged. */
   @IsNonBlankString()
+  @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   REDIS_PASSWORD: string;
 
   /** Secret used to sign JWT access tokens. At least 32 characters. */

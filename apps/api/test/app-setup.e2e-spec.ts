@@ -152,22 +152,13 @@ describe('HTTP pipeline (e2e)', () => {
   });
 
   describe('OpenAPI', () => {
-    it('serves Swagger UI at /api/docs', async () => {
-      const response = await request(app.getHttpServer()).get(
-        `/${SWAGGER_PATH}`,
-      );
+    it.each([`/${SWAGGER_PATH}`, `/${SWAGGER_PATH}-json`])(
+      'does not serve %s outside development',
+      async (path) => {
+        const response = await request(app.getHttpServer()).get(path);
 
-      expect(response.status).toBe(200);
-      expect(response.headers['content-type']).toMatch(/text\/html/);
-    });
-
-    it('lists the versioned health endpoint in the JSON document', async () => {
-      const response = await request(app.getHttpServer()).get(
-        `/${SWAGGER_PATH}-json`,
-      );
-
-      expect(response.status).toBe(200);
-      expect(response.body.paths).toHaveProperty([HEALTH_PATH]);
-    });
+        expect(response.status).toBe(404);
+      },
+    );
   });
 });

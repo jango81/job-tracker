@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { Environment } from './common/enums/environment.enum.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -12,7 +13,7 @@ const configModule = await ConfigModule.forRoot({
   isGlobal: true,
   cache: true,
   validate: validateEnv,
-  ignoreEnvFile: process.env.NODE_ENV === 'test',
+  ignoreEnvFile: process.env.NODE_ENV === Environment.TEST,
 });
 
 @Module({

@@ -1,9 +1,6 @@
 import type { LoggerService } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import type { LOG_LEVELS, NODE_ENVIRONMENTS } from './constants.js';
-
-/** One of the supported runtime environments. */
-export type NodeEnvironment = (typeof NODE_ENVIRONMENTS)[number];
+import type { LOG_LEVELS } from './constants.js';
 
 /** One of the pino log levels. */
 export type LogLevel = (typeof LOG_LEVELS)[number];

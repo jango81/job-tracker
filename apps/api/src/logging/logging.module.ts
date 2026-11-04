@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
 import { HEALTH_PATH } from '@/common/constants.js';
+import { Environment } from '@/common/enums/environment.enum.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 
 /** Request paths that are polled frequently and are not access-logged. */
@@ -61,7 +62,7 @@ export function buildLoggerParams(
   config: ConfigService<EnvironmentVariables, true>,
 ): Params {
   const isDevelopment =
-    config.get('NODE_ENV', { infer: true }) === 'development';
+    config.get('NODE_ENV', { infer: true }) === Environment.DEVELOPMENT;
 
   return {
     pinoHttp: {

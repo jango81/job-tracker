@@ -1,0 +1,15 @@
+# Local development only. Compose loads this file automatically next to
+# docker-compose.yml, and it publishes the databases on the loopback interface so the
+# API running on the host (`pnpm dev:api`) can reach them.
+#
+# Never use it in production: `docker compose -f docker-compose.yml up` skips it, so
+# no database port is published.
+
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+
+  redis:
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'

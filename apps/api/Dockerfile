@@ -1,0 +1,82 @@
+# syntax=docker/dockerfile:1
+
+# Job Tracker API image.
+#
+# The build context is the REPOSITORY ROOT because the pnpm lockfile and workspace
+# file live there. Build from the repo root:
+#   docker build -f apps/api/Dockerfile -t job-tracker-api .
+#
+# Stages: base -> build (all deps, nest build) -> prod-deps (production deps only)
+#         -> runtime (prod deps + dist, non-root).
+# No secrets are baked in: configuration is passed as environment variables at run time.
+
+# Pinned by tag and digest (multi-arch index). Bump both together; Dependabot
+# (docker ecosystem) is meant to update the digest, see docker-compose.yml.
+ARG NODE_IMAGE=node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
+
+# ---------------------------------------------------------------------------
+# base: Node plus the pnpm version pinned in the root package.json ("packageManager")
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS base
+# Keep in sync with "packageManager" in the root package.json.
+ARG PNPM_VERSION=12.16.1
+# Installed from npm instead of corepack: corepack is not bundled with newer Node
+# releases, and a pinned global install behaves the same everywhere.
+RUN npm install --global --no-fund --no-audit pnpm@${PNPM_VERSION}
+ENV npm_config_store_dir=/pnpm/store
+WORKDIR /repo
+# Install manifests first so the dependency layer is cached until they change.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+
+# ---------------------------------------------------------------------------
+# build: install all dependencies (including dev) and compile to apps/api/dist
+# ---------------------------------------------------------------------------
+FROM base AS build
+# --ignore-scripts skips the root "prepare" script (husky), which is useless here.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --ignore-scripts --filter @job-tracker/api...
+COPY apps/api/nest-cli.json apps/api/tsconfig.json apps/api/tsconfig.build.json apps/api/
+COPY apps/api/src apps/api/src
+RUN pnpm --filter @job-tracker/api build
+
+# ---------------------------------------------------------------------------
+# prod-deps: a self-contained copy of the API with production dependencies only
+# ---------------------------------------------------------------------------
+FROM base AS prod-deps
+# In a pnpm workspace apps/api/node_modules only holds symlinks into the root store,
+# so "pnpm deploy" is used to produce a standalone node_modules in /prod.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter @job-tracker/api --prod --ignore-scripts deploy /prod
+
+# ---------------------------------------------------------------------------
+# runtime: slim image, non-root user
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+# The app only needs the node binary. Drop package managers (npm, npx, yarn, corepack)
+# to shrink the attack surface; they stay in the build stages.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+    /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+
+# The official node image already ships an unprivileged `node` user (uid/gid 1000).
+# package.json is required at run time because it carries "type": "module".
+COPY --chown=node:node --from=prod-deps /prod/node_modules ./node_modules
+COPY --chown=node:node --from=build /repo/apps/api/package.json ./package.json
+COPY --chown=node:node --from=build /repo/apps/api/dist ./dist
+
+USER node
+
+# Default port; the real value comes from the PORT environment variable.
+EXPOSE 3000
+
+# PORT is read when the check runs, so it follows the container configuration.
+# wget exits non-zero on HTTP 503, which the health endpoint returns when the
+# database or Redis is down.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["sh", "-c", "wget -q -O /dev/null \"http://127.0.0.1:${PORT:-3000}/api/v1/health\""]
+
+# Same command as `pnpm start:prod`, without the package manager as PID 1 wrapper.
+CMD ["node", "dist/main"]
