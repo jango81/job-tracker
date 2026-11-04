@@ -1,6 +1,6 @@
 import { Logger as NestLogger } from '@nestjs/common';
 import type { Logger as TypeOrmLogger } from 'typeorm';
-import { errorCodeOf } from '../common/error-code.js';
+import { errorCodeOf } from '../common/utils/error-code.js';
 import type { TypeOrmLogSink } from '../common/types.js';
 
 /** Extracts the migration name from TypeORM's `Migration "<name>" failed, ...` message. */

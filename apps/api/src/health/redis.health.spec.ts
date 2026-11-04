@@ -5,7 +5,7 @@ import {
   HEALTH_CHECK_TIMEOUT_MS,
   REDIS_DOWN_MESSAGE,
 } from '../common/constants.js';
-import { UNKNOWN_ERROR_CODE } from '../common/error-code.js';
+import { UNKNOWN_ERROR_CODE } from '../common/utils/error-code.js';
 import type { RedisPingClient } from '../common/types.js';
 import { RedisHealthIndicator } from './redis.health.js';
 

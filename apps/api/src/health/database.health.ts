@@ -8,9 +8,9 @@ import {
   DATABASE_DOWN_MESSAGE,
   HEALTH_CHECK_TIMEOUT_MS,
 } from '../common/constants.js';
-import { errorCodeOf } from '../common/error-code.js';
+import { errorCodeOf } from '../common/utils/error-code.js';
 import type { DatabaseQueryClient } from '../common/types.js';
-import { withTimeout } from '../common/with-timeout.js';
+import { withTimeout } from '../common/utils/with-timeout.js';
 
 /**
  * Terminus health indicator for PostgreSQL. Replaces Terminus' TypeORM indicator,
