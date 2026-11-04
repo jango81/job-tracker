@@ -1,10 +1,27 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from './config/env.validation.js';
+import { DatabaseModule } from './database/database.module.js';
+import { HealthModule } from './health/health.module.js';
+import { LoggingModule } from './logging/logging.module.js';
+import { RedisModule } from './redis/redis.module.js';
+
+// Awaited at module load so invalid environment variables make importing this file
+// (and therefore booting the app) fail immediately with a clear message.
+const configModule = await ConfigModule.forRoot({
+  isGlobal: true,
+  cache: true,
+  validate: validateEnv,
+  ignoreEnvFile: process.env.NODE_ENV === 'test',
+});
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    configModule,
+    LoggingModule,
+    DatabaseModule,
+    RedisModule,
+    HealthModule,
+  ],
 })
 export class AppModule {}

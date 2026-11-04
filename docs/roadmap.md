@@ -25,7 +25,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/api-skeleton`. Application scaffolding only, no infrastructure.
 
-- `@nestjs/config` with env validation at startup: `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET`, token TTLs, `CORS_ORIGIN`. The app fails fast on invalid config.
+- `@nestjs/config` with env validation at startup: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, token TTLs, `CORS_ORIGIN`. The app fails fast on invalid config.
 - Global prefix `/api` and URI versioning with `v1`.
 - TypeORM: a DataSource for the CLI, a `migrations/` folder and `migration:generate`, `migration:run`, `migration:revert` scripts. `synchronize: false`.
 - Swagger UI at `/api/docs`.
@@ -41,6 +41,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 - `apps/api/Dockerfile`: multi-stage build (pnpm, deps, build, slim runtime), runs as a non-root user, `HEALTHCHECK` on `/api/v1/health`.
 - `docker-compose.yml`: `postgres:17` and `redis:7` with volumes and healthchecks. `api` starts after `depends_on: condition: service_healthy`.
+- Use the same variable names as `apps/api/.env.example`: pass `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to the `postgres` image, and start Redis with `--requirepass ${REDIS_PASSWORD}`, because `REDIS_PASSWORD` is required.
 - A dev override (hot reload) or a profile that starts only db and redis, so the api can run locally.
 - `.dockerignore`. Secrets come only from env and never end up in the image.
 
@@ -55,7 +56,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/ci`. Workflow 4: `devops-engineer`, then `security-reviewer`.
 
-- `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers, api `build`.
+- `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers (Redis with a password), api `build`.
 - Least-privilege `permissions: contents: read`; actions pinned to versions.
 - Optional: build the Docker image without pushing (verifies the Dockerfile), Dependabot.
 - Frontend jobs are added together with the frontend plan.

@@ -1,0 +1,185 @@
+import { validateEnv } from './env.validation.js';
+
+const TEST_SECRET = 'test-secret-that-is-at-least-32-chars-long';
+const TEST_DB_PASSWORD = 'db-password-for-tests';
+const TEST_REDIS_PASSWORD = 'redis-password-for-tests';
+
+/** Variables that must be present and non-empty. */
+const REQUIRED_STRING_VARIABLES = [
+  'POSTGRES_HOST',
+  'POSTGRES_USER',
+  'POSTGRES_PASSWORD',
+  'POSTGRES_DB',
+  'REDIS_HOST',
+  'REDIS_PASSWORD',
+] as const;
+
+/** Port variables that accept integers from 1 to 65535. */
+const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
+
+/** Builds a complete, valid raw environment; overrides replace single keys. */
+function buildRawEnv(
+  overrides: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  return {
+    NODE_ENV: 'production',
+    POSTGRES_HOST: 'localhost',
+    POSTGRES_USER: 'job_tracker',
+    POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+    POSTGRES_DB: 'job_tracker',
+    REDIS_HOST: 'localhost',
+    REDIS_PASSWORD: TEST_REDIS_PASSWORD,
+    JWT_ACCESS_SECRET: TEST_SECRET,
+    CORS_ORIGIN: 'http://localhost:5173',
+    ...overrides,
+  };
+}
+
+describe('validateEnv', () => {
+  it('returns typed values with defaults when only required variables are set', () => {
+    const env = validateEnv(buildRawEnv());
+
+    expect(env).toMatchObject({
+      PORT: 3000,
+      LOG_LEVEL: 'info',
+      JWT_ACCESS_TTL_SECONDS: 900,
+      REFRESH_TOKEN_TTL_SECONDS: 2_592_000,
+      CORS_ORIGIN: ['http://localhost:5173'],
+    });
+  });
+
+  it('converts numeric strings to numbers', () => {
+    const env = validateEnv(
+      buildRawEnv({ PORT: '8080', JWT_ACCESS_TTL_SECONDS: '600' }),
+    );
+
+    expect(env.PORT).toBe(8080);
+    expect(env.JWT_ACCESS_TTL_SECONDS).toBe(600);
+  });
+
+  it('throws an error naming NODE_ENV when it is missing', () => {
+    const raw = buildRawEnv({ NODE_ENV: undefined });
+
+    expect(() => validateEnv(raw)).toThrow(/NODE_ENV/);
+  });
+
+  it('defaults POSTGRES_PORT to 5432 and REDIS_PORT to 6379', () => {
+    const env = validateEnv(buildRawEnv());
+
+    expect(env.POSTGRES_PORT).toBe(5432);
+    expect(env.REDIS_PORT).toBe(6379);
+  });
+
+  it('reads the connection variables of PostgreSQL and Redis', () => {
+    const env = validateEnv(
+      buildRawEnv({ POSTGRES_PORT: '5433', REDIS_PORT: '6380' }),
+    );
+
+    expect(env).toMatchObject({
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_PORT: 5433,
+      POSTGRES_USER: 'job_tracker',
+      POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+      POSTGRES_DB: 'job_tracker',
+      REDIS_HOST: 'localhost',
+      REDIS_PORT: 6380,
+      REDIS_PASSWORD: TEST_REDIS_PASSWORD,
+    });
+  });
+
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is missing',
+    (name) => {
+      const raw = buildRawEnv({ [name]: undefined });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is empty',
+    (name) => {
+      const raw = buildRawEnv({ [name]: '' });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is whitespace-only',
+    (name) => {
+      const raw = buildRawEnv({ [name]: '   ' });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  describe.each(PORT_VARIABLES)('%s', (name) => {
+    it.each(['', '0', '65536', '-1', '54.32', 'abc'])(
+      'rejects the value "%s"',
+      (port) => {
+        const raw = buildRawEnv({ [name]: port });
+
+        expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+      },
+    );
+
+    it.each([
+      ['1', 1],
+      ['65535', 65535],
+    ])('accepts the boundary value "%s"', (port, expected) => {
+      const env = validateEnv(buildRawEnv({ [name]: port }));
+
+      expect(env[name]).toBe(expected);
+    });
+  });
+
+  it('rejects an empty JWT_ACCESS_SECRET', () => {
+    const raw = buildRawEnv({ JWT_ACCESS_SECRET: '' });
+
+    expect(() => validateEnv(raw)).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it('rejects a JWT_ACCESS_SECRET shorter than 32 characters', () => {
+    const raw = buildRawEnv({ JWT_ACCESS_SECRET: 'a'.repeat(31) });
+
+    expect(() => validateEnv(raw)).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it.each(['15m', '0', '-1'])(
+    'rejects JWT_ACCESS_TTL_SECONDS of "%s"',
+    (ttl) => {
+      const raw = buildRawEnv({ JWT_ACCESS_TTL_SECONDS: ttl });
+
+      expect(() => validateEnv(raw)).toThrow(/JWT_ACCESS_TTL_SECONDS/);
+    },
+  );
+
+  it('splits a comma-separated CORS_ORIGIN into a trimmed array', () => {
+    const env = validateEnv(
+      buildRawEnv({ CORS_ORIGIN: 'http://a.test, http://b.test' }),
+    );
+
+    expect(env.CORS_ORIGIN).toEqual(['http://a.test', 'http://b.test']);
+  });
+
+  it.each(['*', 'http://a.test/path'])(
+    'rejects CORS_ORIGIN of "%s"',
+    (origin) => {
+      const raw = buildRawEnv({ CORS_ORIGIN: origin });
+
+      expect(() => validateEnv(raw)).toThrow(/CORS_ORIGIN/);
+    },
+  );
+
+  it('never includes the secret value in the error message', () => {
+    const shortSecret = 'short-secret-value';
+    const raw = buildRawEnv({ JWT_ACCESS_SECRET: shortSecret });
+
+    expect(() => validateEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining(shortSecret),
+      }),
+    );
+  });
+});
