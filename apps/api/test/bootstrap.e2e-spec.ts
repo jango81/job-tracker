@@ -9,11 +9,11 @@ describe('application bootstrap (e2e)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('fails to load AppModule with an error naming DATABASE_URL when it is empty', async () => {
-    vi.stubEnv('DATABASE_URL', '');
+  it('fails to load AppModule with an error naming POSTGRES_HOST when it is empty', async () => {
+    vi.stubEnv('POSTGRES_HOST', '');
 
     const load = import('../src/app.module.js');
 
-    await expect(load).rejects.toThrow(/DATABASE_URL/);
+    await expect(load).rejects.toThrow(/POSTGRES_HOST/);
   });
 });

@@ -21,7 +21,11 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
         ...buildTypeOrmOptions({
-          DATABASE_URL: config.get('DATABASE_URL', { infer: true }),
+          POSTGRES_HOST: config.get('POSTGRES_HOST', { infer: true }),
+          POSTGRES_PORT: config.get('POSTGRES_PORT', { infer: true }),
+          POSTGRES_USER: config.get('POSTGRES_USER', { infer: true }),
+          POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
+          POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
         }),
         retryAttempts: DATABASE_CONNECT_RETRY_ATTEMPTS,
         retryDelay: DATABASE_CONNECT_RETRY_DELAY_MS,

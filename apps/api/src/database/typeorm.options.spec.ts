@@ -2,7 +2,13 @@ import { DATABASE_CONNECT_TIMEOUT_MS } from '@/common/constants.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 import { buildTypeOrmOptions } from './typeorm.options.js';
 
-const DATABASE_URL = 'postgres://user:password@localhost:5432/job_tracker';
+const DATABASE_ENV = {
+  POSTGRES_HOST: 'db.test',
+  POSTGRES_PORT: 5433,
+  POSTGRES_USER: 'job_tracker',
+  POSTGRES_PASSWORD: 'db-password-for-tests',
+  POSTGRES_DB: 'job_tracker_test',
+};
 
 describe('buildTypeOrmOptions', () => {
   afterEach(() => {
@@ -10,20 +16,33 @@ describe('buildTypeOrmOptions', () => {
   });
 
   it('disables synchronize and automatic migration runs', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     expect(options.synchronize).toBe(false);
     expect(options.migrationsRun).toBe(false);
   });
 
-  it('passes the connection string as url', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+  it('passes host, port, username, password and database as separate fields', () => {
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
-    expect(options).toMatchObject({ type: 'postgres', url: DATABASE_URL });
+    expect(options).toMatchObject({
+      type: 'postgres',
+      host: 'db.test',
+      port: 5433,
+      username: 'job_tracker',
+      password: 'db-password-for-tests',
+      database: 'job_tracker_test',
+    });
+  });
+
+  it('does not set a connection url', () => {
+    const options = buildTypeOrmOptions(DATABASE_ENV);
+
+    expect(options).not.toHaveProperty('url');
   });
 
   it('loads compiled migrations from the migrations folder', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     expect(options.migrations).toEqual([
       expect.stringMatching(/[\\/]migrations[\\/]\*\.js$/),
@@ -31,19 +50,19 @@ describe('buildTypeOrmOptions', () => {
   });
 
   it('disables TypeORM console logging, which would print query parameters', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     expect(options.logging).toBe(false);
   });
 
   it('logs through the parameter-free pino logger', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     expect(options.logger).toBeInstanceOf(TypeOrmPinoLogger);
   });
 
   it('limits the time to open a connection', () => {
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     expect(options.connectTimeoutMS).toBe(DATABASE_CONNECT_TIMEOUT_MS);
   });
@@ -55,7 +74,7 @@ describe('buildTypeOrmOptions', () => {
     const poolError = Object.assign(new Error('terminated'), {
       code: '57P01',
     });
-    const options = buildTypeOrmOptions({ DATABASE_URL });
+    const options = buildTypeOrmOptions(DATABASE_ENV);
 
     options.poolErrorHandler?.(poolError);
 

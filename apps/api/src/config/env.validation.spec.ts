@@ -1,6 +1,21 @@
 import { validateEnv } from './env.validation.js';
 
 const TEST_SECRET = 'test-secret-that-is-at-least-32-chars-long';
+const TEST_DB_PASSWORD = 'db-password-for-tests';
+const TEST_REDIS_PASSWORD = 'redis-password-for-tests';
+
+/** Variables that must be present and non-empty. */
+const REQUIRED_STRING_VARIABLES = [
+  'POSTGRES_HOST',
+  'POSTGRES_USER',
+  'POSTGRES_PASSWORD',
+  'POSTGRES_DB',
+  'REDIS_HOST',
+  'REDIS_PASSWORD',
+] as const;
+
+/** Port variables that accept integers from 1 to 65535. */
+const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
 
 /** Builds a complete, valid raw environment; overrides replace single keys. */
 function buildRawEnv(
@@ -8,8 +23,12 @@ function buildRawEnv(
 ): Record<string, string | undefined> {
   return {
     NODE_ENV: 'production',
-    DATABASE_URL: 'postgres://user:password@localhost:5432/job_tracker',
-    REDIS_URL: 'redis://localhost:6379',
+    POSTGRES_HOST: 'localhost',
+    POSTGRES_USER: 'job_tracker',
+    POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+    POSTGRES_DB: 'job_tracker',
+    REDIS_HOST: 'localhost',
+    REDIS_PASSWORD: TEST_REDIS_PASSWORD,
     JWT_ACCESS_SECRET: TEST_SECRET,
     CORS_ORIGIN: 'http://localhost:5173',
     ...overrides,
@@ -44,24 +63,75 @@ describe('validateEnv', () => {
     expect(() => validateEnv(raw)).toThrow(/NODE_ENV/);
   });
 
-  it('throws an error naming DATABASE_URL when it is missing', () => {
-    const raw = buildRawEnv({ DATABASE_URL: undefined });
+  it('defaults POSTGRES_PORT to 5432 and REDIS_PORT to 6379', () => {
+    const env = validateEnv(buildRawEnv());
 
-    expect(() => validateEnv(raw)).toThrow(/DATABASE_URL/);
+    expect(env.POSTGRES_PORT).toBe(5432);
+    expect(env.REDIS_PORT).toBe(6379);
   });
 
-  it('rejects a DATABASE_URL with a non-postgres protocol', () => {
-    const raw = buildRawEnv({
-      DATABASE_URL: 'mysql://user:pass@localhost:3306/db',
+  it('reads the connection variables of PostgreSQL and Redis', () => {
+    const env = validateEnv(
+      buildRawEnv({ POSTGRES_PORT: '5433', REDIS_PORT: '6380' }),
+    );
+
+    expect(env).toMatchObject({
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_PORT: 5433,
+      POSTGRES_USER: 'job_tracker',
+      POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+      POSTGRES_DB: 'job_tracker',
+      REDIS_HOST: 'localhost',
+      REDIS_PORT: 6380,
+      REDIS_PASSWORD: TEST_REDIS_PASSWORD,
     });
-
-    expect(() => validateEnv(raw)).toThrow(/DATABASE_URL/);
   });
 
-  it('rejects a REDIS_URL with an http protocol', () => {
-    const raw = buildRawEnv({ REDIS_URL: 'http://localhost:6379' });
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is missing',
+    (name) => {
+      const raw = buildRawEnv({ [name]: undefined });
 
-    expect(() => validateEnv(raw)).toThrow(/REDIS_URL/);
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is empty',
+    (name) => {
+      const raw = buildRawEnv({ [name]: '' });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  it.each(REQUIRED_STRING_VARIABLES)(
+    'throws an error naming %s when it is whitespace-only',
+    (name) => {
+      const raw = buildRawEnv({ [name]: '   ' });
+
+      expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+    },
+  );
+
+  describe.each(PORT_VARIABLES)('%s', (name) => {
+    it.each(['', '0', '65536', '-1', '54.32', 'abc'])(
+      'rejects the value "%s"',
+      (port) => {
+        const raw = buildRawEnv({ [name]: port });
+
+        expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+      },
+    );
+
+    it.each([
+      ['1', 1],
+      ['65535', 65535],
+    ])('accepts the boundary value "%s"', (port, expected) => {
+      const env = validateEnv(buildRawEnv({ [name]: port }));
+
+      expect(env[name]).toBe(expected);
+    });
   });
 
   it('rejects an empty JWT_ACCESS_SECRET', () => {

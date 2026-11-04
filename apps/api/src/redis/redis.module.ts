@@ -19,7 +19,7 @@ const REDIS_CONNECT_TIMEOUT_MS = 2000;
  *
  * Commands fail fast while Redis is unreachable (no offline queue, one retry), so a
  * Redis outage degrades features and the health check instead of hanging requests.
- * Connection errors are logged once per outage, without the connection URL.
+ * Connection errors are logged once per outage, without connection details (host, port, password).
  *
  * @param config - Validated configuration service.
  * @returns A connecting ioredis client.
@@ -28,7 +28,10 @@ function createRedisClient(
   config: ConfigService<EnvironmentVariables, true>,
 ): Redis {
   const logger = new Logger('Redis');
-  const client = new Redis(config.get('REDIS_URL', { infer: true }), {
+  const client = new Redis({
+    host: config.get('REDIS_HOST', { infer: true }),
+    port: config.get('REDIS_PORT', { infer: true }),
+    password: config.get('REDIS_PASSWORD', { infer: true }),
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
     connectTimeout: REDIS_CONNECT_TIMEOUT_MS,

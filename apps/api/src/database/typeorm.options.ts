@@ -14,16 +14,30 @@ import { TypeOrmPinoLogger } from './typeorm.logger.js';
  * through the same logger instead of TypeORM's default handler, which prints the raw
  * error (host, user).
  *
- * @param env - Validated configuration; only the connection string is used.
+ * The connection is configured with separate host, port, user, password and database
+ * fields rather than a connection string.
+ *
+ * @param env - Validated configuration; only the `POSTGRES_*` variables are used.
  * @returns PostgreSQL data source options.
  */
 export function buildTypeOrmOptions(
-  env: Pick<EnvironmentVariables, 'DATABASE_URL'>,
+  env: Pick<
+    EnvironmentVariables,
+    | 'POSTGRES_HOST'
+    | 'POSTGRES_PORT'
+    | 'POSTGRES_USER'
+    | 'POSTGRES_PASSWORD'
+    | 'POSTGRES_DB'
+  >,
 ): PostgresDataSourceOptions {
   const logger = new TypeOrmPinoLogger();
   return {
     type: 'postgres',
-    url: env.DATABASE_URL,
+    host: env.POSTGRES_HOST,
+    port: env.POSTGRES_PORT,
+    username: env.POSTGRES_USER,
+    password: env.POSTGRES_PASSWORD,
+    database: env.POSTGRES_DB,
     synchronize: false,
     migrationsRun: false,
     entities: [join(import.meta.dirname, '..', '**', '*.entity.js')],

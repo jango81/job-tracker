@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { applyDecorators } from '@nestjs/common';
 import { plainToInstance, Transform } from 'class-transformer';
 import {
   ArrayNotEmpty,
@@ -6,7 +7,6 @@ import {
   IsIn,
   IsInt,
   IsString,
-  IsUrl,
   Matches,
   Max,
   Min,
@@ -19,6 +19,22 @@ import type { LogLevel, NodeEnvironment } from '@/common/types.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;
+
+/** Contains at least one non-whitespace character. */
+const NON_BLANK_PATTERN = /\S/;
+
+/**
+ * Validates a required string that must not be empty or whitespace-only.
+ * The message names the variable but never its value.
+ */
+function IsNonBlankString(): PropertyDecorator {
+  return applyDecorators(
+    IsString(),
+    Matches(NON_BLANK_PATTERN, {
+      message: '$property must not be empty or blank',
+    }),
+  );
+}
 
 /**
  * Splits a comma-separated list into trimmed, non-empty entries.
@@ -56,21 +72,41 @@ export class EnvironmentVariables {
   @IsIn(LOG_LEVELS)
   LOG_LEVEL: LogLevel = 'info';
 
-  /** PostgreSQL connection string, for example `postgres://user:pass@host:5432/db`. */
-  @IsUrl({
-    protocols: ['postgres', 'postgresql'],
-    require_protocol: true,
-    require_tld: false,
-  })
-  DATABASE_URL: string;
+  /** Hostname or IP address of the PostgreSQL server. */
+  @IsNonBlankString()
+  POSTGRES_HOST: string;
 
-  /** Redis connection string, for example `redis://host:6379` or `rediss://...` for TLS. */
-  @IsUrl({
-    protocols: ['redis', 'rediss'],
-    require_protocol: true,
-    require_tld: false,
-  })
-  REDIS_URL: string;
+  /** TCP port of the PostgreSQL server. */
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  POSTGRES_PORT: number = 5432;
+
+  /** PostgreSQL user name. */
+  @IsNonBlankString()
+  POSTGRES_USER: string;
+
+  /** PostgreSQL user password. Never logged. */
+  @IsNonBlankString()
+  POSTGRES_PASSWORD: string;
+
+  /** Name of the PostgreSQL database. */
+  @IsNonBlankString()
+  POSTGRES_DB: string;
+
+  /** Hostname or IP address of the Redis server. */
+  @IsNonBlankString()
+  REDIS_HOST: string;
+
+  /** TCP port of the Redis server. */
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  REDIS_PORT: number = 6379;
+
+  /** Redis password. Required and never logged. */
+  @IsNonBlankString()
+  REDIS_PASSWORD: string;
 
   /** Secret used to sign JWT access tokens. At least 32 characters. */
   @IsString()
