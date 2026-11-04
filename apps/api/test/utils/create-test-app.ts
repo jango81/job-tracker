@@ -3,11 +3,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import type { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
-import { AppModule } from '../../src/app.module.js';
-import { configureApp } from '../../src/app.setup.js';
-import { REDIS_CLIENT } from '../../src/common/constants.js';
-import type { DatabaseQueryClient } from '../../src/common/types.js';
-import { DatabaseModule } from '../../src/database/database.module.js';
+import { AppModule } from '@/app.module.js';
+import { configureApp } from '@/app.setup.js';
+import { REDIS_CLIENT } from '@/common/constants.js';
+import type { DatabaseQueryClient } from '@/common/types.js';
+import { DatabaseModule } from '@/database/database.module.js';
 
 /** The Redis client methods the app touches. */
 type RedisClientStub = Pick<Redis, 'ping' | 'quit' | 'disconnect'>;

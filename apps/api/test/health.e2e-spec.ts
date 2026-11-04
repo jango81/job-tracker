@@ -7,9 +7,9 @@ import {
   HEALTH_PATH,
   HEALTH_ROUTE,
   REDIS_DOWN_MESSAGE,
-} from '../src/common/constants.js';
-import { DatabaseHealthIndicator } from '../src/health/database.health.js';
-import { RedisHealthIndicator } from '../src/health/redis.health.js';
+} from '@/common/constants.js';
+import { DatabaseHealthIndicator } from '@/health/database.health.js';
+import { RedisHealthIndicator } from '@/health/redis.health.js';
 import { createTestApp } from './utils/create-test-app.js';
 
 const databaseUp: HealthIndicatorResult = { database: { status: 'up' } };

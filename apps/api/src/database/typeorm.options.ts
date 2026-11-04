@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/PostgresDataSourceOptions.js';
-import { DATABASE_CONNECT_TIMEOUT_MS } from '../common/constants.js';
-import type { EnvironmentVariables } from '../config/env.validation.js';
+import { DATABASE_CONNECT_TIMEOUT_MS } from '@/common/constants.js';
+import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 
 /**

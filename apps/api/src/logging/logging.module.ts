@@ -2,8 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
-import { HEALTH_PATH } from '../common/constants.js';
-import type { EnvironmentVariables } from '../config/env.validation.js';
+import { HEALTH_PATH } from '@/common/constants.js';
+import type { EnvironmentVariables } from '@/config/env.validation.js';
 
 /** Request paths that are polled frequently and are not access-logged. */
 const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH]);

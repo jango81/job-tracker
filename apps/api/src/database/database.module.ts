@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import type { EnvironmentVariables } from '../config/env.validation.js';
+import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { buildTypeOrmOptions } from './typeorm.options.js';
 
 /** Connection attempts at boot before the app gives up. */

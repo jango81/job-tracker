@@ -1,4 +1,4 @@
-import type { TypeOrmLogSink } from '../common/types.js';
+import type { TypeOrmLogSink } from '@/common/types.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 
 const SQL = 'INSERT INTO "contact"("email") VALUES ($1)';

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { REQUEST_ID_HEADER } from '../common/constants.js';
+import { REQUEST_ID_HEADER } from '@/common/constants.js';
 
 /**
  * Accepted shape of a caller-supplied request id. Restricting the charset and length

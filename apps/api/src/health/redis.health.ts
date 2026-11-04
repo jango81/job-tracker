@@ -7,10 +7,10 @@ import {
   HEALTH_CHECK_TIMEOUT_MS,
   REDIS_CLIENT,
   REDIS_DOWN_MESSAGE,
-} from '../common/constants.js';
-import { errorCodeOf } from '../common/utils/error-code.js';
-import type { RedisPingClient } from '../common/types.js';
-import { withTimeout } from '../common/utils/with-timeout.js';
+} from '@/common/constants.js';
+import { errorCodeOf } from '@/common/utils/error-code.js';
+import type { RedisPingClient } from '@/common/types.js';
+import { withTimeout } from '@/common/utils/with-timeout.js';
 
 /** Terminus health indicator for the shared Redis client. */
 @Injectable()

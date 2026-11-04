@@ -5,7 +5,7 @@ import {
   HealthCheckService,
   type HealthCheckResult,
 } from '@nestjs/terminus';
-import { API_VERSION, HEALTH_ROUTE } from '../common/constants.js';
+import { API_VERSION, HEALTH_ROUTE } from '@/common/constants.js';
 import { DatabaseHealthIndicator } from './database.health.js';
 import { RedisHealthIndicator } from './redis.health.js';
 

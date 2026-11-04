@@ -1,4 +1,4 @@
-import { DATABASE_CONNECT_TIMEOUT_MS } from '../common/constants.js';
+import { DATABASE_CONNECT_TIMEOUT_MS } from '@/common/constants.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 import { buildTypeOrmOptions } from './typeorm.options.js';
 

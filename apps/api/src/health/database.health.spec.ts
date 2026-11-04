@@ -4,8 +4,8 @@ import type { MockInstance } from 'vitest';
 import {
   DATABASE_DOWN_MESSAGE,
   HEALTH_CHECK_TIMEOUT_MS,
-} from '../common/constants.js';
-import type { DatabaseQueryClient } from '../common/types.js';
+} from '@/common/constants.js';
+import type { DatabaseQueryClient } from '@/common/types.js';
 import { DatabaseHealthIndicator } from './database.health.js';
 
 const KEY = 'database';

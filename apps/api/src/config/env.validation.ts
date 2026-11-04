@@ -14,8 +14,8 @@ import {
   validateSync,
   type ValidationError,
 } from 'class-validator';
-import { LOG_LEVELS, NODE_ENVIRONMENTS } from '../common/constants.js';
-import type { LogLevel, NodeEnvironment } from '../common/types.js';
+import { LOG_LEVELS, NODE_ENVIRONMENTS } from '@/common/constants.js';
+import type { LogLevel, NodeEnvironment } from '@/common/types.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;

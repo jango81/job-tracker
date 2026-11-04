@@ -9,7 +9,7 @@ import {
   HEALTH_PATH,
   REQUEST_ID_HEADER,
   SWAGGER_PATH,
-} from '../src/common/constants.js';
+} from '@/common/constants.js';
 import { createTestApp } from './utils/create-test-app.js';
 
 const FIXTURE_ROUTE = 'test-fixtures';

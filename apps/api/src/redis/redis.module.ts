@@ -7,9 +7,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
-import type { EnvironmentVariables } from '../config/env.validation.js';
-import { REDIS_CLIENT } from '../common/constants.js';
-import { errorCodeOf } from '../common/utils/error-code.js';
+import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { REDIS_CLIENT } from '@/common/constants.js';
+import { errorCodeOf } from '@/common/utils/error-code.js';
 
 /** Upper bound for establishing a TCP connection to Redis, in milliseconds. */
 const REDIS_CONNECT_TIMEOUT_MS = 2000;
