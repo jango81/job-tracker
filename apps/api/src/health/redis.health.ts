@@ -1,0 +1,53 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  HealthIndicatorService,
+  type HealthIndicatorResult,
+} from '@nestjs/terminus';
+import {
+  HEALTH_CHECK_TIMEOUT_MS,
+  REDIS_CLIENT,
+  REDIS_DOWN_MESSAGE,
+} from '../common/constants.js';
+import { errorCodeOf } from '../common/error-code.js';
+import type { RedisPingClient } from '../common/types.js';
+import { withTimeout } from '../common/with-timeout.js';
+
+/** Terminus health indicator for the shared Redis client. */
+@Injectable()
+export class RedisHealthIndicator {
+  private readonly logger = new Logger(RedisHealthIndicator.name);
+
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: RedisPingClient,
+    private readonly healthIndicatorService: HealthIndicatorService,
+  ) {}
+
+  /**
+   * Pings Redis and reports it as up when it answers `PONG` within
+   * `HEALTH_CHECK_TIMEOUT_MS`, otherwise as down with a generic message.
+   * Failures (including the timeout) are logged at WARN with the error code only.
+   *
+   * @param key - Key of the indicator in the health check response, for example `redis`.
+   * @returns The indicator result; never throws.
+   */
+  async isHealthy<const Key extends string>(
+    key: Key,
+  ): Promise<HealthIndicatorResult<Key>> {
+    const indicator = this.healthIndicatorService.check(key);
+    try {
+      const reply = await withTimeout(
+        this.redis.ping(),
+        HEALTH_CHECK_TIMEOUT_MS,
+      );
+      return reply === 'PONG'
+        ? indicator.up()
+        : indicator.down({ message: REDIS_DOWN_MESSAGE });
+    } catch (error) {
+      this.logger.warn({
+        msg: 'redis health check failed',
+        errorCode: errorCodeOf(error),
+      });
+      return indicator.down({ message: REDIS_DOWN_MESSAGE });
+    }
+  }
+}
