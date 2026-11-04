@@ -17,7 +17,7 @@ The roadmap is also the progress tracker:
 | #   | Phase                                   | Branch                           | Done |
 | --- | --------------------------------------- | -------------------------------- | ---- |
 | 0   | Skeleton                                | `chore/api-skeleton`             | ✅   |
-| 1   | Docker (db, api, redis)                 | `chore/docker-setup`             | ⬜   |
+| 1   | Docker (db, api, redis)                 | `chore/docker-setup`             | ✅   |
 | 2   | Makefile                                | `chore/makefile`                 | ⬜   |
 | 3   | GitHub Actions                          | `chore/ci`                       | ⬜   |
 | 4   | Error handling                          | `feature/problem-details-errors` | ⬜   |
@@ -26,6 +26,7 @@ The roadmap is also the progress tracker:
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ⬜   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ⬜   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ⬜   |
+| 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
 
 The board comes before recruiter contacts because it is the core of the product.
 
@@ -36,7 +37,7 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] `@nestjs/config` with env validation at startup: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `JWT_ACCESS_SECRET`, token TTLs, `CORS_ORIGIN`. The app fails fast on invalid config.
 - [x] Global prefix `/api` and URI versioning with `v1`.
 - [x] TypeORM: a DataSource for the CLI, a `migrations/` folder and `migration:generate`, `migration:run`, `migration:revert` scripts. `synchronize: false`.
-- [x] Swagger UI at `/api/docs`.
+- [x] Swagger UI at `/api/docs` (served only when `NODE_ENV=development`).
 - [x] Global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`.
 - [x] `helmet`, CORS restricted to `CORS_ORIGIN`, a request body size limit.
 - [x] Request id middleware (`X-Request-Id`) and a structured logger.
@@ -47,11 +48,11 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/docker-setup`. Workflow 4: `devops-engineer`, then `security-reviewer`.
 
-- [ ] `apps/api/Dockerfile`: multi-stage build (pnpm, deps, build, slim runtime), runs as a non-root user, `HEALTHCHECK` on `/api/v1/health`.
-- [ ] `docker-compose.yml`: `postgres:17` and `redis:7` with volumes and healthchecks. `api` starts after `depends_on: condition: service_healthy`.
-- [ ] Use the same variable names as `apps/api/.env.example`: pass `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to the `postgres` image, and start Redis with `--requirepass ${REDIS_PASSWORD}`, because `REDIS_PASSWORD` is required.
-- [ ] A dev override (hot reload) or a profile that starts only db and redis, so the api can run locally.
-- [ ] `.dockerignore`. Secrets come only from env and never end up in the image.
+- [x] `apps/api/Dockerfile`: multi-stage build (pnpm, deps, build, slim runtime), runs as a non-root user, `HEALTHCHECK` on `/api/v1/health`.
+- [x] `docker-compose.yml`: `postgres:17` and `redis:7` with volumes and healthchecks. `api` starts after `depends_on: condition: service_healthy`.
+- [x] Use the same variable names as `apps/api/.env.example`: pass `POSTGRES_USER`, `POSTGRES_PASSWORD` and `POSTGRES_DB` to the `postgres` image, and start Redis with `--requirepass ${REDIS_PASSWORD}`, because `REDIS_PASSWORD` is required.
+- [x] A dev override (hot reload) or a profile that starts only db and redis, so the api can run locally.
+- [x] `.dockerignore`. Secrets come only from env and never end up in the image.
 
 ## 2. Makefile
 
@@ -64,9 +65,9 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/ci`. Workflow 4: `devops-engineer`, then `security-reviewer`.
 
-- [ ] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers (Redis with a password), api `build`.
+- [ ] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers (Redis with a password; `POSTGRES_PASSWORD` and `REDIS_PASSWORD` must be at least 16 characters), api `build`.
 - [ ] Least-privilege `permissions: contents: read`; actions pinned to versions.
-- [ ] Optional: build the Docker image without pushing (verifies the Dockerfile), Dependabot.
+- [ ] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
 - [ ] Frontend jobs are added together with the frontend plan.
 
 ## 4. Error handling
@@ -185,6 +186,14 @@ Index on `(user_id, status, board_order)`.
 
 - [ ] README: what the project is, stack, quick start (`make up`), env variables, commands, Swagger link, tests, a short architecture overview.
 - [ ] `docs/`: data model (ER diagram), authentication flow, the `board_order` algorithm.
+
+## 10. Dependabot
+
+**Branch:** `chore/dependabot`. To be done later, after phase 3 (CI). Workflow 6 (dependency changes): `devops-engineer`, then `security-reviewer`.
+
+- [ ] `.github/dependabot.yml` with the `npm` (pnpm workspace), `docker` and `github-actions` ecosystems. Weekly schedule, grouped minor and patch updates.
+- [ ] The base images in `apps/api/Dockerfile` and `docker-compose.yml` are pinned by digest; Dependabot keeps the digests up to date. It does not reliably update an image reference inside an `ARG` default, so the Dockerfile must use a literal `FROM node:...@sha256:...` line (today the digest lives in `ARG NODE_IMAGE`).
+- [ ] Optional: scan the built Docker image for vulnerabilities (Trivy or Grype) in CI.
 
 ## Out of scope for the MVP
 

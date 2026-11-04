@@ -1,0 +1,126 @@
+# Local stack: PostgreSQL, Redis and the API.
+#
+# Configuration comes from the variables documented in apps/api/.env.example.
+# Compose reads variables for ${...} substitution from the project directory (.env at
+# the repository root) or from --env-file, so point it at the API env file:
+#
+#   cp apps/api/.env.example apps/api/.env      # then fill in the empty secrets
+#   docker compose --env-file apps/api/.env up --build
+#
+# Run only the infrastructure and start the API on the host (hot reload with
+# `pnpm dev:api`) - the api service is simply not started:
+#
+#   docker compose --env-file apps/api/.env up postgres redis
+#
+# This file publishes no database ports. docker-compose.override.yml, which Compose
+# loads automatically, publishes postgres and redis on 127.0.0.1 for local development
+# only. Do not use it in production: `docker compose -f docker-compose.yml up` skips it.
+#
+# Inside the stack the API reaches the databases by service name, so POSTGRES_HOST and
+# REDIS_HOST (localhost in .env for host runs) are overridden below. The api port is
+# bound to 127.0.0.1 only, so nothing is exposed to the network.
+#
+# Generate passwords and secrets with: openssl rand -base64 24
+# (JWT_ACCESS_SECRET needs at least 32 characters: openssl rand -base64 48).
+#
+# The api service always runs with NODE_ENV=production, whatever the env file says.
+# So Swagger UI (/api/docs) is not served in the container: it is development-only,
+# run the api on the host with `pnpm dev:api` to get it.
+#
+# Required secrets use ${VAR:?message}: compose refuses to start when one is unset.
+
+name: job-tracker
+
+services:
+  postgres:
+    image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-job_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (run with --env-file apps/api/.env)}
+      POSTGRES_DB: ${POSTGRES_DB:-job_tracker}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7.4.12-alpine3.21@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # The custom command below bypasses the image entrypoint that normally drops root,
+    # so the unprivileged user is set explicitly.
+    user: redis
+    cap_drop:
+      - ALL
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD (run with --env-file apps/api/.env)}
+    # The password is taken from the environment, so it is not written in this file.
+    # Accepted risk: redis-server still receives it as an argument, so it is visible
+    # inside the container and to anyone who can list processes on the Docker host.
+    command: ['sh', '-c', 'exec redis-server --requirepass "$$REDIS_PASSWORD"']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      # REDISCLI_AUTH passes the password without putting it in the process arguments.
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: job-tracker-api:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Always production: the image has no dev tooling (pino-pretty), so the NODE_ENV
+      # from a shared env file (development for host runs) is deliberately ignored.
+      NODE_ENV: production
+      PORT: ${PORT:-3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Service names and container-internal ports, not the values from .env.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-job_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (run with --env-file apps/api/.env)}
+      POSTGRES_DB: ${POSTGRES_DB:-job_tracker}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD (run with --env-file apps/api/.env)}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET (run with --env-file apps/api/.env)}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-2592000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+    ports:
+      - '127.0.0.1:${PORT:-3000}:${PORT:-3000}'
+    # The image needs no write access and no extra privileges.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres-data:
+  redis-data:
