@@ -1,0 +1,187 @@
+# MVP roadmap (backend)
+
+This roadmap covers the backend MVP of Job Tracker: infrastructure, error handling, authentication, job applications, the kanban board and status history. The frontend plan will be added later as a separate section.
+
+Each phase is one branch created from an up-to-date `main` and contains one logical change. Phases that touch more than ~3 files, add an entity or migration, or change an API contract get a detailed plan from the `planner` agent first (see `CLAUDE.md`, "Agent workflows").
+
+## Phase order
+
+| #   | Phase                                   | Branch                           |
+| --- | --------------------------------------- | -------------------------------- |
+| 0   | Skeleton                                | `chore/api-skeleton`             |
+| 1   | Docker (db, api, redis)                 | `chore/docker-setup`             |
+| 2   | Makefile                                | `chore/makefile`                 |
+| 3   | GitHub Actions                          | `chore/ci`                       |
+| 4   | Error handling                          | `feature/problem-details-errors` |
+| 5   | Authentication                          | `feature/authentication`         |
+| 6   | Applications CRUD                       | `feature/applications-crud`      |
+| 7   | Kanban board, moving and status history | `feature/kanban-board`           |
+| 8   | Recruiter contacts                      | `feature/recruiter-contacts`     |
+| 9   | Documentation                           | `docs/readme-mvp`                |
+
+The board comes before recruiter contacts because it is the core of the product.
+
+## 0. Skeleton
+
+**Branch:** `chore/api-skeleton`. Application scaffolding only, no infrastructure.
+
+- `@nestjs/config` with env validation at startup: `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET`, token TTLs, `CORS_ORIGIN`. The app fails fast on invalid config.
+- Global prefix `/api` and URI versioning with `v1`.
+- TypeORM: a DataSource for the CLI, a `migrations/` folder and `migration:generate`, `migration:run`, `migration:revert` scripts. `synchronize: false`.
+- Swagger UI at `/api/docs`.
+- Global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`.
+- `helmet`, CORS restricted to `CORS_ORIGIN`, a request body size limit.
+- Request id middleware (`X-Request-Id`) and a structured logger.
+- `GET /api/v1/health` that checks the database and Redis (`@nestjs/terminus`).
+- `.env.example`. Remove the default `AppController` and `AppService`.
+
+## 1. Docker (db, api, redis)
+
+**Branch:** `chore/docker-setup`. Workflow 4: `devops-engineer`, then `security-reviewer`.
+
+- `apps/api/Dockerfile`: multi-stage build (pnpm, deps, build, slim runtime), runs as a non-root user, `HEALTHCHECK` on `/api/v1/health`.
+- `docker-compose.yml`: `postgres:17` and `redis:7` with volumes and healthchecks. `api` starts after `depends_on: condition: service_healthy`.
+- A dev override (hot reload) or a profile that starts only db and redis, so the api can run locally.
+- `.dockerignore`. Secrets come only from env and never end up in the image.
+
+## 2. Makefile
+
+**Branch:** `chore/makefile`. Trivial, done in the main session.
+
+- Targets: `help`, `up`, `down`, `logs`, `infra` (db and redis only), `dev`, `build`, `lint`, `format`, `test`, `test-e2e`, `migrate`, `migration-generate name=...`, `migrate-revert`, `db-reset`.
+- On Windows `make` is available through Git Bash, WSL or `choco install make`. The README mentions this.
+
+## 3. GitHub Actions
+
+**Branch:** `chore/ci`. Workflow 4: `devops-engineer`, then `security-reviewer`.
+
+- `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers, api `build`.
+- Least-privilege `permissions: contents: read`; actions pinned to versions.
+- Optional: build the Docker image without pushing (verifies the Dockerfile), Dependabot.
+- Frontend jobs are added together with the frontend plan.
+
+## 4. Error handling
+
+**Branch:** `feature/problem-details-errors`. Implemented strictly according to [apps/api/docs/errors.md](../apps/api/docs/errors.md).
+
+- A global `ProblemDetailsFilter` that handles everything: `HttpException`, validation errors (an `errors` array with JSON Pointers), malformed JSON, unknown routes (404), 413, 429. Anything else becomes a 500 `internal-error`.
+- Domain exceptions (`ApplicationNotFoundException`, `ConflictException`, `UnauthenticatedException` and so on) mapped to problem `type` values.
+- Always `Content-Type: application/problem+json`, with `instance` and `requestId`. No internals in responses; stack traces go to the log only.
+- Postgres error mapping: `23505` (unique violation) becomes `conflict`, connection errors become `service-unavailable`.
+- A `ProblemDetails` Swagger schema and reusable error response decorators.
+- Tests: unit tests for the filter, e2e tests for every type in the catalog.
+
+## 5. Authentication
+
+**Branch:** `feature/authentication`. Workflow 1: `planner`, `backend-developer`, `code-reviewer` + `security-reviewer`, `doc-updater`.
+
+### Data model
+
+- `users`: `id uuid`, `email` (unique, stored lowercase), `password_hash` (argon2id), `created_at`, `updated_at`.
+- `sessions`: `id uuid`, `user_id` (FK, `ON DELETE CASCADE`), `refresh_token_hash` (unique index), `expires_at`, `created_at`, `last_used_at`, `user_agent`, `ip`.
+
+### Tokens
+
+- **Access token:** a short-lived JWT (~15 minutes) with `sub = userId` and `sid = sessionId`, sent in `Authorization: Bearer`.
+- **Refresh token:** not a JWT. 32 random bytes encoded as base64url. The `sessions` table stores its **SHA-256** hash only. For a high-entropy token this is enough, and unlike bcrypt or argon2 it lets us look up the session by an index. Comparison is constant-time.
+- The refresh token travels in a cookie: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript cannot read it.
+- **Rotation:** every refresh issues a new refresh token and overwrites the hash in the same session. The old token stops working immediately.
+
+### Endpoints (`/api/v1/auth`)
+
+| Method | Path        | Behavior                                                                                                                          |
+| ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
+| POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
+| POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
+| POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
+| GET    | `/me`       | Returns the current user                                                                                                          |
+
+- A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
+- **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
+- Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
+- Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.
+
+## 6. Applications CRUD
+
+**Branch:** `feature/applications-crud`. Workflow 1.
+
+### `applications` table
+
+| Column            | Type / rule                                       |
+| ----------------- | ------------------------------------------------- |
+| `id`              | uuid                                              |
+| `user_id`         | FK to `users`, `ON DELETE CASCADE`                |
+| `company`         | text, max 200                                     |
+| `role`            | text, max 200                                     |
+| `vacancy_url`     | text, max 2048, `http` and `https` only           |
+| `status`          | enum, see below                                   |
+| `board_order`     | int, position inside the status column            |
+| `next_step_at`    | timestamptz, nullable                             |
+| `next_step_label` | text, nullable, for example "Technical interview" |
+| `notes`           | text, nullable, length limit                      |
+| `created_at`      | timestamptz                                       |
+| `updated_at`      | timestamptz                                       |
+
+Index on `(user_id, status, board_order)`.
+
+**Statuses** (board columns) are a fixed enum: `wishlist → applied → screening → interview → offer → rejected`. User-defined columns are out of scope for the MVP.
+
+### Endpoints (`/api/v1/applications`)
+
+- `POST /` creates an application at the end of the chosen column (`wishlist` by default) and writes the first status history entry (`null → status`).
+- `GET /:id`, `PATCH /:id`, `DELETE /:id`. `PATCH` does not change the status; that happens only through `move` (phase 7).
+- Every query is scoped by `user_id`. A missing application and another user's application both return `404 application-not-found`.
+
+## 7. Kanban board, moving and status history
+
+**Branch:** `feature/kanban-board`. Workflow 1 (a new table and a transactional flow).
+
+### Board
+
+- `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `company`, `role`, `nextStepAt`, `nextStepLabel`, contact count (after phase 8).
+
+### Moving a card
+
+`PATCH /api/v1/applications/:id/move` with body `{ status, position }`. Everything runs in **one transaction**:
+
+1. Lock the rows of the affected columns of this user with `SELECT ... FOR UPDATE`.
+2. Remove the card from the source column and close the gap in `board_order`.
+3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
+4. If the status changed, insert a row into `status_history`.
+
+### Status history
+
+- `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`.
+- `GET /api/v1/applications/:id/history` returns the entries in chronological order.
+
+### Tests
+
+- Integration tests for renumbering: inside one column, between columns, at the edges, out-of-range positions.
+- Transaction rollback when any step fails.
+- A history entry is written when the status changes and not written when the card moves inside its column.
+- E2e test: moving another user's application returns 404.
+
+## 8. Recruiter contacts
+
+**Branch:** `feature/recruiter-contacts`. Workflow 3 (a new table).
+
+- `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `linkedin_url` (nullable, `http` and `https` only), `note` (nullable).
+- Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
+- Ownership is checked through the parent application.
+
+## 9. Documentation
+
+**Branch:** `docs/readme-mvp`. Workflow 7: `doc-updater`, following the `readme` skill.
+
+- README: what the project is, stack, quick start (`make up`), env variables, commands, Swagger link, tests, a short architecture overview.
+- `docs/`: data model (ER diagram), authentication flow, the `board_order` algorithm.
+
+## Out of scope for the MVP
+
+- Frontend (planned separately).
+- User-defined columns, search and filters, archive.
+- Next step reminders (BullMQ on the same Redis).
+- Password change and reset, email verification.
+- Listing and revoking active sessions, refresh token reuse detection.
+- Deployment, AI vacancy matching, interview prep.

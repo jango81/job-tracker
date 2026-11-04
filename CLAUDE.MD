@@ -44,6 +44,18 @@ This is a portfolio project and the first feature of a larger job-search helper 
 - Add a body when the reason for the change is not obvious from the subject.
 - Code, tests and related docs for a change go in the same commit.
 
+## Branches
+
+- `main` holds only merged, working code. Never commit directly to `main`.
+- Do each feature, fix or other change in its own branch created from an up-to-date `main`. One branch per logical change.
+- Name branches `type/short-kebab-description`, matching the commit types (`feature/` stands for `feat`):
+  - `feature/authentication`, `feature/kanban-board`
+  - `fix/board-order-recalculation`
+  - `docs/api-error-format`
+  - `refactor/...`, `test/...`, `chore/...`
+- If work starts while on `main`, create the branch first, before any changes.
+- Never merge, rebase onto `main`, or delete a branch on your own initiative. Merging happens only when the user explicitly decides and asks for it.
+
 ## Agent workflows
 
 Agents live in `.claude/agents/`. The main session orchestrates them: it picks the workflow, passes context between agents and reports results to the user.
@@ -69,7 +81,7 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - **Hand off explicitly**: pass the approved plan to the implementer; pass review findings back to the agent that wrote the code. Prompts must be self-contained: goal, relevant files, constraints, expected output.
 - **Limit review loops** to two rounds. If critical findings remain, stop and ask the user.
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
-- **No agent commits**. After the workflow, summarize changes and review results; the user decides about commits (see "Commits").
+- **No agent commits or merges**. After the workflow, summarize changes and review results; the user decides about commits and merges (see "Commits" and "Branches").
 
 ### Security review triggers
 
