@@ -1,11 +1,8 @@
 // Constants shared by more than one file. File-private details stay next to their code.
 
 // ---------------------------------------------------------------------------
-// Environment
+// Logging
 // ---------------------------------------------------------------------------
-
-/** Runtime environments the API knows about. */
-export const NODE_ENVIRONMENTS = ['development', 'test', 'production'] as const;
 
 /** Log levels accepted by pino. */
 export const LOG_LEVELS = [

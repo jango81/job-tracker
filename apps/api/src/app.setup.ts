@@ -26,6 +26,8 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
  * size-limited JSON parser registered here is the only one and Nest does not add its
  * defaults (which include a urlencoded parser).
  *
+ * Swagger UI and the OpenAPI document are served in `development` only (see `setupSwagger`).
+ *
  * @param app - The Nest Express application, before `init()` / `listen()`.
  */
 export function configureApp(app: NestExpressApplication): void {
@@ -55,5 +57,5 @@ export function configureApp(app: NestExpressApplication): void {
       transform: true,
     }),
   );
-  setupSwagger(app);
+  setupSwagger(app, config.get('NODE_ENV', { infer: true }));
 }
