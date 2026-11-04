@@ -1,0 +1,77 @@
+# Developer shortcuts. Run `make` or `make help` to list the targets.
+#
+# Needs GNU make. On Windows use Git Bash or WSL, or install it with `choco install make`.
+# The recipes need a POSIX shell, so do not run make from cmd.exe or plain PowerShell.
+
+COMPOSE := docker compose --env-file apps/api/.env
+API     := pnpm --filter @job-tracker/api
+ENV_FILE := apps/api/.env
+# Named volume of the postgres service ("name: job-tracker" in docker-compose.yml).
+POSTGRES_VOLUME := job-tracker_postgres-data
+
+.DEFAULT_GOAL := help
+
+# Checked while the file is parsed, so a missing name fails before infra is started.
+ifneq ($(filter migration-generate,$(MAKECMDGOALS)),)
+ifndef name
+$(error name is required, for example: make migration-generate name=CreateUsers)
+endif
+endif
+
+.PHONY: help up down logs infra dev build lint format test test-e2e \
+        migrate migration-generate migrate-revert db-reset
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+# Compose reads secrets from apps/api/.env; fail early with a clear message.
+$(ENV_FILE):
+	@echo "Missing $(ENV_FILE). Run: cp apps/api/.env.example $(ENV_FILE) and fill in the empty secrets." >&2
+	@exit 1
+
+up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis) in the background
+	$(COMPOSE) up --build -d --wait
+
+down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
+	$(COMPOSE) down
+
+logs: $(ENV_FILE) ## Follow the stack logs (limit to one service: make logs s=api)
+	$(COMPOSE) logs -f $(s)
+
+infra: $(ENV_FILE) ## Start only postgres and redis (the api runs on the host)
+	$(COMPOSE) up -d --wait postgres redis
+
+dev: infra ## Start postgres and redis, then run the api on the host with hot reload
+	pnpm dev:api
+
+build: ## Build all workspaces
+	pnpm build
+
+lint: ## Run the linters
+	pnpm lint
+
+format: ## Format the code with Prettier
+	pnpm format
+
+test: ## Run the unit tests
+	pnpm test
+
+test-e2e: ## Run the api e2e tests (they need no running database)
+	$(API) test:e2e
+
+migrate: infra ## Apply pending migrations
+	$(API) migration:run
+
+migration-generate: infra ## Generate a migration from entity changes: make migration-generate name=CreateUsers
+	$(API) migration:generate src/database/migrations/$(name)
+
+migrate-revert: infra ## Revert the last applied migration
+	$(API) migration:revert
+
+db-reset: $(ENV_FILE) ## Delete ALL postgres data and re-apply the migrations (asks first)
+	@printf "This deletes the local postgres volume and all its data. Continue? [y/N] " && \
+		read answer && [ "$$answer" = "y" ]
+	$(COMPOSE) rm --stop --force postgres
+	docker volume rm $(POSTGRES_VOLUME)
+	$(MAKE) migrate

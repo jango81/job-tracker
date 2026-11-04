@@ -18,7 +18,7 @@ The roadmap is also the progress tracker:
 | --- | --------------------------------------- | -------------------------------- | ---- |
 | 0   | Skeleton                                | `chore/api-skeleton`             | ✅   |
 | 1   | Docker (db, api, redis)                 | `chore/docker-setup`             | ✅   |
-| 2   | Makefile                                | `chore/makefile`                 | ⬜   |
+| 2   | Makefile                                | `chore/makefile`                 | ✅   |
 | 3   | GitHub Actions                          | `chore/ci`                       | ⬜   |
 | 4   | Error handling                          | `feature/problem-details-errors` | ⬜   |
 | 5   | Authentication                          | `feature/authentication`         | ⬜   |
@@ -58,8 +58,8 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/makefile`. Trivial, done in the main session.
 
-- [ ] Targets: `help`, `up`, `down`, `logs`, `infra` (db and redis only), `dev`, `build`, `lint`, `format`, `test`, `test-e2e`, `migrate`, `migration-generate name=...`, `migrate-revert`, `db-reset`.
-- [ ] On Windows `make` is available through Git Bash, WSL or `choco install make`. The README mentions this.
+- [x] Targets: `help`, `up`, `down`, `logs`, `infra` (db and redis only), `dev`, `build`, `lint`, `format`, `test`, `test-e2e`, `migrate`, `migration-generate name=...`, `migrate-revert`, `db-reset`.
+- [ ] On Windows `make` is available through Git Bash, WSL or `choco install make`. The Makefile header says so; the README mention is done in phase 9.
 
 ## 3. GitHub Actions
 
@@ -184,7 +184,7 @@ Index on `(user_id, status, board_order)`.
 
 **Branch:** `docs/readme-mvp`. Workflow 7: `doc-updater`, following the `readme` skill.
 
-- [ ] README: what the project is, stack, quick start (`make up`), env variables, commands, Swagger link, tests, a short architecture overview.
+- [ ] README: what the project is, stack, quick start (`make up`, with a note that on Windows `make` comes from Git Bash, WSL or `choco install make`), env variables, commands, Swagger link, tests, a short architecture overview.
 - [ ] `docs/`: data model (ER diagram), authentication flow, the `board_order` algorithm.
 
 ## 10. Dependabot
