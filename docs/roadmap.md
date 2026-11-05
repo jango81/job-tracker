@@ -65,9 +65,9 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/ci`. Workflow 4: `devops-engineer`, then `security-reviewer`.
 
-- [ ] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, e2e tests against Postgres and Redis service containers (Redis with a password; `POSTGRES_PASSWORD` and `REDIS_PASSWORD` must be at least 16 characters), api `build`.
-- [ ] Least-privilege `permissions: contents: read`; actions pinned to versions.
-- [ ] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
+- [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. Service containers (Postgres, Redis with a password; `POSTGRES_PASSWORD` and `REDIS_PASSWORD` must be at least 16 characters) are intentionally omitted for now because the e2e tests use no real database; add them when the e2e tests start using one.
+- [x] Least-privilege `permissions: contents: read`; actions pinned to full commit SHAs with a version comment.
+- [x] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
 - [ ] Frontend jobs are added together with the frontend plan.
 
 ## 4. Error handling
