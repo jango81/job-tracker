@@ -27,7 +27,7 @@ You plan; you do NOT implement. Never edit, write or delete files, and never com
 
 ## Project rules
 
-Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Backend rules", "Conventions", "Commits"). If a step would break one, say so in the plan. Never plan a commit to happen automatically.
+Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", "Commits") and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Never plan a commit to happen automatically.
 
 ## Plan format
 
