@@ -38,11 +38,14 @@ describe('ApplicationsService', () => {
   let manager: {
     insert: ReturnType<typeof vi.fn<EntityManager['insert']>>;
     findOneByOrFail: ReturnType<typeof vi.fn>;
+    findOneBy: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn<EntityManager['delete']>>;
   };
   let lockForBoardChange: ReturnType<
     typeof vi.fn<UsersService['lockForBoardChange']>
   >;
   let nextPosition: ReturnType<typeof vi.fn<BoardOrderService['nextPosition']>>;
+  let closeGap: ReturnType<typeof vi.fn<BoardOrderService['closeGap']>>;
 
   beforeEach(async () => {
     findOneBy = vi
@@ -54,7 +57,10 @@ describe('ApplicationsService', () => {
     manager = {
       insert: vi.fn<EntityManager['insert']>(),
       findOneByOrFail: vi.fn().mockResolvedValue(buildApplication()),
+      findOneBy: vi.fn().mockResolvedValue(buildApplication()),
+      delete: vi.fn<EntityManager['delete']>(),
     };
+    closeGap = vi.fn<BoardOrderService['closeGap']>();
     lockForBoardChange = vi
       .fn<UsersService['lockForBoardChange']>()
       .mockResolvedValue(true);
@@ -72,7 +78,7 @@ describe('ApplicationsService', () => {
         ApplicationMapper,
         { provide: DataSource, useValue: { transaction } },
         { provide: UsersService, useValue: { lockForBoardChange } },
-        { provide: BoardOrderService, useValue: { nextPosition } },
+        { provide: BoardOrderService, useValue: { nextPosition, closeGap } },
         {
           provide: getRepositoryToken(Application),
           useValue: { findOneBy, update },
@@ -291,6 +297,62 @@ describe('ApplicationsService', () => {
       const change = service.update(OTHER_USER_ID, APPLICATION_ID, {});
 
       await expect(change).rejects.toThrow(ApplicationNotFoundException);
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes the application scoped by owner', async () => {
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      expect(manager.delete).toHaveBeenCalledWith(Application, {
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('closes the gap at the position of the deleted card in its column', async () => {
+      manager.findOneBy.mockResolvedValue(
+        buildApplication({
+          status: ApplicationStatus.SCREENING,
+          boardOrder: 2,
+        }),
+      );
+
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      expect(closeGap).toHaveBeenCalledWith(
+        manager,
+        USER_ID,
+        ApplicationStatus.SCREENING,
+        2,
+      );
+    });
+
+    it('takes the board lock before reading the application', async () => {
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      const [lockOrder] = lockForBoardChange.mock.invocationCallOrder;
+      const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
+      expect(lockOrder).toBeLessThan(readOrder);
+    });
+
+    it('throws ApplicationNotFoundException and changes nothing when the application is not owned', async () => {
+      manager.findOneBy.mockResolvedValue(null);
+
+      const remove = service.remove(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(remove).rejects.toThrow(ApplicationNotFoundException);
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(closeGap).not.toHaveBeenCalled();
+    });
+
+    it('throws ResourceNotFoundException when the account no longer exists', async () => {
+      lockForBoardChange.mockResolvedValue(false);
+
+      const remove = service.remove(USER_ID, APPLICATION_ID);
+
+      await expect(remove).rejects.toThrow(ResourceNotFoundException);
+      expect(manager.delete).not.toHaveBeenCalled();
     });
   });
 });

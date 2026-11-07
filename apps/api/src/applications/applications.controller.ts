@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -12,6 +13,7 @@ import {
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -93,5 +95,23 @@ export class ApplicationsController {
     @Body() dto: UpdateApplicationDto,
   ): Promise<ApplicationResponseDto> {
     return this.applications.update(user.userId, id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete an application',
+    description:
+      'Deletes the application and its status history. The cards below it in the same column ' +
+      'move up by one, so positions stay 0..n-1.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiNoContentResponse({ description: 'The application was deleted.' })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  remove(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    return this.applications.remove(user.userId, id);
   }
 }

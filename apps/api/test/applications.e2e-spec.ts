@@ -37,6 +37,8 @@ const MALFORMED_ID = 'not-a-uuid';
 const LONG_AGO = new Date('2020-01-01T00:00:00.000Z');
 /** Creates sent at once into one column in the concurrency test. */
 const CONCURRENT_CREATES = 5;
+/** One create and one delete sent at once into one column. */
+const CONCURRENT_CREATE_AND_DELETE = 2;
 /** A user id smuggled into the body; it must neither be accepted nor echoed. */
 const SMUGGLED_USER_ID = '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c';
 /** A script link smuggled into the body; it must neither be accepted nor echoed. */
@@ -102,6 +104,42 @@ describe('applications endpoints (e2e)', () => {
       .send(body);
   }
 
+  /** Sends `DELETE /applications/:id` as the given user. */
+  function remove(user: RegisteredUser, id: string): request.Test {
+    return request(app.getHttpServer())
+      .delete(`${APPLICATIONS_PATH}/${id}`)
+      .set('Authorization', `Bearer ${user.accessToken}`);
+  }
+
+  /**
+   * Creates `count` cards in one column of the user and returns their ids. The creates
+   * run one after another, so the ids come back in position order.
+   */
+  async function createColumn(
+    user: RegisteredUser,
+    count: number,
+    status = ApplicationStatus.WISHLIST,
+  ): Promise<string[]> {
+    const ids: string[] = [];
+    for (let index = 0; index < count; index += 1) {
+      // Sequential on purpose: each create must see the previous card.
+      ids.push(await createdId(user, { ...MINIMAL_BODY, status }));
+    }
+    return ids;
+  }
+
+  /** The cards of one column of the user as stored, ordered by position. */
+  async function storedColumn(
+    userId: string,
+    status = ApplicationStatus.WISHLIST,
+  ): Promise<{ id: string; boardOrder: number }[]> {
+    const rows = await app
+      .get(DataSource)
+      .getRepository(Application)
+      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
+    return rows.map(({ id, boardOrder }) => ({ id, boardOrder }));
+  }
+
   /** Creates an application through the API and returns its id. */
   async function createdId(
     user: RegisteredUser,
@@ -112,15 +150,15 @@ describe('applications endpoints (e2e)', () => {
   }
 
   /**
-   * Holds every board lock attempt until all concurrent creates have arrived, so they
-   * reach the lock together. The barrier sits before the real lock: placed after it,
+   * Holds every board lock attempt until `parties` concurrent requests have arrived, so
+   * they reach the lock together. The barrier sits before the real lock: placed after it,
    * the first request would hold the lock while waiting for the others, which cannot
    * get past the lock to arrive, and the test would deadlock.
    */
-  function holdBoardLocksUntilAllArrive(): void {
+  function holdBoardLocksUntilAllArrive(parties: number): void {
     const users = app.get(UsersService);
     const lockForBoardChange = users.lockForBoardChange.bind(users);
-    const barrier = new ArrivalBarrier(CONCURRENT_CREATES);
+    const barrier = new ArrivalBarrier(parties);
     vi.spyOn(users, 'lockForBoardChange').mockImplementation(
       async (manager, userId) => {
         await barrier.arrive();
@@ -275,7 +313,7 @@ describe('applications endpoints (e2e)', () => {
     });
 
     it('gives concurrent creates in one column distinct consecutive positions', async () => {
-      holdBoardLocksUntilAllArrive();
+      holdBoardLocksUntilAllArrive(CONCURRENT_CREATES);
 
       const responses = await Promise.all(
         Array.from({ length: CONCURRENT_CREATES }, () =>
@@ -448,6 +486,164 @@ describe('applications endpoints (e2e)', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+    });
+  });
+
+  describe('DELETE /applications/:id', () => {
+    it('deletes the application and returns 204 with an empty body', async () => {
+      const id = await createdId(owner);
+
+      const response = await remove(owner, id);
+
+      expect(response.status).toBe(204);
+      expect(response.text).toBe('');
+      expect((await get(owner, id)).status).toBe(404);
+    });
+
+    it('moves the cards below a deleted middle card up by one', async () => {
+      const [first, middle, last] = await createColumn(owner, 3);
+
+      await remove(owner, middle);
+
+      expect(await storedColumn(owner.userId)).toEqual([
+        { id: first, boardOrder: 0 },
+        { id: last, boardOrder: 1 },
+      ]);
+    });
+
+    it('leaves the other cards in place when the last card is deleted', async () => {
+      const [first, middle, last] = await createColumn(owner, 3);
+
+      await remove(owner, last);
+
+      expect(await storedColumn(owner.userId)).toEqual([
+        { id: first, boardOrder: 0 },
+        { id: middle, boardOrder: 1 },
+      ]);
+    });
+
+    it('moves every other card up when the first card is deleted', async () => {
+      const [first, middle, last] = await createColumn(owner, 3);
+
+      await remove(owner, first);
+
+      expect(await storedColumn(owner.userId)).toEqual([
+        { id: middle, boardOrder: 0 },
+        { id: last, boardOrder: 1 },
+      ]);
+    });
+
+    it('leaves other columns and other users untouched', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      const [first] = await createColumn(owner, 2);
+      const appliedColumn = await createColumn(
+        owner,
+        2,
+        ApplicationStatus.APPLIED,
+      );
+      const othersColumn = await createColumn(other, 2);
+
+      const response = await remove(owner, first);
+
+      // Renumbering another user's cards would collide with their own positions and
+      // fail the whole delete, so the status is part of this check.
+      expect(response.status).toBe(204);
+      expect(
+        await storedColumn(owner.userId, ApplicationStatus.APPLIED),
+      ).toEqual([
+        { id: appliedColumn[0], boardOrder: 0 },
+        { id: appliedColumn[1], boardOrder: 1 },
+      ]);
+      expect(await storedColumn(other.userId)).toEqual([
+        { id: othersColumn[0], boardOrder: 0 },
+        { id: othersColumn[1], boardOrder: 1 },
+      ]);
+    });
+
+    it('does not count moving up as an edit of the moved card', async () => {
+      const [first, second] = await createColumn(owner, 2);
+      await app
+        .get(DataSource)
+        .query('UPDATE "applications" SET "updated_at" = $1 WHERE "id" = $2', [
+          LONG_AGO,
+          second,
+        ]);
+
+      await remove(owner, first);
+
+      const moved = await get(owner, second);
+      expect(moved.body).toMatchObject({
+        boardOrder: 0,
+        updatedAt: LONG_AGO.toISOString(),
+      });
+    });
+
+    it('deletes the status history of the application', async () => {
+      const id = await createdId(owner);
+
+      await remove(owner, id);
+
+      const history = await app
+        .get(DataSource)
+        .getRepository(StatusHistoryEntry)
+        .countBy({ applicationId: id });
+      expect(history).toBe(0);
+    });
+
+    it('returns 404 for an application of another user and keeps it', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      const foreignId = await createdId(other);
+
+      const response = await remove(owner, foreignId);
+
+      expect(response.status).toBe(404);
+      expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
+      expect(await storedColumn(other.userId)).toEqual([
+        { id: foreignId, boardOrder: 0 },
+      ]);
+    });
+
+    it('returns 404 when the application was already deleted', async () => {
+      const id = await createdId(owner);
+      await remove(owner, id);
+
+      const response = await remove(owner, id);
+
+      expect(response.status).toBe(404);
+      expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
+    });
+
+    it('rejects a malformed id with 400', async () => {
+      const response = await remove(owner, MALFORMED_ID);
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+    });
+
+    it('rejects a request without an access token with 401', async () => {
+      const id = await createdId(owner);
+
+      const response = await request(app.getHttpServer()).delete(
+        `${APPLICATIONS_PATH}/${id}`,
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+    });
+
+    it('keeps positions dense when a create and a delete in one column run concurrently', async () => {
+      const [first] = await createColumn(owner, 3);
+      holdBoardLocksUntilAllArrive(CONCURRENT_CREATE_AND_DELETE);
+
+      const [created, deleted] = await Promise.all([
+        create(owner, MINIMAL_BODY),
+        remove(owner, first),
+      ]);
+
+      expect([created.status, deleted.status]).toEqual([201, 204]);
+      expect(
+        (await storedColumn(owner.userId)).map((card) => card.boardOrder),
+      ).toEqual([0, 1, 2]);
     });
   });
 });

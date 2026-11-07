@@ -142,8 +142,8 @@ Index on `(user_id, status, board_order)`.
 ### Endpoints (`/api/v1/applications`)
 
 - [x] `POST /` creates an application at the end of the chosen column (`wishlist` by default) and writes the first status history entry (`null → status`).
-- [ ] `GET /:id`, `PATCH /:id`, `DELETE /:id`. `PATCH` does not change the status; that happens only through `move` (phase 7).
-- [ ] Every query is scoped by `user_id`. A missing application and another user's application both return `404 application-not-found`.
+- [x] `GET /:id`, `PATCH /:id`, `DELETE /:id`. `PATCH` does not change the status; that happens only through `move` (phase 7).
+- [x] Every query is scoped by `user_id`. A missing application and another user's application both return `404 application-not-found`.
 
 ## 7. Kanban board, moving and status history
 

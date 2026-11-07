@@ -128,6 +128,34 @@ export class ApplicationsService {
     return this.findOne(userId, id);
   }
 
+  /**
+   * Deletes an application and closes the gap it leaves in its column, in one
+   * transaction under the user's board lock. Its status history is deleted with it
+   * (`ON DELETE CASCADE`).
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   * @throws ResourceNotFoundException when the user's account no longer exists.
+   */
+  async remove(userId: string, id: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockBoard(manager, userId);
+      const application = await manager.findOneBy(Application, { id, userId });
+      if (application === null) {
+        throw new ApplicationNotFoundException();
+      }
+      await manager.delete(Application, { id, userId });
+      await this.boardOrder.closeGap(
+        manager,
+        userId,
+        application.status,
+        application.boardOrder,
+      );
+    });
+    this.logger.log({ msg: 'application deleted', applicationId: id, userId });
+  }
+
   /** Loads an application of the user, or throws when it is missing or not owned. */
   private async findOwned(userId: string, id: string): Promise<Application> {
     const application = await this.applications.findOneBy({ id, userId });

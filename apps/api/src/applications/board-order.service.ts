@@ -38,4 +38,38 @@ export class BoardOrderService {
     // An aggregate without GROUP BY always returns one row; `0` only satisfies types.
     return row?.next ?? 0;
   }
+
+  /**
+   * Closes the hole left by a removed card: every card of the user's column below the
+   * removed position moves up by one, so positions stay dense (0..n-1).
+   *
+   * One multi-row `UPDATE` is enough: the unique position constraint is deferrable
+   * (`INITIALLY IMMEDIATE`), so PostgreSQL checks it at the end of the statement, not
+   * per row, and the shift never collides with itself. `updated_at` is kept as it is:
+   * a card moved up by another card's removal was not edited.
+   *
+   * @param manager - Entity manager of the running transaction; the caller holds the
+   *   board lock of the user.
+   * @param userId - Owner of the board; only this user's cards are renumbered.
+   * @param status - The column the card was removed from.
+   * @param removedPosition - `board_order` of the removed card.
+   */
+  async closeGap(
+    manager: EntityManager,
+    userId: string,
+    status: ApplicationStatus,
+    removedPosition: number,
+  ): Promise<void> {
+    await manager
+      .createQueryBuilder()
+      .update(Application)
+      .set({
+        boardOrder: () => '"board_order" - 1',
+        updatedAt: () => '"updated_at"',
+      })
+      .where('"user_id" = :userId', { userId })
+      .andWhere('"status" = :status', { status })
+      .andWhere('"board_order" > :removedPosition', { removedPosition })
+      .execute();
+  }
 }
