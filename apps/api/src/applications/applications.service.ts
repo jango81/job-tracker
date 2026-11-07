@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import { UsersService } from '@/users/users.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import { BoardOrderService } from './board-order.service.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
+import type { UpdateApplicationDto } from './dto/update-application.dto.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import type { ApplicationStatus } from './enums/application-status.enum.js';
+import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
 
 /**
@@ -24,6 +27,11 @@ export class ApplicationsService {
 
   constructor(
     private readonly dataSource: DataSource,
+    @InjectRepository(Application)
+    private readonly applications: Pick<
+      Repository<Application>,
+      'findOneBy' | 'update'
+    >,
     private readonly users: UsersService,
     private readonly boardOrder: BoardOrderService,
     private readonly mapper: ApplicationMapper,
@@ -69,6 +77,64 @@ export class ApplicationsService {
       status,
     });
     return this.mapper.toResponse(application);
+  }
+
+  /**
+   * Returns one application of the user. A missing application and another user's
+   * application give the same exception, so the response never reveals which it is.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @returns The application.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   */
+  async findOne(userId: string, id: string): Promise<ApplicationResponseDto> {
+    return this.mapper.toResponse(await this.findOwned(userId, id));
+  }
+
+  /**
+   * Changes the fields present in the body; omitted fields stay as they are and `null`
+   * clears a nullable field. Status and board position are never touched here (only a
+   * move changes them), and the write is a column-level `UPDATE` scoped by owner, so it
+   * cannot overwrite a concurrent move. `updated_at` is set by the update.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @param dto - Validated request body; an empty body changes nothing.
+   * @returns The application after the change.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   */
+  async update(
+    userId: string,
+    id: string,
+    dto: UpdateApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    const changes = this.mapper.toChanges(dto);
+    const fields = Object.keys(changes);
+    if (fields.length === 0) {
+      // TypeORM rejects an UPDATE without columns; an empty PATCH is a plain read.
+      return this.findOne(userId, id);
+    }
+    const result = await this.applications.update({ id, userId }, changes);
+    if (result.affected === 0) {
+      throw new ApplicationNotFoundException();
+    }
+    this.logger.log({
+      msg: 'application updated',
+      applicationId: id,
+      userId,
+      fields,
+    });
+    return this.findOne(userId, id);
+  }
+
+  /** Loads an application of the user, or throws when it is missing or not owned. */
+  private async findOwned(userId: string, id: string): Promise<Application> {
+    const application = await this.applications.findOneBy({ id, userId });
+    if (application === null) {
+      throw new ApplicationNotFoundException();
+    }
+    return application;
   }
 
   /**

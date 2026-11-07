@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
+import { Application } from '@/applications/entities/application.entity.js';
 import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
@@ -26,6 +27,14 @@ const VALIDATION_ERROR_TYPE =
   'https://job-tracker.example/errors/validation-error';
 const UNAUTHENTICATED_TYPE =
   'https://job-tracker.example/errors/unauthenticated';
+const APPLICATION_NOT_FOUND_TYPE =
+  'https://job-tracker.example/errors/application-not-found';
+/** A well-formed id that no application has. */
+const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
+/** A path segment that is not a UUID. */
+const MALFORMED_ID = 'not-a-uuid';
+/** A moment well before any test runs, written into `updated_at` before a PATCH. */
+const LONG_AGO = new Date('2020-01-01T00:00:00.000Z');
 /** Creates sent at once into one column in the concurrency test. */
 const CONCURRENT_CREATES = 5;
 /** A user id smuggled into the body; it must neither be accepted nor echoed. */
@@ -35,6 +44,17 @@ const SCRIPT_URL = 'javascript:alert(document.cookie)';
 
 /** The smallest valid create body. */
 const MINIMAL_BODY = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
+
+/** A problem document without its per-request members, for comparing two responses. */
+function withoutOccurrence(
+  body: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(body).filter(
+      ([key]) => key !== 'instance' && key !== 'requestId',
+    ),
+  );
+}
 
 describe('applications endpoints (e2e)', () => {
   let app: NestExpressApplication;
@@ -65,6 +85,30 @@ describe('applications endpoints (e2e)', () => {
       .post(APPLICATIONS_PATH)
       .set('Authorization', `Bearer ${user.accessToken}`)
       .send(body);
+  }
+
+  /** Sends `GET /applications/:id` as the given user. */
+  function get(user: RegisteredUser, id: string): request.Test {
+    return request(app.getHttpServer())
+      .get(`${APPLICATIONS_PATH}/${id}`)
+      .set('Authorization', `Bearer ${user.accessToken}`);
+  }
+
+  /** Sends `PATCH /applications/:id` as the given user. */
+  function patch(user: RegisteredUser, id: string, body: object): request.Test {
+    return request(app.getHttpServer())
+      .patch(`${APPLICATIONS_PATH}/${id}`)
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .send(body);
+  }
+
+  /** Creates an application through the API and returns its id. */
+  async function createdId(
+    user: RegisteredUser,
+    body: object = MINIMAL_BODY,
+  ): Promise<string> {
+    const response = await create(user, body);
+    return String(response.body.id);
   }
 
   /**
@@ -247,6 +291,163 @@ describe('applications endpoints (e2e)', () => {
           .map((response) => Number(response.body.boardOrder))
           .toSorted((a, b) => a - b),
       ).toEqual([0, 1, 2, 3, 4]);
+    });
+  });
+
+  describe('GET /applications/:id', () => {
+    it('returns the application of the caller', async () => {
+      const created = await create(owner, {
+        ...MINIMAL_BODY,
+        vacancyUrl: APPLICATION_VACANCY_URL,
+      });
+
+      const response = await get(owner, String(created.body.id));
+
+      expect(response.status).toBe(200);
+      expect(response.body).toStrictEqual(created.body);
+    });
+
+    it('returns 404 for an application of another user, the same as for a missing one', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      const foreignId = await createdId(other);
+
+      const foreign = await get(owner, foreignId);
+
+      const missing = await get(owner, MISSING_APPLICATION_ID);
+      expect(foreign.status).toBe(404);
+      expect(foreign.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
+      expect(withoutOccurrence(foreign.body)).toStrictEqual(
+        withoutOccurrence(missing.body),
+      );
+    });
+
+    it('rejects a malformed id with 400', async () => {
+      const response = await get(owner, MALFORMED_ID);
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+    });
+
+    it('rejects a request without an access token with 401', async () => {
+      const id = await createdId(owner);
+
+      const response = await request(app.getHttpServer()).get(
+        `${APPLICATIONS_PATH}/${id}`,
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+    });
+  });
+
+  describe('PATCH /applications/:id', () => {
+    it('changes the fields in the body and keeps the others', async () => {
+      const id = await createdId(owner, {
+        ...MINIMAL_BODY,
+        notes: 'First call went well.',
+      });
+
+      const response = await patch(owner, id, {
+        company: 'Globex',
+        nextStepAt: '2026-12-01T09:30:00Z',
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        id,
+        company: 'Globex',
+        role: APPLICATION_ROLE,
+        nextStepAt: '2026-12-01T09:30:00.000Z',
+        notes: 'First call went well.',
+        status: ApplicationStatus.WISHLIST,
+        boardOrder: 0,
+      });
+    });
+
+    it('moves updatedAt forward', async () => {
+      const id = await createdId(owner);
+      await app
+        .get(DataSource)
+        .query('UPDATE "applications" SET "updated_at" = $1 WHERE "id" = $2', [
+          LONG_AGO,
+          id,
+        ]);
+
+      const response = await patch(owner, id, { role: 'Staff Engineer' });
+
+      expect(
+        new Date(String(response.body.updatedAt)).getTime(),
+      ).toBeGreaterThan(LONG_AGO.getTime());
+    });
+
+    it('clears notes when null is sent', async () => {
+      const id = await createdId(owner, {
+        ...MINIMAL_BODY,
+        notes: 'Old note.',
+      });
+
+      const response = await patch(owner, id, { notes: null });
+
+      expect(response.status).toBe(200);
+      expect(response.body.notes).toBeNull();
+    });
+
+    it('returns the application unchanged for an empty body', async () => {
+      const created = await create(owner, MINIMAL_BODY);
+
+      const response = await patch(owner, String(created.body.id), {});
+
+      expect(response.status).toBe(200);
+      expect(response.body).toStrictEqual(created.body);
+    });
+
+    it.each([
+      ['company', { company: null }],
+      ['status', { status: ApplicationStatus.OFFER }],
+      ['boardOrder', { boardOrder: 3 }],
+    ])('rejects %s in the body with 400', async (field, body) => {
+      const id = await createdId(owner);
+
+      const response = await patch(owner, id, body);
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+      expect(response.body.errors).toContainEqual(
+        expect.objectContaining({ pointer: `#/${field}` }),
+      );
+    });
+
+    it('returns 404 for an application of another user and leaves it unchanged', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      const foreignId = await createdId(other);
+
+      const response = await patch(owner, foreignId, { company: 'Hijacked' });
+
+      expect(response.status).toBe(404);
+      expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
+      const stored = await app
+        .get(DataSource)
+        .getRepository(Application)
+        .findOneByOrFail({ id: foreignId });
+      expect(stored.company).toBe(APPLICATION_COMPANY);
+    });
+
+    it('rejects a malformed id with 400', async () => {
+      const response = await patch(owner, MALFORMED_ID, { company: 'Globex' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+    });
+
+    it('rejects a request without an access token with 401', async () => {
+      const id = await createdId(owner);
+
+      const response = await request(app.getHttpServer())
+        .patch(`${APPLICATIONS_PATH}/${id}`)
+        .send({ company: 'Globex' });
+
+      expect(response.status).toBe(401);
+      expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
     });
   });
 });
