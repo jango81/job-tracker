@@ -1,0 +1,41 @@
+import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+import { Application } from './entities/application.entity.js';
+import type { ApplicationStatus } from './enums/application-status.enum.js';
+
+/** Raw row of the next position query. */
+interface NextPositionRow {
+  next: number;
+}
+
+/**
+ * Positions of cards inside a board column (`board_order`, dense from 0). Every method
+ * runs inside the caller's transaction, after `UsersService.lockForBoardChange`, so
+ * concurrent board writes of one user never see the same positions.
+ */
+@Injectable()
+export class BoardOrderService {
+  /**
+   * Returns the position after the last card of a column: `0` for an empty column.
+   *
+   * @param manager - Entity manager of the running transaction; the caller holds the
+   *   board lock of the user.
+   * @param userId - Owner of the board.
+   * @param status - The column.
+   * @returns The `board_order` for a card appended to the column.
+   */
+  async nextPosition(
+    manager: EntityManager,
+    userId: string,
+    status: ApplicationStatus,
+  ): Promise<number> {
+    const row = await manager
+      .createQueryBuilder(Application, 'application')
+      .select('COALESCE(MAX(application.boardOrder) + 1, 0)', 'next')
+      .where('application.userId = :userId', { userId })
+      .andWhere('application.status = :status', { status })
+      .getRawOne<NextPositionRow>();
+    // An aggregate without GROUP BY always returns one row; `0` only satisfies types.
+    return row?.next ?? 0;
+  }
+}
