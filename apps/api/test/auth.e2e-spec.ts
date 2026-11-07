@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource, type Repository } from 'typeorm';
+import { Session } from '@/auth/entities/session.entity.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
+import { ArrivalBarrier } from './utils/arrival-barrier.js';
 import { readRefreshCookie, refreshCookieHeader } from './utils/auth-cookie.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
@@ -18,8 +22,15 @@ const ACCESS_TTL_SECONDS = 900;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** Refresh requests sent at once with the same token in the race test. */
+const CONCURRENT_REFRESHES = 2;
 const UNAUTHENTICATED_TYPE =
   'https://job-tracker.example/errors/unauthenticated';
+
+/** SHA-256 hex digest, the form in which the sessions table stores refresh tokens. */
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
 
 /** A problem document without its per-request id, for comparing two responses. */
 function withoutRequestId(
@@ -80,6 +91,21 @@ describe('auth endpoints (e2e)', () => {
       accessToken: String(response.body.accessToken),
       refreshToken: cookie.value,
     };
+  }
+
+  /**
+   * Holds every session lookup until both requests have read the session, so both
+   * pass the lookup and race on the conditional rotation UPDATE in PostgreSQL.
+   */
+  function holdLookupsUntilBothArrive(): void {
+    const sessions = app.get<Repository<Session>>(getRepositoryToken(Session));
+    const findOneBy = sessions.findOneBy.bind(sessions);
+    const barrier = new ArrivalBarrier(CONCURRENT_REFRESHES);
+    vi.spyOn(sessions, 'findOneBy').mockImplementation(async (where) => {
+      const session = await findOneBy(where);
+      await barrier.arrive();
+      return session;
+    });
   }
 
   it('completes the session lifecycle: register, me, refresh, logout', async () => {
@@ -183,9 +209,7 @@ describe('auth endpoints (e2e)', () => {
       const response = await register();
 
       const refreshToken = readRefreshCookie(response)?.value ?? '';
-      const refreshTokenHash = createHash('sha256')
-        .update(refreshToken)
-        .digest('hex');
+      const refreshTokenHash = sha256Hex(refreshToken);
       expect(response.text).not.toMatch(/passwordHash|\$argon2/);
       expect(response.text).not.toContain(refreshToken);
       expect(response.text).not.toContain(refreshTokenHash);
@@ -236,6 +260,38 @@ describe('auth endpoints (e2e)', () => {
       const response = await refresh('unknown-refresh-token');
 
       expect(response.status).toBe(401);
+    });
+
+    describe('with two concurrent requests for the same token', () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it('lets exactly one refresh win and stores the hash of its new token', async () => {
+        const { refreshToken } = await registerSession();
+        holdLookupsUntilBothArrive();
+
+        const responses = await Promise.all([
+          refresh(refreshToken),
+          refresh(refreshToken),
+        ]);
+
+        const winner = responses.find((response) => response.status === 200);
+        const winningToken = readRefreshCookie(winner ?? responses[0])?.value;
+        const sessions = await app
+          .get(DataSource)
+          .getRepository(Session)
+          .find();
+        const statuses = responses.map((response) => response.status);
+        expect(statuses.toSorted((left, right) => left - right)).toEqual([
+          200, 401,
+        ]);
+        expect(winningToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(sessions).toHaveLength(1);
+        expect(sessions[0].refreshTokenHash).toBe(
+          sha256Hex(winningToken ?? ''),
+        );
+      });
     });
   });
 
