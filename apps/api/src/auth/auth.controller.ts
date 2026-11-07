@@ -40,7 +40,7 @@ import { RegisterDto } from './dto/register.dto.js';
 import type { ClientInfo } from './interfaces/client-info.interface.js';
 import type { IssuedSession } from './interfaces/issued-session.interface.js';
 import { AccessTokenResponseMapper } from './mappers/access-token-response.mapper.js';
-import { RefreshTokenCookie } from './refresh-token-cookie.js';
+import { RefreshTokenCookie } from './refresh-token-cookie.service.js';
 
 /** Documents the refresh token cookie set by register, login and refresh. */
 const SET_COOKIE_HEADER = {
@@ -75,7 +75,7 @@ export class AuthController {
     type: AccessTokenResponseDto,
     headers: SET_COOKIE_HEADER,
   })
-  @ApiProblemResponses(400, 409, 429)
+  @ApiProblemResponses(400, 409, 429, 503)
   async register(
     @Body() dto: RegisterDto,
     @Client() client: ClientInfo,
@@ -94,7 +94,7 @@ export class AuthController {
       'Opens a session. An unknown email and a wrong password return the same 401, with the same timing.',
   })
   @ApiOkResponse({ type: AccessTokenResponseDto, headers: SET_COOKIE_HEADER })
-  @ApiProblemResponses(400, 401, 429)
+  @ApiProblemResponses(400, 401, 429, 503)
   async login(
     @Body() dto: LoginDto,
     @Client() client: ClientInfo,
@@ -115,7 +115,7 @@ export class AuthController {
       'The old refresh token stops working. The session end does not move.',
   })
   @ApiOkResponse({ type: AccessTokenResponseDto, headers: SET_COOKIE_HEADER })
-  @ApiProblemResponses(401, 429)
+  @ApiProblemResponses(401, 429, 503)
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -137,7 +137,7 @@ export class AuthController {
       'The access token stays valid until it expires.',
   })
   @ApiNoContentResponse({ description: 'Logged out; the cookie is cleared.' })
-  @ApiProblemResponses(429)
+  @ApiProblemResponses(429, 503)
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -150,7 +150,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the current user' })
   @ApiOkResponse({ type: UserResponseDto })
-  @ApiProblemResponses(401, 429)
+  @ApiProblemResponses(401, 429, 503)
   me(@CurrentUser() user: AuthenticatedUser): Promise<UserResponseDto> {
     return this.auth.getCurrentUser(user.userId);
   }

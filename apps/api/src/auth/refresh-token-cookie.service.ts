@@ -5,10 +5,7 @@ import {
   API_VERSION,
   REFRESH_TOKEN_COOKIE,
 } from '@/common/constants.js';
-import { AUTH_ROUTE } from './auth.constants.js';
-
-/** Milliseconds per second; cookie lifetimes are whole seconds. */
-const MS_PER_SECOND = 1000;
+import { AUTH_ROUTE, MS_PER_SECOND } from './auth.constants.js';
 
 /**
  * Reads, sets and clears the refresh token cookie.

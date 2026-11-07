@@ -12,8 +12,8 @@ import { Session } from './entities/session.entity.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { JwtConfigFactory } from './jwt-config.factory.js';
 import { AccessTokenResponseMapper } from './mappers/access-token-response.mapper.js';
-import { PasswordHasher } from './password-hasher.js';
-import { RefreshTokenCookie } from './refresh-token-cookie.js';
+import { PasswordHasher } from './password-hasher.service.js';
+import { RefreshTokenCookie } from './refresh-token-cookie.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 

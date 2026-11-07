@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { RefreshTokenCookie } from './refresh-token-cookie.js';
+import { RefreshTokenCookie } from './refresh-token-cookie.service.js';
 
 const TOKEN = 'refresh-token-value';
 const NOW = new Date('2026-03-01T12:00:00.000Z');

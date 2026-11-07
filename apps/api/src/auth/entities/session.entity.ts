@@ -16,7 +16,11 @@ import {
 @Unique('UQ_sessions_refresh_token_hash', ['refreshTokenHash'])
 @Index('IDX_sessions_user_id', ['userId'])
 export class Session {
-  /** Session id; carried as `sid` in access tokens. */
+  /**
+   * Session id; carried as `sid` in access tokens. Assigned by the app (`randomUUID`
+   * in `AuthService`) so the id is known before the insert; the database default
+   * `gen_random_uuid()` is only a fallback.
+   */
   @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'PK_sessions' })
   id: string;
 

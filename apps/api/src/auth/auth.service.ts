@@ -8,7 +8,7 @@ import type { UserResponseDto } from '@/users/dto/user-response.dto.js';
 import { UserMapper } from '@/users/mappers/user.mapper.js';
 import { UsersService } from '@/users/users.service.js';
 import { AccessTokenService } from './access-token.service.js';
-import { USER_AGENT_MAX_LENGTH } from './auth.constants.js';
+import { MS_PER_SECOND, USER_AGENT_MAX_LENGTH } from './auth.constants.js';
 import { Session } from './entities/session.entity.js';
 import { AuthFailureReason } from './enums/auth-failure-reason.enum.js';
 import { EmailAlreadyRegisteredException } from './exceptions/email-already-registered.exception.js';
@@ -18,11 +18,8 @@ import { InvalidRefreshTokenException } from './exceptions/invalid-refresh-token
 import type { ClientInfo } from './interfaces/client-info.interface.js';
 import type { Credentials } from './interfaces/credentials.interface.js';
 import type { IssuedSession } from './interfaces/issued-session.interface.js';
-import { PasswordHasher } from './password-hasher.js';
+import { PasswordHasher } from './password-hasher.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
-
-/** Milliseconds per second, for session lifetimes configured in seconds. */
-const MS_PER_SECOND = 1000;
 
 /**
  * Registration, login, refresh token rotation, logout and the current user.

@@ -72,7 +72,7 @@ Issued by `AccessTokenService.issue` (`apps/api/src/auth/access-token.service.ts
 
 ## Refresh token cookie
 
-Created by `RefreshTokenService` (`apps/api/src/auth/refresh-token.service.ts`) and written by `RefreshTokenCookie` (`apps/api/src/auth/refresh-token-cookie.ts`).
+Created by `RefreshTokenService` (`apps/api/src/auth/refresh-token.service.ts`) and written by `RefreshTokenCookie` (`apps/api/src/auth/refresh-token-cookie.service.ts`).
 
 - The token is 32 random bytes as base64url. Only its SHA-256 hash is stored (`sessions.refresh_token_hash`, unique), and the presented token is compared with `timingSafeEqual`.
 - The cookie:
@@ -174,7 +174,7 @@ sequenceDiagram
     Note over B,A: The access token stays valid until exp; the client discards it
 ```
 
-The full lifecycle is covered by the e2e test `completes the session lifecycle: register, me, refresh, logout` in `apps/api/test/auth.e2e-spec.ts`.
+The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`completes a smoke run of the session flow: register, me, refresh, logout`) plus focused tests per step, such as replaying a refresh token after rotation and refreshing after logout.
 
 ## Global authentication guard
 

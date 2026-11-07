@@ -3,6 +3,7 @@ import { validateEnv } from '@/config/env.validation.js';
 import { buildTypeOrmOptions } from '@/database/typeorm.options.js';
 import { E2E_POSTGRES_DB } from '../setup/e2e.constants.js';
 import { MigrationLoader } from './migration-loader.js';
+import { SilentTypeOrmLogger } from './silent-typeorm.logger.js';
 
 /** Table of applied migrations; it is not part of the application schema. */
 const MIGRATIONS_TABLE = 'migrations';
@@ -32,6 +33,8 @@ export class SchemaMigrator {
       ...buildTypeOrmOptions(env),
       entities: [],
       migrations: await this.loader.load(),
+      logging: false,
+      logger: new SilentTypeOrmLogger(),
     });
     await this.dataSource.initialize();
   }

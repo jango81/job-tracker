@@ -26,6 +26,9 @@ export const ACCESS_TOKEN_ISSUER = 'job-tracker-api';
  */
 export const ACCESS_TOKEN_AUDIENCE = 'job-tracker-api:access';
 
+/** Milliseconds per second; session and cookie lifetimes are configured in seconds. */
+export const MS_PER_SECOND = 1000;
+
 /** Random bytes in a refresh token (256 bits of entropy). */
 export const REFRESH_TOKEN_BYTES = 32;
 

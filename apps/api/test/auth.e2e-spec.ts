@@ -121,30 +121,28 @@ describe('auth endpoints (e2e)', () => {
     });
   }
 
-  it('completes the session lifecycle: register, me, refresh, logout', async () => {
-    // Arrange
+  /** Rotates a refresh token and returns the new one from the cookie. */
+  async function rotate(refreshToken: string): Promise<string> {
+    const response = await refresh(refreshToken);
+    const cookie = readRefreshCookie(response);
+    if (cookie === undefined) {
+      throw new Error('refresh did not set the refresh token cookie');
+    }
+    return cookie.value;
+  }
+
+  it('completes a smoke run of the session flow: register, me, refresh, logout', async () => {
     const { accessToken, refreshToken } = await registerSession();
 
-    // Act
     const me = await request(app.getHttpServer())
       .get(`${AUTH_PATH}/me`)
       .set('Authorization', `Bearer ${accessToken}`);
     const refreshed = await refresh(refreshToken);
-    const rotatedToken = readRefreshCookie(refreshed)?.value;
-    const replayed = await refresh(refreshToken);
-    const loggedOut = await logout(rotatedToken);
-    const afterLogout = await refresh(rotatedToken);
+    const loggedOut = await logout(readRefreshCookie(refreshed)?.value ?? '');
 
-    // Assert
     expect(me.status).toBe(200);
-    expect(me.body.email).toBe(EMAIL);
     expect(refreshed.status).toBe(200);
-    expect(rotatedToken).toBeDefined();
-    expect(rotatedToken).not.toBe(refreshToken);
-    expect(replayed.status).toBe(401);
     expect(loggedOut.status).toBe(204);
-    expect(readRefreshCookie(loggedOut)?.value).toBe('');
-    expect(afterLogout.status).toBe(401);
   });
 
   describe('POST /register', () => {
@@ -271,6 +269,33 @@ describe('auth endpoints (e2e)', () => {
       const response = await refresh('unknown-refresh-token');
 
       expect(response.status).toBe(401);
+    });
+
+    it('sets a new refresh token that differs from the presented one', async () => {
+      const { refreshToken } = await registerSession();
+
+      const rotatedToken = await rotate(refreshToken);
+
+      expect(rotatedToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(rotatedToken).not.toBe(refreshToken);
+    });
+
+    it('returns 401 when a refresh token is replayed after rotation', async () => {
+      const { refreshToken } = await registerSession();
+      await rotate(refreshToken);
+
+      const response = await refresh(refreshToken);
+
+      expect(response.status).toBe(401);
+    });
+
+    it('keeps the rotated refresh token usable', async () => {
+      const { refreshToken } = await registerSession();
+      const rotatedToken = await rotate(refreshToken);
+
+      const response = await refresh(rotatedToken);
+
+      expect(response.status).toBe(200);
     });
 
     describe('with two concurrent requests for the same token', () => {

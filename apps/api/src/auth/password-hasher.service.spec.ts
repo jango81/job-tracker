@@ -1,6 +1,6 @@
 import { ARGON2_OPTIONS } from './auth.constants.js';
 import type { PasswordHashingOptions } from './interfaces/password-hashing-options.interface.js';
-import { PasswordHasher } from './password-hasher.js';
+import { PasswordHasher } from './password-hasher.service.js';
 
 /** Low cost so the tests run in milliseconds; production uses ARGON2_OPTIONS. */
 const TEST_OPTIONS: PasswordHashingOptions = {

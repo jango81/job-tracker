@@ -6,6 +6,7 @@ import {
 } from '@/config/env.validation.js';
 import { buildTypeOrmOptions } from '@/database/typeorm.options.js';
 import { MigrationLoader } from '../utils/migration-loader.js';
+import { SilentTypeOrmLogger } from '../utils/silent-typeorm.logger.js';
 import { E2E_POSTGRES_DB, POSTGRES_MAINTENANCE_DB } from './e2e.constants.js';
 
 /** A database name that is safe to put into `CREATE DATABASE` after quoting. */
@@ -51,6 +52,8 @@ class E2eDatabaseProvisioner {
       }),
       entities: [],
       migrations: [],
+      logging: false,
+      logger: new SilentTypeOrmLogger(),
     });
     await maintenance.initialize();
     try {
@@ -72,6 +75,8 @@ class E2eDatabaseProvisioner {
       ...buildTypeOrmOptions(this.connection),
       entities: [],
       migrations: await this.migrations.load(),
+      logging: false,
+      logger: new SilentTypeOrmLogger(),
     });
     await dataSource.initialize();
     try {

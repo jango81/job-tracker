@@ -36,7 +36,7 @@ import { InvalidAccessTokenException } from './exceptions/invalid-access-token.e
 import { InvalidCredentialsException } from './exceptions/invalid-credentials.exception.js';
 import { InvalidRefreshTokenException } from './exceptions/invalid-refresh-token.exception.js';
 import { JwtConfigFactory } from './jwt-config.factory.js';
-import { PasswordHasher } from './password-hasher.js';
+import { PasswordHasher } from './password-hasher.service.js';
 import { RefreshTokenService } from './refresh-token.service.js';
 
 const PASSWORD = 'correct horse battery staple';
