@@ -40,10 +40,25 @@ jobs:
     name: Unit and e2e tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # The api e2e tests mock the database and Redis and run with a hardcoded test
-    # env (see apps/api/vitest.config.e2e.ts), so no service containers are needed.
-    # Add Postgres and Redis service containers here when the e2e tests start
-    # using a real database.
+    # The api e2e tests run against a real PostgreSQL and Redis (see
+    # apps/api/vitest.config.e2e.ts). Images and digests match docker-compose.yml.
+    # The credentials below are throwaway test-only values for these ephemeral
+    # containers, not secrets; they must be at least 16 characters long.
+    services:
+      postgres:
+        image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: e2e-postgres-password-16+
+        ports:
+          - 5432:5432
+        options: >-
+          --security-opt no-new-privileges:true
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 5s
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +71,37 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      # Redis is started here instead of as a service container: services cannot
+      # override the container command, and redis:7.4 has no env variable for a
+      # password, so --requirepass would be impossible. Same image, digest and
+      # hardening as docker-compose.yml.
+      - name: Start Redis
+        env:
+          REDIS_IMAGE: redis:7.4.12-alpine3.21@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+          REDIS_PASSWORD: e2e-redis-password-16+
+        run: |
+          docker run --detach --name redis \
+            --publish 127.0.0.1:6379:6379 \
+            --user redis --cap-drop ALL --security-opt no-new-privileges:true \
+            --env REDIS_PASSWORD \
+            --health-cmd 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG' \
+            --health-interval 2s --health-timeout 5s --health-retries 15 \
+            "$REDIS_IMAGE" sh -c 'exec redis-server --requirepass "$REDIS_PASSWORD"'
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' redis)"
+            if [ "$status" = healthy ]; then exit 0; fi
+            if [ "$status" = unhealthy ]; then break; fi
+            sleep 2
+          done
+          echo "Redis did not become healthy (status: $status)" >&2
+          docker logs redis >&2
+          exit 1
+
       - name: API e2e tests
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: e2e-postgres-password-16+
+          REDIS_PASSWORD: e2e-redis-password-16+
         run: pnpm --filter @job-tracker/api test:e2e
 
   build:
