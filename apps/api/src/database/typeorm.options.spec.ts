@@ -22,6 +22,18 @@ describe('buildTypeOrmOptions', () => {
     expect(options.migrationsRun).toBe(false);
   });
 
+  it('never installs PostgreSQL extensions on connect', () => {
+    const options = buildTypeOrmOptions(DATABASE_ENV);
+
+    expect(options.installExtensions).toBe(false);
+  });
+
+  it('generates uuid columns with the built-in gen_random_uuid()', () => {
+    const options = buildTypeOrmOptions(DATABASE_ENV);
+
+    expect(options.uuidExtension).toBe('pgcrypto');
+  });
+
   it('passes host, port, username, password and database as separate fields', () => {
     const options = buildTypeOrmOptions(DATABASE_ENV);
 

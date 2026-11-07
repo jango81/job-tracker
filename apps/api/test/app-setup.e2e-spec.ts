@@ -11,6 +11,7 @@ import {
   SWAGGER_PATH,
 } from '@/common/constants.js';
 import { createTestApp } from './utils/create-test-app.js';
+import { Public } from '@/common/decorators/public.decorator.js';
 
 const FIXTURE_ROUTE = 'test-fixtures';
 const ECHO_PATH = `/${API_PREFIX}/v${API_VERSION}/${FIXTURE_ROUTE}/echo`;
@@ -31,6 +32,7 @@ class EchoDto {
 }
 
 /** Fixture endpoint that reflects the validated body and the runtime type of `count`. */
+@Public()
 @Controller({ path: FIXTURE_ROUTE, version: API_VERSION })
 class EchoController {
   @Post('echo')

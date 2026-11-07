@@ -19,9 +19,9 @@ The roadmap is also the progress tracker:
 | 0   | Skeleton                                | `chore/api-skeleton`             | ✅   |
 | 1   | Docker (db, api, redis)                 | `chore/docker-setup`             | ✅   |
 | 2   | Makefile                                | `chore/makefile`                 | ✅   |
-| 3   | GitHub Actions                          | `chore/ci`                       | ⬜   |
-| 4   | Error handling                          | `feature/problem-details-errors` | ⬜   |
-| 5   | Authentication                          | `feature/authentication`         | ⬜   |
+| 3   | GitHub Actions                          | `chore/ci`                       | ✅   |
+| 4   | Error handling                          | `feature/problem-details-errors` | ✅   |
+| 5   | Authentication                          | `feature/authentication`         | ✅   |
 | 6   | Applications CRUD                       | `feature/applications-crud`      | ⬜   |
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ⬜   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ⬜   |
@@ -65,7 +65,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `chore/ci`. Workflow 4: `devops-engineer`, then `security-reviewer`.
 
-- [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. Service containers (Postgres, Redis with a password; `POSTGRES_PASSWORD` and `REDIS_PASSWORD` must be at least 16 characters) are intentionally omitted for now because the e2e tests use no real database; add them when the e2e tests start using one.
+- [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. The api e2e tests run against a Postgres service container and a password-protected Redis container started in a step (service containers cannot set `--requirepass`), both pinned to the same digests as `docker-compose.yml`; their test-only `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are at least 16 characters.
 - [x] Least-privilege `permissions: contents: read`; actions pinned to full commit SHAs with a version comment.
 - [x] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
 - [ ] Frontend jobs are added together with the frontend plan.
@@ -80,7 +80,8 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] Postgres error mapping: `23505` (unique violation) becomes `conflict`, connection errors become `service-unavailable`.
 - [x] A `ProblemDetails` Swagger schema and reusable error response decorators.
 - [x] Tests: unit tests for the filter and mapper (every exception kind and catalog entry), e2e tests for the types reachable today (`validation-error`, `resource-not-found`, `payload-too-large`, `internal-error`).
-- [ ] E2E tests for the remaining catalog types (`unauthenticated`, `forbidden`, `application-not-found`, `conflict`, `rate-limited`, `service-unavailable`) once the modules that raise them exist.
+- [x] E2E tests for `unauthenticated`, `conflict` and `rate-limited` (added with authentication).
+- [ ] E2E tests for `forbidden`, `application-not-found` and `service-unavailable` once the modules that raise them exist.
 
 ## 5. Authentication
 
@@ -88,30 +89,30 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### Data model
 
-- [ ] `users`: `id uuid`, `email` (unique, stored lowercase), `password_hash` (argon2id), `created_at`, `updated_at`.
-- [ ] `sessions`: `id uuid`, `user_id` (FK, `ON DELETE CASCADE`), `refresh_token_hash` (unique index), `expires_at`, `created_at`, `last_used_at`, `user_agent`, `ip`.
+- [x] `users`: `id uuid`, `email` (unique, stored lowercase), `password_hash` (argon2id), `created_at`, `updated_at`.
+- [x] `sessions`: `id uuid`, `user_id` (FK, `ON DELETE CASCADE`), `refresh_token_hash` (unique index), `expires_at`, `created_at`, `last_used_at`, `user_agent`, `ip`.
 
 ### Tokens
 
-- [ ] **Access token:** a short-lived JWT (~15 minutes) with `sub = userId` and `sid = sessionId`, sent in `Authorization: Bearer`.
-- [ ] **Refresh token:** not a JWT. 32 random bytes encoded as base64url. The `sessions` table stores its **SHA-256** hash only. For a high-entropy token this is enough, and unlike bcrypt or argon2 it lets us look up the session by an index. Comparison is constant-time.
-- [ ] The refresh token travels in a cookie: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript cannot read it.
-- [ ] **Rotation:** every refresh issues a new refresh token and overwrites the hash in the same session. The old token stops working immediately.
+- [x] **Access token:** a short-lived JWT (~15 minutes) with `sub = userId` and `sid = sessionId`, sent in `Authorization: Bearer`.
+- [x] **Refresh token:** not a JWT. 32 random bytes encoded as base64url. The `sessions` table stores its **SHA-256** hash only. For a high-entropy token this is enough, and unlike bcrypt or argon2 it lets us look up the session by an index. Comparison is constant-time.
+- [x] The refresh token travels in a cookie: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript cannot read it.
+- [x] **Rotation:** every refresh issues a new refresh token and overwrites the hash in the same session. The old token stops working immediately.
 
 ### Endpoints (`/api/v1/auth`)
 
 | Done | Method | Path        | Behavior                                                                                                                          |
 | ---- | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| ⬜   | POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
-| ⬜   | POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
-| ⬜   | POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
-| ⬜   | POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
-| ⬜   | GET    | `/me`       | Returns the current user                                                                                                          |
+| ✅   | POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
+| ✅   | POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
+| ✅   | POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
+| ✅   | POST   | `/logout`   | Public, reads the refresh cookie. Deletes that session and always clears the cookie (204)                                         |
+| ✅   | GET    | `/me`       | Returns the current user                                                                                                          |
 
-- [ ] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
-- [ ] **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
-- [ ] Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
-- [ ] Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.
+- [x] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
+- [x] **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
+- [x] Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
+- [x] Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.
 
 ## 6. Applications CRUD
 
@@ -203,4 +204,9 @@ Index on `(user_id, status, board_order)`.
 - Next step reminders (BullMQ on the same Redis).
 - Password change and reset, email verification.
 - Listing and revoking active sessions, refresh token reuse detection.
+- A `TRUST_PROXY` setting, so rate limits and stored session IPs use the client address behind a reverse proxy (today the socket address is used).
+- A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
+- Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
+- **Reminder:** when refresh token reuse detection or expired-session cleanup is implemented, first move session persistence (creating, rotating and deleting `sessions` rows) out of `AuthService` into a `SessionsService`, so `AuthService` only orchestrates. It already has 9 dependencies.
+- License inventory: `pause@0.0.1`, a transitive dependency of `passport`, declares no license.
 - Deployment, AI vacancy matching, interview prep.

@@ -1,18 +1,25 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { QueryFailedError } from 'typeorm';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { ErrorType } from './enums/error-type.enum.js';
+import { DependencyUnavailableException } from './generic/dependency-unavailable.exception.js';
+import { RateLimitedException } from './generic/rate-limited.exception.js';
 import { ResourceConflictException } from './generic/resource-conflict.exception.js';
 import { ResourceNotFoundException } from './generic/resource-not-found.exception.js';
 import { RequestValidationException } from './generic/request-validation.exception.js';
 import type { MappedRequest } from './interfaces/mapped-request.interface.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
+
+const RETRY_AFTER_SECONDS = 42;
 
 const REQUEST: MappedRequest = {
   originalUrl: '/api/v1/applications/42?token=abc',
@@ -201,5 +208,61 @@ describe('ProblemDetailsMapper.map', () => {
     const problem = mapper.map(upstream, REQUEST);
 
     expect(problem.status).toBe(500);
+  });
+
+  it('maps a rate-limited exception to rate-limited with retryAfterSeconds', () => {
+    const exception = new RateLimitedException(RETRY_AFTER_SECONDS);
+
+    const problem = mapper.map(exception, REQUEST);
+
+    expect(problem).toEqual({
+      type: 'https://errors.test/errors/rate-limited',
+      title: 'Too many requests',
+      status: 429,
+      detail: 'Too many requests. Try again later.',
+      instance: '/api/v1/applications/42',
+      requestId: 'request-1',
+      retryAfterSeconds: RETRY_AFTER_SECONDS,
+    });
+  });
+
+  it('maps a 429 HttpException to rate-limited without retryAfterSeconds', () => {
+    const exception = new HttpException(
+      'ThrottlerException: Too Many Requests',
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+
+    const problem = mapper.map(exception, REQUEST);
+
+    expect(problem.type).toBe('https://errors.test/errors/rate-limited');
+    expect(problem).not.toHaveProperty('retryAfterSeconds');
+  });
+
+  it('maps a Nest UnauthorizedException to unauthenticated with the default detail', () => {
+    const problem = mapper.map(
+      new UnauthorizedException('jwt malformed'),
+      REQUEST,
+    );
+
+    expect(problem).toMatchObject({
+      type: 'https://errors.test/errors/unauthenticated',
+      status: 401,
+      detail: 'Authentication is required.',
+    });
+  });
+
+  it('maps a dependency-unavailable exception to service-unavailable without its cause', () => {
+    const exception = new DependencyUnavailableException(undefined, {
+      cause: new Error('connect ECONNREFUSED 10.0.0.5:6379'),
+    });
+
+    const problem = mapper.map(exception, REQUEST);
+
+    expect(problem).toMatchObject({
+      type: 'https://errors.test/errors/service-unavailable',
+      status: 503,
+      detail: 'A required service is temporarily unavailable.',
+    });
+    expect(JSON.stringify(problem)).not.toContain('ECONNREFUSED');
   });
 });

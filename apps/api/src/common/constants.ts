@@ -35,6 +35,13 @@ export const REQUEST_ID_HEADER = 'X-Request-Id';
 export const SWAGGER_PATH = `${API_PREFIX}/docs`;
 
 // ---------------------------------------------------------------------------
+// Authentication
+// ---------------------------------------------------------------------------
+
+/** Name of the HttpOnly cookie that carries the refresh token. */
+export const REFRESH_TOKEN_COOKIE = 'refresh_token';
+
+// ---------------------------------------------------------------------------
 // Database
 // ---------------------------------------------------------------------------
 

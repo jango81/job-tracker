@@ -173,6 +173,38 @@ describe('PostgresErrorInspector', () => {
     });
   });
 
+  describe('isUniqueViolationOf', () => {
+    it('is true for a unique violation of the named constraint', () => {
+      const error = new QueryFailedError(
+        'INSERT',
+        [],
+        buildError({ code: '23505', constraint: 'UQ_users_email' }),
+      );
+
+      expect(inspector.isUniqueViolationOf(error, 'UQ_users_email')).toBe(true);
+    });
+
+    it('is false for a unique violation of another constraint', () => {
+      const error = new QueryFailedError(
+        'INSERT',
+        [],
+        buildError({ code: '23505', constraint: 'PK_users' }),
+      );
+
+      expect(inspector.isUniqueViolationOf(error, 'UQ_users_email')).toBe(
+        false,
+      );
+    });
+
+    it('is false for another SQLSTATE on the named constraint', () => {
+      const error = buildError({ code: '23514', constraint: 'UQ_users_email' });
+
+      expect(inspector.isUniqueViolationOf(error, 'UQ_users_email')).toBe(
+        false,
+      );
+    });
+  });
+
   describe('locationOf', () => {
     it('picks table, column and constraint names', () => {
       const error = buildError({

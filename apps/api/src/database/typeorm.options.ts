@@ -8,7 +8,10 @@ import { TypeOrmPinoLogger } from './typeorm.logger.js';
  * Builds the TypeORM options shared by the Nest app and the TypeORM CLI.
  *
  * Paths point at compiled `.js` files, so both the app and the CLI run against `dist/`.
- * Schema changes go through migrations only: `synchronize` and `migrationsRun` stay off.
+ * Schema changes go through migrations only: `synchronize` and `migrationsRun` stay off,
+ * and TypeORM never runs `CREATE EXTENSION` on connect (`installExtensions: false`).
+ * Generated uuid columns use the built-in `gen_random_uuid()` (PostgreSQL 13+), which
+ * TypeORM selects with `uuidExtension: 'pgcrypto'`; no extension is needed.
  * TypeORM's built-in console logging is disabled because it prints SQL with its
  * parameters; `TypeOrmPinoLogger` logs failures without them. Idle pool errors go
  * through the same logger instead of TypeORM's default handler, which prints the raw
@@ -40,6 +43,8 @@ export function buildTypeOrmOptions(
     database: env.POSTGRES_DB,
     synchronize: false,
     migrationsRun: false,
+    installExtensions: false,
+    uuidExtension: 'pgcrypto',
     entities: [join(import.meta.dirname, '..', '**', '*.entity.js')],
     migrations: [join(import.meta.dirname, 'migrations', '*.js')],
     logging: false,

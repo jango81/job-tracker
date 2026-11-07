@@ -13,12 +13,14 @@ import {
   Max,
   Min,
   MinLength,
+  Validate,
   validateSync,
   type ValidationError,
 } from 'class-validator';
 import { LOG_LEVELS } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { LogLevel } from '@/common/types.js';
+import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;
@@ -116,6 +118,15 @@ export class EnvironmentVariables {
   @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   REDIS_PASSWORD: string;
 
+  /**
+   * Redis logical database index (0-15). Lets several environments, such as
+   * development and e2e tests, share one Redis server without mixing keys.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  REDIS_DB: number = 0;
+
   /** Secret used to sign JWT access tokens. At least 32 characters. */
   @IsString()
   @MinLength(32)
@@ -136,7 +147,9 @@ export class EnvironmentVariables {
   /**
    * Allowed browser origins for CORS. Read from a comma-separated string,
    * for example `http://localhost:5173,https://app.example.com`.
-   * Each entry is a scheme and host without a path; `*` is not allowed.
+   * Each entry is a scheme and host without a path; `*` is not allowed. In production
+   * every entry must use `https://`, except loopback origins (`http://localhost` or
+   * `http://127.0.0.1`, any port).
    */
   @Transform(({ obj }: { obj: Record<string, unknown> }) =>
     toTrimmedList(obj['CORS_ORIGIN']),
@@ -148,6 +161,7 @@ export class EnvironmentVariables {
     message:
       'each value in CORS_ORIGIN must be an origin like https://host[:port] without a path',
   })
+  @Validate(ProductionHttpsOriginsValidator)
   CORS_ORIGIN: string[];
 
   /**

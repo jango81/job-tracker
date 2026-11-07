@@ -9,4 +9,6 @@ export interface ProblemDetails {
   instance: string;
   requestId: string;
   errors?: FieldProblem[];
+  /** Whole seconds until a retry is allowed; mirrors the `Retry-After` header. */
+  retryAfterSeconds?: number;
 }

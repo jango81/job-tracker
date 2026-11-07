@@ -1,0 +1,68 @@
+# Testing the API
+
+Last updated: 2026-11-07
+
+How the API tests are organized and what they need to run. Entry points: `apps/api/vitest.config.e2e.ts` (e2e configuration) and `apps/api/test/setup/global-setup.ts` (e2e database provisioning).
+
+## Test types
+
+| Type | Files                            | Command                                                       | Needs                |
+| ---- | -------------------------------- | ------------------------------------------------------------- | -------------------- |
+| Unit | `apps/api/src/**/*.spec.ts`      | `pnpm test` (all workspaces) or `make test`                   | nothing              |
+| E2E  | `apps/api/test/**/*.e2e-spec.ts` | `make test-e2e`, or `pnpm --filter @job-tracker/api test:e2e` | PostgreSQL and Redis |
+
+Unit tests mock their collaborators. E2E tests boot the real Nest app with the production HTTP pipeline (`configureApp` from `apps/api/src/app.setup.ts`, through `apps/api/test/utils/create-test-app.ts`) and run against a **real PostgreSQL and Redis**.
+
+## Running the e2e tests locally
+
+1. Create `apps/api/.env` from `apps/api/.env.example` and fill in the empty secrets.
+2. Run:
+
+   ```sh
+   make test-e2e
+   ```
+
+   This target first runs `make infra`, which starts only the `postgres` and `redis` containers (`docker compose --env-file apps/api/.env up -d --wait postgres redis`), and then `pnpm --filter @job-tracker/api test:e2e`.
+
+   If PostgreSQL and Redis are already running (for example after `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
+
+The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
+
+## E2E environment
+
+`apps/api/vitest.config.e2e.ts` builds the test environment:
+
+- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from CI-style fallbacks. Locally this means the tests use the same credentials as `make infra`.
+- **Everything else is fixed**, so the tests behave the same everywhere: `NODE_ENV=test`, `LOG_LEVEL=silent`, a test `JWT_ACCESS_SECRET`, `CORS_ORIGIN=http://allowed.test`, and the two isolated databases below.
+
+### Isolated databases
+
+The e2e tests never touch development data on the same servers (constants in `apps/api/test/setup/e2e.constants.ts`):
+
+| Store      | E2E target                                     | Development default           |
+| ---------- | ---------------------------------------------- | ----------------------------- |
+| PostgreSQL | database `job_tracker_e2e` (`E2E_POSTGRES_DB`) | `POSTGRES_DB` (`job_tracker`) |
+| Redis      | logical database `1` (`E2E_REDIS_DB`)          | `REDIS_DB` (`0`)              |
+
+`REDIS_DB` is a regular API setting (integer 0 to 15, default `0`, see `apps/api/.env.example`). It selects the Redis logical database of the shared client, so several environments can share one Redis server without mixing keys.
+
+### Lifecycle
+
+1. **Global setup** (`apps/api/test/setup/global-setup.ts`) runs once before all suites. It connects to the `postgres` maintenance database, creates `job_tracker_e2e` if it does not exist, and applies every migration from its TypeScript source (`MigrationLoader` in `apps/api/test/utils/migration-loader.ts`). It refuses to provision any database other than `job_tracker_e2e`. The PostgreSQL user therefore needs permission to create databases; the user created by the official `postgres` image has it.
+2. **Before each test**, suites that use stored data (for example `auth.e2e-spec.ts`) call `TestInfrastructure.reset()` (`apps/api/test/utils/test-infrastructure.ts`): it truncates every entity table and runs `FLUSHDB` on the Redis test database. Its constructor throws unless the app is connected to `job_tracker_e2e` and Redis db `1`, so a misconfigured environment cannot wipe development data.
+3. **No file parallelism:** the suites share one database and one Redis database, so `fileParallelism` is `false`.
+
+Test data builders live in `apps/api/test/builders/` (`user.builder.ts`, `session.builder.ts`); refresh cookie helpers in `apps/api/test/utils/auth-cookie.ts`.
+
+## CI
+
+The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`:
+
+- **PostgreSQL** runs as a job service container (same image and digest as `docker-compose.yml`), with throwaway test-only credentials.
+- **Redis** is started with `docker run` in a step before the e2e tests, because a service container cannot override the command and Redis needs `--requirepass`. Same image, digest and hardening as `docker-compose.yml`.
+- The e2e step passes the matching `POSTGRES_USER`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`; there is no `.env` file in CI, so the remaining connection settings use the fallbacks from `vitest.config.e2e.ts`.
+
+## Related docs
+
+- [authentication.md](./authentication.md): the auth flow covered by `apps/api/test/auth.e2e-spec.ts`, `auth-guard.e2e-spec.ts` and `throttling.e2e-spec.ts`.
+- [errors.md](./errors.md#testing): what the e2e tests check about the error format.
