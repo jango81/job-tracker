@@ -1,10 +1,17 @@
 import { Transform } from 'class-transformer';
+import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 
 /**
- * Trims and lowercases an email before validation, so `A@X.io` and ` a@x.io ` are the
- * same account. Non-string values are left as they are for the validators to reject.
+ * class-transformer runs decorators outside Nest's DI container, so the decorator
+ * holds its own instance of the stateless normalizer.
+ */
+const emailNormalizer = new EmailNormalizer();
+
+/**
+ * Normalizes an email before validation (see `EmailNormalizer`). Non-string values
+ * are left as they are for the validators to reject.
  */
 export const NormalizeEmail = (): PropertyDecorator =>
   Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
+    typeof value === 'string' ? emailNormalizer.normalize(value) : value,
   );

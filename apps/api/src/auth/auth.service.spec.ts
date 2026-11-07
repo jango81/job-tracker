@@ -10,6 +10,7 @@ import {
   type EntityManager,
   type Repository,
 } from 'typeorm';
+import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import { User } from '@/users/entities/user.entity.js';
@@ -111,6 +112,7 @@ describe('AuthService', () => {
         AuthService,
         UsersService,
         UserMapper,
+        EmailNormalizer,
         PasswordHasher,
         AccessTokenService,
         {

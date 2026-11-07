@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
+import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 import { User } from './entities/user.entity.js';
 
 /**
@@ -13,17 +14,18 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly users: Pick<Repository<User>, 'findOneBy'>,
+    private readonly emailNormalizer: EmailNormalizer,
   ) {}
 
   /**
-   * Brings an email into its stored form. Emails are stored lowercase (the database
-   * enforces it), so two spellings of one address are one account.
+   * Brings an email into its stored form (see `EmailNormalizer`), so two spellings
+   * of one address are one account.
    *
    * @param email - Email as entered by the user.
    * @returns The trimmed, lowercase email.
    */
   normalizeEmail(email: string): string {
-    return email.trim().toLowerCase();
+    return this.emailNormalizer.normalize(email);
   }
 
   /**

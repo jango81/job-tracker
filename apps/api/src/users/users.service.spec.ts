@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 import {
   buildUser,
   USER_EMAIL,
@@ -13,7 +14,7 @@ describe('UsersService', () => {
 
   beforeEach(() => {
     findOneBy = vi.fn<Repository<User>['findOneBy']>().mockResolvedValue(null);
-    service = new UsersService({ findOneBy });
+    service = new UsersService({ findOneBy }, new EmailNormalizer());
   });
 
   describe('findById', () => {

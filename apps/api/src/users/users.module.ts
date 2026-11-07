@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 import { User } from './entities/user.entity.js';
 import { UserMapper } from './mappers/user.mapper.js';
 import { UsersService } from './users.service.js';
@@ -7,7 +8,7 @@ import { UsersService } from './users.service.js';
 /** User accounts: the `users` table, lookups and the public user DTO. */
 @Module({
   imports: [TypeOrmModule.forFeature([User])],
-  providers: [UsersService, UserMapper],
+  providers: [UsersService, UserMapper, EmailNormalizer],
   exports: [UsersService, UserMapper],
 })
 export class UsersModule {}
