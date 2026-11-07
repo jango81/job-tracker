@@ -19,9 +19,9 @@ The roadmap is also the progress tracker:
 | 0   | Skeleton                                | `chore/api-skeleton`             | ✅   |
 | 1   | Docker (db, api, redis)                 | `chore/docker-setup`             | ✅   |
 | 2   | Makefile                                | `chore/makefile`                 | ✅   |
-| 3   | GitHub Actions                          | `chore/ci`                       | ⬜   |
-| 4   | Error handling                          | `feature/problem-details-errors` | ⬜   |
-| 5   | Authentication                          | `feature/authentication`         | ⬜   |
+| 3   | GitHub Actions                          | `chore/ci`                       | ✅   |
+| 4   | Error handling                          | `feature/problem-details-errors` | ✅   |
+| 5   | Authentication                          | `feature/authentication`         | ✅   |
 | 6   | Applications CRUD                       | `feature/applications-crud`      | ⬜   |
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ⬜   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ⬜   |
