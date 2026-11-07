@@ -13,3 +13,9 @@ export const ARGON2_OPTIONS: PasswordHashingOptions = {
   timeCost: 2,
   parallelism: 1,
 };
+
+/** Signing algorithm of access tokens; verification accepts this one only. */
+export const ACCESS_TOKEN_ALGORITHM = 'HS256';
+
+/** Random bytes in a refresh token (256 bits of entropy). */
+export const REFRESH_TOKEN_BYTES = 32;
