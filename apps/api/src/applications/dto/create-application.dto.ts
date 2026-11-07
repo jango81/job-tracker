@@ -62,7 +62,14 @@ export class CreateApplicationDto {
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   role: string;
 
-  /** Link to the vacancy: an absolute `http` or `https` URL, at most 2048 characters. */
+  /**
+   * Link to the vacancy: an absolute `http` or `https` URL, at most 2048 characters.
+   * Credentials (`user:pass@host`, `user@host`) are rejected, so a link cannot pose as
+   * another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such
+   * as `127.0.0.1` or `169.254.169.254` are accepted on purpose: the API never fetches
+   * the link. Any future server-side fetch must block private, loopback and link-local
+   * addresses.
+   */
   @ApiPropertyOptional({
     type: String,
     format: 'uri',
@@ -75,7 +82,11 @@ export class CreateApplicationDto {
   @IsString()
   @MaxLength(VACANCY_URL_MAX_LENGTH)
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
-  @IsUrl({ protocols: VACANCY_URL_PROTOCOLS, require_protocol: true })
+  @IsUrl({
+    protocols: VACANCY_URL_PROTOCOLS,
+    require_protocol: true,
+    disallow_auth: true,
+  })
   vacancyUrl?: string | null;
 
   /**

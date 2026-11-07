@@ -169,10 +169,22 @@ describe('CreateApplicationDto', () => {
     'ftp://files.example.com/vacancy.pdf',
     'jobs.example.com/backend-developer',
     'not a url',
+    'https://user:pass@example.com',
+    'https://user@example.com',
+    'https://linkedin.com@evil.com',
   ])('rejects the vacancy link %s', async (vacancyUrl) => {
     const body = { ...MINIMAL_BODY, vacancyUrl };
 
     expect(await invalidProperties(body)).toEqual(['vacancyUrl']);
+  });
+
+  it.each([
+    'https://jobs.example.com:8443/vacancy?id=42&ref=board#apply',
+    'https://jobs.example.com/apply?email=hr@example.com',
+  ])('accepts the vacancy link %s', async (vacancyUrl) => {
+    const body = { ...MINIMAL_BODY, vacancyUrl };
+
+    expect(await invalidProperties(body)).toEqual([]);
   });
 
   it('accepts an http vacancy link', async () => {
