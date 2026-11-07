@@ -57,7 +57,7 @@ format: ## Format the code with Prettier
 test: ## Run the unit tests
 	pnpm test
 
-test-e2e: ## Run the api e2e tests (they need no running database)
+test-e2e: infra ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
 
 migrate: infra ## Apply pending migrations
