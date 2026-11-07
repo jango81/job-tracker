@@ -80,7 +80,8 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] Postgres error mapping: `23505` (unique violation) becomes `conflict`, connection errors become `service-unavailable`.
 - [x] A `ProblemDetails` Swagger schema and reusable error response decorators.
 - [x] Tests: unit tests for the filter and mapper (every exception kind and catalog entry), e2e tests for the types reachable today (`validation-error`, `resource-not-found`, `payload-too-large`, `internal-error`).
-- [ ] E2E tests for the remaining catalog types (`unauthenticated`, `forbidden`, `application-not-found`, `conflict`, `rate-limited`, `service-unavailable`) once the modules that raise them exist.
+- [x] E2E tests for `unauthenticated`, `conflict` and `rate-limited` (added with authentication).
+- [ ] E2E tests for `forbidden`, `application-not-found` and `service-unavailable` once the modules that raise them exist.
 
 ## 5. Authentication
 
@@ -93,25 +94,25 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### Tokens
 
-- [ ] **Access token:** a short-lived JWT (~15 minutes) with `sub = userId` and `sid = sessionId`, sent in `Authorization: Bearer`.
-- [ ] **Refresh token:** not a JWT. 32 random bytes encoded as base64url. The `sessions` table stores its **SHA-256** hash only. For a high-entropy token this is enough, and unlike bcrypt or argon2 it lets us look up the session by an index. Comparison is constant-time.
-- [ ] The refresh token travels in a cookie: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript cannot read it.
-- [ ] **Rotation:** every refresh issues a new refresh token and overwrites the hash in the same session. The old token stops working immediately.
+- [x] **Access token:** a short-lived JWT (~15 minutes) with `sub = userId` and `sid = sessionId`, sent in `Authorization: Bearer`.
+- [x] **Refresh token:** not a JWT. 32 random bytes encoded as base64url. The `sessions` table stores its **SHA-256** hash only. For a high-entropy token this is enough, and unlike bcrypt or argon2 it lets us look up the session by an index. Comparison is constant-time.
+- [x] The refresh token travels in a cookie: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`. JavaScript cannot read it.
+- [x] **Rotation:** every refresh issues a new refresh token and overwrites the hash in the same session. The old token stops working immediately.
 
 ### Endpoints (`/api/v1/auth`)
 
 | Done | Method | Path        | Behavior                                                                                                                          |
 | ---- | ------ | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| ⬜   | POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
-| ⬜   | POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
-| ⬜   | POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
-| ⬜   | POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
-| ⬜   | GET    | `/me`       | Returns the current user                                                                                                          |
+| ✅   | POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
+| ✅   | POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
+| ✅   | POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
+| ✅   | POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
+| ✅   | GET    | `/me`       | Returns the current user                                                                                                          |
 
 - [x] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
-- [ ] **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
-- [ ] Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
-- [ ] Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.
+- [x] **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
+- [x] Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
+- [x] Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.
 
 ## 6. Applications CRUD
 
@@ -203,4 +204,7 @@ Index on `(user_id, status, board_order)`.
 - Next step reminders (BullMQ on the same Redis).
 - Password change and reset, email verification.
 - Listing and revoking active sessions, refresh token reuse detection.
+- A `TRUST_PROXY` setting, so rate limits and stored session IPs use the client address behind a reverse proxy (today the socket address is used).
+- A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
+- Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
 - Deployment, AI vacancy matching, interview prep.

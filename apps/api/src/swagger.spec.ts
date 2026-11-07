@@ -59,7 +59,7 @@ describe('setupSwagger', () => {
 
       expect(response.body.components.securitySchemes).toEqual({
         bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-        cookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
+        refresh_token: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
       });
     });
   });

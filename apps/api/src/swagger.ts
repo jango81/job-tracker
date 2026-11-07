@@ -30,9 +30,14 @@ export function setupSwagger(
     .setTitle('Job Tracker API')
     .setDescription('REST API of the Job Tracker kanban board.')
     .setVersion(API_VERSION)
-    // Access token in `Authorization: Bearer`, refresh token in an HttpOnly cookie.
+    // Access token in `Authorization: Bearer`, refresh token in an HttpOnly cookie. The
+    // cookie scheme is named after the cookie, as referenced by `@ApiCookieAuth`.
     .addBearerAuth()
-    .addCookieAuth(REFRESH_TOKEN_COOKIE)
+    .addCookieAuth(
+      REFRESH_TOKEN_COOKIE,
+      { type: 'apiKey' },
+      REFRESH_TOKEN_COOKIE,
+    )
     .build();
 
   SwaggerModule.setup(SWAGGER_PATH, app, () =>

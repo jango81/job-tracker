@@ -103,6 +103,18 @@ The base URI is configured with `ERROR_TYPE_BASE_URL` (default `https://job-trac
 
 Add a specific type (for example `invalid-status-transition`) only when a client needs to react to it differently from the generic type for that status. Otherwise reuse the generic one.
 
+## Authentication errors
+
+The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog types:
+
+- **`unauthenticated` (401)** is one generic problem for every authentication failure, so a response never says which check failed:
+  - a missing, malformed, expired or wrongly signed access token, or one with invalid claims (detail `Authentication is required.`);
+  - a failed login (detail `Invalid email or password.`). An unknown email and a wrong password return the same body, and the same argon2 work runs in both cases, so the timing does not reveal whether the account exists;
+  - a missing, unknown, already rotated or expired refresh token. After a failed refresh the client must log in again.
+- **`conflict` (409)** on registration with an email that already has an account. The detail is the generic `The email address cannot be registered.` and never echoes the email. Answering 409 still tells the caller that the email is registered: a deliberate trade-off between usability (a clear message on the sign-up form) and user enumeration. It is limited by the strict registration rate limit and documented in the OpenAPI description of `POST /auth/register`.
+- **`rate-limited` (429)** with `Retry-After` and `retryAfterSeconds`. Limits per client IP: login and registration 5 per minute, refresh 10 per minute, every other route 100 per minute. Counters live in Redis.
+- **`service-unavailable` (503)** when Redis, the rate limit store, fails: rate limiting fails closed instead of letting requests through unlimited. `GET /api/v1/health` is not rate limited, so it still answers.
+
 ## Implementation (Nest.js)
 
 One global exception filter produces every problem document, so controllers and services only throw.

@@ -1,6 +1,7 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import {
@@ -27,6 +28,8 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
  * size-limited JSON parser registered here is the only one and Nest does not add its
  * defaults (which include a urlencoded parser).
  *
+ * Cookies are parsed for the refresh token cookie of the auth endpoints.
+ *
  * Swagger UI and the OpenAPI document are served in `development` only (see `setupSwagger`).
  *
  * @param app - The Nest Express application, before `init()` / `listen()`.
@@ -46,6 +49,9 @@ export function configureApp(app: NestExpressApplication): void {
     maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
   });
   app.useBodyParser('json', { limit: BODY_SIZE_LIMIT });
+  // Unsigned cookies: the only cookie is the refresh token, which is random and
+  // checked against its stored hash, so a signature would add nothing.
+  app.use(cookieParser());
   app.setGlobalPrefix(API_PREFIX);
   app.enableVersioning({
     type: VersioningType.URI,

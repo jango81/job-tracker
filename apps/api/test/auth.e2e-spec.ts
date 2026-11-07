@@ -1,0 +1,286 @@
+import { createHash } from 'node:crypto';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { API_PREFIX, API_VERSION } from '@/common/constants.js';
+import { readRefreshCookie, refreshCookieHeader } from './utils/auth-cookie.js';
+import { createTestApp } from './utils/create-test-app.js';
+import { TestInfrastructure } from './utils/test-infrastructure.js';
+
+const AUTH_PATH = `/${API_PREFIX}/v${API_VERSION}/auth`;
+const EMAIL = 'jane.doe@example.com';
+const PASSWORD = 'correct horse battery staple';
+const WRONG_PASSWORD = 'correct horse battery stapler';
+const UNKNOWN_EMAIL = 'nobody@example.com';
+/** Default REFRESH_TOKEN_TTL_SECONDS (30 days). */
+const REFRESH_TTL_SECONDS = '2592000';
+/** Default JWT_ACCESS_TTL_SECONDS (15 minutes). */
+const ACCESS_TTL_SECONDS = 900;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const UNAUTHENTICATED_TYPE =
+  'https://job-tracker.example/errors/unauthenticated';
+
+/** A problem document without its per-request id, for comparing two responses. */
+function withoutRequestId(
+  body: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(body).filter(([key]) => key !== 'requestId'),
+  );
+}
+
+describe('auth endpoints (e2e)', () => {
+  let app: NestExpressApplication;
+  let infrastructure: TestInfrastructure;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    infrastructure = new TestInfrastructure(app);
+  });
+
+  beforeEach(async () => {
+    await infrastructure.reset();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  function register(email = EMAIL, password = PASSWORD): request.Test {
+    return request(app.getHttpServer())
+      .post(`${AUTH_PATH}/register`)
+      .send({ email, password });
+  }
+
+  function login(email = EMAIL, password = PASSWORD): request.Test {
+    return request(app.getHttpServer())
+      .post(`${AUTH_PATH}/login`)
+      .send({ email, password });
+  }
+
+  function refresh(token?: string): request.Test {
+    const call = request(app.getHttpServer()).post(`${AUTH_PATH}/refresh`);
+    return token === undefined
+      ? call
+      : call.set('Cookie', refreshCookieHeader(token));
+  }
+
+  /** Registers the default user and returns its access and refresh tokens. */
+  async function registerSession(): Promise<{
+    accessToken: string;
+    refreshToken: string;
+  }> {
+    const response = await register();
+    const cookie = readRefreshCookie(response);
+    if (cookie === undefined) {
+      throw new Error('register did not set the refresh token cookie');
+    }
+    return {
+      accessToken: String(response.body.accessToken),
+      refreshToken: cookie.value,
+    };
+  }
+
+  it('completes the session lifecycle: register, me, refresh, logout', async () => {
+    // Arrange
+    const { accessToken, refreshToken } = await registerSession();
+
+    // Act
+    const me = await request(app.getHttpServer())
+      .get(`${AUTH_PATH}/me`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    const refreshed = await refresh(refreshToken);
+    const rotatedToken = readRefreshCookie(refreshed)?.value;
+    const replayed = await refresh(refreshToken);
+    const logout = await request(app.getHttpServer())
+      .post(`${AUTH_PATH}/logout`)
+      .set('Authorization', `Bearer ${String(refreshed.body.accessToken)}`);
+    const afterLogout = await refresh(rotatedToken);
+
+    // Assert
+    expect(me.status).toBe(200);
+    expect(me.body.email).toBe(EMAIL);
+    expect(refreshed.status).toBe(200);
+    expect(rotatedToken).toBeDefined();
+    expect(rotatedToken).not.toBe(refreshToken);
+    expect(replayed.status).toBe(401);
+    expect(logout.status).toBe(204);
+    expect(readRefreshCookie(logout)?.value).toBe('');
+    expect(afterLogout.status).toBe(401);
+  });
+
+  describe('POST /register', () => {
+    it('returns 201 with a Bearer access token', async () => {
+      const response = await register();
+
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({
+        accessToken: expect.any(String),
+        tokenType: 'Bearer',
+        expiresIn: ACCESS_TTL_SECONDS,
+      });
+    });
+
+    it('sets the refresh token cookie with the exact security attributes', async () => {
+      const response = await register();
+
+      const cookie = readRefreshCookie(response);
+      expect(cookie?.value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(Object.fromEntries(cookie?.attributes ?? [])).toEqual({
+        'max-age': REFRESH_TTL_SECONDS,
+        path: '/api/v1/auth',
+        expires: expect.any(String),
+        httponly: '',
+        secure: '',
+        samesite: 'Strict',
+      });
+    });
+
+    it('stores the email in lowercase, so a differently cased login succeeds', async () => {
+      await register('Jane.Doe@Example.COM');
+
+      const response = await login('jane.doe@example.com');
+
+      expect(response.status).toBe(200);
+    });
+
+    it('returns 409 conflict with a generic detail for a taken email', async () => {
+      await register();
+
+      const response = await register('JANE.DOE@example.com');
+
+      expect(response.status).toBe(409);
+      expect(response.body.detail).toBe(
+        'The email address cannot be registered.',
+      );
+      expect(response.text).not.toContain(EMAIL);
+    });
+
+    it.each([
+      ['7 characters', 'a'.repeat(7), 400],
+      ['8 characters', 'a'.repeat(8), 201],
+      ['128 characters', 'a'.repeat(128), 201],
+      ['129 characters', 'a'.repeat(129), 400],
+    ])('answers a password of %s with %i', async (_label, password, status) => {
+      const response = await register(EMAIL, password);
+
+      expect(response.status).toBe(status);
+    });
+
+    it('rejects unknown fields with validation-error', async () => {
+      const response = await request(app.getHttpServer())
+        .post(`${AUTH_PATH}/register`)
+        .send({ email: EMAIL, password: PASSWORD, role: 'admin' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.errors).toEqual([
+        { pointer: '#/role', detail: 'Unknown field.' },
+      ]);
+    });
+
+    it('never returns the password hash or the refresh token in the body', async () => {
+      const response = await register();
+
+      const refreshToken = readRefreshCookie(response)?.value ?? '';
+      const refreshTokenHash = createHash('sha256')
+        .update(refreshToken)
+        .digest('hex');
+      expect(response.text).not.toMatch(/passwordHash|\$argon2/);
+      expect(response.text).not.toContain(refreshToken);
+      expect(response.text).not.toContain(refreshTokenHash);
+    });
+  });
+
+  describe('POST /login', () => {
+    it('returns 200 with an access token and a new refresh token cookie', async () => {
+      await register();
+
+      const response = await login();
+
+      expect(response.status).toBe(200);
+      expect(response.body.tokenType).toBe('Bearer');
+      expect(readRefreshCookie(response)?.value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    });
+
+    it('answers an unknown email and a wrong password identically', async () => {
+      await register();
+      const unknownEmail = await login(UNKNOWN_EMAIL, PASSWORD);
+
+      const wrongPassword = await login(EMAIL, WRONG_PASSWORD);
+
+      expect(wrongPassword.status).toBe(401);
+      expect(unknownEmail.status).toBe(401);
+      expect(withoutRequestId(wrongPassword.body)).toEqual(
+        withoutRequestId(unknownEmail.body),
+      );
+      expect(withoutRequestId(wrongPassword.body)).toEqual({
+        type: UNAUTHENTICATED_TYPE,
+        title: 'Authentication required',
+        status: 401,
+        detail: 'Invalid email or password.',
+        instance: '/api/v1/auth/login',
+      });
+    });
+  });
+
+  describe('POST /refresh', () => {
+    it('returns 401 without the refresh token cookie', async () => {
+      const response = await refresh();
+
+      expect(response.status).toBe(401);
+      expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+    });
+
+    it('returns 401 for an unknown refresh token', async () => {
+      const response = await refresh('unknown-refresh-token');
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('GET /me', () => {
+    it('returns the current user without credentials', async () => {
+      const { accessToken } = await registerSession();
+
+      const response = await request(app.getHttpServer())
+        .get(`${AUTH_PATH}/me`)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        id: expect.stringMatching(UUID_PATTERN),
+        email: EMAIL,
+        createdAt: expect.stringMatching(ISO_DATE_PATTERN),
+      });
+    });
+
+    it('returns 401 without an access token', async () => {
+      const response = await request(app.getHttpServer()).get(
+        `${AUTH_PATH}/me`,
+      );
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('POST /logout', () => {
+    it('clears the cookie with the same path and flags', async () => {
+      const { accessToken } = await registerSession();
+
+      const response = await request(app.getHttpServer())
+        .post(`${AUTH_PATH}/logout`)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      const cookie = readRefreshCookie(response);
+      expect(response.status).toBe(204);
+      expect(Object.fromEntries(cookie?.attributes ?? [])).toEqual({
+        path: '/api/v1/auth',
+        expires: 'Thu, 01 Jan 1970 00:00:00 GMT',
+        httponly: '',
+        secure: '',
+        samesite: 'Strict',
+      });
+    });
+  });
+});
