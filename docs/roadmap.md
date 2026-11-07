@@ -81,7 +81,8 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] A `ProblemDetails` Swagger schema and reusable error response decorators.
 - [x] Tests: unit tests for the filter and mapper (every exception kind and catalog entry), e2e tests for the types reachable today (`validation-error`, `resource-not-found`, `payload-too-large`, `internal-error`).
 - [x] E2E tests for `unauthenticated`, `conflict` and `rate-limited` (added with authentication).
-- [ ] E2E tests for `forbidden`, `application-not-found` and `service-unavailable` once the modules that raise them exist.
+- [x] E2E tests for `forbidden` (via a fixture route; no MVP route returns 403) and `application-not-found`.
+- [ ] E2E test for `service-unavailable`.
 
 ## 5. Authentication
 

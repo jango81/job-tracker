@@ -1,4 +1,11 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  type CanActivate,
+  Controller,
+  Get,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { IsInt, IsString } from 'class-validator';
 import request from 'supertest';
@@ -7,8 +14,10 @@ import {
   API_VERSION,
   REQUEST_ID_HEADER,
 } from '@/common/constants.js';
+import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
 import { Public } from '@/common/decorators/public.decorator.js';
 import { createTestApp } from './utils/create-test-app.js';
+import { registerUser } from './utils/test-users.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
 const FIXTURE_ROUTE = 'problem-fixtures';
@@ -29,6 +38,19 @@ const LOGIN_LIMIT = 5;
 const LOGIN_RETRY_AFTER_SECONDS = 60;
 /** A JSON body of about twice BODY_SIZE_LIMIT, so the parser must reject it. */
 const OVERSIZED_BODY = { payload: 'x'.repeat(200 * 1024) };
+const APPLICATIONS_PATH = `/${API_PREFIX}/v${API_VERSION}/${APPLICATIONS_ROUTE}`;
+/** A well-formed id that no application has. */
+const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
+
+/**
+ * Denies every request. No MVP route answers 403 (ownership gives 404), so a fixture
+ * route uses this guard to make Nest raise `ForbiddenException`.
+ */
+class DenyAllGuard implements CanActivate {
+  canActivate(): boolean {
+    return false;
+  }
+}
 
 /** Fixture DTO with two invalid-able fields and a value that must never be echoed. */
 class CreateFixtureDto {
@@ -51,6 +73,12 @@ class ProblemFixtureController {
   @Get('boom')
   boom(): never {
     throw new Error(`connection string postgres://user:${INTERNAL_SECRET}@db`);
+  }
+
+  @Get('forbidden')
+  @UseGuards(DenyAllGuard)
+  forbidden(): never {
+    throw new Error('the guard must stop the request before the handler runs');
   }
 }
 
@@ -129,6 +157,46 @@ describe('Problem details (e2e)', () => {
         title: 'Resource not found',
         status: 404,
         instance: UNKNOWN_PATH,
+      });
+    });
+  });
+
+  describe('application-not-found', () => {
+    it('is returned for a missing application of an authenticated user', async () => {
+      const { accessToken } = await registerUser(app, CREDENTIALS.email);
+      const path = `${APPLICATIONS_PATH}/${MISSING_APPLICATION_ID}`;
+
+      const response = await request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(response.status).toBe(404);
+      expect(response.headers['content-type']).toMatch(PROBLEM_CONTENT_TYPE);
+      expect(response.body).toEqual({
+        type: `${TYPE_BASE_URL}/application-not-found`,
+        title: 'Application not found',
+        status: 404,
+        detail: 'No application with the given id exists.',
+        instance: path,
+        requestId: response.headers['x-request-id'],
+      });
+    });
+  });
+
+  describe('forbidden', () => {
+    it('is returned when a guard denies the request', async () => {
+      const response = await request(app.getHttpServer()).get(
+        `${FIXTURE_PATH}/forbidden`,
+      );
+
+      expect(response.status).toBe(403);
+      expect(response.headers['content-type']).toMatch(PROBLEM_CONTENT_TYPE);
+      expect(response.body).toEqual({
+        type: `${TYPE_BASE_URL}/forbidden`,
+        title: 'Forbidden',
+        status: 403,
+        instance: `${FIXTURE_PATH}/forbidden`,
+        requestId: response.headers['x-request-id'],
       });
     });
   });
