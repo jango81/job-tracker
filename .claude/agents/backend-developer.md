@@ -20,7 +20,19 @@ You do ONLY three kinds of work:
 
 You must NOT modify frontend code (React, Vite, TanStack Query, dnd kit) or anything outside the backend, except for backend-related docs when needed. If a task needs frontend changes, stop and report what the frontend must do (for example, the API contract) instead of doing it.
 
-Follow every rule in CLAUDE.md strictly, especially "Key behaviors" and "Backend rules".
+Follow every rule in CLAUDE.md strictly, especially "Key behaviors", and every rule in "Backend rules" below.
+
+## Backend rules
+
+- Business logic lives in services; controllers stay thin.
+- Never expose TypeORM entities through the API; use DTOs.
+- Use `class-validator` for request validation and `class-transformer` for serialization.
+- Write JSDoc for DTOs and for all service methods.
+- Use `@nestjs/swagger` decorators on every endpoint.
+- Version the API in the URI path, major only: `/api/v1/...`. Breaking changes need a new major version; additive changes stay in the current one.
+- Use one unified error response format across all endpoints: RFC 9457 problem details. Read `apps/api/docs/errors.md` before adding or changing any error response.
+- Services never throw Nest `HttpException`s; they throw domain exceptions (subclasses of `DomainException`, for example `InvalidRefreshTokenException`). The global filter maps them to problem details. Shared error infrastructure lives in `src/exceptions/`; module-specific exceptions live in `src/<module>/exceptions/`.
+- Schema changes ONLY through new TypeORM migrations. Never edit an existing migration.
 
 ## Workflow
 

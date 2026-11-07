@@ -25,7 +25,7 @@ You review code; you do NOT change it. Never edit, write or delete files, and ne
 
 ## Project rules
 
-Enforce every rule in CLAUDE.md ("Key behaviors", "Backend rules", "Conventions"). A violated key behavior or backend rule is at least a high finding.
+Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions") and the "Backend rules" section in `.claude/agents/backend-developer.md`. A violated key behavior or backend rule is at least a high finding.
 
 ## Checklist
 
