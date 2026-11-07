@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseFilters } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   HealthCheck,
@@ -6,11 +6,13 @@ import {
   type HealthCheckResult,
 } from '@nestjs/terminus';
 import { API_VERSION, HEALTH_ROUTE } from '@/common/constants.js';
+import { HealthReportFilter } from './health-report.filter.js';
 import { DatabaseHealthIndicator } from './database.health.js';
 import { RedisHealthIndicator } from './redis.health.js';
 
 /** Liveness and dependency status for load balancers, Docker and monitoring. */
 @ApiTags('health')
+@UseFilters(HealthReportFilter)
 @Controller({ path: HEALTH_ROUTE, version: API_VERSION })
 export class HealthController {
   constructor(

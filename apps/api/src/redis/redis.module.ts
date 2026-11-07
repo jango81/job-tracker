@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { REDIS_CLIENT } from '@/common/constants.js';
-import { errorCodeOf } from '@/common/utils/error-code.js';
+import { ErrorCodeReader } from '@/common/error-code-reader.js';
 
 /** Upper bound for establishing a TCP connection to Redis, in milliseconds. */
 const REDIS_CONNECT_TIMEOUT_MS = 2000;
@@ -37,6 +37,7 @@ function createRedisClient(
     connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
   });
 
+  const errorCodes = new ErrorCodeReader();
   let unavailable = false;
   client.on('error', (error: unknown) => {
     if (unavailable) {
@@ -45,7 +46,7 @@ function createRedisClient(
     unavailable = true;
     logger.warn({
       msg: 'redis connection error',
-      errorCode: errorCodeOf(error),
+      errorCode: errorCodes.read(error),
     });
   });
   client.on('ready', () => {

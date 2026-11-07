@@ -79,6 +79,44 @@ describe('GET /api/v1/health (e2e)', () => {
     });
   });
 
+  it('does not expose host or port in the failing report', async () => {
+    databaseResult.mockResolvedValue(databaseDown);
+
+    const response = await request(app.getHttpServer()).get(HEALTH_PATH);
+
+    expect(response.text).not.toMatch(/localhost|5432|6379/);
+  });
+
+  it('returns the Terminus report for a path with a trailing slash', async () => {
+    redisResult.mockResolvedValue(redisDown);
+
+    const response = await request(app.getHttpServer()).get(`${HEALTH_PATH}/`);
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ status: 'error' });
+  });
+
+  it('returns a problem document when an indicator throws an unexpected error', async () => {
+    databaseResult.mockRejectedValue(new Error('driver exploded'));
+
+    const response = await request(app.getHttpServer()).get(HEALTH_PATH);
+
+    expect(response.status).toBe(500);
+    expect(response.headers['content-type']).toMatch(
+      /application\/problem\+json/,
+    );
+    expect(response.text).not.toContain('driver exploded');
+  });
+
+  it('returns a problem document for a method the health route does not serve', async () => {
+    const response = await request(app.getHttpServer()).post(HEALTH_PATH);
+
+    expect(response.status).toBe(404);
+    expect(response.headers['content-type']).toMatch(
+      /application\/problem\+json/,
+    );
+  });
+
   it('returns 404 for the unversioned path', async () => {
     const response = await request(app.getHttpServer()).get(
       `/${API_PREFIX}/${HEALTH_ROUTE}`,

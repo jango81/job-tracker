@@ -5,6 +5,7 @@ import type { Params } from 'nestjs-pino';
 import { HEALTH_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { ErrorLogSerializer } from './error-log-serializer.js';
 
 /** Request paths that are polled frequently and are not access-logged. */
 const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH]);
@@ -56,10 +57,12 @@ export function serializeRequest(req: LoggableRequest): {
  * Builds the nestjs-pino options from validated configuration.
  *
  * @param config - Validated configuration service.
+ * @param errorSerializer - Decides what is written to the log about an error.
  * @returns Logger module parameters: structured JSON logs, pretty output only in development.
  */
 export function buildLoggerParams(
   config: ConfigService<EnvironmentVariables, true>,
+  errorSerializer: ErrorLogSerializer = new ErrorLogSerializer(),
 ): Params {
   const isDevelopment =
     config.get('NODE_ENV', { infer: true }) === Environment.DEVELOPMENT;
@@ -72,8 +75,14 @@ export function buildLoggerParams(
       // Logs written while handling a request carry only `requestId`; the full
       // (serialized) request appears once, on the access log line.
       quietReqLogger: true,
-      customAttributeKeys: { reqId: 'requestId' },
+      // pino-http wraps the serializer of its own error key: pino's standard serializer
+      // runs first and copies message and driver fields, then ours sees only that plain
+      // object and returns its `typeof`, so errors logged by pino-http itself are
+      // fail-safe. Renaming the key to `httpError` also means the plain `err` key is not
+      // wrapped, so `ErrorLogSerializer` receives the real Error instance for our own logs.
+      customAttributeKeys: { reqId: 'requestId', err: 'httpError' },
       serializers: {
+        err: (err: unknown) => errorSerializer.serialize(err),
         req: serializeRequest,
         res: (res: { statusCode: number }) => ({
           statusCode: res.statusCode,

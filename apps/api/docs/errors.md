@@ -17,7 +17,7 @@ HTTP/1.1 404 Not Found
 Content-Type: application/problem+json
 
 {
-  "type": "https://job-tracker.example/problems/application-not-found",
+  "type": "https://job-tracker.example/errors/application-not-found",
   "title": "Application not found",
   "status": 404,
   "detail": "No application with the given id exists.",
@@ -64,7 +64,7 @@ RFC 9457 section 3 shows validation problems as an extension. We use an `errors`
 
 ```json
 {
-  "type": "https://job-tracker.example/problems/validation-error",
+  "type": "https://job-tracker.example/errors/validation-error",
   "title": "Request validation failed",
   "status": 400,
   "detail": "One or more fields are invalid.",
@@ -81,12 +81,12 @@ RFC 9457 section 3 shows validation problems as an extension. We use an `errors`
 ```
 
 - Report **all** invalid fields in one response, not only the first.
-- `pointer` points into the request body (`#/contacts/0/email` for nested data). For a query or path parameter use `parameter` instead of `pointer`: `{ "parameter": "limit", "detail": "…" }`.
+- `pointer` points into the request body (`#/contacts/0/email` for nested data). For a query or path parameter use `parameter` instead of `pointer`: `{ "parameter": "limit", "detail": "…" }`. **Not implemented yet:** only `pointer` is emitted.
 - Never echo the rejected value back; it may be personal data or an attack payload.
 
 ## Problem type catalog
 
-The base URI is configured with `PROBLEM_TYPE_BASE_URL` (default `https://job-tracker.example/problems`, a placeholder until the project has a public domain). The URI does not have to resolve, but keep it stable. Ideally it later resolves to a page that describes the problem.
+The base URI is configured with `ERROR_TYPE_BASE_URL` (default `https://job-tracker.example/errors`, a placeholder until the project has a public domain). The URI does not have to resolve, but keep it stable. Ideally it later resolves to a page that describes the problem.
 
 | `type` (suffix)         | Status | `title`                   | Used for                                                                                                                |
 | ----------------------- | ------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -107,46 +107,39 @@ Add a specific type (for example `invalid-status-transition`) only when a client
 
 One global exception filter produces every problem document, so controllers and services only throw.
 
-- **Services throw Nest `HttpException` subclasses** (`NotFoundException`, `ConflictException`, …) or a small domain exception that carries a `type` slug. They never build response bodies.
-- **The filter** (`ProblemDetailsFilter`, `@Catch()` with no argument, registered with `APP_FILTER`) maps any thrown value to a problem document. Because it catches everything, it also handles non-`HttpException` errors and returns `internal-error` for them.
-- **`ValidationPipe`** gets an `exceptionFactory` that converts `class-validator` errors into the `errors` array above.
-- **`@nestjs/throttler`**: the filter maps `ThrottlerException` to `rate-limited` and sets `Retry-After`.
-- **`requestId`** comes from the request-scoped correlation id (generated at the entry point or taken from an incoming `X-Request-Id`).
+- **Services throw `DomainException` subclasses**, never Nest `HttpException`s. A `DomainException` carries an `errorType` (`ErrorType` enum, one value per catalog row) and an optional `detail`. Services never build response bodies.
+- **Where exceptions live:** shared ones in `src/exceptions/generic/` (`ResourceNotFoundException`, `ResourceConflictException`, `RequestValidationException`); module-specific ones in `src/<module>/exceptions/` (for example `ApplicationNotFoundException`). Only `ErrorType` and the catalog are central.
+- **The catalog** (`ERROR_TYPES` in `error-types.ts`: status and title per `ErrorType`) is the single source of truth. It is a `Record<ErrorType, ...>`, so the compiler rejects a type without an entry.
+- **The filter** (`ProblemDetailsFilter`, `@Catch()`, registered with `APP_FILTER` in `ExceptionsModule`) asks the injectable `ProblemDetailsMapper` (`map(exception, request)`, no I/O) and writes `application/problem+json`. It handles domain exceptions, Nest `HttpException`s (unknown route, malformed JSON), body parser errors (413), Postgres errors (`23505` becomes `conflict`, connection errors become `service-unavailable`) and everything else (`internal-error` with a generic `detail`). 5xx responses are logged once, with the stack, in the filter; 4xx are not logged as errors.
+- **`ValidationPipe`** uses `ValidationExceptionFactory.create` (wired in `app.setup.ts`) to turn `class-validator` errors into the `errors` array above.
+- **`requestId`** is `req.id`, set by the request id middleware (taken from a valid incoming `X-Request-Id` or generated).
+- **Exemption:** `GET /api/v1/health` keeps the Terminus report as the body of its 503, because probes read it. A small controller-level filter (`HealthReportFilter` in `src/health/`) handles only that failed report (whitelisted members `status`, `info`, `error`, `details`, logged at DEBUG with the status only). Any other failure on the health route is delegated to the global filter and is a problem document.
+- **Logging:** a 5xx is logged once by the filter as structured fields (`status`, `errorType`, `requestId`, `instance`) plus the error object as `err`. What of the error is written is decided by `ErrorLogSerializer` (`src/logging/`), the `err` serializer of the pino logger, not by the filter. Rules of the serializer:
+  - It never throws; a broken error becomes `{ "type": "unserializable" }`. A failing `logger.error` call in the filter never blocks the response.
+  - Ordinary errors keep class, message (control characters removed, at most 500 characters) and stack frames. Database errors (TypeORM `QueryFailedError`, driver errors with a SQLSTATE, anything carrying `driverError`, `query`, `parameters` or constraint detail such as `detail`, `hint`, `table`, `constraint`) are reduced to class name, code and stack frames: no message, SQL, parameters or driver detail. This also applies to errors in `cause` (3 levels).
+  - The stack is rebuilt from frame lines only (at most 50 frames of 300 characters). Class name and code are capped at 64 characters. Values that are not `Error`s are logged as their `typeof` only. `AggregateError.errors` are intentionally not serialized.
+  - Errors are logged **only under the `err` key**. Never build an error message from a driver message or from user input; wrap the original instead: `new Error('Failed to save application', { cause })`.
+  - pino-http wraps the serializer of its own error key: pino's standard serializer runs first, so our serializer would see only a plain object. The key is therefore renamed to `httpError`, where the result is fail-safe (`typeof` only), and the plain `err` key reaches `ErrorLogSerializer` as the real `Error`.
+- **Lossy status mapping:** a Nest `HttpException` or middleware error without its own catalog type maps to the nearest one: other 4xx become `validation-error` (400) and 502/504 become `service-unavailable` (503); other 5xx become `internal-error`.
+- **Database error knowledge** lives in one place: `PostgresErrorInspector` (`src/database/`, exported by `DatabaseModule`) with `isDatabaseError`, `codeOf`, `isUniqueViolation`, `isConnectionError` and `locationOf`, plus the `PostgresErrorCode` enum next to it. Reading the plain `code` of an error is neutral and lives in `ErrorCodeReader` (`src/common/`), which the inspector and the Redis code share. The mapper, `ErrorLogSerializer` and `TypeOrmPinoLogger` all use it.
+- **Postgres mapping so far:** only `23505` (`conflict`) and connection errors (`service-unavailable`). Other constraint or data errors (`22P02`, `23503`, `23502`) still give `internal-error`; map them when a feature needs it.
+- **Validation limits:** `errors[]` holds at most 50 entries; `pointer` and `detail` are cut at 200 characters, pointer segments are percent-encoded, and an unknown property gets the fixed detail `Unknown field.`.
+- **Not wired yet:** `rate-limited` is in the catalog; the throttler arrives with its own change and will add `Retry-After`.
 
-Sketch of the mapping core (no `any`; `unknown` is narrowed):
-
-```typescript
-interface ProblemDetails {
-  type: string;
-  title: string;
-  status: number;
-  detail?: string;
-  instance: string;
-  requestId: string;
-  errors?: FieldProblem[];
-}
-
-@Catch()
-export class ProblemDetailsFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost): void {
-    const http = host.switchToHttp();
-    const request = http.getRequest<Request>();
-    const response = http.getResponse<Response>();
-
-    const problem = this.toProblem(exception, request);
-    if (problem.status >= 500) {
-      this.logger.error('Unhandled exception', exception); // stack stays in logs only
-    }
-
-    response
-      .status(problem.status)
-      .type('application/problem+json')
-      .json(problem);
-  }
-}
+```text
+src/exceptions/
+  exceptions.module.ts          registers the filter, the mapper and the validation factory
+  error-types.ts                ERROR_TYPES catalog
+  exceptions.constants.ts       PROBLEM_CONTENT_TYPE (shared by filter and decorator)
+  domain.exception.ts           DomainException
+  enums/                        ErrorType
+  generic/                      shared exceptions
+  interfaces/                   one interface per file (ProblemDetails, FieldProblem, ...)
+  problem-details.filter.ts     ProblemDetailsFilter (+ .mapper.ts: ProblemDetailsMapper)
+  validation-exception-factory.ts  ValidationExceptionFactory
+  dto/                          ProblemDetailsDto (OpenAPI schema)
+  decorators/                   @ApiProblemResponses
 ```
-
-`toProblem` returns the catalog entry for known exceptions and `internal-error` with a generic `detail` for everything else. Keep the catalog in one place (`problem-types.ts`: slug, status, title) so this document and the code cannot drift.
 
 ### OpenAPI
 

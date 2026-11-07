@@ -8,7 +8,7 @@ import {
   REDIS_CLIENT,
   REDIS_DOWN_MESSAGE,
 } from '@/common/constants.js';
-import { errorCodeOf } from '@/common/utils/error-code.js';
+import { ErrorCodeReader } from '@/common/error-code-reader.js';
 import type { RedisPingClient } from '@/common/types.js';
 import { withTimeout } from '@/common/utils/with-timeout.js';
 
@@ -20,6 +20,7 @@ export class RedisHealthIndicator {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: RedisPingClient,
     private readonly healthIndicatorService: HealthIndicatorService,
+    private readonly errorCodes: ErrorCodeReader = new ErrorCodeReader(),
   ) {}
 
   /**
@@ -45,7 +46,7 @@ export class RedisHealthIndicator {
     } catch (error) {
       this.logger.warn({
         msg: 'redis health check failed',
-        errorCode: errorCodeOf(error),
+        errorCode: this.errorCodes.read(error),
       });
       return indicator.down({ message: REDIS_DOWN_MESSAGE });
     }

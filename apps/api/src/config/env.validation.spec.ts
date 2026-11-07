@@ -202,6 +202,34 @@ describe('validateEnv', () => {
     },
   );
 
+  it('defaults ERROR_TYPE_BASE_URL to the placeholder error catalog URL', () => {
+    const env = validateEnv(buildRawEnv());
+
+    expect(env.ERROR_TYPE_BASE_URL).toBe('https://job-tracker.example/errors');
+  });
+
+  it('removes trailing slashes from ERROR_TYPE_BASE_URL', () => {
+    const env = validateEnv(
+      buildRawEnv({ ERROR_TYPE_BASE_URL: 'https://api.test/errors//' }),
+    );
+
+    expect(env.ERROR_TYPE_BASE_URL).toBe('https://api.test/errors');
+  });
+
+  it.each([
+    'not a url',
+    'ftp://api.test/errors',
+    '',
+    'https://user:pass@api.test/errors',
+    'https://api.test/errors?x=1',
+    'https://api.test/errors#frag',
+    'api.test/errors',
+  ])('rejects ERROR_TYPE_BASE_URL of "%s"', (url) => {
+    const raw = buildRawEnv({ ERROR_TYPE_BASE_URL: url });
+
+    expect(() => validateEnv(raw)).toThrow(/ERROR_TYPE_BASE_URL/);
+  });
+
   it('never includes the secret value in the error message', () => {
     const shortSecret = 'short-secret-value';
     const raw = buildRawEnv({ JWT_ACCESS_SECRET: shortSecret });

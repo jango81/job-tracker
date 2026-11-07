@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Environment } from './common/enums/environment.enum.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ExceptionsModule } from './exceptions/exceptions.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -20,6 +21,7 @@ const configModule = await ConfigModule.forRoot({
   imports: [
     configModule,
     LoggingModule,
+    ExceptionsModule,
     DatabaseModule,
     RedisModule,
     HealthModule,

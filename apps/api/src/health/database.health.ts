@@ -8,7 +8,7 @@ import {
   DATABASE_DOWN_MESSAGE,
   HEALTH_CHECK_TIMEOUT_MS,
 } from '@/common/constants.js';
-import { errorCodeOf } from '@/common/utils/error-code.js';
+import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { DatabaseQueryClient } from '@/common/types.js';
 import { withTimeout } from '@/common/utils/with-timeout.js';
 
@@ -23,6 +23,7 @@ export class DatabaseHealthIndicator {
   constructor(
     @Inject(DataSource) private readonly dataSource: DatabaseQueryClient,
     private readonly healthIndicatorService: HealthIndicatorService,
+    private readonly errorInspector: PostgresErrorInspector = new PostgresErrorInspector(),
   ) {}
 
   /**
@@ -46,7 +47,7 @@ export class DatabaseHealthIndicator {
     } catch (error) {
       this.logger.warn({
         msg: 'database health check failed',
-        errorCode: errorCodeOf(error),
+        errorCode: this.errorInspector.codeOf(error),
       });
       return indicator.down({ message: DATABASE_DOWN_MESSAGE });
     }

@@ -56,6 +56,18 @@ describe('DatabaseHealthIndicator.isHealthy', () => {
     });
   });
 
+  it('puts only the fixed message into the report, never the error text', async () => {
+    query.mockRejectedValue(buildConnectionRefusedError());
+
+    const result = await indicator.isHealthy(KEY);
+
+    expect(
+      Object.values(result.database).toSorted((a, b) => a.localeCompare(b)),
+    ).toEqual(
+      ['down', DATABASE_DOWN_MESSAGE].toSorted((a, b) => a.localeCompare(b)),
+    );
+  });
+
   it('logs the error code at WARN without the host or port', async () => {
     query.mockRejectedValue(buildConnectionRefusedError());
 

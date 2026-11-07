@@ -26,6 +26,7 @@ This is a portfolio project and the first feature of a larger job-search helper 
 - Use `@nestjs/swagger` decorators on every endpoint.
 - Version the API in the URI path, major only: `/api/v1/...`. Breaking changes need a new major version; additive changes stay in the current one.
 - Use one unified error response format across all endpoints: RFC 9457 problem details. Read `apps/api/docs/errors.md` before adding or changing any error response.
+- Services never throw Nest `HttpException`s; they throw domain exceptions (subclasses of `DomainException`, for example `InvalidRefreshTokenException`). The global filter maps them to problem details. Shared error infrastructure lives in `src/exceptions/`; module-specific exceptions live in `src/<module>/exceptions/`.
 - Schema changes ONLY through new TypeORM migrations. Never edit an existing migration.
 
 ## Conventions
