@@ -7,7 +7,7 @@ import { AppModule } from '@/app.module.js';
 import { configureApp } from '@/app.setup.js';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import type { DatabaseQueryClient } from '@/common/types.js';
-import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import { DatabaseModule } from '@/database/database.module.js';
 

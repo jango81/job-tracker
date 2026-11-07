@@ -8,9 +8,9 @@ import {
   REDIS_CLIENT,
   REDIS_DOWN_MESSAGE,
 } from '@/common/constants.js';
-import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import type { RedisPingClient } from '@/common/types.js';
-import { withTimeout } from '@/common/utils/with-timeout.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 
 /** Terminus health indicator for the shared Redis client. */
 @Injectable()
@@ -21,6 +21,7 @@ export class RedisHealthIndicator {
     @Inject(REDIS_CLIENT) private readonly redis: RedisPingClient,
     private readonly healthIndicatorService: HealthIndicatorService,
     private readonly errorCodes: ErrorCodeReader = new ErrorCodeReader(),
+    private readonly timeoutRunner: TimeoutRunner = new TimeoutRunner(),
   ) {}
 
   /**
@@ -36,7 +37,7 @@ export class RedisHealthIndicator {
   ): Promise<HealthIndicatorResult<Key>> {
     const indicator = this.healthIndicatorService.check(key);
     try {
-      const reply = await withTimeout(
+      const reply = await this.timeoutRunner.run(
         this.redis.ping(),
         HEALTH_CHECK_TIMEOUT_MS,
       );

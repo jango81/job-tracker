@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { DatabaseModule } from '@/database/database.module.js';
 import { ExceptionsModule } from '@/exceptions/exceptions.module.js';
 import { DatabaseHealthIndicator } from './database.health.js';
@@ -11,6 +12,11 @@ import { RedisHealthIndicator } from './redis.health.js';
 @Module({
   imports: [TerminusModule, ExceptionsModule, DatabaseModule],
   controllers: [HealthController],
-  providers: [DatabaseHealthIndicator, RedisHealthIndicator, ErrorCodeReader],
+  providers: [
+    DatabaseHealthIndicator,
+    RedisHealthIndicator,
+    ErrorCodeReader,
+    TimeoutRunner,
+  ],
 })
 export class HealthModule {}

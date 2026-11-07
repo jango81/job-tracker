@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import { PostgresErrorCode } from './enums/postgres-error-code.enum.js';
 import type { PgErrorLocation } from './interfaces/pg-error-location.interface.js';
 
