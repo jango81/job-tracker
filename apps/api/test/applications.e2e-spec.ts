@@ -312,6 +312,19 @@ describe('applications endpoints (e2e)', () => {
       expect(JSON.stringify(response.body)).not.toContain(SCRIPT_URL);
     });
 
+    it('rejects an ISO 8601 week date as nextStepAt with 400', async () => {
+      const response = await create(owner, {
+        ...MINIMAL_BODY,
+        nextStepAt: '2026-W47-1T10:00:00Z',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+      expect(response.body.errors).toEqual([
+        expect.objectContaining({ pointer: '#/nextStepAt' }),
+      ]);
+    });
+
     it('gives concurrent creates in one column distinct consecutive positions', async () => {
       holdBoardLocksUntilAllArrive(CONCURRENT_CREATES);
 

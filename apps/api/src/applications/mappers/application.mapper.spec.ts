@@ -8,11 +8,29 @@ import {
 } from '../../../test/builders/application.builder.js';
 import { USER_ID } from '../../../test/builders/user.builder.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
+import { CreateApplicationDto } from '../dto/create-application.dto.js';
+import { UpdateApplicationDto } from '../dto/update-application.dto.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 import { ApplicationMapper } from './application.mapper.js';
 
 /** Next step of the application in the full mapping test. */
 const NEXT_STEP_AT = new Date('2026-11-20T13:00:00.000Z');
+
+/** Next step sent with an offset, the same moment as `NEXT_STEP_AT`. */
+const NEXT_STEP_AT_WITH_OFFSET = '2026-11-20T14:00:00+01:00';
+
+/** An ISO 8601 week date: valid ISO 8601 that `new Date()` cannot parse. */
+const UNPARSEABLE_NEXT_STEP_AT = '2026-W47-1T10:00:00Z';
+
+/** Builds a create body without validation, as the mapper receives it. */
+const buildCreateDto = (
+  overrides: Partial<CreateApplicationDto> = {},
+): CreateApplicationDto =>
+  Object.assign(new CreateApplicationDto(), {
+    company: APPLICATION_COMPANY,
+    role: APPLICATION_ROLE,
+    ...overrides,
+  });
 
 /** Last change of the application in the full mapping test. */
 const UPDATED_AT = new Date('2026-02-03T12:30:00.000Z');
@@ -64,5 +82,86 @@ describe('ApplicationMapper.toResponse', () => {
     const dto = mapper.toResponse(buildApplication());
 
     expect(JSON.stringify(dto)).not.toContain(USER_ID);
+  });
+});
+
+describe('ApplicationMapper.toNewApplication', () => {
+  const mapper = new ApplicationMapper();
+
+  it('returns every body field with nextStepAt as the same moment', () => {
+    const dto = buildCreateDto({
+      vacancyUrl: APPLICATION_VACANCY_URL,
+      nextStepAt: NEXT_STEP_AT_WITH_OFFSET,
+      nextStepLabel: 'Technical interview',
+      notes: 'Bring the portfolio.',
+    });
+
+    const values = mapper.toNewApplication(dto);
+
+    expect(values).toStrictEqual({
+      company: APPLICATION_COMPANY,
+      role: APPLICATION_ROLE,
+      vacancyUrl: APPLICATION_VACANCY_URL,
+      nextStepAt: NEXT_STEP_AT,
+      nextStepLabel: 'Technical interview',
+      notes: 'Bring the portfolio.',
+    });
+  });
+
+  it('sets omitted optional fields to null', () => {
+    const values = mapper.toNewApplication(buildCreateDto());
+
+    expect(values).toMatchObject({
+      vacancyUrl: null,
+      nextStepAt: null,
+      nextStepLabel: null,
+      notes: null,
+    });
+  });
+
+  it('keeps nextStepAt at millisecond precision', () => {
+    const dto = buildCreateDto({
+      nextStepAt: '2026-11-20T13:00:00.123456789Z',
+    });
+
+    const values = mapper.toNewApplication(dto);
+
+    expect(values.nextStepAt).toEqual(new Date('2026-11-20T13:00:00.123Z'));
+  });
+
+  it('throws instead of returning an Invalid Date for an unparseable nextStepAt', () => {
+    const dto = buildCreateDto({ nextStepAt: UNPARSEABLE_NEXT_STEP_AT });
+
+    const toNewApplication = () => mapper.toNewApplication(dto);
+
+    expect(toNewApplication).toThrow('not a parseable date-time');
+  });
+});
+
+describe('ApplicationMapper.toChanges', () => {
+  const mapper = new ApplicationMapper();
+
+  it('converts nextStepAt to the same moment as a Date', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), {
+      nextStepAt: NEXT_STEP_AT_WITH_OFFSET,
+    });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ nextStepAt: NEXT_STEP_AT });
+  });
+
+  it('keeps a null nextStepAt to clear the field', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), { nextStepAt: null });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ nextStepAt: null });
+  });
+
+  it('throws instead of returning an Invalid Date for an unparseable nextStepAt', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), {
+      nextStepAt: UNPARSEABLE_NEXT_STEP_AT,
+    });
+
+    const toChanges = () => mapper.toChanges(dto);
+
+    expect(toChanges).toThrow('not a parseable date-time');
   });
 });

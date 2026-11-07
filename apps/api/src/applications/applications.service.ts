@@ -191,14 +191,9 @@ export class ApplicationsService {
     await manager.insert(Application, {
       id,
       userId,
-      company: dto.company,
-      role: dto.role,
-      vacancyUrl: dto.vacancyUrl ?? null,
+      ...this.mapper.toNewApplication(dto),
       status,
       boardOrder,
-      nextStepAt: dto.nextStepAt ? new Date(dto.nextStepAt) : null,
-      nextStepLabel: dto.nextStepLabel ?? null,
-      notes: dto.notes ?? null,
     });
     return id;
   }

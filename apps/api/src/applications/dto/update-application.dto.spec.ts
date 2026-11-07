@@ -44,6 +44,12 @@ describe('UpdateApplicationDto', () => {
     expect(await invalidProperties(body)).toEqual(['nextStepAt', 'vacancyUrl']);
   });
 
+  it('rejects an ISO 8601 week date as nextStepAt', async () => {
+    const body = { nextStepAt: '2026-W47-1T10:00:00Z' };
+
+    expect(await invalidProperties(body)).toEqual(['nextStepAt']);
+  });
+
   it('trims the fields it inherits', async () => {
     const dto = plainToInstance(UpdateApplicationDto, { company: ' Globex ' });
 

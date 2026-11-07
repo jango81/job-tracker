@@ -67,7 +67,13 @@ export const TEXT_MIN_LENGTH = 1;
 export const VACANCY_URL_PROTOCOLS = ['http', 'https'];
 
 /**
- * Explicit UTC offset at the end of an ISO 8601 date-time: `Z` or `+hh:mm`/`-hh:mm`.
- * Without an offset the moment would depend on the server's time zone.
+ * Date-time format accepted for `nextStepAt`: the RFC 3339 profile of ISO 8601,
+ * `YYYY-MM-DDThh:mm[:ss[.fraction]]` followed by `Z` or `+hh:mm`/`-hh:mm`, with an
+ * uppercase `T` and `Z`. Seconds may be omitted. The offset is required, so the moment
+ * never depends on the server's time zone. Other ISO 8601 forms (week or ordinal dates,
+ * basic format, hour-only times, comma fractions) are rejected because `new Date()`
+ * cannot parse them. Field ranges (month 13, February 30) are checked separately by
+ * `@IsISO8601({ strict: true })`.
  */
-export const ISO_8601_OFFSET_PATTERN = /(?:Z|[+-]\d{2}:\d{2})$/;
+export const RFC_3339_DATE_TIME_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;

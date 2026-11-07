@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
+import type { CreateApplicationDto } from '../dto/create-application.dto.js';
 import type { UpdateApplicationDto } from '../dto/update-application.dto.js';
 import type { Application } from '../entities/application.entity.js';
 import type { ApplicationChanges } from '../interfaces/application-changes.interface.js';
+import type { NewApplicationValues } from '../interfaces/new-application-values.interface.js';
 
 /** Maps between the internal `Application` entity and its DTOs. */
 @Injectable()
@@ -30,12 +32,35 @@ export class ApplicationMapper {
   }
 
   /**
+   * Turns a create body into the column values it provides. Optional fields that were
+   * omitted or sent as `null` become `null`, and `nextStepAt` becomes a `Date`.
+   *
+   * @param dto - Validated create body.
+   * @returns The values to insert, without `id`, `userId`, `status` and `boardOrder`.
+   * @throws Error when `nextStepAt` is not a parseable date-time (a validation gap).
+   */
+  toNewApplication(dto: CreateApplicationDto): NewApplicationValues {
+    return {
+      company: dto.company,
+      role: dto.role,
+      vacancyUrl: dto.vacancyUrl ?? null,
+      nextStepAt:
+        dto.nextStepAt === undefined || dto.nextStepAt === null
+          ? null
+          : this.toNextStepAt(dto.nextStepAt),
+      nextStepLabel: dto.nextStepLabel ?? null,
+      notes: dto.notes ?? null,
+    };
+  }
+
+  /**
    * Turns an update body into column values. Only properties present in the body are
    * included; `null` is kept (it clears the field) and `nextStepAt` becomes a `Date`.
    * Fields are copied one by one, so nothing outside the editable set can get in.
    *
    * @param dto - Validated update body.
    * @returns The values to write; empty when the body changes nothing.
+   * @throws Error when `nextStepAt` is not a parseable date-time (a validation gap).
    */
   toChanges(dto: UpdateApplicationDto): ApplicationChanges {
     const changes: ApplicationChanges = {};
@@ -50,7 +75,7 @@ export class ApplicationMapper {
     }
     if (dto.nextStepAt !== undefined) {
       changes.nextStepAt =
-        dto.nextStepAt === null ? null : new Date(dto.nextStepAt);
+        dto.nextStepAt === null ? null : this.toNextStepAt(dto.nextStepAt);
     }
     if (dto.nextStepLabel !== undefined) {
       changes.nextStepLabel = dto.nextStepLabel;
@@ -59,5 +84,25 @@ export class ApplicationMapper {
       changes.notes = dto.notes;
     }
     return changes;
+  }
+
+  /**
+   * Converts a validated `nextStepAt` string to a `Date`. JavaScript dates keep
+   * milliseconds, so further fractional digits are dropped. The DTO accepts only
+   * formats that parse, so the guard is unreachable; it fails fast with a plain error
+   * (a 500 `internal-error`) instead of letting an Invalid Date reach PostgreSQL.
+   *
+   * @param value - RFC 3339 date-time accepted by `CreateApplicationDto`.
+   * @returns The same moment as a `Date`.
+   * @throws Error when the value does not parse to a valid date.
+   */
+  private toNextStepAt(value: string): Date {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(
+        'nextStepAt passed validation but is not a parseable date-time',
+      );
+    }
+    return date;
   }
 }

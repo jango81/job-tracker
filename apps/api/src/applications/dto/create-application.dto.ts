@@ -13,9 +13,9 @@ import {
 import { Trim } from '@/common/decorators/trim.decorator.js';
 import {
   COMPANY_MAX_LENGTH,
-  ISO_8601_OFFSET_PATTERN,
   NEXT_STEP_LABEL_MAX_LENGTH,
   NOTES_MAX_LENGTH,
+  RFC_3339_DATE_TIME_PATTERN,
   ROLE_MAX_LENGTH,
   TEXT_MIN_LENGTH,
   VACANCY_URL_MAX_LENGTH,
@@ -84,19 +84,26 @@ export class CreateApplicationDto {
   status?: ApplicationStatus;
 
   /**
-   * When the next step happens: an ISO 8601 date-time with an explicit offset (`Z` or
-   * `+hh:mm`/`-hh:mm`). Kept as a string here; the service converts it to a `Date`.
+   * When the next step happens: an RFC 3339 date-time with an explicit offset (`Z` or
+   * `+hh:mm`/`-hh:mm`); seconds and a fraction are optional. Kept as a string here;
+   * `ApplicationMapper` converts it to a `Date`, which keeps millisecond precision, so
+   * digits after the third fractional one are dropped.
    */
   @ApiPropertyOptional({
     type: String,
     format: 'date-time',
     nullable: true,
+    description:
+      'RFC 3339 date-time with a time zone offset (`Z` or `+hh:mm`/`-hh:mm`), for ' +
+      'example `2026-11-20T14:00:00+01:00`. Seconds and a fraction are optional; ' +
+      'precision is kept to milliseconds.',
     example: '2026-11-20T14:00:00+01:00',
   })
   @IsOptional()
   @IsISO8601({ strict: true })
-  @Matches(ISO_8601_OFFSET_PATTERN, {
-    message: 'nextStepAt must include a time zone offset (Z or +hh:mm)',
+  @Matches(RFC_3339_DATE_TIME_PATTERN, {
+    message:
+      'nextStepAt must be an RFC 3339 date-time with a time zone offset, for example 2026-11-20T14:00:00Z',
   })
   nextStepAt?: string | null;
 

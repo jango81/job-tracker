@@ -175,7 +175,10 @@ describe('CreateApplicationDto', () => {
   it.each([
     '2026-11-20T13:00:00Z',
     '2026-11-20T13:00:00.000Z',
+    '2026-11-20T13:00:00.123456789Z',
     '2026-11-20T08:00:00-05:00',
+    '2026-11-20T14:00:00+01:00',
+    '2026-11-20T13:00Z',
   ])('accepts nextStepAt %s', async (nextStepAt) => {
     const body = { ...MINIMAL_BODY, nextStepAt };
 
@@ -188,6 +191,16 @@ describe('CreateApplicationDto', () => {
     '2026-02-30T13:00:00Z',
     'tomorrow',
     '1763643600000',
+    '2026-11-20T14Z',
+    '2026-11-20T1400Z',
+    '20261120T140000Z',
+    '2026-W47-1T10:00:00Z',
+    '2026-324T10:00:00Z',
+    '2026-11-20T14:00:00,5Z',
+    '2026-11-20t14:00:00z',
+    '2026-11-20T24:00:00Z',
+    '2026-11-20T23:59:60Z',
+    '2026-11-20T14:00:00+24:00',
   ])('rejects nextStepAt %s', async (nextStepAt) => {
     const body = { ...MINIMAL_BODY, nextStepAt };
 
