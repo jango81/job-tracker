@@ -207,4 +207,6 @@ Index on `(user_id, status, board_order)`.
 - A `TRUST_PROXY` setting, so rate limits and stored session IPs use the client address behind a reverse proxy (today the socket address is used).
 - A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
 - Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
+- **Reminder:** when refresh token reuse detection or expired-session cleanup is implemented, first move session persistence (creating, rotating and deleting `sessions` rows) out of `AuthService` into a `SessionsService`, so `AuthService` only orchestrates. It already has 9 dependencies.
+- License inventory: `pause@0.0.1`, a transitive dependency of `passport`, declares no license.
 - Deployment, AI vacancy matching, interview prep.
