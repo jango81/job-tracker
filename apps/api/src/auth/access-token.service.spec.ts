@@ -13,9 +13,19 @@ const SESSION_ID = '5d2e7f10-1c3b-4a8e-9f6d-2b4c6e8a0f12';
 const NOW = new Date('2026-03-01T12:00:00.000Z');
 const NOW_SECONDS = 1_772_366_400;
 
+const ISSUER = 'job-tracker-api';
+const AUDIENCE = 'job-tracker-api:access';
+
 interface DecodedToken {
   header: { alg: string; typ: string };
-  payload: { sub: string; sid: string; iat: number; exp: number };
+  payload: {
+    sub: string;
+    sid: string;
+    iat: number;
+    exp: number;
+    iss: string;
+    aud: string;
+  };
 }
 
 describe('AccessTokenService.issue', () => {
@@ -55,6 +65,15 @@ describe('AccessTokenService.issue', () => {
     });
   });
 
+  it('sets the issuer and audience claims of access tokens', async () => {
+    const { accessToken } = await service.issue(USER_ID, SESSION_ID);
+
+    expect(jwt.decode<DecodedToken['payload']>(accessToken)).toMatchObject({
+      iss: ISSUER,
+      aud: AUDIENCE,
+    });
+  });
+
   it('returns the configured lifetime as expiresIn', async () => {
     const { expiresIn } = await service.issue(USER_ID, SESSION_ID);
 
@@ -84,6 +103,28 @@ describe('JwtConfigFactory', () => {
     );
 
     await expect(jwt.verifyAsync(forged)).rejects.toThrow(/invalid signature/);
+  });
+
+  it('rejects a token from another issuer', async () => {
+    const otherIssuer = await jwt.signAsync(
+      { sub: USER_ID, sid: SESSION_ID },
+      { issuer: 'another-service' },
+    );
+
+    await expect(jwt.verifyAsync(otherIssuer)).rejects.toThrow(
+      /jwt issuer invalid/,
+    );
+  });
+
+  it('rejects a token for another audience', async () => {
+    const otherAudience = await jwt.signAsync(
+      { sub: USER_ID, sid: SESSION_ID },
+      { audience: 'job-tracker-api:refresh' },
+    );
+
+    await expect(jwt.verifyAsync(otherAudience)).rejects.toThrow(
+      /jwt audience invalid/,
+    );
   });
 
   it('rejects a token signed with another HMAC algorithm and the same secret', async () => {

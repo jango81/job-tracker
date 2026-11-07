@@ -17,6 +17,15 @@ export const ARGON2_OPTIONS: PasswordHashingOptions = {
 /** Signing algorithm of access tokens; verification accepts this one only. */
 export const ACCESS_TOKEN_ALGORITHM = 'HS256';
 
+/** `iss` claim of access tokens; verification rejects any other issuer. */
+export const ACCESS_TOKEN_ISSUER = 'job-tracker-api';
+
+/**
+ * `aud` claim of access tokens; verification rejects any other audience, so a token
+ * minted for another purpose with the same secret is not accepted as an access token.
+ */
+export const ACCESS_TOKEN_AUDIENCE = 'job-tracker-api:access';
+
 /** Random bytes in a refresh token (256 bits of entropy). */
 export const REFRESH_TOKEN_BYTES = 32;
 

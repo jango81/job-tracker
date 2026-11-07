@@ -58,15 +58,17 @@ Request and response DTOs:
 
 Issued by `AccessTokenService.issue` (`apps/api/src/auth/access-token.service.ts`), configured by `JwtConfigFactory` (`apps/api/src/auth/jwt-config.factory.ts`).
 
-| Property  | Value                                                                       |
-| --------- | --------------------------------------------------------------------------- |
-| Algorithm | HS256 only (`ACCESS_TOKEN_ALGORITHM`); verification rejects any other `alg` |
-| Secret    | `JWT_ACCESS_SECRET` (at least 32 characters)                                |
-| Claims    | `sub` = user id, `sid` = session id (both UUIDs), plus `iat` and `exp`      |
-| Lifetime  | `JWT_ACCESS_TTL_SECONDS` (60 to 3600, default 900)                          |
-| Transport | `Authorization: Bearer <token>`                                             |
+| Property  | Value                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| Algorithm | HS256 only (`ACCESS_TOKEN_ALGORITHM`); verification rejects any other `alg`                     |
+| Secret    | `JWT_ACCESS_SECRET` (at least 32 characters)                                                    |
+| Claims    | `sub` = user id, `sid` = session id (both UUIDs), plus `iat` and `exp`                          |
+| Issuer    | `iss` = `job-tracker-api` (`ACCESS_TOKEN_ISSUER`); any other value or none is rejected          |
+| Audience  | `aud` = `job-tracker-api:access` (`ACCESS_TOKEN_AUDIENCE`); any other value or none is rejected |
+| Lifetime  | `JWT_ACCESS_TTL_SECONDS` (60 to 3600, default 900)                                              |
+| Transport | `Authorization: Bearer <token>`                                                                 |
 
-`JwtStrategy` (`apps/api/src/auth/strategies/jwt.strategy.ts`) verifies the token and turns `sub` and `sid` into an `AuthenticatedUser` (`userId`, `sessionId`); a non-UUID claim is rejected. The strategy does not read the database, so a token stays valid until it expires, also after logout (see [Logout](#logout)).
+`JwtStrategy` (`apps/api/src/auth/strategies/jwt.strategy.ts`) verifies the token (signature, algorithm, issuer, audience, expiry) and turns `sub` and `sid` into an `AuthenticatedUser` (`userId`, `sessionId`); a non-UUID claim is rejected. The strategy does not read the database, so a token stays valid until it expires, also after logout (see [Logout](#logout)).
 
 ## Refresh token cookie
 
