@@ -16,6 +16,10 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
  * PostgreSQL connection through TypeORM. At boot the connection is retried
  * `DATABASE_CONNECT_RETRY_ATTEMPTS` times, `DATABASE_CONNECT_RETRY_DELAY_MS` apart;
  * if it still fails, the app does not start. It also provides `PostgresErrorInspector`.
+ *
+ * Entities registered with `TypeOrmModule.forFeature` are loaded automatically, so the
+ * app also finds them when it runs from TypeScript sources (e2e tests), where the
+ * compiled `*.entity.js` glob of the shared options matches nothing.
  */
 @Module({
   imports: [
@@ -29,6 +33,7 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
           POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
           POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
         }),
+        autoLoadEntities: true,
         retryAttempts: DATABASE_CONNECT_RETRY_ATTEMPTS,
         retryDelay: DATABASE_CONNECT_RETRY_DELAY_MS,
       }),
