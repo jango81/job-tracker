@@ -10,6 +10,8 @@ import { Public } from '@/common/decorators/public.decorator.js';
 
 const FIXTURE_ROUTE = 'test-fixtures/throttling';
 const BASE_PATH = `/${API_PREFIX}/v${API_VERSION}/${FIXTURE_ROUTE}`;
+const PROTECTED_FIXTURE_ROUTE = 'test-fixtures/throttling-protected';
+const PROTECTED_PATH = `/${API_PREFIX}/v${API_VERSION}/${PROTECTED_FIXTURE_ROUTE}`;
 /** Window of the strict fixture route, in milliseconds. */
 const STRICT_TTL_MS = 60_000;
 /** The block lasts one full window, so the client must wait 60 seconds. */
@@ -33,13 +35,31 @@ class ThrottlingFixtureController {
   }
 }
 
+/**
+ * A route that requires authentication and allows a single request per window. With
+ * rate limiting before authentication, unauthenticated requests still count.
+ */
+@Controller({ path: PROTECTED_FIXTURE_ROUTE, version: API_VERSION })
+class ProtectedThrottlingFixtureController {
+  @Get('strict')
+  @Throttle({ default: { limit: 1, ttl: STRICT_TTL_MS } })
+  strictLimit(): { ok: true } {
+    return { ok: true };
+  }
+}
+
 describe('rate limiting (e2e)', () => {
   let app: NestExpressApplication;
   let infrastructure: TestInfrastructure;
   let redis: Redis;
 
   beforeAll(async () => {
-    app = await createTestApp({ controllers: [ThrottlingFixtureController] });
+    app = await createTestApp({
+      controllers: [
+        ThrottlingFixtureController,
+        ProtectedThrottlingFixtureController,
+      ],
+    });
     infrastructure = new TestInfrastructure(app);
     redis = app.get<Redis>(REDIS_CLIENT);
   });
@@ -84,5 +104,18 @@ describe('rate limiting (e2e)', () => {
       status: 429,
       retryAfterSeconds: STRICT_RETRY_AFTER_SECONDS,
     });
+  });
+
+  it('rate limits a protected route before authentication, so the request over the limit gets 429 instead of 401', async () => {
+    await request(app.getHttpServer()).get(`${PROTECTED_PATH}/strict`);
+
+    const response = await request(app.getHttpServer()).get(
+      `${PROTECTED_PATH}/strict`,
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.body.type).toBe(
+      'https://job-tracker.example/errors/rate-limited',
+    );
   });
 });
