@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
-import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import { PostgresErrorInspector } from './postgres-error-inspector.js';
 import { buildTypeOrmOptions } from './typeorm.options.js';
 
