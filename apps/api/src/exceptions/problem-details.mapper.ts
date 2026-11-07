@@ -5,6 +5,7 @@ import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { DomainException } from './domain.exception.js';
 import { ErrorType } from './enums/error-type.enum.js';
 import { ERROR_TYPES } from './error-types.js';
+import { RateLimitedException } from './generic/rate-limited.exception.js';
 import { RequestValidationException } from './generic/request-validation.exception.js';
 import type { Classification } from './interfaces/classification.interface.js';
 import type { MappedRequest } from './interfaces/mapped-request.interface.js';
@@ -21,9 +22,11 @@ export class ProblemDetailsMapper {
   /** Details that are safe to show; they never include exception messages. */
   private static readonly ERROR_DETAILS: Partial<Record<ErrorType, string>> = {
     [ErrorType.VALIDATION_ERROR]: 'The request is malformed or invalid.',
+    [ErrorType.UNAUTHENTICATED]: 'Authentication is required.',
     [ErrorType.RESOURCE_NOT_FOUND]: 'The requested resource does not exist.',
     [ErrorType.CONFLICT]: 'The request conflicts with existing data.',
     [ErrorType.PAYLOAD_TOO_LARGE]: 'The request body exceeds the allowed size.',
+    [ErrorType.RATE_LIMITED]: 'Too many requests. Try again later.',
     [ErrorType.INTERNAL_ERROR]: 'An unexpected error occurred.',
     [ErrorType.SERVICE_UNAVAILABLE]:
       'A required service is temporarily unavailable.',
@@ -76,6 +79,9 @@ export class ProblemDetailsMapper {
     };
     if (exception instanceof RequestValidationException) {
       problem.errors = exception.errors;
+    }
+    if (exception instanceof RateLimitedException) {
+      problem.retryAfterSeconds = exception.retryAfterSeconds;
     }
     return problem;
   }

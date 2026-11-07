@@ -48,4 +48,11 @@ export class ProblemDetailsDto implements ProblemDetails {
   /** Invalid fields; present for `validation-error` only. */
   @ApiPropertyOptional({ type: () => [FieldProblemDto] })
   errors?: FieldProblemDto[];
+
+  /**
+   * Whole seconds until the client may retry; present for `rate-limited` only.
+   * Mirrors the `Retry-After` response header.
+   */
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, example: 42 })
+  retryAfterSeconds?: number;
 }

@@ -12,9 +12,14 @@ export abstract class DomainException extends Error {
   /**
    * @param detail - Explanation of this occurrence. It is sent to the client, so it
    * must be safe to show: no internals and no data of other users.
+   * @param options - Standard error options; `cause` keeps the original error for the
+   * server log (it is never sent to the client).
    */
-  constructor(readonly detail?: string) {
-    super(detail ?? new.target.name);
+  constructor(
+    readonly detail?: string,
+    options?: ErrorOptions,
+  ) {
+    super(detail ?? new.target.name, options);
     this.name = new.target.name;
   }
 }

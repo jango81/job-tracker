@@ -44,7 +44,7 @@ RFC 9457 allows extra members. Clients must ignore extensions they do not know, 
 | ------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `requestId`         | always             | The correlation id of the request. The same id is on every log line for that request (see the `logging` skill), so a user report can be traced to server logs. |
 | `errors`            | `validation-error` | Array of field problems, see below.                                                                                                                            |
-| `retryAfterSeconds` | `rate-limited`     | Mirrors the `Retry-After` header for convenience.                                                                                                              |
+| `retryAfterSeconds` | `rate-limited`     | Whole seconds (at least 1) until the client may retry. Mirrors the `Retry-After` header for convenience.                                                       |
 
 ## Rules
 
@@ -107,8 +107,8 @@ Add a specific type (for example `invalid-status-transition`) only when a client
 
 One global exception filter produces every problem document, so controllers and services only throw.
 
-- **Services throw `DomainException` subclasses**, never Nest `HttpException`s. A `DomainException` carries an `errorType` (`ErrorType` enum, one value per catalog row) and an optional `detail`. Services never build response bodies.
-- **Where exceptions live:** shared ones in `src/exceptions/generic/` (`ResourceNotFoundException`, `ResourceConflictException`, `RequestValidationException`); module-specific ones in `src/<module>/exceptions/` (for example `ApplicationNotFoundException`). Only `ErrorType` and the catalog are central.
+- **Services throw `DomainException` subclasses**, never Nest `HttpException`s. A `DomainException` carries an `errorType` (`ErrorType` enum, one value per catalog row), an optional `detail` and optional standard error options; pass the original error as `cause` so the filter logs it (the cause is never sent to the client). Services never build response bodies.
+- **Where exceptions live:** shared ones in `src/exceptions/generic/` (`ResourceNotFoundException`, `ResourceConflictException`, `RequestValidationException`, `RateLimitedException`, `DependencyUnavailableException`); module-specific ones in `src/<module>/exceptions/` (for example `ApplicationNotFoundException`). Only `ErrorType` and the catalog are central.
 - **The catalog** (`ERROR_TYPES` in `error-types.ts`: status and title per `ErrorType`) is the single source of truth. It is a `Record<ErrorType, ...>`, so the compiler rejects a type without an entry.
 - **The filter** (`ProblemDetailsFilter`, `@Catch()`, registered with `APP_FILTER` in `ExceptionsModule`) asks the injectable `ProblemDetailsMapper` (`map(exception, request)`, no I/O) and writes `application/problem+json`. It handles domain exceptions, Nest `HttpException`s (unknown route, malformed JSON), body parser errors (413), Postgres errors (`23505` becomes `conflict`, connection errors become `service-unavailable`) and everything else (`internal-error` with a generic `detail`). 5xx responses are logged once, with the stack, in the filter; 4xx are not logged as errors.
 - **`ValidationPipe`** uses `ValidationExceptionFactory.create` (wired in `app.setup.ts`) to turn `class-validator` errors into the `errors` array above.
@@ -124,7 +124,9 @@ One global exception filter produces every problem document, so controllers and 
 - **Database error knowledge** lives in one place: `PostgresErrorInspector` (`src/database/`, exported by `DatabaseModule`) with `isDatabaseError`, `codeOf`, `isUniqueViolation`, `isConnectionError` and `locationOf`, plus the `PostgresErrorCode` enum next to it. Reading the plain `code` of an error is neutral and lives in `ErrorCodeReader` (`src/common/utils/`), which the inspector and the Redis code share. The mapper, `ErrorLogSerializer` and `TypeOrmPinoLogger` all use it.
 - **Postgres mapping so far:** only `23505` (`conflict`) and connection errors (`service-unavailable`). Other constraint or data errors (`22P02`, `23503`, `23502`) still give `internal-error`; map them when a feature needs it.
 - **Validation limits:** `errors[]` holds at most 50 entries; `pointer` and `detail` are cut at 200 characters, pointer segments are percent-encoded, and an unknown property gets the fixed detail `Unknown field.`.
-- **Not wired yet:** `rate-limited` is in the catalog; the throttler arrives with its own change and will add `Retry-After`.
+- **Rate limiting:** `RateLimitedException(retryAfterSeconds)` maps to `rate-limited` (429). Its `retryAfterSeconds` is rounded up to whole seconds and is at least 1; the mapper copies it into the problem document and the filter sends the same value in the `Retry-After` header (delay-seconds form, RFC 9110 section 10.2.3). A plain 429 `HttpException` still maps to `rate-limited`, but without the member or the header.
+- **Dependency failures:** `DependencyUnavailableException` maps to `service-unavailable` (503) for a failed dependency outside the database mapping, for example Redis. Pass the original error as `cause`; it is logged as a 5xx and never reaches the response.
+- **Default details:** a problem without its own `detail` gets a fixed, safe one per type, for example `Authentication is required.` for `unauthenticated` and `Too many requests. Try again later.` for `rate-limited`.
 
 ```text
 src/exceptions/

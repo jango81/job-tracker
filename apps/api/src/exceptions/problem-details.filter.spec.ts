@@ -3,10 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { RateLimitedException } from './generic/rate-limited.exception.js';
 import { ProblemDetailsFilter } from './problem-details.filter.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
 
 const TYPE_BASE_URL = 'https://errors.test/errors';
+const RETRY_AFTER_SECONDS = 30;
 const SECRET_MESSAGE = 'password=hunter2 in SELECT secret FROM t';
 
 interface FakeResponse {
@@ -14,6 +16,7 @@ interface FakeResponse {
   status: ReturnType<typeof vi.fn>;
   type: ReturnType<typeof vi.fn>;
   json: ReturnType<typeof vi.fn>;
+  setHeader: ReturnType<typeof vi.fn>;
 }
 
 /** Builds a chainable Express response double. */
@@ -23,6 +26,7 @@ function buildResponse(headersSent = false): FakeResponse {
     status: vi.fn(),
     type: vi.fn(),
     json: vi.fn(),
+    setHeader: vi.fn(),
   };
   response.status.mockReturnValue(response);
   response.type.mockReturnValue(response);
@@ -132,5 +136,25 @@ describe('ProblemDetailsFilter', () => {
 
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets the Retry-After header from a rate-limited problem', () => {
+    const response = buildResponse();
+
+    filter.catch(
+      new RateLimitedException(RETRY_AFTER_SECONDS),
+      buildHost(response, '/api/v1/auth/login'),
+    );
+
+    expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '30');
+    expect(response.status).toHaveBeenCalledWith(429);
+  });
+
+  it('sets no Retry-After header for other problems', () => {
+    const response = buildResponse();
+
+    filter.catch(new NotFoundException(), buildHost(response, '/api/v1/x'));
+
+    expect(response.setHeader).not.toHaveBeenCalled();
   });
 });
