@@ -66,6 +66,7 @@ src/<module>/
   interfaces/                   # interfaces and type contracts
   decorators/                   # custom decorators
   guards/                       # guards
+  strategies/                   # Passport strategies
   exceptions/                   # module-specific domain exceptions
   mappers/                      # entity <-> DTO mapping classes
   repositories/                 # custom repositories, only if queries outgrow the service
@@ -75,7 +76,7 @@ Rules for the layout:
 
 - One class, enum, interface or DTO per file. File names are kebab-case with a role suffix: `create-application.dto.ts`, `application-status.enum.ts`, `application.entity.ts`, `owned-application.guard.ts`.
 - Cross-cutting code that is used by several modules goes to `src/common/` (same subdirectory names), not into an arbitrary module. Shared error infrastructure stays in `src/exceptions/`.
-- A module imports from another module only through that module's exported providers (its `exports` list), never by reaching into its internal files.
+- A module imports from another module only through that module's exported providers (its `exports` list), never by reaching into its internal files. One exception: response DTOs are part of a module's public contract, so another module may import them directly (for example `AuthController` returns `UserResponseDto` from `GET /auth/me`). Entities, services, mappers and other internals still go through `exports` only.
 - Follow the existing structure in the repo (`src/exceptions/`, `src/database/`, `src/common/`) when it already answers the question.
 
 ## Workflow
