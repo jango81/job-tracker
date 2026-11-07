@@ -123,7 +123,7 @@ One row in `sessions` per login (`Session` entity in `apps/api/src/auth/entities
 3. Rotates the token with **one conditional UPDATE** on `sessions`: `WHERE id = ? AND refresh_token_hash = <current hash> AND expires_at > now`, setting the new hash and `last_used_at`. If no row was updated (the token was already rotated by another request), it rejects with `401`.
 4. Returns a new access token and sets the new cookie, with `Max-Age` computed from the unchanged `expires_at`.
 
-The old refresh token stops working as soon as the UPDATE commits. Every rejection is logged with a reason (`AuthFailureReason` in `apps/api/src/auth/enums/auth-failure-reason.enum.ts`) and user and session ids only; the client always gets the same `401`.
+The old refresh token stops working as soon as the UPDATE commits. Every rejection is logged with a reason (`AuthFailureReason` in `apps/api/src/auth/enums/auth-failure-reason.enum.ts`) and user and session ids only; the client always gets the same `401`. A missing cookie (`missing-refresh-token`) is routine for signed-out visitors and is logged at DEBUG; the other reasons are logged at WARN.
 
 **Concurrent refreshes:** two requests with the same token race on the conditional UPDATE; exactly one succeeds and the other gets `401`. Clients must therefore **single-flight** refreshes: run at most one refresh at a time (across tabs as well) and let other requests wait for its result instead of starting their own.
 

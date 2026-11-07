@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
+import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import {
   buildUser,
   USER_EMAIL,
@@ -14,7 +15,11 @@ describe('UsersService', () => {
 
   beforeEach(() => {
     findOneBy = vi.fn<Repository<User>['findOneBy']>().mockResolvedValue(null);
-    service = new UsersService({ findOneBy }, new EmailNormalizer());
+    service = new UsersService(
+      { findOneBy },
+      new EmailNormalizer(),
+      new PostgresErrorInspector(),
+    );
   });
 
   describe('findById', () => {

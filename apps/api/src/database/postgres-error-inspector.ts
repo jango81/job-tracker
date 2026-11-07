@@ -119,6 +119,22 @@ export class PostgresErrorInspector {
   }
 
   /**
+   * Tells whether the error is a unique violation of one named constraint. Use it when
+   * only that constraint has a domain meaning and any other violation is a bug. The
+   * name is read from the error itself (TypeORM copies the driver fields onto a
+   * `QueryFailedError`).
+   *
+   * @param error - Any thrown or emitted value.
+   * @param constraint - Exact constraint name, for example `UQ_users_email`.
+   */
+  isUniqueViolationOf(error: unknown, constraint: string): boolean {
+    return (
+      this.isUniqueViolation(error) &&
+      this.locationOf(error).constraint === constraint
+    );
+  }
+
+  /**
    * Tells whether the error means that the database cannot be reached: a socket error
    * such as `ECONNREFUSED`, a SQLSTATE of class 08, or a server shutdown or overload.
    * Socket codes are matched on any error on purpose, because Redis and HTTP clients

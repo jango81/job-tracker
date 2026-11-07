@@ -3,7 +3,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
+import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import { User } from './entities/user.entity.js';
+import { USERS_EMAIL_UNIQUE_CONSTRAINT } from './users.constants.js';
 
 /**
  * User accounts: lookups, and creation inside a caller's transaction (registration
@@ -15,6 +17,7 @@ export class UsersService {
     @InjectRepository(User)
     private readonly users: Pick<Repository<User>, 'findOneBy'>,
     private readonly emailNormalizer: EmailNormalizer,
+    private readonly databaseErrors: PostgresErrorInspector,
   ) {}
 
   /**
@@ -61,7 +64,8 @@ export class UsersService {
 
   /**
    * Creates a user inside a transaction. A concurrent registration of the same email
-   * fails with the unique violation of `UQ_users_email`, which the caller handles.
+   * fails with the unique violation of `UQ_users_email`, which the caller recognizes
+   * with `isDuplicateEmail`.
    *
    * @param manager - Entity manager of the running transaction.
    * @param email - Email in its stored (normalized) form.
@@ -76,5 +80,18 @@ export class UsersService {
     const id = randomUUID();
     await manager.insert(User, { id, email, passwordHash });
     return id;
+  }
+
+  /**
+   * Tells whether an error from `create` means that the email is already taken: a
+   * unique violation of `UQ_users_email`. Any other violation is not a duplicate email.
+   *
+   * @param error - Any value thrown while creating a user.
+   */
+  isDuplicateEmail(error: unknown): boolean {
+    return this.databaseErrors.isUniqueViolationOf(
+      error,
+      USERS_EMAIL_UNIQUE_CONSTRAINT,
+    );
   }
 }

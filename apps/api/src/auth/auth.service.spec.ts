@@ -53,12 +53,17 @@ const REFRESH_TOKEN = 'current-refresh-token';
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** A driver error as TypeORM reports a unique violation. */
-function buildUniqueViolation(): QueryFailedError {
+/** Unique constraint on `users.email`. */
+const EMAIL_CONSTRAINT = 'UQ_users_email';
+/** Another unique constraint touched by registration; its violation is a bug. */
+const SESSION_TOKEN_CONSTRAINT = 'UQ_sessions_refresh_token_hash';
+
+/** A driver error as TypeORM reports a unique violation of `constraint`. */
+function buildUniqueViolation(constraint: string): QueryFailedError {
   return new QueryFailedError(
-    'INSERT INTO users',
+    'INSERT',
     [],
-    Object.assign(new Error('duplicate key'), { code: '23505' }),
+    Object.assign(new Error('duplicate key'), { code: '23505', constraint }),
   );
 }
 
@@ -79,12 +84,13 @@ describe('AuthService', () => {
   };
   let findUserBy: ReturnType<typeof vi.fn<Repository<User>['findOneBy']>>;
   let warn: ReturnType<typeof vi.spyOn>;
+  let debug: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
-    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
+    debug = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
 
     manager = {
@@ -209,7 +215,7 @@ describe('AuthService', () => {
     });
 
     it('throws EmailAlreadyRegisteredException when a concurrent registration wins the race', async () => {
-      manager.insert.mockRejectedValue(buildUniqueViolation());
+      manager.insert.mockRejectedValue(buildUniqueViolation(EMAIL_CONSTRAINT));
 
       const register = service.register(
         { email: USER_EMAIL, password: PASSWORD },
@@ -219,6 +225,18 @@ describe('AuthService', () => {
       await expect(register).rejects.toBeInstanceOf(
         EmailAlreadyRegisteredException,
       );
+    });
+
+    it('rethrows a unique violation of any other constraint unchanged', async () => {
+      const violation = buildUniqueViolation(SESSION_TOKEN_CONSTRAINT);
+      manager.insert.mockRejectedValue(violation);
+
+      const register = service.register(
+        { email: USER_EMAIL, password: PASSWORD },
+        CLIENT,
+      );
+
+      await expect(register).rejects.toBe(violation);
     });
   });
 
@@ -284,6 +302,31 @@ describe('AuthService', () => {
   });
 
   describe('refresh', () => {
+    it('logs a missing refresh token at debug level, not as a warning', async () => {
+      const refresh = service.refresh(undefined);
+
+      await expect(refresh).rejects.toBeInstanceOf(
+        InvalidRefreshTokenException,
+      );
+      expect(debug).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'missing-refresh-token' }),
+      );
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('logs an unknown refresh token as a warning', async () => {
+      sessions.findOneBy.mockResolvedValue(null);
+
+      const refresh = service.refresh(REFRESH_TOKEN);
+
+      await expect(refresh).rejects.toBeInstanceOf(
+        InvalidRefreshTokenException,
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'unknown-refresh-token' }),
+      );
+    });
+
     it('throws InvalidRefreshTokenException when no token was sent', async () => {
       const refresh = service.refresh(undefined);
 

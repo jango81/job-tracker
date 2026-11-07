@@ -4,7 +4,6 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThan, type Repository } from 'typeorm';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
-import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { UserResponseDto } from '@/users/dto/user-response.dto.js';
 import { UserMapper } from '@/users/mappers/user.mapper.js';
 import { UsersService } from '@/users/users.service.js';
@@ -45,7 +44,6 @@ export class AuthService {
     private readonly passwordHasher: PasswordHasher,
     private readonly accessTokens: AccessTokenService,
     private readonly refreshTokens: RefreshTokenService,
-    private readonly databaseErrors: PostgresErrorInspector,
     private readonly config: ConfigService<EnvironmentVariables, true>,
   ) {}
 
@@ -143,6 +141,8 @@ export class AuthService {
     const session = await this.sessions.findOneBy({
       refreshTokenHash: currentHash,
     });
+    // The lookup is already by hash, so the timingSafeEqual check in `matches` is
+    // defense in depth required by the roadmap, not the primary check.
     if (
       session === null ||
       !this.refreshTokens.matches(refreshToken, session.refreshTokenHash)
@@ -232,7 +232,8 @@ export class AuthService {
         return { userId, sessionId: session.id };
       });
     } catch (error: unknown) {
-      if (this.databaseErrors.isUniqueViolation(error)) {
+      // Only the email constraint means "taken"; any other violation is a bug.
+      if (this.users.isDuplicateEmail(error)) {
         throw new EmailAlreadyRegisteredException();
       }
       throw error;
@@ -276,12 +277,18 @@ export class AuthService {
     return { accessToken, expiresIn, refreshToken, refreshTokenExpiresAt };
   }
 
-  /** Logs a rejected refresh and returns the exception to throw. */
+  /**
+   * Logs a rejected refresh and returns the exception to throw. A missing cookie is
+   * routine for signed-out visitors, so it is logged at DEBUG; the other reasons can
+   * point to replay or misuse and are logged at WARN.
+   */
   private rejectRefresh(
     reason: AuthFailureReason,
     session?: Session,
   ): InvalidRefreshTokenException {
-    this.logger.warn({
+    const level =
+      reason === AuthFailureReason.MISSING_REFRESH_TOKEN ? 'debug' : 'warn';
+    this.logger[level]({
       msg: 'refresh rejected',
       reason,
       userId: session?.userId,
