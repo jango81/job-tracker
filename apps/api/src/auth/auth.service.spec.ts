@@ -31,6 +31,7 @@ import { AccessTokenService } from './access-token.service.js';
 import { PASSWORD_HASHING_OPTIONS } from './auth.constants.js';
 import { AuthService } from './auth.service.js';
 import { Session } from './entities/session.entity.js';
+import { AuthFailureReason } from './enums/auth-failure-reason.enum.js';
 import { EmailAlreadyRegisteredException } from './exceptions/email-already-registered.exception.js';
 import { InvalidAccessTokenException } from './exceptions/invalid-access-token.exception.js';
 import { InvalidCredentialsException } from './exceptions/invalid-credentials.exception.js';
@@ -333,7 +334,9 @@ describe('AuthService', () => {
         InvalidRefreshTokenException,
       );
       expect(debug).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'missing-refresh-token' }),
+        expect.objectContaining({
+          reason: AuthFailureReason.MISSING_REFRESH_TOKEN,
+        }),
       );
       expect(warn).not.toHaveBeenCalled();
     });
@@ -347,7 +350,9 @@ describe('AuthService', () => {
         InvalidRefreshTokenException,
       );
       expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'unknown-refresh-token' }),
+        expect.objectContaining({
+          reason: AuthFailureReason.UNKNOWN_REFRESH_TOKEN,
+        }),
       );
     });
 
