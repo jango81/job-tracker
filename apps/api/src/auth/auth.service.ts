@@ -3,7 +3,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThan, type Repository } from 'typeorm';
-import type { AuthenticatedUser } from '@/common/interfaces/authenticated-user.interface.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { UserResponseDto } from '@/users/dto/user-response.dto.js';
@@ -177,17 +176,28 @@ export class AuthService {
   }
 
   /**
-   * Ends the caller's current session. Repeating it is harmless. The access token
-   * itself stays valid until it expires (tokens are stateless).
+   * Ends the session that owns the refresh token. It never fails: a missing or
+   * unknown token (already logged out, rotated or expired) is a no-op, so repeating
+   * it is harmless and the caller learns nothing about the token. The access token
+   * stays valid until it expires (tokens are stateless).
    *
-   * @param user - The authenticated caller; only its own session is deleted.
+   * @param refreshToken - Token from the cookie, if any.
    */
-  async logout(user: AuthenticatedUser): Promise<void> {
-    await this.sessions.delete({ id: user.sessionId, userId: user.userId });
+  async logout(refreshToken: string | undefined): Promise<void> {
+    if (refreshToken === undefined || refreshToken.length === 0) {
+      return;
+    }
+    const refreshTokenHash = this.refreshTokens.hash(refreshToken);
+    const session = await this.sessions.findOneBy({ refreshTokenHash });
+    if (session === null) {
+      this.logger.debug({ msg: 'logout without a known session' });
+      return;
+    }
+    await this.sessions.delete({ id: session.id, refreshTokenHash });
     this.logger.log({
       msg: 'user logged out',
-      userId: user.userId,
-      sessionId: user.sessionId,
+      userId: session.userId,
+      sessionId: session.id,
     });
   }
 

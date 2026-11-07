@@ -26,6 +26,7 @@ import type { AuthenticatedUser } from '@/common/interfaces/authenticated-user.i
 import { ApiProblemResponses } from '@/exceptions/decorators/api-problem-responses.decorator.js';
 import {
   LOGIN_THROTTLE,
+  LOGOUT_THROTTLE,
   REFRESH_THROTTLE,
   REGISTER_THROTTLE,
 } from '@/throttling/throttling.constants.js';
@@ -124,20 +125,24 @@ export class AuthController {
   }
 
   @Post('logout')
+  @Public()
+  @Throttle({ default: LOGOUT_THROTTLE })
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiBearerAuth()
+  @ApiCookieAuth(REFRESH_TOKEN_COOKIE)
   @ApiOperation({
     summary: 'Log out',
     description:
-      'Deletes the current session and clears the refresh token cookie. The access token stays valid until it expires.',
+      'Deletes the session of the refresh token cookie and always clears the cookie, also when the cookie ' +
+      'is missing or the session is unknown. Needs no access token, so it works after the access token expired. ' +
+      'The access token stays valid until it expires.',
   })
   @ApiNoContentResponse({ description: 'Logged out; the cookie is cleared.' })
-  @ApiProblemResponses(401, 429)
+  @ApiProblemResponses(429)
   async logout(
-    @CurrentUser() user: AuthenticatedUser,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.auth.logout(user);
+    await this.auth.logout(this.cookie.read(request));
     this.cookie.clear(response);
   }
 

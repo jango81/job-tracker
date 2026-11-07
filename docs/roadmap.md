@@ -106,7 +106,7 @@ The board comes before recruiter contacts because it is the core of the product.
 | ✅   | POST   | `/register` | Email and password (8 to 128 characters). Creates the user and a session, returns an access token and sets the refresh cookie     |
 | ✅   | POST   | `/login`    | A wrong email and a wrong password return the same `401 unauthenticated`. Response timing does not reveal whether the user exists |
 | ✅   | POST   | `/refresh`  | Rotates the refresh token and returns a new access token. An expired or unknown token returns 401                                 |
-| ✅   | POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
+| ✅   | POST   | `/logout`   | Public, reads the refresh cookie. Deletes that session and always clears the cookie (204)                                         |
 | ✅   | GET    | `/me`       | Returns the current user                                                                                                          |
 
 - [x] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.

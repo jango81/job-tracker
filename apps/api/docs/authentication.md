@@ -44,7 +44,7 @@ All routes live under `/api/v1/auth` (`AUTH_ROUTE` in `apps/api/src/auth/auth.co
 | `POST /api/v1/auth/register` | no (public)  | 5 per minute        | `201`, `AccessTokenResponseDto`, sets the `refresh_token` cookie   | 400, 409, 429, 503 |
 | `POST /api/v1/auth/login`    | no (public)  | 5 per minute        | `200`, `AccessTokenResponseDto`, sets the `refresh_token` cookie   | 400, 401, 429, 503 |
 | `POST /api/v1/auth/refresh`  | no (public)  | 10 per minute       | `200`, `AccessTokenResponseDto`, sets a new `refresh_token` cookie | 401, 429, 503      |
-| `POST /api/v1/auth/logout`   | yes          | 100 per minute      | `204`, deletes the current session and clears the cookie           | 401, 429, 503      |
+| `POST /api/v1/auth/logout`   | no (public)  | 10 per minute       | `204`, deletes the cookie's session and always clears the cookie   | 429, 503           |
 | `GET /api/v1/auth/me`        | yes          | 100 per minute      | `200`, `UserResponseDto` (`id`, `email`, `createdAt`)              | 401, 429, 503      |
 
 Request and response DTOs:
@@ -129,9 +129,11 @@ The old refresh token stops working as soon as the UPDATE commits. Every rejecti
 
 ### Logout
 
-`POST /auth/logout` requires a valid access token. `AuthService.logout` deletes the session with the token's `sid` and the caller's user id (repeating it is harmless), and the controller clears the cookie.
+`POST /auth/logout` is public: it needs only the refresh token cookie, so it works when the access token is missing or has expired. `AuthService.logout` looks the session up by the hash of the cookie's token and deletes it. The controller **always** clears the cookie and returns `204`, also when the cookie is missing or the session is unknown (already logged out, rotated or expired). The response therefore reveals nothing about the token, and repeating logout is harmless. It has its own rate limit (`LOGOUT_THROTTLE`, 10 per minute per IP).
 
-Because the guard is stateless, **the access token stays valid until it expires** (at most `JWT_ACCESS_TTL_SECONDS`) after logout. The client must discard it. If the access token has already expired, the client refreshes first and then logs out.
+Because the guard is stateless, **the access token stays valid until it expires** (at most `JWT_ACCESS_TTL_SECONDS`) after logout. The client must discard it.
+
+**CSRF:** logout needs no access token, so the refresh cookie is its only credential. The cookie is `SameSite=Strict`, so a cross-site request does not carry it and cannot log the user out. Even if it did, the worst case is a forced logout: no data is exposed or changed, and an access token the attacker does not have stays valid only until it expires.
 
 ### Current user
 
@@ -164,10 +166,11 @@ sequenceDiagram
     A->>DB: UPDATE sessions SET new hash WHERE id, old hash, expires_at > now
     A-->>B: 200 {accessToken, ...} + Set-Cookie new refresh_token (same session end)
 
-    B->>A: POST /api/v1/auth/logout (Authorization: Bearer)
-    A->>R: count request (default: 100/min per IP)
-    A->>DB: DELETE session WHERE id = sid AND user_id = sub
-    A-->>B: 204 + cleared refresh_token cookie
+    B->>A: POST /api/v1/auth/logout (Cookie: refresh_token, no access token needed)
+    A->>R: count request (logout: 10/min per IP)
+    A->>DB: SELECT session by token hash
+    A->>DB: DELETE session WHERE id AND token hash (skipped if no session)
+    A-->>B: 204 + cleared refresh_token cookie (always)
     Note over B,A: The access token stays valid until exp; the client discards it
 ```
 
@@ -177,7 +180,7 @@ The full lifecycle is covered by the e2e test `completes the session lifecycle: 
 
 `JwtAuthGuard` (`apps/api/src/auth/guards/jwt-auth.guard.ts`) is registered as an `APP_GUARD` in `AuthModule`, so **every route requires an access token by default**. A forgotten decorator fails closed with `401`.
 
-- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh and `GET /api/v1/health`.
+- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh, logout and `GET /api/v1/health`.
 - Every failure (no token, bad signature, expired, invalid claims) becomes the same `InvalidAccessTokenException` (`unauthenticated`, 401).
 - `@CurrentUser()` (`apps/api/src/common/decorators/current-user.decorator.ts`) injects the `AuthenticatedUser`. Handlers pass `userId` from it to services and never read a user id from the body or query; this is the basis of the per-user ownership checks.
 
@@ -190,6 +193,7 @@ The full lifecycle is covered by the e2e test `completes the session lifecycle: 
 | `POST /auth/login`    | 5 per minute        | `LOGIN_THROTTLE`    |
 | `POST /auth/register` | 5 per minute        | `REGISTER_THROTTLE` |
 | `POST /auth/refresh`  | 10 per minute       | `REFRESH_THROTTLE`  |
+| `POST /auth/logout`   | 10 per minute       | `LOGOUT_THROTTLE`   |
 | every other route     | 100 per minute      | `DEFAULT_THROTTLE`  |
 | `GET /api/v1/health`  | not limited         | `@SkipThrottle()`   |
 

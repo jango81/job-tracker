@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -24,6 +25,11 @@ const UUID_PATTERN =
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** Refresh requests sent at once with the same token in the race test. */
 const CONCURRENT_REFRESHES = 2;
+/** Lifetime that makes an access token expired the moment it is signed. */
+const ALREADY_EXPIRED_SECONDS = -60;
+/** Claims of the expired access token; logout must not care whose token it is. */
+const EXPIRED_TOKEN_USER_ID = '0b9c8a52-6a7e-4f53-9d3b-3c1f2a4e5d60';
+const EXPIRED_TOKEN_SESSION_ID = '5d2e7f10-1c3b-4a8e-9f6d-2b4c6e8a0f12';
 const UNAUTHENTICATED_TYPE =
   'https://job-tracker.example/errors/unauthenticated';
 
@@ -68,6 +74,13 @@ describe('auth endpoints (e2e)', () => {
     return request(app.getHttpServer())
       .post(`${AUTH_PATH}/login`)
       .send({ email, password });
+  }
+
+  function logout(token?: string): request.Test {
+    const call = request(app.getHttpServer()).post(`${AUTH_PATH}/logout`);
+    return token === undefined
+      ? call
+      : call.set('Cookie', refreshCookieHeader(token));
   }
 
   function refresh(token?: string): request.Test {
@@ -119,9 +132,7 @@ describe('auth endpoints (e2e)', () => {
     const refreshed = await refresh(refreshToken);
     const rotatedToken = readRefreshCookie(refreshed)?.value;
     const replayed = await refresh(refreshToken);
-    const logout = await request(app.getHttpServer())
-      .post(`${AUTH_PATH}/logout`)
-      .set('Authorization', `Bearer ${String(refreshed.body.accessToken)}`);
+    const loggedOut = await logout(rotatedToken);
     const afterLogout = await refresh(rotatedToken);
 
     // Assert
@@ -131,8 +142,8 @@ describe('auth endpoints (e2e)', () => {
     expect(rotatedToken).toBeDefined();
     expect(rotatedToken).not.toBe(refreshToken);
     expect(replayed.status).toBe(401);
-    expect(logout.status).toBe(204);
-    expect(readRefreshCookie(logout)?.value).toBe('');
+    expect(loggedOut.status).toBe(204);
+    expect(readRefreshCookie(loggedOut)?.value).toBe('');
     expect(afterLogout.status).toBe(401);
   });
 
@@ -322,11 +333,9 @@ describe('auth endpoints (e2e)', () => {
 
   describe('POST /logout', () => {
     it('clears the cookie with the same path and flags', async () => {
-      const { accessToken } = await registerSession();
+      const { refreshToken } = await registerSession();
 
-      const response = await request(app.getHttpServer())
-        .post(`${AUTH_PATH}/logout`)
-        .set('Authorization', `Bearer ${accessToken}`);
+      const response = await logout(refreshToken);
 
       const cookie = readRefreshCookie(response);
       expect(response.status).toBe(204);
@@ -337,6 +346,46 @@ describe('auth endpoints (e2e)', () => {
         secure: '',
         samesite: 'Strict',
       });
+    });
+
+    it('ends the session without an access token, so a later refresh returns 401', async () => {
+      const { refreshToken } = await registerSession();
+      await logout(refreshToken);
+
+      const response = await refresh(refreshToken);
+
+      expect(response.status).toBe(401);
+    });
+
+    it('returns 204 when the access token sent along has expired', async () => {
+      const { refreshToken } = await registerSession();
+      const expiredAccessToken = await app
+        .get(JwtService, { strict: false })
+        .signAsync(
+          { sub: EXPIRED_TOKEN_USER_ID, sid: EXPIRED_TOKEN_SESSION_ID },
+          { expiresIn: ALREADY_EXPIRED_SECONDS },
+        );
+
+      const response = await logout(refreshToken).set(
+        'Authorization',
+        `Bearer ${expiredAccessToken}`,
+      );
+
+      expect(response.status).toBe(204);
+    });
+
+    it('returns 204 and clears the cookie without a refresh token cookie', async () => {
+      const response = await logout();
+
+      expect(response.status).toBe(204);
+      expect(readRefreshCookie(response)?.value).toBe('');
+    });
+
+    it('returns 204 and clears the cookie for an unknown refresh token', async () => {
+      const response = await logout('unknown-refresh-token');
+
+      expect(response.status).toBe(204);
+      expect(readRefreshCookie(response)?.value).toBe('');
     });
   });
 });

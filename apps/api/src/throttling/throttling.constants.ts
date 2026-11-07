@@ -24,6 +24,15 @@ export const REGISTER_THROTTLE: Pick<ThrottlerOptions, 'limit' | 'ttl'> = {
   ttl: ONE_MINUTE_MS,
 };
 
+/**
+ * Logout: 10 per minute per client IP. It is public (it only needs the refresh cookie),
+ * so it gets its own limit instead of the default.
+ */
+export const LOGOUT_THROTTLE: Pick<ThrottlerOptions, 'limit' | 'ttl'> = {
+  limit: 10,
+  ttl: ONE_MINUTE_MS,
+};
+
 /** Token refresh: 10 per minute per client IP; several tabs may refresh at once. */
 export const REFRESH_THROTTLE: Pick<ThrottlerOptions, 'limit' | 'ttl'> = {
   limit: 10,

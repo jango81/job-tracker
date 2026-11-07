@@ -84,6 +84,7 @@ describe('AuthService', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
 
     manager = {
@@ -377,13 +378,34 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('deletes only the caller’s current session', async () => {
-      await service.logout({ userId: USER_ID, sessionId: SESSION_ID });
+    it('deletes the session that owns the refresh token', async () => {
+      sessions.findOneBy.mockResolvedValue(
+        buildSession({ refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN) }),
+      );
+
+      await service.logout(REFRESH_TOKEN);
 
       expect(sessions.delete).toHaveBeenCalledWith({
         id: SESSION_ID,
-        userId: USER_ID,
+        refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN),
       });
+    });
+
+    it('resolves without deleting anything for an unknown refresh token', async () => {
+      sessions.findOneBy.mockResolvedValue(null);
+
+      const logout = service.logout(REFRESH_TOKEN);
+
+      await expect(logout).resolves.toBeUndefined();
+      expect(sessions.delete).not.toHaveBeenCalled();
+    });
+
+    it('resolves without touching the database when no refresh token was sent', async () => {
+      const logout = service.logout(undefined);
+
+      await expect(logout).resolves.toBeUndefined();
+      expect(sessions.findOneBy).not.toHaveBeenCalled();
+      expect(sessions.delete).not.toHaveBeenCalled();
     });
   });
 
