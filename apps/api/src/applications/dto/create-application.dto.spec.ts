@@ -1,0 +1,205 @@
+import { plainToInstance } from 'class-transformer';
+import {
+  APPLICATION_COMPANY,
+  APPLICATION_ROLE,
+  APPLICATION_VACANCY_URL,
+} from '../../../test/builders/application.builder.js';
+import { DtoValidator } from '../../../test/utils/dto-validator.js';
+import {
+  COMPANY_MAX_LENGTH,
+  NEXT_STEP_LABEL_MAX_LENGTH,
+  NOTES_MAX_LENGTH,
+  ROLE_MAX_LENGTH,
+  VACANCY_URL_MAX_LENGTH,
+} from '../applications.constants.js';
+import { ApplicationStatus } from '../enums/application-status.enum.js';
+import { CreateApplicationDto } from './create-application.dto.js';
+
+/** The smallest valid body: only the required fields. */
+const MINIMAL_BODY = {
+  company: APPLICATION_COMPANY,
+  role: APPLICATION_ROLE,
+};
+
+/** A valid body with every field set. */
+const FULL_BODY = {
+  ...MINIMAL_BODY,
+  vacancyUrl: APPLICATION_VACANCY_URL,
+  status: ApplicationStatus.INTERVIEW,
+  nextStepAt: '2026-11-20T14:00:00+01:00',
+  nextStepLabel: 'Technical interview',
+  notes: 'Referred by a former colleague.',
+};
+
+/** Prefix that makes an otherwise valid https link exactly `length` characters long. */
+const VACANCY_URL_PREFIX = 'https://jobs.example.com/';
+
+/** A valid https link of the given total length. */
+const urlOfLength = (length: number): string =>
+  VACANCY_URL_PREFIX + 'a'.repeat(length - VACANCY_URL_PREFIX.length);
+
+describe('CreateApplicationDto', () => {
+  const validator = new DtoValidator();
+
+  const invalidProperties = (body: object) =>
+    validator.invalidProperties(CreateApplicationDto, body);
+
+  it('accepts a body with only company and role', async () => {
+    expect(await invalidProperties(MINIMAL_BODY)).toEqual([]);
+  });
+
+  it('accepts a body with every field set', async () => {
+    expect(await invalidProperties(FULL_BODY)).toEqual([]);
+  });
+
+  it('accepts null for every nullable field', async () => {
+    const body = {
+      ...MINIMAL_BODY,
+      vacancyUrl: null,
+      nextStepAt: null,
+      nextStepLabel: null,
+      notes: null,
+    };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('rejects a body without company and role', async () => {
+    expect(await invalidProperties({})).toEqual(['company', 'role']);
+  });
+
+  it('rejects a whitespace-only company and role', async () => {
+    const body = { company: '   ', role: '\t\n' };
+
+    expect(await invalidProperties(body)).toEqual(['company', 'role']);
+  });
+
+  it('trims company, role, vacancyUrl and nextStepLabel but keeps notes as sent', async () => {
+    const body = {
+      company: '  Acme Corp ',
+      role: ' Backend Developer ',
+      vacancyUrl: ` ${APPLICATION_VACANCY_URL} `,
+      nextStepLabel: ' Call ',
+      notes: '  indented\n',
+    };
+
+    const dto = plainToInstance(CreateApplicationDto, body);
+
+    expect(dto).toStrictEqual(
+      Object.assign(new CreateApplicationDto(), {
+        company: 'Acme Corp',
+        role: 'Backend Developer',
+        vacancyUrl: APPLICATION_VACANCY_URL,
+        nextStepLabel: 'Call',
+        notes: '  indented\n',
+      }),
+    );
+  });
+
+  it.each([
+    ['company', COMPANY_MAX_LENGTH],
+    ['role', ROLE_MAX_LENGTH],
+    ['nextStepLabel', NEXT_STEP_LABEL_MAX_LENGTH],
+    ['notes', NOTES_MAX_LENGTH],
+  ])('rejects %s longer than %i characters', async (field, maxLength) => {
+    const body = { ...MINIMAL_BODY, [field]: 'a'.repeat(maxLength + 1) };
+
+    expect(await invalidProperties(body)).toEqual([field]);
+  });
+
+  it.each([
+    ['company', COMPANY_MAX_LENGTH],
+    ['role', ROLE_MAX_LENGTH],
+    ['nextStepLabel', NEXT_STEP_LABEL_MAX_LENGTH],
+    ['notes', NOTES_MAX_LENGTH],
+  ])('accepts %s of exactly %i characters', async (field, maxLength) => {
+    const body = { ...MINIMAL_BODY, [field]: 'a'.repeat(maxLength) };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('rejects a whitespace-only nextStepLabel', async () => {
+    const body = { ...MINIMAL_BODY, nextStepLabel: '   ' };
+
+    expect(await invalidProperties(body)).toEqual(['nextStepLabel']);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'ftp://files.example.com/vacancy.pdf',
+    'jobs.example.com/backend-developer',
+    'not a url',
+  ])('rejects the vacancy link %s', async (vacancyUrl) => {
+    const body = { ...MINIMAL_BODY, vacancyUrl };
+
+    expect(await invalidProperties(body)).toEqual(['vacancyUrl']);
+  });
+
+  it('accepts an http vacancy link', async () => {
+    const body = { ...MINIMAL_BODY, vacancyUrl: 'http://jobs.example.com/1' };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('accepts a vacancy link of exactly 2048 characters', async () => {
+    const body = {
+      ...MINIMAL_BODY,
+      vacancyUrl: urlOfLength(VACANCY_URL_MAX_LENGTH),
+    };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('rejects a vacancy link longer than 2048 characters', async () => {
+    const body = {
+      ...MINIMAL_BODY,
+      vacancyUrl: urlOfLength(VACANCY_URL_MAX_LENGTH + 1),
+    };
+
+    expect(await invalidProperties(body)).toEqual(['vacancyUrl']);
+  });
+
+  it('rejects a status that is not an ApplicationStatus', async () => {
+    const body = { ...MINIMAL_BODY, status: 'archived' };
+
+    expect(await invalidProperties(body)).toEqual(['status']);
+  });
+
+  it('rejects a null status', async () => {
+    const body = { ...MINIMAL_BODY, status: null };
+
+    expect(await invalidProperties(body)).toEqual(['status']);
+  });
+
+  it.each([
+    '2026-11-20T13:00:00Z',
+    '2026-11-20T13:00:00.000Z',
+    '2026-11-20T08:00:00-05:00',
+  ])('accepts nextStepAt %s', async (nextStepAt) => {
+    const body = { ...MINIMAL_BODY, nextStepAt };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it.each([
+    '2026-11-20T13:00:00',
+    '2026-11-20',
+    '2026-02-30T13:00:00Z',
+    'tomorrow',
+    '1763643600000',
+  ])('rejects nextStepAt %s', async (nextStepAt) => {
+    const body = { ...MINIMAL_BODY, nextStepAt };
+
+    expect(await invalidProperties(body)).toEqual(['nextStepAt']);
+  });
+
+  it.each(['userId', 'boardOrder', 'id'])(
+    'rejects the unknown field %s',
+    async (field) => {
+      const body = { ...MINIMAL_BODY, [field]: 'x' };
+
+      expect(await invalidProperties(body)).toEqual([field]);
+    },
+  );
+});

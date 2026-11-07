@@ -5,6 +5,12 @@ import { StatusHistoryEntry } from '@/applications/entities/status-history-entry
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { Session } from '@/auth/entities/session.entity.js';
 import { User } from '@/users/entities/user.entity.js';
+import {
+  APPLICATION_COMPANY,
+  APPLICATION_ID,
+  APPLICATION_ROLE,
+  APPLICATION_VACANCY_URL,
+} from '../builders/application.builder.js';
 import { USER_EMAIL, USER_PASSWORD_HASH } from '../builders/user.builder.js';
 import { createTestApp } from '../utils/create-test-app.js';
 import { TestInfrastructure } from '../utils/test-infrastructure.js';
@@ -34,23 +40,11 @@ const SESSION_EXPIRES_AT = new Date('2030-01-01T00:00:00.000Z');
 /** Id of a user that does not exist. */
 const MISSING_USER_ID = '00000000-0000-4000-8000-000000000000';
 
-/** Id of the default test application, assigned by the test as the app would. */
-const APPLICATION_ID = '5d1f3c2a-8b4e-4a6f-9c7d-2e3f4a5b6c7d';
-
 /** Id of an application that does not exist. */
 const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
 
 /** A status that is not a label of the `application_status` enum. */
 const UNKNOWN_STATUS = 'archived';
-
-/** Company of the default test application. */
-const APPLICATION_COMPANY = 'Acme Corp';
-
-/** Role of the default test application. */
-const APPLICATION_ROLE = 'Backend Developer';
-
-/** An http(s) vacancy link, the only kind the schema accepts. */
-const VACANCY_URL = 'https://jobs.example.com/backend-developer';
 
 /** First position in a board column. */
 const FIRST_BOARD_ORDER = 0;
@@ -193,7 +187,7 @@ describe('database schema (e2e)', () => {
         userId,
         company: APPLICATION_COMPANY,
         role: APPLICATION_ROLE,
-        vacancyUrl: VACANCY_URL,
+        vacancyUrl: APPLICATION_VACANCY_URL,
         status: ApplicationStatus.APPLIED,
         boardOrder: FIRST_BOARD_ORDER,
         ...overrides,

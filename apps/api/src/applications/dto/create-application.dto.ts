@@ -1,0 +1,128 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsEnum,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Length,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { Trim } from '@/common/decorators/trim.decorator.js';
+import {
+  COMPANY_MAX_LENGTH,
+  ISO_8601_OFFSET_PATTERN,
+  NEXT_STEP_LABEL_MAX_LENGTH,
+  NOTES_MAX_LENGTH,
+  ROLE_MAX_LENGTH,
+  TEXT_MIN_LENGTH,
+  VACANCY_URL_MAX_LENGTH,
+  VACANCY_URL_PROTOCOLS,
+} from '../applications.constants.js';
+import { ApplicationStatus } from '../enums/application-status.enum.js';
+
+/**
+ * Body of `POST /api/v1/applications`.
+ *
+ * Single-line texts (`company`, `role`, `vacancyUrl`, `nextStepLabel`) are trimmed
+ * before validation, so whitespace-only values are rejected as empty and stored values
+ * never carry stray spaces. `notes` is free multi-line text and is kept as sent.
+ * Optional nullable fields may be omitted or sent as `null`; both mean "not set".
+ */
+export class CreateApplicationDto {
+  /** Company name, 1-200 characters after trimming. */
+  @ApiProperty({
+    minLength: TEXT_MIN_LENGTH,
+    maxLength: COMPANY_MAX_LENGTH,
+    example: 'Acme Corp',
+  })
+  @Trim()
+  @IsString()
+  @Length(TEXT_MIN_LENGTH, COMPANY_MAX_LENGTH)
+  company: string;
+
+  /** Role (vacancy title), 1-200 characters after trimming. */
+  @ApiProperty({
+    minLength: TEXT_MIN_LENGTH,
+    maxLength: ROLE_MAX_LENGTH,
+    example: 'Backend Developer',
+  })
+  @Trim()
+  @IsString()
+  @Length(TEXT_MIN_LENGTH, ROLE_MAX_LENGTH)
+  role: string;
+
+  /** Link to the vacancy: an absolute `http` or `https` URL, at most 2048 characters. */
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uri',
+    maxLength: VACANCY_URL_MAX_LENGTH,
+    nullable: true,
+    example: 'https://jobs.example.com/backend-developer',
+  })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(VACANCY_URL_MAX_LENGTH)
+  @IsUrl({ protocols: VACANCY_URL_PROTOCOLS, require_protocol: true })
+  vacancyUrl?: string | null;
+
+  /**
+   * Board column to create the card in; the service uses `wishlist` when it is
+   * omitted. The card goes to the end of the column. `null` is rejected.
+   */
+  @ApiPropertyOptional({
+    enum: ApplicationStatus,
+    enumName: 'ApplicationStatus',
+    default: ApplicationStatus.WISHLIST,
+  })
+  // Unlike `@IsOptional()`, only a missing value skips validation; `null` is invalid.
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsEnum(ApplicationStatus)
+  status?: ApplicationStatus;
+
+  /**
+   * When the next step happens: an ISO 8601 date-time with an explicit offset (`Z` or
+   * `+hh:mm`/`-hh:mm`). Kept as a string here; the service converts it to a `Date`.
+   */
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-11-20T14:00:00+01:00',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  @Matches(ISO_8601_OFFSET_PATTERN, {
+    message: 'nextStepAt must include a time zone offset (Z or +hh:mm)',
+  })
+  nextStepAt?: string | null;
+
+  /** What the next step is, 1-200 characters after trimming. */
+  @ApiPropertyOptional({
+    type: String,
+    minLength: TEXT_MIN_LENGTH,
+    maxLength: NEXT_STEP_LABEL_MAX_LENGTH,
+    nullable: true,
+    example: 'Technical interview',
+  })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @Length(TEXT_MIN_LENGTH, NEXT_STEP_LABEL_MAX_LENGTH)
+  nextStepLabel?: string | null;
+
+  /** Free-text notes, at most 10000 characters, kept as sent. */
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: NOTES_MAX_LENGTH,
+    nullable: true,
+    example: 'Referred by a former colleague.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(NOTES_MAX_LENGTH)
+  notes?: string | null;
+}

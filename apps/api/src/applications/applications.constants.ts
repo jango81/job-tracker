@@ -59,3 +59,15 @@ export const STATUS_HISTORY_APPLICATION_FOREIGN_KEY =
  */
 export const STATUS_HISTORY_APPLICATION_CHANGED_AT_INDEX =
   'IDX_status_history_application_id_changed_at';
+
+/** Shortest accepted company, role and next step label, after trimming. */
+export const TEXT_MIN_LENGTH = 1;
+
+/** Schemes a vacancy link may use; matches `CHK_applications_vacancy_url_http`. */
+export const VACANCY_URL_PROTOCOLS = ['http', 'https'];
+
+/**
+ * Explicit UTC offset at the end of an ISO 8601 date-time: `Z` or `+hh:mm`/`-hh:mm`.
+ * Without an offset the moment would depend on the server's time zone.
+ */
+export const ISO_8601_OFFSET_PATTERN = /(?:Z|[+-]\d{2}:\d{2})$/;
