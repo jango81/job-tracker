@@ -2,8 +2,11 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DatabaseModule } from '@/database/database.module.js';
+import { UsersModule } from '@/users/users.module.js';
 import { AccessTokenService } from './access-token.service.js';
 import { ARGON2_OPTIONS, PASSWORD_HASHING_OPTIONS } from './auth.constants.js';
+import { AuthService } from './auth.service.js';
 import { Session } from './entities/session.entity.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { JwtConfigFactory } from './jwt-config.factory.js';
@@ -19,6 +22,8 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Session]),
+    DatabaseModule,
+    UsersModule,
     JwtModule.registerAsync({ useClass: JwtConfigFactory }),
   ],
   providers: [
@@ -27,6 +32,7 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     AccessTokenService,
     RefreshTokenService,
     JwtStrategy,
+    AuthService,
     // Registered after the rate limit guard (ThrottlingModule is imported first).
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],

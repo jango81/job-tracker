@@ -22,3 +22,6 @@ export const REFRESH_TOKEN_BYTES = 32;
 
 /** Name of the Passport strategy that validates access tokens. */
 export const JWT_STRATEGY = 'jwt';
+
+/** Longest stored `User-Agent` value; longer headers are truncated (`sessions.user_agent`). */
+export const USER_AGENT_MAX_LENGTH = 512;
