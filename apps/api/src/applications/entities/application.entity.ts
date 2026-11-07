@@ -9,6 +9,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import {
+  APPLICATION_STATUS_ENUM_NAME,
   APPLICATIONS_BOARD_ORDER_CHECK,
   APPLICATIONS_BOARD_POSITION_UNIQUE_CONSTRAINT,
   APPLICATIONS_COMPANY_CHECK,
@@ -85,7 +86,7 @@ export class Application {
   @Column({
     type: 'enum',
     enum: ApplicationStatus,
-    enumName: 'application_status',
+    enumName: APPLICATION_STATUS_ENUM_NAME,
     default: DEFAULT_APPLICATION_STATUS,
   })
   status: ApplicationStatus;

@@ -45,3 +45,17 @@ export const APPLICATIONS_ROLE_CHECK = 'CHK_applications_role_not_blank';
 /** Check that `applications.vacancy_url`, when set, is an http or https link. */
 export const APPLICATIONS_VACANCY_URL_CHECK =
   'CHK_applications_vacancy_url_http';
+
+/** Name of the PostgreSQL enum type shared by `applications` and `status_history`. */
+export const APPLICATION_STATUS_ENUM_NAME = 'application_status';
+
+/** Foreign key from `status_history.application_id` to `applications.id`, cascading on delete. */
+export const STATUS_HISTORY_APPLICATION_FOREIGN_KEY =
+  'FK_status_history_application_id';
+
+/**
+ * Index on `status_history (application_id, changed_at)`: serves the chronological
+ * history of one application and the cascade from `applications`.
+ */
+export const STATUS_HISTORY_APPLICATION_CHANGED_AT_INDEX =
+  'IDX_status_history_application_id_changed_at';

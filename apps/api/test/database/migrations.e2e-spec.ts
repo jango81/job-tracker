@@ -1,7 +1,12 @@
 import { SchemaMigrator } from '../utils/schema-migrator.js';
 
 /** Every application table the migrations create, sorted by name. */
-const APPLICATION_TABLES = ['applications', 'sessions', 'users'];
+const APPLICATION_TABLES = [
+  'applications',
+  'sessions',
+  'status_history',
+  'users',
+];
 
 describe('database migrations (e2e)', () => {
   const migrator = new SchemaMigrator();

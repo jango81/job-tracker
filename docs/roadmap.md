@@ -164,7 +164,7 @@ Index on `(user_id, status, board_order)`.
 
 ### Status history
 
-- [ ] `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`.
+- [x] `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`. (created in phase 6; the history endpoint stays in this phase)
 - [ ] `GET /api/v1/applications/:id/history` returns the entries in chronological order.
 
 ### Tests
