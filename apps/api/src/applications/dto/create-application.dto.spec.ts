@@ -97,6 +97,27 @@ describe('CreateApplicationDto', () => {
   });
 
   it.each([
+    ['empty', ''],
+    ['whitespace-only', '  \n '],
+  ])('turns %s notes into null', async (_name, notes) => {
+    const body = { ...MINIMAL_BODY, notes };
+
+    const dto = plainToInstance(CreateApplicationDto, body);
+
+    expect(dto.notes).toBeNull();
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('keeps non-empty notes exactly as sent, surrounding spaces included', () => {
+    const dto = plainToInstance(CreateApplicationDto, {
+      ...MINIMAL_BODY,
+      notes: '  text  ',
+    });
+
+    expect(dto.notes).toBe('  text  ');
+  });
+
+  it.each([
     ['company', COMPANY_MAX_LENGTH],
     ['role', ROLE_MAX_LENGTH],
     ['nextStepLabel', NEXT_STEP_LABEL_MAX_LENGTH],

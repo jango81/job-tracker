@@ -10,6 +10,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { BlankToNull } from '@/common/decorators/blank-to-null.decorator.js';
 import { Trim } from '@/common/decorators/trim.decorator.js';
 import {
   COMPANY_MAX_LENGTH,
@@ -32,7 +33,8 @@ import { ApplicationStatus } from '../enums/application-status.enum.js';
  *
  * Single-line texts (`company`, `role`, `vacancyUrl`, `nextStepLabel`) are trimmed
  * before validation, so whitespace-only values are rejected as empty and stored values
- * never carry stray spaces. `notes` is free multi-line text and is kept as sent.
+ * never carry stray spaces. `notes` is free multi-line text and is kept as sent,
+ * except that an empty or whitespace-only value becomes `null`.
  * Texts may not contain control characters (PostgreSQL rejects NUL in `varchar`);
  * only `notes` may contain tabs and line breaks.
  * Optional nullable fields may be omitted or sent as `null`; both mean "not set".
@@ -144,14 +146,19 @@ export class CreateApplicationDto {
 
   /**
    * Free-text notes, at most 10000 characters, kept as sent. Tabs and line breaks are
-   * allowed; other control characters are not.
+   * allowed; other control characters are not. An empty or whitespace-only value is
+   * stored as `null`, like an explicit `null` (on update it clears the notes).
    */
   @ApiPropertyOptional({
     type: String,
     maxLength: NOTES_MAX_LENGTH,
     nullable: true,
+    description:
+      'Free-text notes, kept as sent. An empty or whitespace-only value is stored ' +
+      'as `null`.',
     example: 'Referred by a former colleague.',
   })
+  @BlankToNull()
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)

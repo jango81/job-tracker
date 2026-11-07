@@ -456,6 +456,18 @@ describe('applications endpoints (e2e)', () => {
       expect(response.body.notes).toBeNull();
     });
 
+    it('clears notes when an empty string is sent', async () => {
+      const id = await createdId(owner, {
+        ...MINIMAL_BODY,
+        notes: 'Old note.',
+      });
+
+      const response = await patch(owner, id, { notes: '' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.notes).toBeNull();
+    });
+
     it('returns the application unchanged for an empty body', async () => {
       const created = await create(owner, MINIMAL_BODY);
 

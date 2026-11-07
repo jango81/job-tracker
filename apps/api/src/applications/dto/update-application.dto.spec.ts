@@ -56,6 +56,12 @@ describe('UpdateApplicationDto', () => {
     expect(await invalidProperties(body)).toEqual(['company', 'notes']);
   });
 
+  it('turns empty notes into null, so they clear the field', () => {
+    const dto = plainToInstance(UpdateApplicationDto, { notes: '' });
+
+    expect(dto.notes).toBeNull();
+  });
+
   it('trims the fields it inherits', async () => {
     const dto = plainToInstance(UpdateApplicationDto, { company: ' Globex ' });
 
