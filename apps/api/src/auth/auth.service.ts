@@ -16,6 +16,7 @@ import { InvalidAccessTokenException } from './exceptions/invalid-access-token.e
 import { InvalidCredentialsException } from './exceptions/invalid-credentials.exception.js';
 import { InvalidRefreshTokenException } from './exceptions/invalid-refresh-token.exception.js';
 import type { ClientInfo } from './interfaces/client-info.interface.js';
+import type { DeletedSessionRow } from './interfaces/deleted-session-row.interface.js';
 import type { Credentials } from './interfaces/credentials.interface.js';
 import type { IssuedSession } from './interfaces/issued-session.interface.js';
 import { PasswordHasher } from './password-hasher.service.js';
@@ -184,17 +185,26 @@ export class AuthService {
     if (refreshToken === undefined || refreshToken.length === 0) {
       return;
     }
-    const refreshTokenHash = this.refreshTokens.hash(refreshToken);
-    const session = await this.sessions.findOneBy({ refreshTokenHash });
-    if (session === null) {
+    // One statement deletes by the token hash and returns the row, so a refresh that
+    // rotates the token between a lookup and a delete cannot slip through.
+    const result = await this.sessions
+      .createQueryBuilder()
+      .delete()
+      .from(Session)
+      .where('refresh_token_hash = :refreshTokenHash', {
+        refreshTokenHash: this.refreshTokens.hash(refreshToken),
+      })
+      .returning(['id', 'user_id'])
+      .execute();
+    const deleted = this.firstDeletedSession(result.raw);
+    if (deleted === undefined) {
       this.logger.debug({ msg: 'logout without a known session' });
       return;
     }
-    await this.sessions.delete({ id: session.id, refreshTokenHash });
     this.logger.log({
       msg: 'user logged out',
-      userId: session.userId,
-      sessionId: session.id,
+      userId: deleted.user_id,
+      sessionId: deleted.id,
     });
   }
 
@@ -258,6 +268,19 @@ export class AuthService {
       infer: true,
     });
     return new Date(Date.now() + ttlSeconds * MS_PER_SECOND);
+  }
+
+  /** Reads the first row of a `DELETE ... RETURNING id, user_id` result, if any. */
+  private firstDeletedSession(raw: unknown): DeletedSessionRow | undefined {
+    if (!Array.isArray(raw) || raw.length === 0) {
+      return undefined;
+    }
+    const row: unknown = raw[0];
+    const id: unknown = Reflect.get(Object(row), 'id');
+    const userId: unknown = Reflect.get(Object(row), 'user_id');
+    return typeof id === 'string' && typeof userId === 'string'
+      ? { id, user_id: userId }
+      : undefined;
   }
 
   /** Signs the access token and bundles it with the refresh token. */

@@ -357,6 +357,10 @@ describe('auth endpoints (e2e)', () => {
   });
 
   describe('POST /logout', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     it('clears the cookie with the same path and flags', async () => {
       const { refreshToken } = await registerSession();
 
@@ -397,6 +401,42 @@ describe('auth endpoints (e2e)', () => {
       );
 
       expect(response.status).toBe(204);
+    });
+
+    it('wins against a refresh that already read the session: the refresh gets 401 and no session is left', async () => {
+      const { refreshToken } = await registerSession();
+      let signalSessionRead!: () => void;
+      const sessionRead = new Promise<void>((resolve) => {
+        signalSessionRead = resolve;
+      });
+      let releaseRefresh!: () => void;
+      const logoutDone = new Promise<void>((resolve) => {
+        releaseRefresh = resolve;
+      });
+      const sessionsRepository = app.get<Repository<Session>>(
+        getRepositoryToken(Session),
+      );
+      const findOneBy = sessionsRepository.findOneBy.bind(sessionsRepository);
+      vi.spyOn(sessionsRepository, 'findOneBy').mockImplementation(
+        async (where) => {
+          const session = await findOneBy(where);
+          signalSessionRead();
+          await logoutDone;
+          return session;
+        },
+      );
+      // A supertest request is lazy; `then` is what sends it.
+      const pendingRefresh = Promise.resolve(refresh(refreshToken));
+      await sessionRead;
+
+      const loggedOut = await logout(refreshToken);
+      releaseRefresh();
+      const refreshed = await pendingRefresh;
+
+      const sessions = await app.get(DataSource).getRepository(Session).find();
+      expect(loggedOut.status).toBe(204);
+      expect(refreshed.status).toBe(401);
+      expect(sessions).toHaveLength(0);
     });
 
     it('returns 204 and clears the cookie without a refresh token cookie', async () => {

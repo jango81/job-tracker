@@ -81,15 +81,21 @@ describe('AuthService', () => {
     insert: ReturnType<typeof vi.fn<Repository<Session>['insert']>>;
     update: ReturnType<typeof vi.fn<Repository<Session>['update']>>;
     delete: ReturnType<typeof vi.fn<Repository<Session>['delete']>>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
   };
+  let deleteSessionRows: ReturnType<
+    typeof vi.fn<() => Promise<{ raw: unknown[] }>>
+  >;
+  let deleteWhere: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>;
   let findUserBy: ReturnType<typeof vi.fn<Repository<User>['findOneBy']>>;
   let warn: ReturnType<typeof vi.spyOn>;
   let debug: ReturnType<typeof vi.spyOn>;
+  let info: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
-    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    info = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
     debug = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
     warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
 
@@ -106,7 +112,25 @@ describe('AuthService', () => {
       insert: vi.fn<Repository<Session>['insert']>(),
       update: vi.fn<Repository<Session>['update']>(),
       delete: vi.fn<Repository<Session>['delete']>(),
+      createQueryBuilder: vi.fn(),
     };
+    // Fake of `.delete().from().where().returning().execute()`; the rows it resolves
+    // with are the raw `RETURNING` rows.
+    deleteSessionRows = vi
+      .fn<() => Promise<{ raw: unknown[] }>>()
+      .mockResolvedValue({ raw: [] });
+    deleteWhere = vi.fn<(...args: unknown[]) => void>();
+    const deleteBuilder = {
+      delete: () => deleteBuilder,
+      from: () => deleteBuilder,
+      where: (...args: unknown[]) => {
+        deleteWhere(...args);
+        return deleteBuilder;
+      },
+      returning: () => deleteBuilder,
+      execute: deleteSessionRows,
+    };
+    sessions.createQueryBuilder.mockReturnValue(deleteBuilder);
     findUserBy = vi.fn<Repository<User>['findOneBy']>().mockResolvedValue(null);
     const config = new ConfigService<EnvironmentVariables, true>({
       JWT_ACCESS_SECRET: 'unit-test-secret-that-is-at-least-32-chars',
@@ -421,34 +445,52 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('deletes the session that owns the refresh token', async () => {
-      sessions.findOneBy.mockResolvedValue(
-        buildSession({ refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN) }),
-      );
+    it('deletes the session by the hash of the refresh token', async () => {
+      deleteSessionRows.mockResolvedValue({
+        raw: [{ id: SESSION_ID, user_id: USER_ID }],
+      });
 
       await service.logout(REFRESH_TOKEN);
 
-      expect(sessions.delete).toHaveBeenCalledWith({
-        id: SESSION_ID,
-        refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN),
+      expect(deleteWhere).toHaveBeenCalledWith(
+        'refresh_token_hash = :refreshTokenHash',
+        { refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN) },
+      );
+    });
+
+    it('logs the logout with user and session ids when a session was deleted', async () => {
+      deleteSessionRows.mockResolvedValue({
+        raw: [{ id: SESSION_ID, user_id: USER_ID }],
+      });
+
+      await service.logout(REFRESH_TOKEN);
+
+      expect(info).toHaveBeenCalledWith({
+        msg: 'user logged out',
+        userId: USER_ID,
+        sessionId: SESSION_ID,
       });
     });
 
-    it('resolves without deleting anything for an unknown refresh token', async () => {
-      sessions.findOneBy.mockResolvedValue(null);
+    it('resolves and logs only at debug level for an unknown refresh token', async () => {
+      deleteSessionRows.mockResolvedValue({ raw: [] });
 
       const logout = service.logout(REFRESH_TOKEN);
 
       await expect(logout).resolves.toBeUndefined();
-      expect(sessions.delete).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalledWith(
+        expect.objectContaining({ msg: 'user logged out' }),
+      );
+      expect(debug).toHaveBeenCalledWith({
+        msg: 'logout without a known session',
+      });
     });
 
     it('resolves without touching the database when no refresh token was sent', async () => {
       const logout = service.logout(undefined);
 
       await expect(logout).resolves.toBeUndefined();
-      expect(sessions.findOneBy).not.toHaveBeenCalled();
-      expect(sessions.delete).not.toHaveBeenCalled();
+      expect(sessions.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 

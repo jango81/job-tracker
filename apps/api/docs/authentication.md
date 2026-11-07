@@ -129,7 +129,7 @@ The old refresh token stops working as soon as the UPDATE commits. Every rejecti
 
 ### Logout
 
-`POST /auth/logout` is public: it needs only the refresh token cookie, so it works when the access token is missing or has expired. `AuthService.logout` looks the session up by the hash of the cookie's token and deletes it. The controller **always** clears the cookie and returns `204`, also when the cookie is missing or the session is unknown (already logged out, rotated or expired). The response therefore reveals nothing about the token, and repeating logout is harmless. It has its own rate limit (`LOGOUT_THROTTLE`, 10 per minute per IP).
+`POST /auth/logout` is public: it needs only the refresh token cookie, so it works when the access token is missing or has expired. `AuthService.logout` deletes the session by the hash of the cookie's token in one `DELETE ... RETURNING` statement, so a concurrent refresh cannot rotate the token between a lookup and the delete. The controller **always** clears the cookie and returns `204`, also when the cookie is missing or the session is unknown (already logged out, rotated or expired). The response therefore reveals nothing about the token, and repeating logout is harmless. It has its own rate limit (`LOGOUT_THROTTLE`, 10 per minute per IP).
 
 Because the guard is stateless, **the access token stays valid until it expires** (at most `JWT_ACCESS_TTL_SECONDS`) after logout. The client must discard it.
 
@@ -168,8 +168,7 @@ sequenceDiagram
 
     B->>A: POST /api/v1/auth/logout (Cookie: refresh_token, no access token needed)
     A->>R: count request (logout: 10/min per IP)
-    A->>DB: SELECT session by token hash
-    A->>DB: DELETE session WHERE id AND token hash (skipped if no session)
+    A->>DB: DELETE session WHERE token hash RETURNING id, user_id (one statement)
     A-->>B: 204 + cleared refresh_token cookie (always)
     Note over B,A: The access token stays valid until exp; the client discards it
 ```
