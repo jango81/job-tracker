@@ -1,4 +1,5 @@
-import type { Repository } from 'typeorm';
+import { DataSource, EntityManager, type Repository } from 'typeorm';
+import type { MockInstance } from 'vitest';
 import { EmailNormalizer } from '@/common/utils/email-normalizer.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import {
@@ -6,7 +7,7 @@ import {
   USER_EMAIL,
   USER_ID,
 } from '../../test/builders/user.builder.js';
-import type { User } from './entities/user.entity.js';
+import { User } from './entities/user.entity.js';
 import { UsersService } from './users.service.js';
 
 describe('UsersService', () => {
@@ -55,6 +56,42 @@ describe('UsersService', () => {
       const found = await service.findByEmail(USER_EMAIL);
 
       expect(found).toBeNull();
+    });
+  });
+
+  describe('lockForBoardChange', () => {
+    let manager: EntityManager;
+    let findOne: MockInstance<EntityManager['findOne']>;
+
+    beforeEach(() => {
+      // A real manager over a data source that is never connected: no I/O happens,
+      // because `findOne` is replaced.
+      manager = new EntityManager(new DataSource({ type: 'postgres' }));
+      findOne = vi.spyOn(manager, 'findOne').mockResolvedValue(null);
+    });
+
+    it('returns true when the user row exists', async () => {
+      findOne.mockResolvedValue(buildUser());
+
+      const locked = await service.lockForBoardChange(manager, USER_ID);
+
+      expect(locked).toBe(true);
+    });
+
+    it('returns false when the user no longer exists', async () => {
+      const locked = await service.lockForBoardChange(manager, USER_ID);
+
+      expect(locked).toBe(false);
+    });
+
+    it('locks only the user row with FOR NO KEY UPDATE', async () => {
+      await service.lockForBoardChange(manager, USER_ID);
+
+      expect(findOne).toHaveBeenCalledWith(User, {
+        where: { id: USER_ID },
+        select: { id: true },
+        lock: { mode: 'for_no_key_update' },
+      });
     });
   });
 });
