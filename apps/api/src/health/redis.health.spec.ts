@@ -5,7 +5,6 @@ import {
   HEALTH_CHECK_TIMEOUT_MS,
   REDIS_DOWN_MESSAGE,
 } from '@/common/constants.js';
-import { UNKNOWN_ERROR_CODE } from '@/common/utils/error-code.js';
 import type { RedisPingClient } from '@/common/types.js';
 import { RedisHealthIndicator } from './redis.health.js';
 
@@ -58,6 +57,18 @@ describe('RedisHealthIndicator.isHealthy', () => {
     });
   });
 
+  it('puts only the fixed message into the report, never the error text', async () => {
+    ping.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.5:6379'));
+
+    const result = await indicator.isHealthy(KEY);
+
+    expect(
+      Object.values(result.redis).toSorted((a, b) => a.localeCompare(b)),
+    ).toEqual(
+      ['down', REDIS_DOWN_MESSAGE].toSorted((a, b) => a.localeCompare(b)),
+    );
+  });
+
   it('logs the error code at WARN without the host or port', async () => {
     ping.mockRejectedValue(
       Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:6379'), {
@@ -83,7 +94,7 @@ describe('RedisHealthIndicator.isHealthy', () => {
 
     expect(warn).toHaveBeenCalledWith({
       msg: 'redis health check failed',
-      errorCode: UNKNOWN_ERROR_CODE,
+      errorCode: 'UNKNOWN',
     });
   });
 });

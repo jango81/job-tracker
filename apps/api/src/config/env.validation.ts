@@ -8,6 +8,7 @@ import {
   IsIn,
   IsInt,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -148,6 +149,23 @@ export class EnvironmentVariables {
       'each value in CORS_ORIGIN must be an origin like https://host[:port] without a path',
   })
   CORS_ORIGIN: string[];
+
+  /**
+   * Base URI of the `type` member of error responses (`${base}/validation-error`).
+   * It does not have to resolve, but must stay stable. Trailing slashes are removed.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().replace(/\/+$/, '') : value,
+  )
+  @IsUrl({
+    require_tld: false,
+    require_protocol: true,
+    protocols: ['http', 'https'],
+    disallow_auth: true,
+    allow_query_components: false,
+    allow_fragments: false,
+  })
+  ERROR_TYPE_BASE_URL: string = 'https://job-tracker.example/errors';
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */

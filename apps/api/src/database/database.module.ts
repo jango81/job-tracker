@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { PostgresErrorInspector } from './postgres-error-inspector.js';
 import { buildTypeOrmOptions } from './typeorm.options.js';
 
 /** Connection attempts at boot before the app gives up. */
@@ -13,7 +15,7 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
 /**
  * PostgreSQL connection through TypeORM. At boot the connection is retried
  * `DATABASE_CONNECT_RETRY_ATTEMPTS` times, `DATABASE_CONNECT_RETRY_DELAY_MS` apart;
- * if it still fails, the app does not start.
+ * if it still fails, the app does not start. It also provides `PostgresErrorInspector`.
  */
 @Module({
   imports: [
@@ -32,5 +34,7 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
       }),
     }),
   ],
+  providers: [PostgresErrorInspector, ErrorCodeReader],
+  exports: [PostgresErrorInspector],
 })
 export class DatabaseModule {}

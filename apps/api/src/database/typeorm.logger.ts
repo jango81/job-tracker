@@ -1,35 +1,7 @@
 import { Logger as NestLogger } from '@nestjs/common';
 import type { Logger as TypeOrmLogger } from 'typeorm';
-import { errorCodeOf } from '@/common/utils/error-code.js';
 import type { TypeOrmLogSink } from '@/common/types.js';
-
-/** Extracts the migration name from TypeORM's `Migration "<name>" failed, ...` message. */
-const MIGRATION_NAME_PATTERN = /^Migration "([^"]+)" failed/;
-
-/** Schema object names a pg driver error may carry; never user data. */
-interface PgErrorLocation {
-  table?: string;
-  column?: string;
-  constraint?: string;
-}
-
-/** Reads a string property of an unknown value, if present. */
-function stringField(value: unknown, field: string): string | undefined {
-  if (typeof value !== 'object' || value === null || !(field in value)) {
-    return undefined;
-  }
-  const fieldValue: unknown = Reflect.get(value, field);
-  return typeof fieldValue === 'string' ? fieldValue : undefined;
-}
-
-/** Picks the table, column and constraint names from a pg error, when present. */
-function pgErrorLocationOf(error: unknown): PgErrorLocation {
-  return {
-    table: stringField(error, 'table'),
-    column: stringField(error, 'column'),
-    constraint: stringField(error, 'constraint'),
-  };
-}
+import { PostgresErrorInspector } from './postgres-error-inspector.js';
 
 /**
  * TypeORM logger that writes through the Nest logger (pino inside the app, the Nest
@@ -41,8 +13,13 @@ function pgErrorLocationOf(error: unknown): PgErrorLocation {
  * Failures are logged with the error code and the schema object names only.
  */
 export class TypeOrmPinoLogger implements TypeOrmLogger {
+  /** Extracts the migration name from TypeORM's `Migration "<name>" failed, ...` message. */
+  private static readonly MIGRATION_NAME_PATTERN =
+    /^Migration "([^"]+)" failed/;
+
   constructor(
     private readonly sink: TypeOrmLogSink = new NestLogger('TypeORM'),
+    private readonly inspector: PostgresErrorInspector = new PostgresErrorInspector(),
   ) {}
 
   /** Successful queries are not logged; the arguments are ignored. */
@@ -65,8 +42,8 @@ export class TypeOrmPinoLogger implements TypeOrmLogger {
   ): void {
     this.sink.error({
       msg: 'database query failed',
-      errorCode: errorCodeOf(error),
-      ...pgErrorLocationOf(error),
+      errorCode: this.inspector.codeOf(error),
+      ...this.inspector.locationOf(error),
     });
   }
 
@@ -104,7 +81,7 @@ export class TypeOrmPinoLogger implements TypeOrmLogger {
   logMigration(message: string): void {
     this.sink.error({
       msg: 'database migration failed',
-      migration: MIGRATION_NAME_PATTERN.exec(message)?.[1],
+      migration: TypeOrmPinoLogger.MIGRATION_NAME_PATTERN.exec(message)?.[1],
     });
   }
 
@@ -132,7 +109,7 @@ export class TypeOrmPinoLogger implements TypeOrmLogger {
   logPoolError(error: unknown): void {
     this.sink.warn({
       msg: 'database pool error',
-      errorCode: errorCodeOf(error),
+      errorCode: this.inspector.codeOf(error),
     });
   }
 }

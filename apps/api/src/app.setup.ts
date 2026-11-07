@@ -10,6 +10,7 @@ import {
   REQUEST_ID_HEADER,
 } from './common/constants.js';
 import type { EnvironmentVariables } from './config/env.validation.js';
+import { ValidationExceptionFactory } from './exceptions/validation-exception-factory.js';
 import { requestIdMiddleware } from './logging/request-id.js';
 import { setupSwagger } from './swagger.js';
 
@@ -50,11 +51,13 @@ export function configureApp(app: NestExpressApplication): void {
     type: VersioningType.URI,
     defaultVersion: API_VERSION,
   });
+  const validationFactory = app.get(ValidationExceptionFactory);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      exceptionFactory: (errors) => validationFactory.create(errors),
     }),
   );
   setupSwagger(app, config.get('NODE_ENV', { infer: true }));

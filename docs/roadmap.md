@@ -74,12 +74,13 @@ The board comes before recruiter contacts because it is the core of the product.
 
 **Branch:** `feature/problem-details-errors`. Implemented strictly according to [apps/api/docs/errors.md](../apps/api/docs/errors.md).
 
-- [ ] A global `ProblemDetailsFilter` that handles everything: `HttpException`, validation errors (an `errors` array with JSON Pointers), malformed JSON, unknown routes (404), 413, 429. Anything else becomes a 500 `internal-error`.
-- [ ] Domain exceptions (`ApplicationNotFoundException`, `ConflictException`, `UnauthenticatedException` and so on) mapped to problem `type` values.
-- [ ] Always `Content-Type: application/problem+json`, with `instance` and `requestId`. No internals in responses; stack traces go to the log only.
-- [ ] Postgres error mapping: `23505` (unique violation) becomes `conflict`, connection errors become `service-unavailable`.
-- [ ] A `ProblemDetails` Swagger schema and reusable error response decorators.
-- [ ] Tests: unit tests for the filter, e2e tests for every type in the catalog.
+- [x] A global `ProblemDetailsFilter` that handles everything: `HttpException`, validation errors (an `errors` array with JSON Pointers), malformed JSON, unknown routes (404), 413, 429. Anything else becomes a 500 `internal-error`.
+- [x] `DomainException` base and generic domain exceptions (resource not found, conflict, request validation); module-specific exceptions come with their modules.
+- [x] Always `Content-Type: application/problem+json`, with `instance` and `requestId`. No internals in responses; stack traces go to the log only.
+- [x] Postgres error mapping: `23505` (unique violation) becomes `conflict`, connection errors become `service-unavailable`.
+- [x] A `ProblemDetails` Swagger schema and reusable error response decorators.
+- [x] Tests: unit tests for the filter and mapper (every exception kind and catalog entry), e2e tests for the types reachable today (`validation-error`, `resource-not-found`, `payload-too-large`, `internal-error`).
+- [ ] E2E tests for the remaining catalog types (`unauthenticated`, `forbidden`, `application-not-found`, `conflict`, `rate-limited`, `service-unavailable`) once the modules that raise them exist.
 
 ## 5. Authentication
 

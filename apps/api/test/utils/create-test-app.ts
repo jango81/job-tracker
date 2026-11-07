@@ -7,6 +7,8 @@ import { AppModule } from '@/app.module.js';
 import { configureApp } from '@/app.setup.js';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import type { DatabaseQueryClient } from '@/common/types.js';
+import { ErrorCodeReader } from '@/common/error-code-reader.js';
+import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import { DatabaseModule } from '@/database/database.module.js';
 
 /** The Redis client methods the app touches. */
@@ -29,8 +31,12 @@ function createDataSourceStub(): DatabaseQueryClient {
 /** Replaces DatabaseModule so e2e tests run without PostgreSQL. */
 @Global()
 @Module({
-  providers: [{ provide: DataSource, useFactory: createDataSourceStub }],
-  exports: [DataSource],
+  providers: [
+    { provide: DataSource, useFactory: createDataSourceStub },
+    PostgresErrorInspector,
+    ErrorCodeReader,
+  ],
+  exports: [DataSource, PostgresErrorInspector],
 })
 class NoDatabaseModule {}
 
