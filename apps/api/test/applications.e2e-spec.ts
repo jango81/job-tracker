@@ -325,6 +325,19 @@ describe('applications endpoints (e2e)', () => {
       ]);
     });
 
+    it('rejects a NUL character in company with 400, not 500', async () => {
+      const response = await create(owner, {
+        ...MINIMAL_BODY,
+        company: 'Acme\u0000',
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+      expect(response.body.errors).toEqual([
+        expect.objectContaining({ pointer: '#/company' }),
+      ]);
+    });
+
     it('gives concurrent creates in one column distinct consecutive positions', async () => {
       holdBoardLocksUntilAllArrive(CONCURRENT_CREATES);
 

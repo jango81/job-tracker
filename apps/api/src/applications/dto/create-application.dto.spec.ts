@@ -125,6 +125,45 @@ describe('CreateApplicationDto', () => {
   });
 
   it.each([
+    ['company', 'NUL', 'Acme\u0000Corp'],
+    ['company', 'BEL', 'Acme\u0007Corp'],
+    ['company', 'tab', 'Acme\tCorp'],
+    ['role', 'NUL', 'Backend\u0000Developer'],
+    ['role', 'line feed', 'Backend\nDeveloper'],
+    ['nextStepLabel', 'NUL', 'Technical\u0000interview'],
+    ['nextStepLabel', 'carriage return', 'Technical\rinterview'],
+    ['vacancyUrl', 'NUL', 'https://jobs.example.com/a\u0000b'],
+    ['vacancyUrl', 'BEL', 'https://jobs.example.com/a\u0007b'],
+    ['notes', 'NUL', 'Referred\u0000by a colleague.'],
+    ['notes', 'BEL', 'Referred\u0007by a colleague.'],
+    ['notes', 'DEL', 'Referred\u007fby a colleague.'],
+  ])('rejects %s containing a %s character', async (field, _name, value) => {
+    const body = { ...MINIMAL_BODY, [field]: value };
+
+    expect(await invalidProperties(body)).toEqual([field]);
+  });
+
+  it.each([
+    ['line feeds', 'First line\nSecond line'],
+    ['CRLF line breaks', 'First line\r\nSecond line'],
+    ['tabs', 'Salary:\t5000'],
+  ])('accepts notes with %s', async (_name, notes) => {
+    const body = { ...MINIMAL_BODY, notes };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('accepts non-ASCII text in company and notes', async () => {
+    const body = {
+      ...MINIMAL_BODY,
+      company: 'Zürich Labs — Kyiv',
+      notes: 'Call Олена next week.',
+    };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it.each([
     'javascript:alert(1)',
     'data:text/html,<script>alert(1)</script>',
     'ftp://files.example.com/vacancy.pdf',

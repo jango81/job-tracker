@@ -50,6 +50,12 @@ describe('UpdateApplicationDto', () => {
     expect(await invalidProperties(body)).toEqual(['nextStepAt']);
   });
 
+  it('rejects control characters in the fields it inherits', async () => {
+    const body = { company: 'Globex\u0000', notes: 'Note\u0007' };
+
+    expect(await invalidProperties(body)).toEqual(['company', 'notes']);
+  });
+
   it('trims the fields it inherits', async () => {
     const dto = plainToInstance(UpdateApplicationDto, { company: ' Globex ' });
 

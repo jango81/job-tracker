@@ -13,10 +13,14 @@ import {
 import { Trim } from '@/common/decorators/trim.decorator.js';
 import {
   COMPANY_MAX_LENGTH,
+  MULTI_LINE_TEXT_MESSAGE,
+  MULTI_LINE_TEXT_PATTERN,
   NEXT_STEP_LABEL_MAX_LENGTH,
   NOTES_MAX_LENGTH,
   RFC_3339_DATE_TIME_PATTERN,
   ROLE_MAX_LENGTH,
+  SINGLE_LINE_TEXT_MESSAGE,
+  SINGLE_LINE_TEXT_PATTERN,
   TEXT_MIN_LENGTH,
   VACANCY_URL_MAX_LENGTH,
   VACANCY_URL_PROTOCOLS,
@@ -29,6 +33,8 @@ import { ApplicationStatus } from '../enums/application-status.enum.js';
  * Single-line texts (`company`, `role`, `vacancyUrl`, `nextStepLabel`) are trimmed
  * before validation, so whitespace-only values are rejected as empty and stored values
  * never carry stray spaces. `notes` is free multi-line text and is kept as sent.
+ * Texts may not contain control characters (PostgreSQL rejects NUL in `varchar`);
+ * only `notes` may contain tabs and line breaks.
  * Optional nullable fields may be omitted or sent as `null`; both mean "not set".
  */
 export class CreateApplicationDto {
@@ -41,6 +47,7 @@ export class CreateApplicationDto {
   @Trim()
   @IsString()
   @Length(TEXT_MIN_LENGTH, COMPANY_MAX_LENGTH)
+  @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   company: string;
 
   /** Role (vacancy title), 1-200 characters after trimming. */
@@ -52,6 +59,7 @@ export class CreateApplicationDto {
   @Trim()
   @IsString()
   @Length(TEXT_MIN_LENGTH, ROLE_MAX_LENGTH)
+  @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   role: string;
 
   /** Link to the vacancy: an absolute `http` or `https` URL, at most 2048 characters. */
@@ -66,6 +74,7 @@ export class CreateApplicationDto {
   @Trim()
   @IsString()
   @MaxLength(VACANCY_URL_MAX_LENGTH)
+  @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   @IsUrl({ protocols: VACANCY_URL_PROTOCOLS, require_protocol: true })
   vacancyUrl?: string | null;
 
@@ -119,9 +128,13 @@ export class CreateApplicationDto {
   @Trim()
   @IsString()
   @Length(TEXT_MIN_LENGTH, NEXT_STEP_LABEL_MAX_LENGTH)
+  @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   nextStepLabel?: string | null;
 
-  /** Free-text notes, at most 10000 characters, kept as sent. */
+  /**
+   * Free-text notes, at most 10000 characters, kept as sent. Tabs and line breaks are
+   * allowed; other control characters are not.
+   */
   @ApiPropertyOptional({
     type: String,
     maxLength: NOTES_MAX_LENGTH,
@@ -131,5 +144,6 @@ export class CreateApplicationDto {
   @IsOptional()
   @IsString()
   @MaxLength(NOTES_MAX_LENGTH)
+  @Matches(MULTI_LINE_TEXT_PATTERN, { message: MULTI_LINE_TEXT_MESSAGE })
   notes?: string | null;
 }
