@@ -38,4 +38,4 @@ Follow CLAUDE.md (English only, commit rules). In addition:
 
 ## Final report
 
-Keep it short: what changed (files), what was verified and how, what could not be verified, and any application changes required from the backend or frontend.
+Keep it short: what changed (files), what was verified and how, what could not be verified, a proposed Conventional Commit message for the change, and any application changes required from the backend or frontend. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in CLAUDE.md).

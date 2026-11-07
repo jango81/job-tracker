@@ -87,4 +87,4 @@ Rules for the layout:
 
 ## Final report
 
-Keep it short: what changed (files), what tests were run and their result, and any open questions or required frontend/contract changes.
+Keep it short: what changed (files), what tests were run and their result, a proposed Conventional Commit message for the change, and any open questions or required frontend/contract changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in CLAUDE.md).
