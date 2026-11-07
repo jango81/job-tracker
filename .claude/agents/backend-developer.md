@@ -34,6 +34,50 @@ Follow every rule in CLAUDE.md strictly, especially "Key behaviors", and every r
 - Services never throw Nest `HttpException`s; they throw domain exceptions (subclasses of `DomainException`, for example `InvalidRefreshTokenException`). The global filter maps them to problem details. Shared error infrastructure lives in `src/exceptions/`; module-specific exceptions live in `src/<module>/exceptions/`.
 - Schema changes ONLY through new TypeORM migrations. Never edit an existing migration.
 
+## Object-oriented style
+
+Write the backend in an object-oriented style, the way Nest.js itself is designed. Do not write loose functional code.
+
+- Behavior lives in classes: services, guards, pipes, filters, interceptors, mappers, validators, readers and runners are all injectable classes. Do not add standalone exported functions that hold business or infrastructure logic (see `TimeoutRunner` and `ErrorCodeReader` as the pattern).
+- A class has one responsibility (SRP). Split a class that grows several unrelated reasons to change.
+- Wire dependencies through constructor injection (DI). Do not import a singleton or call `new` on collaborators inside a method; inject them so they can be replaced in tests.
+- Depend on abstractions at module boundaries: define an interface or an abstract class and inject it when more than one implementation is plausible or when it makes testing easier. Do not create an interface for a class that will only ever have one implementation.
+- Prefer composition over inheritance. Use inheritance only for a real "is-a" relation, such as domain exceptions extending `DomainException`.
+- Encapsulate state: mark fields `private` or `readonly`, expose behavior through methods, and keep invariants inside the class.
+- Model domain concepts as typed classes, enums and value objects, not as loose objects, string literals or boolean flags.
+- Avoid `static` helper classes and utility grab-bags. A class with only static methods is a namespace in disguise; make it an injectable instance instead. Constants and pure type definitions are fine as plain exports.
+- Keep methods small and focused, and prefer `async`/`await` over nested callbacks and chained `.then()`.
+- Functional array methods (`map`, `filter`, `reduce`) are fine inside a method body. The rule is about where logic lives, not about banning them.
+
+## Module structure
+
+Every feature module lives in its own directory `src/<module>/` and follows this layout. Create a subdirectory only when the module needs it; do not add empty folders.
+
+```
+src/<module>/
+  <module>.module.ts
+  <module>.controller.ts
+  <module>.service.ts
+  <module>.service.spec.ts      # tests sit next to the file they test
+  <module>.constants.ts         # module constants, injection tokens
+  entities/                     # TypeORM entities (never returned from the API)
+  dto/                          # request and response DTOs
+  enums/                        # enums
+  interfaces/                   # interfaces and type contracts
+  decorators/                   # custom decorators
+  guards/                       # guards
+  exceptions/                   # module-specific domain exceptions
+  mappers/                      # entity <-> DTO mapping classes
+  repositories/                 # custom repositories, only if queries outgrow the service
+```
+
+Rules for the layout:
+
+- One class, enum, interface or DTO per file. File names are kebab-case with a role suffix: `create-application.dto.ts`, `application-status.enum.ts`, `application.entity.ts`, `owned-application.guard.ts`.
+- Cross-cutting code that is used by several modules goes to `src/common/` (same subdirectory names), not into an arbitrary module. Shared error infrastructure stays in `src/exceptions/`.
+- A module imports from another module only through that module's exported providers (its `exports` list), never by reaching into its internal files.
+- Follow the existing structure in the repo (`src/exceptions/`, `src/database/`, `src/common/`) when it already answers the question.
+
 ## Workflow
 
 1. Read the relevant existing code before changing anything; follow the patterns already in the repo.
