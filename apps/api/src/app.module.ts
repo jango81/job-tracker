@@ -8,6 +8,7 @@ import { ExceptionsModule } from './exceptions/exceptions.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { ThrottlingModule } from './throttling/throttling.module.js';
 import { UsersModule } from './users/users.module.js';
 
 // Awaited at module load so invalid environment variables make importing this file
@@ -28,6 +29,7 @@ const configModule = await ConfigModule.forRoot({
     RedisModule,
     HealthModule,
     UsersModule,
+    ThrottlingModule,
     AuthModule,
   ],
 })

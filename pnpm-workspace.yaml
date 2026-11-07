@@ -4,3 +4,10 @@ packages:
 
 allowBuilds:
   '@scarf/scarf': false
+
+# @nest-lab/throttler-storage-redis 1.2.0 declares peers up to Nest 11 only; it uses
+# nothing that changed in Nest 12 (an injectable ThrottlerStorage on top of ioredis).
+peerDependencyRules:
+  allowedVersions:
+    '@nest-lab/throttler-storage-redis>@nestjs/common': '12'
+    '@nest-lab/throttler-storage-redis>@nestjs/core': '12'
