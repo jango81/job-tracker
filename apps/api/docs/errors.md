@@ -105,7 +105,7 @@ Add a specific type (for example `invalid-status-transition`) only when a client
 
 ## Authentication errors
 
-The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog types:
+The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog types. The flow itself (tokens, cookie, sessions, rate limits) is described in [authentication.md](./authentication.md).
 
 - **`unauthenticated` (401)** is one generic problem for every authentication failure, so a response never says which check failed:
   - a missing, malformed, expired or wrongly signed access token, or one with invalid claims (detail `Authentication is required.`);
