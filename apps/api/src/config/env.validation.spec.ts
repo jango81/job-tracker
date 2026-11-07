@@ -164,6 +164,30 @@ describe('validateEnv', () => {
     });
   });
 
+  describe('REDIS_DB', () => {
+    it('defaults to 0 when it is not set', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.REDIS_DB).toBe(0);
+    });
+
+    it.each([
+      ['0', 0],
+      ['1', 1],
+      ['15', 15],
+    ])('accepts the value "%s"', (db, expected) => {
+      const env = validateEnv(buildRawEnv({ REDIS_DB: db }));
+
+      expect(env.REDIS_DB).toBe(expected);
+    });
+
+    it.each(['-1', '16', '1.5', 'abc'])('rejects the value "%s"', (db) => {
+      const raw = buildRawEnv({ REDIS_DB: db });
+
+      expect(() => validateEnv(raw)).toThrow(/REDIS_DB/);
+    });
+  });
+
   it('rejects an empty JWT_ACCESS_SECRET', () => {
     const raw = buildRawEnv({ JWT_ACCESS_SECRET: '' });
 

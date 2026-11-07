@@ -32,6 +32,7 @@ function createRedisClient(
     host: config.get('REDIS_HOST', { infer: true }),
     port: config.get('REDIS_PORT', { infer: true }),
     password: config.get('REDIS_PASSWORD', { infer: true }),
+    db: config.get('REDIS_DB', { infer: true }),
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
     connectTimeout: REDIS_CONNECT_TIMEOUT_MS,

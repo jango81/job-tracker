@@ -116,6 +116,15 @@ export class EnvironmentVariables {
   @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   REDIS_PASSWORD: string;
 
+  /**
+   * Redis logical database index (0-15). Lets several environments, such as
+   * development and e2e tests, share one Redis server without mixing keys.
+   */
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  REDIS_DB: number = 0;
+
   /** Secret used to sign JWT access tokens. At least 32 characters. */
   @IsString()
   @MinLength(32)
