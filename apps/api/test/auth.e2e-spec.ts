@@ -6,6 +6,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type Repository } from 'typeorm';
 import { Session } from '@/auth/entities/session.entity.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
+import { LOGOUT_THROTTLE } from '@/throttling/throttling.constants.js';
 import { ArrivalBarrier } from './utils/arrival-barrier.js';
 import { readRefreshCookie, refreshCookieHeader } from './utils/auth-cookie.js';
 import { createTestApp } from './utils/create-test-app.js';
@@ -30,6 +31,9 @@ const ALREADY_EXPIRED_SECONDS = -60;
 /** Claims of the expired access token; logout must not care whose token it is. */
 const EXPIRED_TOKEN_USER_ID = '0b9c8a52-6a7e-4f53-9d3b-3c1f2a4e5d60';
 const EXPIRED_TOKEN_SESSION_ID = '5d2e7f10-1c3b-4a8e-9f6d-2b4c6e8a0f12';
+const RATE_LIMITED_TYPE = 'https://job-tracker.example/errors/rate-limited';
+/** The block lasts one full window of `LOGOUT_THROTTLE`, in seconds. */
+const LOGOUT_RETRY_AFTER_SECONDS = '60';
 const UNAUTHENTICATED_TYPE =
   'https://job-tracker.example/errors/unauthenticated';
 
@@ -451,6 +455,18 @@ describe('auth endpoints (e2e)', () => {
 
       expect(response.status).toBe(204);
       expect(readRefreshCookie(response)?.value).toBe('');
+    });
+
+    it('answers the request over the limit with 429 and Retry-After', async () => {
+      for (let attempt = 0; attempt < LOGOUT_THROTTLE.limit; attempt += 1) {
+        await logout();
+      }
+
+      const response = await logout();
+
+      expect(response.status).toBe(429);
+      expect(response.headers['retry-after']).toBe(LOGOUT_RETRY_AFTER_SECONDS);
+      expect(response.body.type).toBe(RATE_LIMITED_TYPE);
     });
   });
 });
