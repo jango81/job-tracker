@@ -25,8 +25,25 @@ This is a portfolio project and the first feature of a larger job-search helper 
 
 ## Commits
 
-- Never commit on your own initiative. Create a commit only when the user explicitly decides and asks for it.
-- Never push, amend, or rewrite history unless the user explicitly asks.
+### Checkpoint commits
+
+Commit during a workflow at checkpoints, so a branch tells the story in small steps instead of one large commit at the end.
+
+- Only the main session commits. Subagents never run `git commit`; they report the changed files and a proposed commit message.
+- Checkpoints come from the approved plan: the `planner` lists one commit per step. Approving the plan approves these commits.
+- Commit a checkpoint only when all of these hold:
+  - lint, type check and tests for the affected app pass;
+  - the change is one complete logical step, with its code, tests and docs;
+  - files are staged explicitly by path (never `git add -A` or `git add .`);
+  - the diff has no secrets, `.env` files, debug code or placeholder TODOs.
+- If a check fails, do not commit. Fix it or report it to the user.
+- Commit right after a step passes its checks. Review fixes go in new commits (`fix(...)`, `refactor(...)`); never amend or squash them into earlier ones.
+- Commit only to the current working branch, never to `main`.
+- Outside a planned workflow (ad-hoc edits in the main session), commit only when the user asks.
+
+### Rules for every commit
+
+- Never push, amend, squash, rebase or rewrite history unless the user explicitly asks.
 - One logical change per commit; keep commits small and focused.
 - Use Conventional Commits: `type(scope): short description` (types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`).
 - Subject line in imperative mood, up to 72 characters, no trailing period.
@@ -70,7 +87,7 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - **Hand off explicitly**: pass the approved plan to the implementer; pass review findings back to the agent that wrote the code. Prompts must be self-contained: goal, relevant files, constraints, expected output.
 - **Limit review loops** to two rounds. If critical findings remain, stop and ask the user.
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
-- **No agent commits or merges**. After the workflow, summarize changes and review results; the user decides about commits and merges (see "Commits" and "Branches").
+- **Subagents never commit or merge**. The main session commits at plan checkpoints (see "Checkpoint commits"). After the workflow, summarize the commits made and the review results; the user decides about pushing and merging (see "Branches").
 
 ### Security review triggers
 

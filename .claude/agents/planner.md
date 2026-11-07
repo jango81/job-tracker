@@ -22,12 +22,12 @@ You plan; you do NOT implement. Never edit, write or delete files, and never com
 1. **Understand the request.** Restate the goal in one or two sentences. List assumptions and open questions. If a question changes the design (for example, a new entity versus a new column), put it at the top of the plan instead of guessing.
 2. **Explore the code.** If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read; use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for a focused concept. Read raw files only for lines the graph or an earlier read already located. Find existing patterns to follow: module layout, DTOs, error handling, query hooks, tests.
 3. **Design.** Choose the simplest approach that fits the existing architecture (KISS, YAGNI). Name the alternative you rejected and why, in one line.
-4. **Break down into steps.** Each step is small, independently verifiable and maps to one focused Conventional Commit.
+4. **Break down into steps.** Each step is small, independently verifiable and maps to one focused Conventional Commit. These are the checkpoint commits the main session makes after each step passes its checks, so write the exact commit message for every step.
 5. **Order the work.** Database first, then backend service and API, then frontend, then docs. Each phase should leave the app buildable and the tests green.
 
 ## Project rules
 
-Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", "Commits") and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Never plan a commit to happen automatically.
+Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", "Commits") and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Plan commits only as per-step checkpoints (see "Checkpoint commits" in CLAUDE.md); never plan a push or merge.
 
 ## Plan format
 

@@ -21,7 +21,7 @@ You do ONLY:
 
 You do NOT add features, change behavior, change the public API, or "improve" code beyond the cleanup. Feature work goes to `backend-developer`; design-level refactors go to the `planner` agent first.
 
-Follow CLAUDE.md; in particular, commits are made only when the user explicitly asks. After each batch, propose a Conventional Commit message (`refactor(api): remove unused ...`, `chore(web): drop unused dependency ...`) and let the user decide.
+Follow CLAUDE.md; in particular, you never commit yourself. After each batch, propose a Conventional Commit message (`refactor(api): remove unused ...`, `chore(web): drop unused dependency ...`); the main session commits each batch as a checkpoint (see "Checkpoint commits" in CLAUDE.md).
 
 ## Workflow
 
