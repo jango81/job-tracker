@@ -215,14 +215,14 @@ The constants live in `apps/api/src/throttling/throttling.constants.ts`.
 
 Validated at startup by `EnvironmentVariables` in `apps/api/src/config/env.validation.ts`; documented values are in `apps/api/.env.example`.
 
-| Variable                                     | Rule                     | Default     | Used for                                   |
-| -------------------------------------------- | ------------------------ | ----------- | ------------------------------------------ |
-| `JWT_ACCESS_SECRET`                          | required, 32+ characters | none        | Signing and verifying access tokens        |
-| `JWT_ACCESS_TTL_SECONDS`                     | 60 to 3600               | `900`       | Access token lifetime                      |
-| `REFRESH_TOKEN_TTL_SECONDS`                  | 3600 to 7776000          | `2592000`   | Absolute session lifetime                  |
-| `CORS_ORIGIN`                                | comma-separated origins  | none        | Allowed browser origins (with credentials) |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | see `.env.example`       | port `6379` | Rate limit counters                        |
-| `REDIS_DB`                                   | integer 0 to 15          | `0`         | Redis logical database; e2e tests use `1`  |
+| Variable                                     | Rule                     | Default     | Used for                                                                                                                                          |
+| -------------------------------------------- | ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_ACCESS_SECRET`                          | required, 32+ characters | none        | Signing and verifying access tokens                                                                                                               |
+| `JWT_ACCESS_TTL_SECONDS`                     | 60 to 3600               | `900`       | Access token lifetime                                                                                                                             |
+| `REFRESH_TOKEN_TTL_SECONDS`                  | 3600 to 7776000          | `2592000`   | Absolute session lifetime                                                                                                                         |
+| `CORS_ORIGIN`                                | comma-separated origins  | none        | Allowed browser origins (with credentials); with `NODE_ENV=production` only `https://`, plus `http://localhost` and `http://127.0.0.1` (any port) |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | see `.env.example`       | port `6379` | Rate limit counters                                                                                                                               |
+| `REDIS_DB`                                   | integer 0 to 15          | `0`         | Redis logical database; e2e tests use `1`                                                                                                         |
 
 ## Logging
 

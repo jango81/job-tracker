@@ -3,6 +3,18 @@ import { validateEnv } from './env.validation.js';
 const TEST_SECRET = 'test-secret-that-is-at-least-32-chars-long';
 const TEST_DB_PASSWORD = 'db-password-for-tests';
 const TEST_REDIS_PASSWORD = 'redis-password-for-tests';
+/** A production-ready origin; the default environment of `buildRawEnv` is production. */
+const HTTPS_ORIGIN = 'https://app.example.com';
+/** A plain-HTTP public origin, valid only outside production. */
+const HTTP_ORIGIN = 'http://app.example.com';
+/** Loopback origins, which may use plain HTTP also in production. */
+const LOCALHOST_ORIGIN = 'http://localhost:5173';
+const LOOPBACK_IP_ORIGIN = 'http://127.0.0.1:3000';
+/** Starts with "localhost" but is a public host, so it must not count as loopback. */
+const LOOKALIKE_ORIGIN = 'http://localhost.evil.com';
+/** The production https rule as it appears in the validation error. */
+const HTTPS_RULE =
+  /CORS_ORIGIN must use https:\/\/ when NODE_ENV is production/;
 
 /** Variables that must be present and non-empty. */
 const REQUIRED_STRING_VARIABLES = [
@@ -33,7 +45,7 @@ function buildRawEnv(
     REDIS_HOST: 'localhost',
     REDIS_PASSWORD: TEST_REDIS_PASSWORD,
     JWT_ACCESS_SECRET: TEST_SECRET,
-    CORS_ORIGIN: 'http://localhost:5173',
+    CORS_ORIGIN: HTTPS_ORIGIN,
     ...overrides,
   };
 }
@@ -47,7 +59,7 @@ describe('validateEnv', () => {
       LOG_LEVEL: 'info',
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_SECONDS: 2_592_000,
-      CORS_ORIGIN: ['http://localhost:5173'],
+      CORS_ORIGIN: [HTTPS_ORIGIN],
     });
   });
 
@@ -211,11 +223,54 @@ describe('validateEnv', () => {
 
   it('splits a comma-separated CORS_ORIGIN into a trimmed array', () => {
     const env = validateEnv(
-      buildRawEnv({ CORS_ORIGIN: 'http://a.test, http://b.test' }),
+      buildRawEnv({ CORS_ORIGIN: 'https://a.test, https://b.test' }),
     );
 
-    expect(env.CORS_ORIGIN).toEqual(['http://a.test', 'http://b.test']);
+    expect(env.CORS_ORIGIN).toEqual(['https://a.test', 'https://b.test']);
   });
+
+  it.each([HTTP_ORIGIN, LOOKALIKE_ORIGIN])(
+    'rejects the http CORS_ORIGIN %s in production',
+    (origin) => {
+      const raw = buildRawEnv({ CORS_ORIGIN: origin });
+
+      expect(() => validateEnv(raw)).toThrow(HTTPS_RULE);
+    },
+  );
+
+  it.each([LOCALHOST_ORIGIN, LOOPBACK_IP_ORIGIN])(
+    'accepts the loopback http CORS_ORIGIN %s in production',
+    (origin) => {
+      const env = validateEnv(buildRawEnv({ CORS_ORIGIN: origin }));
+
+      expect(env.CORS_ORIGIN).toEqual([origin]);
+    },
+  );
+
+  it('rejects CORS_ORIGIN in production when one of several origins is public http', () => {
+    const raw = buildRawEnv({
+      CORS_ORIGIN: `${HTTPS_ORIGIN},${LOCALHOST_ORIGIN},${HTTP_ORIGIN}`,
+    });
+
+    expect(() => validateEnv(raw)).toThrow(HTTPS_RULE);
+  });
+
+  it('does not include the configured origins in the https error message', () => {
+    const raw = buildRawEnv({ CORS_ORIGIN: HTTP_ORIGIN });
+
+    expect(() => validateEnv(raw)).not.toThrow(/app\.example\.com/);
+  });
+
+  it.each(['development', 'test'])(
+    'accepts an http CORS_ORIGIN when NODE_ENV is %s',
+    (nodeEnv) => {
+      const env = validateEnv(
+        buildRawEnv({ NODE_ENV: nodeEnv, CORS_ORIGIN: HTTP_ORIGIN }),
+      );
+
+      expect(env.CORS_ORIGIN).toEqual([HTTP_ORIGIN]);
+    },
+  );
 
   it.each(['*', 'http://a.test/path'])(
     'rejects CORS_ORIGIN of "%s"',
