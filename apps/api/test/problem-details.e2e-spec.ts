@@ -8,6 +8,7 @@ import {
   REQUEST_ID_HEADER,
 } from '@/common/constants.js';
 import { createTestApp } from './utils/create-test-app.js';
+import { Public } from '@/common/decorators/public.decorator.js';
 
 const FIXTURE_ROUTE = 'problem-fixtures';
 const FIXTURE_PATH = `/${API_PREFIX}/v${API_VERSION}/${FIXTURE_ROUTE}`;
@@ -29,6 +30,7 @@ class CreateFixtureDto {
 }
 
 /** Fixture endpoints that fail in controlled ways. */
+@Public()
 @Controller({ path: FIXTURE_ROUTE, version: API_VERSION })
 class ProblemFixtureController {
   @Post()

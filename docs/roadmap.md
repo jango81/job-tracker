@@ -108,7 +108,7 @@ The board comes before recruiter contacts because it is the core of the product.
 | ⬜   | POST   | `/logout`   | Deletes the current session and clears the cookie                                                                                 |
 | ⬜   | GET    | `/me`       | Returns the current user                                                                                                          |
 
-- [ ] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
+- [x] A global `JwtAuthGuard`; public routes are marked with `@Public()`. A `@CurrentUser()` decorator.
 - [ ] **Redis** is the storage for `@nestjs/throttler`, with strict limits on `login`, `register` and `refresh`.
 - [ ] Registering an email that is already taken returns `409 conflict` with a generic `detail`, protected by rate limiting. This is a deliberate trade-off between usability and user enumeration; it is documented in the API docs.
 - [ ] Tests: unit tests for `AuthService`; an e2e test for the full flow: register → me → refresh → old refresh token rejected → logout → refresh rejected.

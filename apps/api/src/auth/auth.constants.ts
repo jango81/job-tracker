@@ -19,3 +19,6 @@ export const ACCESS_TOKEN_ALGORITHM = 'HS256';
 
 /** Random bytes in a refresh token (256 bits of entropy). */
 export const REFRESH_TOKEN_BYTES = 32;
+
+/** Name of the Passport strategy that validates access tokens. */
+export const JWT_STRATEGY = 'jwt';

@@ -53,6 +53,15 @@ describe('setupSwagger', () => {
       expect(response.status).toBe(200);
       expect(response.body.paths).toHaveProperty(['/ping']);
     });
+
+    it('declares the bearer access token and the refresh token cookie', async () => {
+      const response = await request(app.getHttpServer()).get(DOCS_JSON_PATH);
+
+      expect(response.body.components.securitySchemes).toEqual({
+        bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        cookie: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
+      });
+    });
   });
 
   describe.each([Environment.PRODUCTION, Environment.TEST])(

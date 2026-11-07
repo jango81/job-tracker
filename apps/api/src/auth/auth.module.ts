@@ -1,16 +1,20 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessTokenService } from './access-token.service.js';
 import { ARGON2_OPTIONS, PASSWORD_HASHING_OPTIONS } from './auth.constants.js';
 import { Session } from './entities/session.entity.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { JwtConfigFactory } from './jwt-config.factory.js';
 import { PasswordHasher } from './password-hasher.js';
 import { RefreshTokenService } from './refresh-token.service.js';
+import { JwtStrategy } from './strategies/jwt.strategy.js';
 
 /**
  * Authentication: password hashing, access tokens (JWT) and login sessions with
- * rotating refresh tokens.
+ * rotating refresh tokens. Registers the global `JwtAuthGuard`: every route needs an
+ * access token unless it is marked `@Public()`.
  */
 @Module({
   imports: [
@@ -22,6 +26,9 @@ import { RefreshTokenService } from './refresh-token.service.js';
     PasswordHasher,
     AccessTokenService,
     RefreshTokenService,
+    JwtStrategy,
+    // Registered after the rate limit guard (ThrottlingModule is imported first).
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })
 export class AuthModule {}

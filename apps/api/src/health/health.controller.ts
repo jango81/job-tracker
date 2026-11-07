@@ -7,6 +7,7 @@ import {
   type HealthCheckResult,
 } from '@nestjs/terminus';
 import { API_VERSION, HEALTH_ROUTE } from '@/common/constants.js';
+import { Public } from '@/common/decorators/public.decorator.js';
 import { HealthReportFilter } from './health-report.filter.js';
 import { DatabaseHealthIndicator } from './database.health.js';
 import { RedisHealthIndicator } from './redis.health.js';
@@ -14,8 +15,10 @@ import { RedisHealthIndicator } from './redis.health.js';
 /**
  * Liveness and dependency status for load balancers, Docker and monitoring. Not rate
  * limited: probes poll it, and it must still answer while Redis (the counter store) is down.
+ * Public: probes have no access token.
  */
 @ApiTags('health')
+@Public()
 @SkipThrottle()
 @UseFilters(HealthReportFilter)
 @Controller({ path: HEALTH_ROUTE, version: API_VERSION })

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { API_PREFIX, API_VERSION, REDIS_CLIENT } from '@/common/constants.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
+import { Public } from '@/common/decorators/public.decorator.js';
 
 const FIXTURE_ROUTE = 'test-fixtures/throttling';
 const BASE_PATH = `/${API_PREFIX}/v${API_VERSION}/${FIXTURE_ROUTE}`;
@@ -17,6 +18,7 @@ const STRICT_RETRY_AFTER_SECONDS = 60;
 const HIT_KEY_PATTERN = '*:default}:hits';
 
 /** Fixture routes: one with the global default limit, one allowing a single request. */
+@Public()
 @Controller({ path: FIXTURE_ROUTE, version: API_VERSION })
 class ThrottlingFixtureController {
   @Get('default')

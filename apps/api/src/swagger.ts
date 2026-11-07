@@ -1,6 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { API_VERSION, SWAGGER_PATH } from './common/constants.js';
+import {
+  API_VERSION,
+  REFRESH_TOKEN_COOKIE,
+  SWAGGER_PATH,
+} from './common/constants.js';
 import { Environment } from './common/enums/environment.enum.js';
 
 /**
@@ -26,6 +30,9 @@ export function setupSwagger(
     .setTitle('Job Tracker API')
     .setDescription('REST API of the Job Tracker kanban board.')
     .setVersion(API_VERSION)
+    // Access token in `Authorization: Bearer`, refresh token in an HttpOnly cookie.
+    .addBearerAuth()
+    .addCookieAuth(REFRESH_TOKEN_COOKIE)
     .build();
 
   SwaggerModule.setup(SWAGGER_PATH, app, () =>
