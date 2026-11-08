@@ -493,6 +493,21 @@ describe('applications endpoints (e2e)', () => {
       );
     });
 
+    it('rejects a userId in the body with 400 and keeps the owner', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      const id = await createdId(owner);
+
+      const response = await patch(owner, id, { userId: other.userId });
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+      expect(response.body.errors).toEqual([
+        expect.objectContaining({ pointer: '#/userId' }),
+      ]);
+      expect(await storedColumn(owner.userId)).toEqual([{ id, boardOrder: 0 }]);
+      expect(await storedColumn(other.userId)).toEqual([]);
+    });
+
     it('returns 404 for an application of another user and leaves it unchanged', async () => {
       const other = await registerUser(app, OTHER_EMAIL);
       const foreignId = await createdId(other);
