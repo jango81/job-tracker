@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { SWAGGER_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
-import { setupSwagger } from './swagger.js';
+import { authorizeFromTokenResponse, setupSwagger } from './swagger.js';
 
 const DOCS_PATH = `/${SWAGGER_PATH}`;
 const DOCS_JSON_PATH = `/${SWAGGER_PATH}-json`;
@@ -54,6 +54,16 @@ describe('setupSwagger', () => {
       expect(response.body.paths).toHaveProperty(['/ping']);
     });
 
+    it('serves Swagger UI settings that keep and fill in the access token', async () => {
+      const response = await request(app.getHttpServer()).get(
+        `${DOCS_PATH}/swagger-ui-init.js`,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.text).toContain('"persistAuthorization": true');
+      expect(response.text).toContain('preauthorizeApiKey');
+    });
+
     it('declares the bearer access token and the refresh token cookie', async () => {
       const response = await request(app.getHttpServer()).get(DOCS_JSON_PATH);
 
@@ -84,4 +94,77 @@ describe('setupSwagger', () => {
       });
     },
   );
+});
+
+describe('authorizeFromTokenResponse', () => {
+  const preauthorizeApiKey = vi.fn();
+
+  beforeEach(() => {
+    preauthorizeApiKey.mockReset();
+    vi.stubGlobal('ui', { preauthorizeApiKey });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['register', 'login', 'refresh'])(
+    'authorizes with the access token returned by %s',
+    (endpoint) => {
+      authorizeFromTokenResponse({
+        url: `http://localhost:3000/api/v1/auth/${endpoint}`,
+        ok: true,
+        body: { accessToken: 'jwt-token' },
+      });
+
+      expect(preauthorizeApiKey).toHaveBeenCalledExactlyOnceWith(
+        'bearer',
+        'jwt-token',
+      );
+    },
+  );
+
+  it('returns the response unchanged', () => {
+    const response = {
+      url: 'http://localhost:3000/api/v1/auth/login',
+      ok: true,
+      body: { accessToken: 'jwt-token' },
+    };
+
+    expect(authorizeFromTokenResponse(response)).toBe(response);
+  });
+
+  it('ignores other endpoints', () => {
+    authorizeFromTokenResponse({
+      url: 'http://localhost:3000/api/v1/applications',
+      ok: true,
+      body: { accessToken: 'jwt-token' },
+    });
+
+    expect(preauthorizeApiKey).not.toHaveBeenCalled();
+  });
+
+  it('ignores failed responses', () => {
+    authorizeFromTokenResponse({
+      url: 'http://localhost:3000/api/v1/auth/login',
+      ok: false,
+      body: { accessToken: 'jwt-token' },
+    });
+
+    expect(preauthorizeApiKey).not.toHaveBeenCalled();
+  });
+
+  it('ignores responses without an access token', () => {
+    authorizeFromTokenResponse({
+      url: 'http://localhost:3000/api/v1/auth/login',
+      ok: true,
+      body: {},
+    });
+    authorizeFromTokenResponse({
+      url: 'http://localhost:3000/api/v1/auth/login',
+      ok: true,
+    });
+
+    expect(preauthorizeApiKey).not.toHaveBeenCalled();
+  });
 });
