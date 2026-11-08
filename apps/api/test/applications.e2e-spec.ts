@@ -186,7 +186,7 @@ describe('applications endpoints (e2e)', () => {
         role: APPLICATION_ROLE,
         vacancyUrl: APPLICATION_VACANCY_URL,
         status: ApplicationStatus.WISHLIST,
-        boardOrder: 0,
+        position: 0,
         nextStepAt: '2026-11-20T13:00:00.000Z',
         nextStepLabel: 'Technical interview',
         notes: 'Referred by a former colleague.',
@@ -223,7 +223,7 @@ describe('applications endpoints (e2e)', () => {
 
       const response = await create(owner, MINIMAL_BODY);
 
-      expect(response.body.boardOrder).toBe(1);
+      expect(response.body.position).toBe(1);
     });
 
     it('starts another column at position 0', async () => {
@@ -236,7 +236,7 @@ describe('applications endpoints (e2e)', () => {
 
       expect(response.body).toMatchObject({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 0,
+        position: 0,
       });
     });
 
@@ -246,7 +246,7 @@ describe('applications endpoints (e2e)', () => {
 
       const response = await create(owner, MINIMAL_BODY);
 
-      expect(response.body.boardOrder).toBe(0);
+      expect(response.body.position).toBe(0);
     });
 
     it('writes the first status history entry from null to the status', async () => {
@@ -290,12 +290,12 @@ describe('applications endpoints (e2e)', () => {
       expect(JSON.stringify(response.body)).not.toContain(SMUGGLED_USER_ID);
     });
 
-    it('rejects a boardOrder in the body with 400', async () => {
-      const response = await create(owner, { ...MINIMAL_BODY, boardOrder: 0 });
+    it('rejects a position in the body with 400', async () => {
+      const response = await create(owner, { ...MINIMAL_BODY, position: 0 });
 
       expect(response.status).toBe(400);
       expect(response.body.errors).toEqual([
-        expect.objectContaining({ pointer: '#/boardOrder' }),
+        expect.objectContaining({ pointer: '#/position' }),
       ]);
     });
 
@@ -352,7 +352,7 @@ describe('applications endpoints (e2e)', () => {
       ]);
       expect(
         responses
-          .map((response) => Number(response.body.boardOrder))
+          .map((response) => Number(response.body.position))
           .toSorted((a, b) => a - b),
       ).toEqual([0, 1, 2, 3, 4]);
     });
@@ -424,7 +424,7 @@ describe('applications endpoints (e2e)', () => {
         nextStepAt: '2026-12-01T09:30:00.000Z',
         notes: 'First call went well.',
         status: ApplicationStatus.WISHLIST,
-        boardOrder: 0,
+        position: 0,
       });
     });
 
@@ -480,7 +480,7 @@ describe('applications endpoints (e2e)', () => {
     it.each([
       ['company', { company: null }],
       ['status', { status: ApplicationStatus.OFFER }],
-      ['boardOrder', { boardOrder: 3 }],
+      ['position', { position: 3 }],
     ])('rejects %s in the body with 400', async (field, body) => {
       const id = await createdId(owner);
 
@@ -626,7 +626,7 @@ describe('applications endpoints (e2e)', () => {
 
       const moved = await get(owner, second);
       expect(moved.body).toMatchObject({
-        boardOrder: 0,
+        position: 0,
         updatedAt: LONG_AGO.toISOString(),
       });
     });

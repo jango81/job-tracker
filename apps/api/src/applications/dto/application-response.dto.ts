@@ -45,7 +45,7 @@ export class ApplicationResponseDto {
 
   /** Zero-based position of the card in its column. */
   @ApiProperty({ type: 'integer', minimum: 0, example: 0 })
-  boardOrder: number;
+  position: number;
 
   /** When the next step happens (ISO 8601, UTC); `null` when none is planned. */
   @ApiProperty({

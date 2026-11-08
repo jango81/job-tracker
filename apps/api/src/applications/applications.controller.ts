@@ -105,7 +105,7 @@ export class ApplicationsController {
     description:
       'Changes only the fields present in the body; `null` clears an optional field. ' +
       'The status and the board position change only by moving the card (`PATCH /applications/:id/move`), ' +
-      'so `status` and `boardOrder` are rejected. An empty body changes nothing and returns the application.',
+      'so `status` and `position` are rejected. An empty body changes nothing and returns the application.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
   @ApiOkResponse({ type: ApplicationResponseDto })

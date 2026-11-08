@@ -347,13 +347,13 @@ describe('ApplicationsService', () => {
       );
     });
 
-    it('never writes status or boardOrder, even when they reach the service', async () => {
+    it('never writes status or position, even when they reach the service', async () => {
       // The global ValidationPipe strips them; this guards the service on its own.
       const body = Object.assign(
         { notes: 'Called back.' },
         {
           status: ApplicationStatus.OFFER,
-          boardOrder: 0,
+          position: 0,
           userId: OTHER_USER_ID,
         },
       );
@@ -527,7 +527,7 @@ describe('ApplicationsService', () => {
       expect(moved).toMatchObject({
         id: APPLICATION_ID,
         status: ApplicationStatus.INTERVIEW,
-        boardOrder: 1,
+        position: 1,
       });
       expect(moved).not.toHaveProperty('userId');
     });

@@ -57,7 +57,7 @@ describe('ApplicationMapper.toResponse', () => {
         role: APPLICATION_ROLE,
         vacancyUrl: APPLICATION_VACANCY_URL,
         status: ApplicationStatus.INTERVIEW,
-        boardOrder: 3,
+        position: 3,
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: 'Technical interview',
         notes: 'Bring the portfolio.',
@@ -204,7 +204,7 @@ describe('ApplicationMapper.toChanges', () => {
     const dto = Object.assign(new UpdateApplicationDto(), {
       company: 'Globex',
       status: ApplicationStatus.OFFER,
-      boardOrder: 5,
+      position: 5,
       userId: USER_ID,
       id: APPLICATION_ID,
     });

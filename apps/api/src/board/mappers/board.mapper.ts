@@ -44,7 +44,7 @@ export class BoardMapper {
   /**
    * Wraps the columns into the board response.
    *
-   * @param columns - The columns, in board order.
+   * @param columns - The columns, in column order.
    * @returns The board response.
    */
   toResponse(columns: BoardColumnDto[]): BoardResponseDto {

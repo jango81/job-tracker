@@ -38,7 +38,7 @@ export class ApplicationMapper {
     dto.role = application.role;
     dto.vacancyUrl = application.vacancyUrl;
     dto.status = application.status;
-    dto.boardOrder = application.position;
+    dto.position = application.position;
     dto.nextStepAt = application.nextStepAt;
     dto.nextStepLabel = application.nextStepLabel;
     dto.notes = application.notes;
