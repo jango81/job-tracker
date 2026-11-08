@@ -1,6 +1,6 @@
 # Testing the API
 
-Last updated: 2026-11-07
+Last updated: 2026-11-08
 
 How the API tests are organized and what they need to run. Entry points: `apps/api/vitest.config.e2e.ts` (e2e configuration) and `apps/api/test/setup/global-setup.ts` (e2e database provisioning).
 
@@ -52,7 +52,21 @@ The e2e tests never touch development data on the same servers (constants in `ap
 2. **Before each test**, suites that use stored data (for example `auth.e2e-spec.ts`) call `TestInfrastructure.reset()` (`apps/api/test/utils/test-infrastructure.ts`): it truncates every entity table and runs `FLUSHDB` on the Redis test database. Its constructor throws unless the app is connected to `job_tracker_e2e` and Redis db `1`, so a misconfigured environment cannot wipe development data.
 3. **No file parallelism:** the suites share one database and one Redis database, so `fileParallelism` is `false`.
 
-Test data builders live in `apps/api/test/builders/` (`user.builder.ts`, `session.builder.ts`); refresh cookie helpers in `apps/api/test/utils/auth-cookie.ts`.
+Test helpers:
+
+| Helper                                                         | Purpose                                                                                                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api/test/builders/user.builder.ts`, `session.builder.ts` | `buildUser`, `buildSession`: `User` and `Session` entities as loaded from the database, with sensible defaults                                               |
+| `apps/api/test/builders/application.builder.ts`                | `buildApplication(overrides)`: an `Application` entity of the default test user, plus ids such as `APPLICATION_ID` and `OTHER_USER_ID`                       |
+| `apps/api/test/utils/auth-cookie.ts`                           | Refresh cookie helpers                                                                                                                                       |
+| `apps/api/test/utils/test-users.ts`                            | `registerUser(app, email)`: registers a user through the real API and returns its access token and id, so e2e tests act as an authenticated client           |
+| `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests |
+| `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                              |
+
+### Concurrency tests
+
+- `apps/api/test/database/board-lock.e2e-spec.ts` runs two real transactions against `UsersService.lockForBoardChange`: a second board change of the same user is blocked (the second transaction sets a short `lock_timeout` and expects SQLSTATE `55P03`), while a session insert of the same user is not.
+- `apps/api/test/applications.e2e-spec.ts` sends concurrent creates, and a concurrent create and delete, in one column, holding each request at the board lock with `ArrivalBarrier` until all have arrived, and checks that positions stay dense. See [applications.md](./applications.md#concurrency-the-per-user-board-lock).
 
 ## CI
 
@@ -65,4 +79,5 @@ The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests
 ## Related docs
 
 - [authentication.md](./authentication.md): the auth flow covered by `apps/api/test/auth.e2e-spec.ts`, `auth-guard.e2e-spec.ts` and `throttling.e2e-spec.ts`.
+- [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
 - [errors.md](./errors.md#testing): what the e2e tests check about the error format.

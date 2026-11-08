@@ -1,0 +1,213 @@
+# Applications
+
+Last updated: 2026-11-08
+
+How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD endpoints, the board order invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
+
+Entry points:
+
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the services, the mapper and both entities; imports `UsersModule` for the board lock
+- `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
+- `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update and delete, with the board transactions
+- `apps/api/src/applications/board-order.service.ts` (`BoardOrderService`): positions inside a board column
+- `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the per-user board lock
+- `apps/api/src/applications/applications.constants.ts`: limits, constraint names and validation patterns
+
+## Overview
+
+- An **application** belongs to exactly one user and sits in one board column (`status`) at one position (`board_order`).
+- Every query is scoped by the user id from the access token (`@CurrentUser()`), never by a user id from the request. A missing application and another user's application return the same `404 application-not-found`.
+- Board writes (create and delete today, move in phase 7) run in one transaction that first locks the user's row, so positions stay dense (0..n-1) per user and column.
+- Creating an application also writes its first status history entry in the same transaction.
+
+```text
+ Client                                    API (Nest.js)
+ ------                                    ------------------------------------------------
+ Authorization: Bearer <JWT>  ---------->  AppThrottlerGuard -> JwtAuthGuard -> ValidationPipe
+                                               |
+                                           ApplicationsController   (ParseUUIDPipe on :id)
+                                               |
+                                           ApplicationsService ---- ApplicationMapper (DTO <-> entity)
+                                               |        \
+                                               |         \--- UsersService.lockForBoardChange --> users (row lock)
+                                               |
+                                           BoardOrderService (nextPosition, closeGap)
+                                               |
+                                           applications, status_history (TypeORM)
+```
+
+## Data model
+
+### `applications`
+
+Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`), migration `apps/api/src/database/migrations/1794091937981-CreateApplications.ts`. Internal only: the API returns `ApplicationResponseDto`, never the entity.
+
+| Column            | Type                                               | Notes                                                                    |
+| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
+| `id`              | `uuid`, primary key                                | Assigned by the app before the insert; `gen_random_uuid()` is a fallback |
+| `user_id`         | `uuid`, not null                                   | Foreign key to `users.id`, `ON DELETE CASCADE`                           |
+| `company`         | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
+| `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
+| `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)              |
+| `status`          | `application_status`, not null, default `wishlist` | The board column                                                         |
+| `board_order`     | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                |
+| `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                     |
+| `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                               |
+| `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                 |
+| `created_at`      | `timestamptz`, not null, default `now()`           |                                                                          |
+| `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)     |
+
+Constraints (names in `applications.constants.ts`):
+
+| Name                                        | Rule                                                                                                                                                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UQ_applications_user_status_board_order`   | `UNIQUE (user_id, status, board_order) DEFERRABLE INITIALLY IMMEDIATE`: no two cards of one user share a position in a column. Its btree index also serves the board query and the cascade from `users` |
+| `CHK_applications_board_order_non_negative` | `board_order >= 0`                                                                                                                                                                                      |
+| `CHK_applications_company_not_blank`        | `btrim(company) <> ''`                                                                                                                                                                                  |
+| `CHK_applications_role_not_blank`           | `btrim(role) <> ''`                                                                                                                                                                                     |
+| `CHK_applications_vacancy_url_http`         | `vacancy_url ~* '^https?://'` (a `NULL` link passes)                                                                                                                                                    |
+| `FK_applications_user_id`                   | `user_id` references `users(id)` `ON DELETE CASCADE`                                                                                                                                                    |
+
+There is no separate index on `user_id`: the unique constraint leads with it.
+
+### `application_status`
+
+A PostgreSQL enum shared by `applications` and `status_history`, mirrored by `ApplicationStatus` (`apps/api/src/applications/enums/application-status.enum.ts`). The values are declared in board order, left to right:
+
+```text
+wishlist -> applied -> screening -> interview -> offer -> rejected
+```
+
+The order is the column order on the board, not an allowed transition sequence.
+
+### `status_history`
+
+Entity `StatusHistoryEntry` (`apps/api/src/applications/entities/status-history-entry.entity.ts`), migration `apps/api/src/database/migrations/1794092277069-CreateStatusHistory.ts`. Internal only.
+
+| Column           | Type                                     | Notes                                                        |
+| ---------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| `id`             | `uuid`, primary key                      | Assigned by the app; `gen_random_uuid()` is a fallback       |
+| `application_id` | `uuid`, not null                         | Foreign key to `applications.id`, `ON DELETE CASCADE`        |
+| `from_status`    | `application_status`, nullable           | `NULL` for the entry written when the application is created |
+| `to_status`      | `application_status`, not null           |                                                              |
+| `changed_at`     | `timestamptz`, not null, default `now()` |                                                              |
+
+The index `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)` serves the chronological history of one application and the cascade from `applications`.
+
+**Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history.
+
+## Validation
+
+`CreateApplicationDto` (`apps/api/src/applications/dto/create-application.dto.ts`) defines the rules; `UpdateApplicationDto` reuses them. The global `ValidationPipe` rejects unknown fields (`forbidNonWhitelisted`), so `userId`, `boardOrder` or any other extra property gives `400 validation-error`. Every invalid field is listed in `errors[]`, and rejected values are never echoed.
+
+| Field           | Required | Rules                                                                                                                                                                                                                                                              |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `company`       | yes      | String, trimmed before validation, 1 to 200 characters, no control characters                                                                                                                                                                                      |
+| `role`          | yes      | Same as `company`                                                                                                                                                                                                                                                  |
+| `vacancyUrl`    | no       | String or `null`, trimmed, at most 2048 characters, an absolute `http` or `https` URL (the scheme is required), no credentials (`user:pass@host` or `user@host`), no control characters                                                                            |
+| `status`        | no       | One of the `application_status` values; defaults to `wishlist` when omitted. `null` is rejected. Create only                                                                                                                                                       |
+| `nextStepAt`    | no       | String or `null`: an RFC 3339 date-time with an explicit offset (`Z` or `+hh:mm`/`-hh:mm`), for example `2026-11-20T14:00:00+01:00`. Seconds and a fraction are optional; impossible dates (month 13, February 30) are rejected. Precision is kept to milliseconds |
+| `nextStepLabel` | no       | String or `null`, trimmed, 1 to 200 characters, no control characters                                                                                                                                                                                              |
+| `notes`         | no       | String or `null`, at most 10000 characters, kept as sent (not trimmed). Tab, line feed and carriage return are allowed; other control characters are not. An empty or whitespace-only value is stored as `null`                                                    |
+
+Notes on the rules:
+
+- **Trimming:** `@Trim()` (`apps/api/src/common/decorators/trim.decorator.ts`) runs before validation, so a whitespace-only `company`, `role` or `nextStepLabel` fails the minimum length, and stored values never carry stray spaces. `@BlankToNull()` (`apps/api/src/common/decorators/blank-to-null.decorator.ts`) turns a blank `notes` into `null`.
+- **Control characters:** `SINGLE_LINE_TEXT_PATTERN` rejects every Unicode `Cc` character (PostgreSQL rejects NUL in `varchar`, which would otherwise be a 500); `MULTI_LINE_TEXT_PATTERN` allows tab and line breaks for `notes`.
+- **Vacancy links:** credentials are rejected so a link cannot pose as another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such as `127.0.0.1` or `169.254.169.254` are accepted on purpose, because the API never fetches the link. **Any future server-side fetch of a vacancy link must block private, loopback and link-local addresses.** The database `CHECK` repeats the scheme rule as a second line of defense.
+- **`nextStepAt`:** the offset is required, so the stored moment never depends on the server's time zone (`RFC_3339_DATE_TIME_PATTERN`). `ApplicationMapper` converts the string to a `Date`, which drops fractional digits after the third. Responses return it as an ISO 8601 UTC string.
+- **Limits** match the column sizes: `COMPANY_MAX_LENGTH`, `ROLE_MAX_LENGTH`, `VACANCY_URL_MAX_LENGTH`, `NEXT_STEP_LABEL_MAX_LENGTH` and `NOTES_MAX_LENGTH` in `applications.constants.ts`.
+
+## Endpoints
+
+All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`) and require an access token. The `:id` parameter must be a UUID (`ParseUUIDPipe`). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
+
+| Method and path                   | Success                         | Errors                  |
+| --------------------------------- | ------------------------------- | ----------------------- |
+| `POST /api/v1/applications`       | `201`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
+| `GET /api/v1/applications/:id`    | `200`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
+| `PATCH /api/v1/applications/:id`  | `200`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
+| `DELETE /api/v1/applications/:id` | `204`, empty body               | 400, 401, 404, 429, 503 |
+
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `boardOrder`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id.
+
+Error cases:
+
+- **`400 validation-error`**: an invalid body (see [Validation](#validation)) or a `:id` that is not a UUID.
+- **`404 application-not-found`**: the user has no application with this id. A missing application and another user's application give the same body, so the response never reveals whether an id exists.
+- **`404 resource-not-found`**: on `POST` and `DELETE`, the account was deleted after the access token was issued (the board lock finds no user row). `GET` and `PATCH` return `application-not-found` in that case, because the applications were deleted with the account.
+- **`401 unauthenticated`**: missing or invalid access token.
+- **`429 rate-limited`**: the default limit of 100 requests per minute per client IP (`DEFAULT_THROTTLE`, see [authentication.md, "Rate limiting"](./authentication.md#rate-limiting)).
+- **`503 service-unavailable`**: the database or Redis is unavailable.
+
+### Create
+
+`POST /api/v1/applications`, body `CreateApplicationDto`. `ApplicationsService.create`, in one transaction:
+
+1. Takes the user's board lock (`UsersService.lockForBoardChange`); no user row gives `404 resource-not-found`.
+2. Computes the position after the last card of the target column (`BoardOrderService.nextPosition`: `COALESCE(MAX(board_order) + 1, 0)` over the user's cards in that column).
+3. Inserts the application with that `board_order` (`status` defaults to `wishlist`).
+4. Inserts the first status history entry, `from_status = NULL`, `to_status = status`.
+
+The history endpoint (`GET /api/v1/applications/:id/history`) arrives in phase 7.
+
+### Read
+
+`GET /api/v1/applications/:id` loads the application by `id` and `user_id` together.
+
+### Update
+
+`PATCH /api/v1/applications/:id`, body `UpdateApplicationDto` (`apps/api/src/applications/dto/update-application.dto.ts`): any subset of the create fields except `status`.
+
+- An **omitted** field stays unchanged.
+- **`null` clears** a nullable field: `vacancyUrl`, `nextStepAt`, `nextStepLabel`, `notes`. A blank `notes` also clears it. An empty string for `vacancyUrl` or `nextStepLabel` is rejected; send `null` instead.
+- `company` and `role` **cannot be `null`**.
+- `status` and `boardOrder` **cannot be changed** here and are rejected as unknown fields; the card moves only through the move endpoint planned for phase 7.
+- An **empty body** is allowed: nothing is written and the current application is returned.
+
+`ApplicationsService.update` builds the changes with `ApplicationMapper.toChanges` (only the fields present in the body) and runs one column-level `UPDATE ... WHERE id = ? AND user_id = ?`. No affected row gives `404 application-not-found`. The update never touches `status` or `board_order`, so it needs no board lock and cannot overwrite a concurrent move. `updated_at` moves forward.
+
+### Delete
+
+`DELETE /api/v1/applications/:id`. `ApplicationsService.remove`, in one transaction:
+
+1. Takes the user's board lock; no user row gives `404 resource-not-found`.
+2. Loads the application by `id` and `user_id`; none gives `404 application-not-found` (also when it was already deleted).
+3. Deletes it; its status history goes with it (`ON DELETE CASCADE`).
+4. Closes the gap in its column (`BoardOrderService.closeGap`).
+
+## Board order invariant
+
+For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`, with no gaps and no duplicates.
+
+- **Create** appends the card at position `n` of its column (`0` in an empty column). Cards of other users and other columns are not counted.
+- **Delete** moves every card of the same user and column below the removed position up by one, in one multi-row `UPDATE`. The unique constraint is deferrable (`INITIALLY IMMEDIATE`), so PostgreSQL checks it at the end of the statement, not per row, and the shift does not collide with itself.
+- **Shifted cards keep `updated_at`:** `closeGap` sets `updated_at` to its own value, because a card that moved up after another card's removal was not edited.
+- The unique constraint is the database's last line of defense; the lock below is what prevents two writers from choosing the same position.
+
+## Concurrency: the per-user board lock
+
+`UsersService.lockForBoardChange(manager, userId)` runs `SELECT ... FROM users WHERE id = ? FOR NO KEY UPDATE` inside the caller's transaction and returns `false` when the user no longer exists. The lock is held until the transaction commits or rolls back.
+
+- **Why lock the user row:** locking the affected application rows is not enough. An empty column has no rows to lock, so two concurrent creates in it would both read `MAX(board_order)` as nothing and both pick position `0`. The user row always exists while the user does, so it serializes every board write of that user.
+- **Why `FOR NO KEY UPDATE` and not `FOR UPDATE`:** foreign key checks take `FOR KEY SHARE` on the referenced user row. `FOR NO KEY UPDATE` does not conflict with it, so inserting a session (a login of the same user) is not blocked by a board write. `FOR UPDATE` would block it.
+- **Lock-ordering rule:** every board write takes this lock first, before it reads or changes any application row. With one lock always taken first, two board writes of the same user cannot deadlock each other. `ApplicationsService.lockBoard` wraps the call and turns `false` into `ResourceNotFoundException`; the phase 7 move must follow the same rule.
+- Board writes of different users never wait for each other.
+
+## Logging
+
+`ApplicationsService` logs `application created`, `application updated` (with the changed field names) and `application deleted` with ids and the status only, never company names, links or notes.
+
+## Tests
+
+- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
+- `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
+- `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of both tables.
+- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts` and `application.mapper.spec.ts` under `apps/api/src/applications/`; `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
+
+## Related docs
+
+- [errors.md](./errors.md): problem document format; ["Application errors"](./errors.md#application-errors) lists the responses of these endpoints.
+- [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
+- [testing.md](./testing.md): how to run the e2e tests and the helpers they use.
+- [roadmap.md](../../../docs/roadmap.md): phase 7 adds the board, the move endpoint and the history endpoint.
