@@ -115,6 +115,15 @@ The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog
 - **`rate-limited` (429)** with `Retry-After` and `retryAfterSeconds`. Limits per client IP: login and registration 5 per minute, refresh 10 per minute, every other route 100 per minute. Counters live in Redis.
 - **`service-unavailable` (503)** when Redis, the rate limit store, fails: rate limiting fails closed instead of letting requests through unlimited. `GET /api/v1/health` is not rate limited, so it still answers.
 
+## Application errors
+
+The application endpoints (`/api/v1/applications/...`) raise these catalog types. The endpoints, validation rules and board order are described in [applications.md](./applications.md).
+
+- **`validation-error` (400)** for an invalid body (every invalid field in `errors[]`, including forbidden fields such as `userId`, `status` on `PATCH` or `boardOrder`) and for a `:id` path parameter that is not a UUID.
+- **`application-not-found` (404)** when the caller has no application with the id: it does not exist, was already deleted, or belongs to another user. All cases return the same body (detail `No application with the given id exists.`), so the response never reveals whether an id exists (rule 7).
+- **`resource-not-found` (404)** on `POST` and `DELETE` when the caller's account was deleted after the access token was issued (detail `The account no longer exists.`). `GET` and `PATCH` return `application-not-found` instead, because the account's applications were deleted with it.
+- **`unauthenticated` (401)**, **`rate-limited` (429)** and **`service-unavailable` (503)** as for every protected route (see [Authentication errors](#authentication-errors)). No application route returns `403`: ownership failures are `404`.
+
 ## Implementation (Nest.js)
 
 One global exception filter produces every problem document, so controllers and services only throw.
@@ -138,7 +147,7 @@ One global exception filter produces every problem document, so controllers and 
 - **Validation limits:** `errors[]` holds at most 50 entries; `pointer` and `detail` are cut at 200 characters, pointer segments are percent-encoded, and an unknown property gets the fixed detail `Unknown field.`.
 - **Rate limiting:** `RateLimitedException(retryAfterSeconds)` maps to `rate-limited` (429). Its `retryAfterSeconds` is rounded up to whole seconds and is at least 1; the mapper copies it into the problem document and the filter sends the same value in the `Retry-After` header (delay-seconds form, RFC 9110 section 10.2.3). A plain 429 `HttpException` still maps to `rate-limited`, but without the member or the header.
 - **Dependency failures:** `DependencyUnavailableException` maps to `service-unavailable` (503) for a failed dependency outside the database mapping, for example Redis. Pass the original error as `cause`; it is logged as a 5xx and never reaches the response.
-- **Default details:** a problem without its own `detail` gets a fixed, safe one per type, for example `Authentication is required.` for `unauthenticated` and `Too many requests. Try again later.` for `rate-limited`.
+- **Default details:** a problem without its own `detail` gets a fixed, safe one per type (`ERROR_DETAILS` in `ProblemDetailsMapper`), for example `Authentication is required.` for `unauthenticated`, `You are not allowed to perform this action.` for `forbidden` and `Too many requests. Try again later.` for `rate-limited`. Every type has one except `application-not-found`, whose only exception always carries its own detail.
 
 ```text
 src/exceptions/

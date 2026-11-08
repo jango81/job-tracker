@@ -1,0 +1,119 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { API_VERSION } from '@/common/constants.js';
+import { CurrentUser } from '@/common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '@/common/interfaces/authenticated-user.interface.js';
+import { ApiProblemResponses } from '@/exceptions/decorators/api-problem-responses.decorator.js';
+import { APPLICATIONS_ROUTE } from './applications.constants.js';
+import { ApplicationsService } from './applications.service.js';
+import { ApplicationResponseDto } from './dto/application-response.dto.js';
+import { CreateApplicationDto } from './dto/create-application.dto.js';
+import { UpdateApplicationDto } from './dto/update-application.dto.js';
+
+/** Documents the `:id` path parameter of the single-application routes. */
+const APPLICATION_ID_PARAM = {
+  name: 'id',
+  format: 'uuid',
+  description: 'Application id.',
+} as const;
+
+/** Job applications of the authenticated user (the cards of the kanban board). */
+@ApiTags('applications')
+@ApiBearerAuth()
+@Controller({ path: APPLICATIONS_ROUTE, version: API_VERSION })
+export class ApplicationsController {
+  constructor(private readonly applications: ApplicationsService) {}
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create an application',
+    description:
+      'Creates an application at the end of the chosen board column (`wishlist` when `status` is omitted) ' +
+      'and records its first status history entry. Returns 404 resource-not-found when the account ' +
+      'was deleted after the access token was issued.',
+  })
+  @ApiCreatedResponse({ type: ApplicationResponseDto })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    return this.applications.create(user.userId, dto);
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Get an application',
+    description:
+      'Returns one application of the caller. A missing id and an application of another user ' +
+      'both return 404 application-not-found with the same body.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiOkResponse({ type: ApplicationResponseDto })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  findOne(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<ApplicationResponseDto> {
+    return this.applications.findOne(user.userId, id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Update an application',
+    description:
+      'Changes only the fields present in the body; `null` clears an optional field. ' +
+      'The status and the board position change only by moving the card, so `status` and ' +
+      '`boardOrder` are rejected. An empty body changes nothing and returns the application.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiOkResponse({ type: ApplicationResponseDto })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    return this.applications.update(user.userId, id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete an application',
+    description:
+      'Deletes the application and its status history. The cards below it in the same column ' +
+      'move up by one, so positions stay 0..n-1. A missing id and an application of another ' +
+      'user both return 404 application-not-found; 404 resource-not-found is returned when the ' +
+      'account was deleted after the access token was issued.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiNoContentResponse({ description: 'The application was deleted.' })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  remove(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    return this.applications.remove(user.userId, id);
+  }
+}

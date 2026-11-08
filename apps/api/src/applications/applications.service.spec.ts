@@ -1,0 +1,358 @@
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource, type EntityManager, type Repository } from 'typeorm';
+import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
+import { UsersService } from '@/users/users.service.js';
+import {
+  APPLICATION_COMPANY,
+  APPLICATION_ID,
+  APPLICATION_ROLE,
+  buildApplication,
+  OTHER_USER_ID,
+} from '../../test/builders/application.builder.js';
+import { USER_ID } from '../../test/builders/user.builder.js';
+import { ApplicationsService } from './applications.service.js';
+import { BoardOrderService } from './board-order.service.js';
+import { Application } from './entities/application.entity.js';
+import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
+import { ApplicationStatus } from './enums/application-status.enum.js';
+import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
+import { ApplicationMapper } from './mappers/application.mapper.js';
+
+/** Position that the fake `BoardOrderService` hands out. */
+const NEXT_POSITION = 4;
+
+/** The smallest valid create body. */
+const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
+
+/** An `UPDATE` result that matched one row (the owned application). */
+const ONE_ROW_AFFECTED = { affected: 1, raw: [], generatedMaps: [] };
+
+/** An `UPDATE` result that matched no row (missing or not owned). */
+const NO_ROW_AFFECTED = { affected: 0, raw: [], generatedMaps: [] };
+
+describe('ApplicationsService', () => {
+  let service: ApplicationsService;
+  let findOneBy: ReturnType<typeof vi.fn<Repository<Application>['findOneBy']>>;
+  let update: ReturnType<typeof vi.fn<Repository<Application>['update']>>;
+  let manager: {
+    insert: ReturnType<typeof vi.fn<EntityManager['insert']>>;
+    findOneByOrFail: ReturnType<typeof vi.fn>;
+    findOneBy: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn<EntityManager['delete']>>;
+  };
+  let lockForBoardChange: ReturnType<
+    typeof vi.fn<UsersService['lockForBoardChange']>
+  >;
+  let nextPosition: ReturnType<typeof vi.fn<BoardOrderService['nextPosition']>>;
+  let closeGap: ReturnType<typeof vi.fn<BoardOrderService['closeGap']>>;
+
+  beforeEach(async () => {
+    findOneBy = vi
+      .fn<Repository<Application>['findOneBy']>()
+      .mockResolvedValue(buildApplication());
+    update = vi
+      .fn<Repository<Application>['update']>()
+      .mockResolvedValue(ONE_ROW_AFFECTED);
+    manager = {
+      insert: vi.fn<EntityManager['insert']>(),
+      findOneByOrFail: vi.fn().mockResolvedValue(buildApplication()),
+      findOneBy: vi.fn().mockResolvedValue(buildApplication()),
+      delete: vi.fn<EntityManager['delete']>(),
+    };
+    closeGap = vi.fn<BoardOrderService['closeGap']>();
+    lockForBoardChange = vi
+      .fn<UsersService['lockForBoardChange']>()
+      .mockResolvedValue(true);
+    nextPosition = vi
+      .fn<BoardOrderService['nextPosition']>()
+      .mockResolvedValue(NEXT_POSITION);
+    const transaction = vi.fn(
+      async (work: (transactionManager: typeof manager) => Promise<unknown>) =>
+        work(manager),
+    );
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ApplicationsService,
+        ApplicationMapper,
+        { provide: DataSource, useValue: { transaction } },
+        { provide: UsersService, useValue: { lockForBoardChange } },
+        { provide: BoardOrderService, useValue: { nextPosition, closeGap } },
+        {
+          provide: getRepositoryToken(Application),
+          useValue: { findOneBy, update },
+        },
+      ],
+    }).compile();
+    service = moduleRef.get(ApplicationsService);
+  });
+
+  describe('create', () => {
+    it('creates the application in the wishlist column when no status is given', async () => {
+      await service.create(USER_ID, MINIMAL_DTO);
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({ status: ApplicationStatus.WISHLIST }),
+      );
+    });
+
+    it('places the application at the position from BoardOrderService', async () => {
+      await service.create(USER_ID, {
+        ...MINIMAL_DTO,
+        status: ApplicationStatus.OFFER,
+      });
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({
+          userId: USER_ID,
+          status: ApplicationStatus.OFFER,
+          boardOrder: NEXT_POSITION,
+        }),
+      );
+    });
+
+    it('stores unset optional fields as null', async () => {
+      await service.create(USER_ID, MINIMAL_DTO);
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({
+          vacancyUrl: null,
+          nextStepAt: null,
+          nextStepLabel: null,
+          notes: null,
+        }),
+      );
+    });
+
+    it('converts nextStepAt to the same moment as a Date', async () => {
+      await service.create(USER_ID, {
+        ...MINIMAL_DTO,
+        nextStepAt: '2026-11-20T14:00:00+01:00',
+      });
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({
+          nextStepAt: new Date('2026-11-20T13:00:00.000Z'),
+        }),
+      );
+    });
+
+    it('writes a status history entry from null to the initial status', async () => {
+      await service.create(USER_ID, {
+        ...MINIMAL_DTO,
+        status: ApplicationStatus.APPLIED,
+      });
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        StatusHistoryEntry,
+        expect.objectContaining({
+          fromStatus: null,
+          toStatus: ApplicationStatus.APPLIED,
+        }),
+      );
+    });
+
+    it('links the history entry to the inserted application', async () => {
+      await service.create(USER_ID, MINIMAL_DTO);
+
+      const [[, application], [, entry]] = manager.insert.mock.calls;
+      const applicationId: unknown = Reflect.get(application, 'id');
+      expect(entry).toMatchObject({ applicationId });
+    });
+
+    it('returns the reloaded application as a response DTO without the owner id', async () => {
+      const created = await service.create(USER_ID, MINIMAL_DTO);
+
+      expect(created).toMatchObject({
+        company: APPLICATION_COMPANY,
+        role: APPLICATION_ROLE,
+      });
+      expect(created).not.toHaveProperty('userId');
+    });
+
+    it('throws ResourceNotFoundException and inserts nothing when the user no longer exists', async () => {
+      lockForBoardChange.mockResolvedValue(false);
+
+      const create = service.create(USER_ID, MINIMAL_DTO);
+
+      await expect(create).rejects.toThrow(ResourceNotFoundException);
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findOne', () => {
+    it('returns the application of the user', async () => {
+      const found = await service.findOne(USER_ID, APPLICATION_ID);
+
+      expect(found).toMatchObject({ id: APPLICATION_ID });
+      expect(findOneBy).toHaveBeenCalledWith({
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('throws ApplicationNotFoundException when no application of the user has the id', async () => {
+      findOneBy.mockResolvedValue(null);
+
+      const find = service.findOne(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(find).rejects.toThrow(ApplicationNotFoundException);
+    });
+  });
+
+  describe('update', () => {
+    it('writes only the fields present in the body, scoped by owner', async () => {
+      await service.update(USER_ID, APPLICATION_ID, { company: 'Globex' });
+
+      expect(update).toHaveBeenCalledWith(
+        { id: APPLICATION_ID, userId: USER_ID },
+        { company: 'Globex' },
+      );
+    });
+
+    it('passes null through to clear nullable fields', async () => {
+      await service.update(USER_ID, APPLICATION_ID, {
+        vacancyUrl: null,
+        nextStepAt: null,
+        nextStepLabel: null,
+        notes: null,
+      });
+
+      expect(update).toHaveBeenCalledWith(
+        { id: APPLICATION_ID, userId: USER_ID },
+        {
+          vacancyUrl: null,
+          nextStepAt: null,
+          nextStepLabel: null,
+          notes: null,
+        },
+      );
+    });
+
+    it('converts nextStepAt to the same moment as a Date', async () => {
+      await service.update(USER_ID, APPLICATION_ID, {
+        nextStepAt: '2026-11-20T14:00:00+01:00',
+      });
+
+      expect(update).toHaveBeenCalledWith(
+        { id: APPLICATION_ID, userId: USER_ID },
+        { nextStepAt: new Date('2026-11-20T13:00:00.000Z') },
+      );
+    });
+
+    it('never writes status or boardOrder, even when they reach the service', async () => {
+      // The global ValidationPipe strips them; this guards the service on its own.
+      const body = Object.assign(
+        { notes: 'Called back.' },
+        {
+          status: ApplicationStatus.OFFER,
+          boardOrder: 0,
+          userId: OTHER_USER_ID,
+        },
+      );
+
+      await service.update(USER_ID, APPLICATION_ID, body);
+
+      expect(update).toHaveBeenCalledWith(
+        { id: APPLICATION_ID, userId: USER_ID },
+        { notes: 'Called back.' },
+      );
+    });
+
+    it('returns the reloaded application after the change', async () => {
+      findOneBy.mockResolvedValue(buildApplication({ company: 'Globex' }));
+
+      const updated = await service.update(USER_ID, APPLICATION_ID, {
+        company: 'Globex',
+      });
+
+      expect(updated).toMatchObject({ id: APPLICATION_ID, company: 'Globex' });
+    });
+
+    it('returns the current application without an UPDATE when the body is empty', async () => {
+      const current = await service.update(USER_ID, APPLICATION_ID, {});
+
+      expect(current).toMatchObject({ id: APPLICATION_ID });
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('throws ApplicationNotFoundException when the update matches no row', async () => {
+      update.mockResolvedValue(NO_ROW_AFFECTED);
+
+      const change = service.update(OTHER_USER_ID, APPLICATION_ID, {
+        company: 'Globex',
+      });
+
+      await expect(change).rejects.toThrow(ApplicationNotFoundException);
+    });
+
+    it('throws ApplicationNotFoundException for an empty body when the application is not owned', async () => {
+      findOneBy.mockResolvedValue(null);
+
+      const change = service.update(OTHER_USER_ID, APPLICATION_ID, {});
+
+      await expect(change).rejects.toThrow(ApplicationNotFoundException);
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes the application scoped by owner', async () => {
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      expect(manager.delete).toHaveBeenCalledWith(Application, {
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('closes the gap at the position of the deleted card in its column', async () => {
+      manager.findOneBy.mockResolvedValue(
+        buildApplication({
+          status: ApplicationStatus.SCREENING,
+          boardOrder: 2,
+        }),
+      );
+
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      expect(closeGap).toHaveBeenCalledWith(
+        manager,
+        USER_ID,
+        ApplicationStatus.SCREENING,
+        2,
+      );
+    });
+
+    it('takes the board lock before reading the application', async () => {
+      await service.remove(USER_ID, APPLICATION_ID);
+
+      const [lockOrder] = lockForBoardChange.mock.invocationCallOrder;
+      const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
+      expect(lockOrder).toBeLessThan(readOrder);
+    });
+
+    it('throws ApplicationNotFoundException and changes nothing when the application is not owned', async () => {
+      manager.findOneBy.mockResolvedValue(null);
+
+      const remove = service.remove(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(remove).rejects.toThrow(ApplicationNotFoundException);
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(closeGap).not.toHaveBeenCalled();
+    });
+
+    it('throws ResourceNotFoundException when the account no longer exists', async () => {
+      lockForBoardChange.mockResolvedValue(false);
+
+      const remove = service.remove(USER_ID, APPLICATION_ID);
+
+      await expect(remove).rejects.toThrow(ResourceNotFoundException);
+      expect(manager.delete).not.toHaveBeenCalled();
+    });
+  });
+});

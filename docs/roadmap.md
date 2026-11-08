@@ -81,7 +81,8 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] A `ProblemDetails` Swagger schema and reusable error response decorators.
 - [x] Tests: unit tests for the filter and mapper (every exception kind and catalog entry), e2e tests for the types reachable today (`validation-error`, `resource-not-found`, `payload-too-large`, `internal-error`).
 - [x] E2E tests for `unauthenticated`, `conflict` and `rate-limited` (added with authentication).
-- [ ] E2E tests for `forbidden`, `application-not-found` and `service-unavailable` once the modules that raise them exist.
+- [x] E2E tests for `forbidden` (via a fixture route; no MVP route returns 403) and `application-not-found`.
+- [ ] E2E test for `service-unavailable`.
 
 ## 5. Authentication
 
@@ -120,30 +121,30 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### `applications` table
 
-| Column            | Type / rule                                       |
-| ----------------- | ------------------------------------------------- |
-| `id`              | uuid                                              |
-| `user_id`         | FK to `users`, `ON DELETE CASCADE`                |
-| `company`         | text, max 200                                     |
-| `role`            | text, max 200                                     |
-| `vacancy_url`     | text, max 2048, `http` and `https` only           |
-| `status`          | enum, see below                                   |
-| `board_order`     | int, position inside the status column            |
-| `next_step_at`    | timestamptz, nullable                             |
-| `next_step_label` | text, nullable, for example "Technical interview" |
-| `notes`           | text, nullable, length limit                      |
-| `created_at`      | timestamptz                                       |
-| `updated_at`      | timestamptz                                       |
+| Column            | Type / rule                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `id`              | uuid                                                                                  |
+| `user_id`         | FK to `users`, `ON DELETE CASCADE`                                                    |
+| `company`         | text, max 200, not blank                                                              |
+| `role`            | text, max 200, not blank                                                              |
+| `vacancy_url`     | text, nullable (optional), max 2048, absolute `http` and `https` only, no credentials |
+| `status`          | enum, see below                                                                       |
+| `board_order`     | int, position inside the status column                                                |
+| `next_step_at`    | timestamptz, nullable                                                                 |
+| `next_step_label` | text, nullable, for example "Technical interview"                                     |
+| `notes`           | text, nullable, max 10000                                                             |
+| `created_at`      | timestamptz                                                                           |
+| `updated_at`      | timestamptz                                                                           |
 
-Index on `(user_id, status, board_order)`.
+A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE INITIALLY IMMEDIATE`) keeps positions unique per user and column; its index also serves the board query. Details: [apps/api/docs/applications.md](../apps/api/docs/applications.md).
 
 **Statuses** (board columns) are a fixed enum: `wishlist → applied → screening → interview → offer → rejected`. User-defined columns are out of scope for the MVP.
 
 ### Endpoints (`/api/v1/applications`)
 
-- [ ] `POST /` creates an application at the end of the chosen column (`wishlist` by default) and writes the first status history entry (`null → status`).
-- [ ] `GET /:id`, `PATCH /:id`, `DELETE /:id`. `PATCH` does not change the status; that happens only through `move` (phase 7).
-- [ ] Every query is scoped by `user_id`. A missing application and another user's application both return `404 application-not-found`.
+- [x] `POST /` creates an application at the end of the chosen column (`wishlist` by default) and writes the first status history entry (`null → status`).
+- [x] `GET /:id`, `PATCH /:id`, `DELETE /:id`. `PATCH` does not change the status; that happens only through `move` (phase 7).
+- [x] Every query is scoped by `user_id`. A missing application and another user's application both return `404 application-not-found`.
 
 ## 7. Kanban board, moving and status history
 
@@ -157,14 +158,16 @@ Index on `(user_id, status, board_order)`.
 
 `PATCH /api/v1/applications/:id/move` with body `{ status, position }`. Everything runs in **one transaction**:
 
-1. Lock the rows of the affected columns of this user with `SELECT ... FOR UPDATE`.
-2. Remove the card from the source column and close the gap in `board_order`.
+1. Lock the user's row first (`UsersService.lockForBoardChange`, `FOR NO KEY UPDATE`), following the lock-ordering rule: every board write takes this lock before it reads or changes any application row. Locking application rows is not enough, because an empty target column has no rows to lock.
+2. Remove the card from the source column and close the gap in `board_order` (`BoardOrderService.closeGap` can be reused). Cards shifted by the move keep their `updated_at`, as on delete (a decision to confirm in this phase).
 3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
 4. If the status changed, insert a row into `status_history`.
 
+- [ ] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
+
 ### Status history
 
-- [ ] `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`.
+- [x] `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`. (created in phase 6; the history endpoint stays in this phase)
 - [ ] `GET /api/v1/applications/:id/history` returns the entries in chronological order.
 
 ### Tests
@@ -208,5 +211,7 @@ Index on `(user_id, status, board_order)`.
 - A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
 - Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
 - **Reminder:** when refresh token reuse detection or expired-session cleanup is implemented, first move session persistence (creating, rotating and deleting `sessions` rows) out of `AuthService` into a `SessionsService`, so `AuthService` only orchestrates. It already has 9 dependencies.
+- A per-user cap on the number of applications, and per-user (instead of per-IP) throttling on authenticated write routes.
+- Database timeouts: `lock_timeout`, `statement_timeout` and pool connection timeouts, with SQLSTATE `55P03` (lock not available) mapped to a retryable problem. Not part of the MVP phases, but planned as its own `fix/` or `chore/` branch rather than left out.
 - License inventory: `pause@0.0.1`, a transitive dependency of `passport`, declares no license.
 - Deployment, AI vacancy matching, interview prep.

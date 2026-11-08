@@ -60,7 +60,7 @@ src/<module>/
   <module>.service.ts
   <module>.service.spec.ts      # tests sit next to the file they test
   <module>.constants.ts         # module constants, injection tokens
-  entities/                     # TypeORM entities (never returned from the API)
+  entities/                     # TypeORM entities (never returned from the API) and <entity>.constraints.ts (database object names)
   dto/                          # request and response DTOs
   enums/                        # enums
   interfaces/                   # interfaces and type contracts
@@ -75,6 +75,10 @@ src/<module>/
 Rules for the layout:
 
 - One class, enum, interface or DTO per file. File names are kebab-case with a role suffix: `create-application.dto.ts`, `application-status.enum.ts`, `application.entity.ts`, `owned-application.guard.ts`.
+- Constants are split by purpose, not collected in one file:
+  - Names of database objects (constraints, foreign keys, indexes, native enum types) live in `entities/<entity>.constraints.ts` next to the entity that declares them, for example `application.constraints.ts`. A name shared by several entities of a module goes into the constraints file of the main entity. Constraint names are never defined in `<module>.constants.ts`, in a DTO or inline in an entity. Migrations keep their own string literals and never import these constants. Existing modules are not migrated just for this rule: apply it to new code and to code you touch.
+  - `<module>.constants.ts` holds only the module's route, defaults, and validation limits and formats. Group related values into a few `as const` objects (for example `APPLICATION_LIMITS`) instead of many loose exports. Spread a `readonly` array where an API expects a mutable one.
+  - Validation patterns and messages that are not specific to one module live in `src/common/validation/`.
 - Cross-cutting code that is used by several modules goes to `src/common/` (same subdirectory names), not into an arbitrary module. Shared error infrastructure stays in `src/exceptions/`.
 - A module imports from another module only through that module's exported providers (its `exports` list), never by reaching into its internal files. One exception: response DTOs are part of a module's public contract, so another module may import them directly (for example `AuthController` returns `UserResponseDto` from `GET /auth/me`). Entities, services, mappers and other internals still go through `exports` only.
 - Follow the existing structure in the repo (`src/exceptions/`, `src/database/`, `src/common/`) when it already answers the question.

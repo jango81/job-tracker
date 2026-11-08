@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   NotFoundException,
@@ -10,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { QueryFailedError } from 'typeorm';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { DomainException } from './domain.exception.js';
 import { ErrorType } from './enums/error-type.enum.js';
 import { DependencyUnavailableException } from './generic/dependency-unavailable.exception.js';
 import { RateLimitedException } from './generic/rate-limited.exception.js';
@@ -20,6 +22,27 @@ import type { MappedRequest } from './interfaces/mapped-request.interface.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
 
 const RETRY_AFTER_SECONDS = 42;
+
+/**
+ * Types whose exceptions always pass their own detail, so they need no default one.
+ * `application-not-found` is raised only by `ApplicationNotFoundException`, which
+ * always sets `No application with the given id exists.`.
+ */
+const TYPES_WITH_OWN_DETAIL: readonly ErrorType[] = [
+  ErrorType.APPLICATION_NOT_FOUND,
+];
+
+/** Types that can reach the mapper without a detail of their own. */
+const TYPES_NEEDING_DEFAULT_DETAIL = Object.values(ErrorType).filter(
+  (type) => !TYPES_WITH_OWN_DETAIL.includes(type),
+);
+
+/** A domain exception of any type that carries no detail. */
+class DetailFreeException extends DomainException {
+  constructor(readonly errorType: ErrorType) {
+    super();
+  }
+}
 
 const REQUEST: MappedRequest = {
   originalUrl: '/api/v1/applications/42?token=abc',
@@ -265,4 +288,27 @@ describe('ProblemDetailsMapper.map', () => {
     });
     expect(JSON.stringify(problem)).not.toContain('ECONNREFUSED');
   });
+
+  it('maps a Nest ForbiddenException to forbidden with the default detail', () => {
+    const problem = mapper.map(
+      new ForbiddenException('admin role required'),
+      REQUEST,
+    );
+
+    expect(problem).toMatchObject({
+      type: 'https://errors.test/errors/forbidden',
+      status: 403,
+      detail: 'You are not allowed to perform this action.',
+    });
+    expect(JSON.stringify(problem)).not.toContain('admin role');
+  });
+
+  it.each(TYPES_NEEDING_DEFAULT_DETAIL)(
+    'gives a %s problem without its own detail a default detail',
+    (type) => {
+      const problem = mapper.map(new DetailFreeException(type), REQUEST);
+
+      expect(problem.detail).toMatch(/\S/);
+    },
+  );
 });

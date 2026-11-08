@@ -1,7 +1,16 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DataSource, type Repository } from 'typeorm';
+import { Application } from '@/applications/entities/application.entity.js';
+import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
+import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { Session } from '@/auth/entities/session.entity.js';
 import { User } from '@/users/entities/user.entity.js';
+import {
+  APPLICATION_COMPANY,
+  APPLICATION_ID,
+  APPLICATION_ROLE,
+  APPLICATION_VACANCY_URL,
+} from '../builders/application.builder.js';
 import { USER_EMAIL, USER_PASSWORD_HASH } from '../builders/user.builder.js';
 import { createTestApp } from '../utils/create-test-app.js';
 import { TestInfrastructure } from '../utils/test-infrastructure.js';
@@ -15,6 +24,12 @@ const CHECK_VIOLATION = '23514';
 /** SQLSTATE of a foreign key violation. */
 const FOREIGN_KEY_VIOLATION = '23503';
 
+/** SQLSTATE of a NOT NULL violation. */
+const NOT_NULL_VIOLATION = '23502';
+
+/** SQLSTATE of a value that is not valid for its type (here: an unknown enum label). */
+const INVALID_TEXT_REPRESENTATION = '22P02';
+
 /** A SHA-256 hex digest, the stored form of a refresh token. */
 const REFRESH_TOKEN_HASH =
   '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
@@ -24,6 +39,15 @@ const SESSION_EXPIRES_AT = new Date('2030-01-01T00:00:00.000Z');
 
 /** Id of a user that does not exist. */
 const MISSING_USER_ID = '00000000-0000-4000-8000-000000000000';
+
+/** Id of an application that does not exist. */
+const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
+
+/** A status that is not a label of the `application_status` enum. */
+const UNKNOWN_STATUS = 'archived';
+
+/** First position in a board column. */
+const FIRST_BOARD_ORDER = 0;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -149,6 +173,244 @@ describe('database schema (e2e)', () => {
         code: FOREIGN_KEY_VIOLATION,
         constraint: 'FK_sessions_user_id',
       });
+    });
+  });
+
+  describe('applications', () => {
+    let users: Repository<User>;
+    let applications: Repository<Application>;
+    let userId: string;
+
+    /** Inserts an application of the test user; `overrides` hold what the test is about. */
+    const insertApplication = (overrides: Partial<Application> = {}) =>
+      applications.insert({
+        userId,
+        company: APPLICATION_COMPANY,
+        role: APPLICATION_ROLE,
+        vacancyUrl: APPLICATION_VACANCY_URL,
+        status: ApplicationStatus.APPLIED,
+        boardOrder: FIRST_BOARD_ORDER,
+        ...overrides,
+      });
+
+    beforeEach(async () => {
+      const dataSource = app.get(DataSource);
+      users = dataSource.getRepository(User);
+      applications = dataSource.getRepository(Application);
+      const user = await users.save(
+        users.create({ email: USER_EMAIL, passwordHash: USER_PASSWORD_HASH }),
+      );
+      userId = user.id;
+    });
+
+    it('generates the id and the timestamps on insert', async () => {
+      const saved = await applications.save(
+        applications.create({
+          userId,
+          company: APPLICATION_COMPANY,
+          role: APPLICATION_ROLE,
+          boardOrder: FIRST_BOARD_ORDER,
+        }),
+      );
+
+      expect(saved.id).toMatch(UUID_PATTERN);
+      expect(saved.createdAt).toBeInstanceOf(Date);
+      expect(saved.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it('defaults the status to wishlist when none is given', async () => {
+      await insertApplication({ id: APPLICATION_ID, status: undefined });
+
+      const stored = await applications.findOneByOrFail({ id: APPLICATION_ID });
+
+      expect(stored.status).toBe(ApplicationStatus.WISHLIST);
+    });
+
+    it('rejects a status that is not an application_status label', async () => {
+      // Raw SQL: the entity type does not allow a status outside the enum.
+      const insert = app.get(DataSource).query(
+        `INSERT INTO "applications" ("user_id", "company", "role", "status", "board_order")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          userId,
+          APPLICATION_COMPANY,
+          APPLICATION_ROLE,
+          UNKNOWN_STATUS,
+          FIRST_BOARD_ORDER,
+        ],
+      );
+
+      await expect(insert).rejects.toMatchObject({
+        code: INVALID_TEXT_REPRESENTATION,
+      });
+    });
+
+    it('rejects a blank company', async () => {
+      const insert = insertApplication({ company: '   ' });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_applications_company_not_blank',
+      });
+    });
+
+    it('rejects a blank role', async () => {
+      const insert = insertApplication({ role: '   ' });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_applications_role_not_blank',
+      });
+    });
+
+    it('rejects a vacancy link that is not http or https', async () => {
+      const insert = insertApplication({ vacancyUrl: 'javascript:alert(1)' });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_applications_vacancy_url_http',
+      });
+    });
+
+    it('accepts an application without a vacancy link', async () => {
+      await insertApplication({ vacancyUrl: null });
+
+      expect(await applications.countBy({ userId })).toBe(1);
+    });
+
+    it('rejects a negative board order', async () => {
+      const insert = insertApplication({ boardOrder: -1 });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_applications_board_order_non_negative',
+      });
+    });
+
+    it('rejects a second card at the same position of the same column', async () => {
+      await insertApplication();
+
+      const duplicate = insertApplication();
+
+      await expect(duplicate).rejects.toMatchObject({
+        code: UNIQUE_VIOLATION,
+        constraint: 'UQ_applications_user_status_board_order',
+      });
+    });
+
+    it('rejects an application of a user that does not exist', async () => {
+      const insert = insertApplication({ userId: MISSING_USER_ID });
+
+      await expect(insert).rejects.toMatchObject({
+        code: FOREIGN_KEY_VIOLATION,
+        constraint: 'FK_applications_user_id',
+      });
+    });
+
+    it('deletes the applications of a user when the user is deleted', async () => {
+      await insertApplication();
+
+      await users.delete({ id: userId });
+
+      expect(await applications.countBy({ userId })).toBe(0);
+    });
+  });
+
+  describe('status_history', () => {
+    let users: Repository<User>;
+    let applications: Repository<Application>;
+    let history: Repository<StatusHistoryEntry>;
+    let userId: string;
+
+    beforeEach(async () => {
+      const dataSource = app.get(DataSource);
+      users = dataSource.getRepository(User);
+      applications = dataSource.getRepository(Application);
+      history = dataSource.getRepository(StatusHistoryEntry);
+      const user = await users.save(
+        users.create({ email: USER_EMAIL, passwordHash: USER_PASSWORD_HASH }),
+      );
+      userId = user.id;
+      await applications.insert({
+        id: APPLICATION_ID,
+        userId,
+        company: APPLICATION_COMPANY,
+        role: APPLICATION_ROLE,
+        status: ApplicationStatus.APPLIED,
+        boardOrder: FIRST_BOARD_ORDER,
+      });
+    });
+
+    it('generates the id and changed_at on insert', async () => {
+      const saved = await history.save(
+        history.create({
+          applicationId: APPLICATION_ID,
+          fromStatus: ApplicationStatus.WISHLIST,
+          toStatus: ApplicationStatus.APPLIED,
+        }),
+      );
+
+      expect(saved.id).toMatch(UUID_PATTERN);
+      expect(saved.changedAt).toBeInstanceOf(Date);
+    });
+
+    it('accepts an entry without from_status (the creation entry)', async () => {
+      await history.insert({
+        applicationId: APPLICATION_ID,
+        fromStatus: null,
+        toStatus: ApplicationStatus.WISHLIST,
+      });
+
+      expect(await history.countBy({ applicationId: APPLICATION_ID })).toBe(1);
+    });
+
+    it('rejects an entry without to_status', async () => {
+      // Raw SQL: the entity type does not allow a missing `toStatus`.
+      const insert = app
+        .get(DataSource)
+        .query(
+          `INSERT INTO "status_history" ("application_id", "to_status") VALUES ($1, NULL)`,
+          [APPLICATION_ID],
+        );
+
+      await expect(insert).rejects.toMatchObject({
+        code: NOT_NULL_VIOLATION,
+        column: 'to_status',
+      });
+    });
+
+    it('rejects an entry of an application that does not exist', async () => {
+      const insert = history.insert({
+        applicationId: MISSING_APPLICATION_ID,
+        toStatus: ApplicationStatus.WISHLIST,
+      });
+
+      await expect(insert).rejects.toMatchObject({
+        code: FOREIGN_KEY_VIOLATION,
+        constraint: 'FK_status_history_application_id',
+      });
+    });
+
+    it('deletes the history of an application when the application is deleted', async () => {
+      await history.insert({
+        applicationId: APPLICATION_ID,
+        toStatus: ApplicationStatus.APPLIED,
+      });
+
+      await applications.delete({ id: APPLICATION_ID });
+
+      expect(await history.countBy({ applicationId: APPLICATION_ID })).toBe(0);
+    });
+
+    it('deletes the history through the applications when the user is deleted', async () => {
+      await history.insert({
+        applicationId: APPLICATION_ID,
+        toStatus: ApplicationStatus.APPLIED,
+      });
+
+      await users.delete({ id: userId });
+
+      expect(await history.countBy({ applicationId: APPLICATION_ID })).toBe(0);
     });
   });
 });
