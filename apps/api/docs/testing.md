@@ -68,7 +68,7 @@ Test helpers:
 
 A rule is tested at one level (see the `backend-testing` skill). For `PATCH /applications/:id/move`:
 
-- **Database suite** (`apps/api/test/database/board-order.e2e-spec.ts`) owns the positioning matrix: moves inside a column and to another one, clamping past the end, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and other users' cards untouched.
+- **Database suite** (`apps/api/test/database/board-position.e2e-spec.ts`) owns the positioning matrix: moves inside a column and to another one, clamping past the end, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and other users' cards untouched.
 - **HTTP suite** (`apps/api/test/application-move.e2e-spec.ts`) owns the contract: the response shape, one happy-path move per kind (inside a column, to another column), status history rows, `updated_at` and history of a no-op, a repeated request, `401`, `400` and the identical `404` for a foreign or missing application. It does not repeat the positioning matrix.
 - **Unit tests** (`applications.service.spec.ts`, `move-application.dto.spec.ts`) own the service orchestration and the request bounds (for example the position range 0..2147483647).
 

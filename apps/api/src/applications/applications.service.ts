@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
-import { BoardOrderService } from '@/board/board-order.service.js';
+import { BoardPositionService } from '@/board/board-position.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
@@ -35,7 +35,7 @@ export class ApplicationsService {
       'findOneBy' | 'update'
     >,
     private readonly boardLock: BoardLockService,
-    private readonly boardOrder: BoardOrderService,
+    private readonly boardPosition: BoardPositionService,
     private readonly mapper: ApplicationMapper,
     @InjectRepository(StatusHistoryEntry)
     private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
@@ -60,7 +60,7 @@ export class ApplicationsService {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
     const application = await this.dataSource.transaction(async (manager) => {
       await this.boardLock.lock(manager, userId);
-      const boardOrder = await this.boardOrder.nextPosition(
+      const boardOrder = await this.boardPosition.nextPosition(
         manager,
         userId,
         status,
@@ -151,7 +151,7 @@ export class ApplicationsService {
         throw new ApplicationNotFoundException();
       }
       await manager.delete(Application, { id, userId });
-      await this.boardOrder.closeGap(
+      await this.boardPosition.closeGap(
         manager,
         userId,
         application.status,
@@ -163,7 +163,7 @@ export class ApplicationsService {
 
   /**
    * Moves an application to a column and a position, in one transaction under the
-   * user's board lock. `BoardOrderService.moveCard` renumbers the columns it touches;
+   * user's board lock. `BoardPositionService.moveCard` renumbers the columns it touches;
    * a change of column also writes one status history entry. A move inside a column
    * and a move to the position the card already has write no history, and the latter
    * writes nothing at all.
@@ -190,7 +190,7 @@ export class ApplicationsService {
         if (application === null) {
           throw new ApplicationNotFoundException();
         }
-        await this.boardOrder.moveCard(
+        await this.boardPosition.moveCard(
           manager,
           userId,
           application,

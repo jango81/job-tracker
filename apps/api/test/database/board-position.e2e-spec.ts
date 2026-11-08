@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DataSource } from 'typeorm';
 import { Application } from '@/applications/entities/application.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
-import { BoardOrderService } from '@/board/board-order.service.js';
+import { BoardPositionService } from '@/board/board-position.service.js';
 import type { CardPlacement } from '@/board/interfaces/card-placement.interface.js';
 import { User } from '@/users/entities/user.entity.js';
 import { OTHER_USER_ID } from '../builders/application.builder.js';
@@ -23,16 +23,16 @@ const OTHER_USER_EMAIL = 'other.user@example.com';
 /** A position far past the end of any seeded column. */
 const POSITION_PAST_THE_END = 99;
 
-describe('BoardOrderService.moveCard (e2e)', () => {
+describe('BoardPositionService.moveCard (e2e)', () => {
   let app: NestExpressApplication;
   let infrastructure: TestInfrastructure;
   let dataSource: DataSource;
-  let service: BoardOrderService;
+  let service: BoardPositionService;
   let seeder: ApplicationSeeder;
 
   /** Moves a card of the default test user inside a transaction, like the move service. */
   const moveCard = (
-    card: Parameters<BoardOrderService['moveCard']>[2],
+    card: Parameters<BoardPositionService['moveCard']>[2],
     targetStatus: ApplicationStatus,
     position: number,
   ): Promise<CardPlacement> =>
@@ -44,7 +44,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
     app = await createTestApp();
     infrastructure = new TestInfrastructure(app);
     dataSource = app.get(DataSource);
-    service = app.get(BoardOrderService);
+    service = app.get(BoardPositionService);
     seeder = new ApplicationSeeder(dataSource);
   });
 
@@ -133,7 +133,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 2,
+        position: 2,
       });
     });
 
@@ -146,7 +146,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 3,
+        position: 3,
       });
     });
 
@@ -206,7 +206,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 1,
+        position: 1,
       });
     });
   });
@@ -272,7 +272,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.INTERVIEW,
-        boardOrder: 3,
+        position: 3,
       });
     });
 
@@ -309,7 +309,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.OFFER,
-        boardOrder: 0,
+        position: 0,
       });
     });
 
@@ -356,7 +356,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.INTERVIEW,
-        boardOrder: 1,
+        position: 1,
       });
     });
   });
@@ -439,7 +439,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 1,
+        position: 1,
       });
     });
 
@@ -461,7 +461,7 @@ describe('BoardOrderService.moveCard (e2e)', () => {
 
       expect(placement).toEqual({
         status: ApplicationStatus.INTERVIEW,
-        boardOrder: 0,
+        position: 0,
       });
     });
   });

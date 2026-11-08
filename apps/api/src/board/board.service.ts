@@ -8,7 +8,7 @@ import { BoardMapper } from './mappers/board.mapper.js';
 
 /**
  * Reads the kanban board of a user. Moving and creating cards, which change the
- * positions, belong to `ApplicationsService` and `BoardOrderService`.
+ * positions, belong to `ApplicationsService` and `BoardPositionService`.
  */
 @Injectable()
 export class BoardService {

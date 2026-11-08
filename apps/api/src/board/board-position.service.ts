@@ -15,7 +15,7 @@ interface NextPositionRow {
  * concurrent board writes of one user never see the same positions.
  */
 @Injectable()
-export class BoardOrderService {
+export class BoardPositionService {
   /**
    * Returns the position after the last card of a column: `0` for an empty column.
    *
@@ -74,11 +74,11 @@ export class BoardOrderService {
       if (to !== card.boardOrder) {
         await this.moveWithinColumn(manager, userId, card, to);
       }
-      return { status: targetStatus, boardOrder: to };
+      return { status: targetStatus, position: to };
     }
     const to = Math.min(requestedPosition, size);
     await this.moveToColumn(manager, userId, card, targetStatus, to, size);
-    return { status: targetStatus, boardOrder: to };
+    return { status: targetStatus, position: to };
   }
 
   /**

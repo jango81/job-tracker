@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
-import { BoardOrderService } from '@/board/board-order.service.js';
+import { BoardPositionService } from '@/board/board-position.service.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import {
   APPLICATION_COMPANY,
@@ -24,7 +24,7 @@ import { ApplicationNotFoundException } from './exceptions/application-not-found
 import { ApplicationMapper } from './mappers/application.mapper.js';
 import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
-/** Position that the fake `BoardOrderService` hands out. */
+/** Position that the fake `BoardPositionService` hands out. */
 const NEXT_POSITION = 4;
 
 /** What `BoardLockService.lock` throws when the user row is gone. */
@@ -58,9 +58,11 @@ describe('ApplicationsService', () => {
     delete: ReturnType<typeof vi.fn<EntityManager['delete']>>;
   };
   let lock: ReturnType<typeof vi.fn<BoardLockService['lock']>>;
-  let nextPosition: ReturnType<typeof vi.fn<BoardOrderService['nextPosition']>>;
-  let closeGap: ReturnType<typeof vi.fn<BoardOrderService['closeGap']>>;
-  let moveCard: ReturnType<typeof vi.fn<BoardOrderService['moveCard']>>;
+  let nextPosition: ReturnType<
+    typeof vi.fn<BoardPositionService['nextPosition']>
+  >;
+  let closeGap: ReturnType<typeof vi.fn<BoardPositionService['closeGap']>>;
+  let moveCard: ReturnType<typeof vi.fn<BoardPositionService['moveCard']>>;
 
   beforeEach(async () => {
     findOneBy = vi
@@ -78,14 +80,14 @@ describe('ApplicationsService', () => {
       findOneBy: vi.fn().mockResolvedValue(buildApplication()),
       delete: vi.fn<EntityManager['delete']>(),
     };
-    closeGap = vi.fn<BoardOrderService['closeGap']>();
-    moveCard = vi.fn<BoardOrderService['moveCard']>().mockResolvedValue({
+    closeGap = vi.fn<BoardPositionService['closeGap']>();
+    moveCard = vi.fn<BoardPositionService['moveCard']>().mockResolvedValue({
       status: ApplicationStatus.APPLIED,
-      boardOrder: 0,
+      position: 0,
     });
     lock = vi.fn<BoardLockService['lock']>().mockResolvedValue(undefined);
     nextPosition = vi
-      .fn<BoardOrderService['nextPosition']>()
+      .fn<BoardPositionService['nextPosition']>()
       .mockResolvedValue(NEXT_POSITION);
     const transaction = vi.fn(
       async (work: (transactionManager: typeof manager) => Promise<unknown>) =>
@@ -100,7 +102,7 @@ describe('ApplicationsService', () => {
         { provide: DataSource, useValue: { transaction } },
         { provide: BoardLockService, useValue: { lock } },
         {
-          provide: BoardOrderService,
+          provide: BoardPositionService,
           useValue: { nextPosition, closeGap, moveCard },
         },
         {
@@ -132,7 +134,7 @@ describe('ApplicationsService', () => {
       );
     });
 
-    it('places the application at the position from BoardOrderService', async () => {
+    it('places the application at the position from BoardPositionService', async () => {
       await service.create(USER_ID, {
         ...MINIMAL_DTO,
         status: ApplicationStatus.OFFER,
@@ -433,7 +435,7 @@ describe('ApplicationsService', () => {
       });
     });
 
-    it('asks BoardOrderService to place the stored card at the requested status and position', async () => {
+    it('asks BoardPositionService to place the stored card at the requested status and position', async () => {
       await service.move(USER_ID, APPLICATION_ID, {
         status: ApplicationStatus.INTERVIEW,
         position: 1,

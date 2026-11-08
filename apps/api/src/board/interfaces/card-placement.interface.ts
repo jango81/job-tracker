@@ -5,5 +5,5 @@ export interface CardPlacement {
   /** The column of the card. */
   readonly status: ApplicationStatus;
   /** Zero-based position of the card in its column. */
-  readonly boardOrder: number;
+  readonly position: number;
 }

@@ -5,7 +5,7 @@ import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
 import { Application } from '@/applications/entities/application.entity.js';
 import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
-import { BoardOrderService } from '@/board/board-order.service.js';
+import { BoardPositionService } from '@/board/board-position.service.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
 import { UsersService } from '@/users/users.service.js';
 import {
@@ -231,7 +231,7 @@ describe('card move transaction (e2e)', () => {
 
     it('leaves the board unchanged when closing the gap in the source column fails', async () => {
       // The gap in the target column is open and the card has its new status by now.
-      vi.spyOn(app.get(BoardOrderService), 'closeGap').mockRejectedValue(
+      vi.spyOn(app.get(BoardPositionService), 'closeGap').mockRejectedValue(
         new Error(INJECTED_FAILURE_MESSAGE),
       );
 
