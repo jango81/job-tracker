@@ -100,7 +100,7 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", 
 
 - Functions over about 50 lines, files over about 800 lines, nesting deeper than 4 levels.
 - A query or endpoint without an ownership check.
-- A multi-step write (status + `board_order` + StatusHistory) outside a transaction.
+- A multi-step write (status + `position` + StatusHistory) outside a transaction.
 - N+1 queries, missing indexes on filtered or sorted columns, unbounded list endpoints.
 - Missing error handling, hardcoded values, missing tests.
 - An optimistic update without rollback or without query invalidation.

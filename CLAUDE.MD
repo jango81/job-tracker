@@ -12,7 +12,7 @@ This is a portfolio project and the first feature of a larger job-search helper 
 
 ## Key behaviors
 
-- Moving a card between columns updates status, recalculates `board_order` and writes to StatusHistory in a single transaction.
+- Moving a card between columns updates status, recalculates `position` and writes to StatusHistory in a single transaction.
 - Every endpoint checks that the application belongs to the authenticated user.
 - The frontend updates the board optimistically and rolls back on API errors.
 - Overdue and upcoming next steps are highlighted on cards.
@@ -57,7 +57,7 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 - Do each feature, fix or other change in its own branch created from an up-to-date `main`. One branch per logical change.
 - Name branches `type/short-kebab-description`, matching the commit types (`feature/` stands for `feat`):
   - `feature/authentication`, `feature/kanban-board`
-  - `fix/board-order-recalculation`
+  - `fix/position-recalculation`
   - `docs/api-error-format`
   - `refactor/...`, `test/...`, `chore/...`
 - If work starts while on `main`, create the branch first, before any changes.

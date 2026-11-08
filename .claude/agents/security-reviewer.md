@@ -29,8 +29,8 @@ The `security-checklist` skill is your standard. Apply the sections relevant to 
 
 ## Focus areas (Job Tracker specific)
 
-1. **Ownership (IDOR)** - every endpoint and query that touches an application, contact, note or status history must be scoped to the authenticated user. Check that ids from the URL are never trusted alone, that list queries filter by user, and that the move operation (status, `board_order`, StatusHistory in one transaction) cannot touch another user's cards.
-2. **Input validation** - global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`; `class-validator` decorators with explicit limits; `ParseUUIDPipe` on ids; server-owned fields (`userId`, `board_order`, timestamps) absent from create/update DTOs (mass assignment); capped page sizes and body size.
+1. **Ownership (IDOR)** - every endpoint and query that touches an application, contact, note or status history must be scoped to the authenticated user. Check that ids from the URL are never trusted alone, that list queries filter by user, and that the move operation (status, `position`, StatusHistory in one transaction) cannot touch another user's cards.
+2. **Input validation** - global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted` and `transform`; `class-validator` decorators with explicit limits; `ParseUUIDPipe` on ids; server-owned fields (`userId`, `position`, timestamps) absent from create/update DTOs (mass assignment); capped page sizes and body size.
 3. **Authentication and sessions** - guards applied by default (opt-out for public routes, not opt-in), password hashing with a modern algorithm (argon2 or bcrypt), token or cookie settings (`HttpOnly`, `Secure`, `SameSite`, expiry), no secrets or tokens in URLs or logs.
 4. **Injection** - SQL injection (raw queries, string-built `QueryBuilder` conditions or `ORDER BY`; use parameters), command injection, unsafe deserialization.
 5. **XSS and unsafe links** - vacancy links must be restricted to `http`/`https` (reject `javascript:` and `data:`), rendered with `rel="noopener noreferrer"`; no `dangerouslySetInnerHTML` with user text; notes and company names rendered as text.
