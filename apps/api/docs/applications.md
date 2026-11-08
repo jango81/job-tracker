@@ -6,12 +6,13 @@ How the Job Tracker API stores and changes job applications, the cards of the ka
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `UsersModule` for the board lock and `BoardModule` for the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `BoardModule` for the board lock and the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
-- `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardOrderService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
+- `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardLockService` and `BoardOrderService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
+- `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): takes the per-user board lock and turns a missing user into `ResourceNotFoundException`
 - `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a board column
-- `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the per-user board lock
+- `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the lock query on the `users` row, used by `BoardLockService`
 - `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
 - `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
 - `apps/api/src/applications/entities/status-history.constraints.ts`: foreign key and index names of `status_history`
@@ -33,7 +34,9 @@ Entry points:
                                                |
                                            ApplicationsService ---- ApplicationMapper (DTO <-> entity)
                                                |        \
-                                               |         \--- UsersService.lockForBoardChange --> users (row lock)
+                                               |         \--- BoardLockService.lock (BoardModule)
+                                               |                  |
+                                               |              UsersService.lockForBoardChange --> users (row lock)
                                                |
                                            BoardOrderService (BoardModule: nextPosition, moveCard, closeGap)
                                                |
@@ -150,7 +153,7 @@ Error cases:
 
 `POST /api/v1/applications`, body `CreateApplicationDto`. `ApplicationsService.create`, in one transaction:
 
-1. Takes the user's board lock (`UsersService.lockForBoardChange`); no user row gives `404 resource-not-found`.
+1. Takes the user's board lock (`BoardLockService.lock`); no user row gives `404 resource-not-found`.
 2. Computes the position after the last card of the target column (`BoardOrderService.nextPosition`: `COALESCE(MAX(board_order) + 1, 0)` over the user's cards in that column).
 3. Inserts the application with that `board_order` (`status` defaults to `wishlist`).
 4. Inserts the first status history entry, `from_status = NULL`, `to_status = status`.
@@ -186,7 +189,7 @@ The request states the target, not a delta, so repeating it gives the same resul
 
 `ApplicationsService.move`, in one transaction:
 
-1. Takes the user's board lock (`lockBoard`) as its first statement; no user row gives `404 resource-not-found`.
+1. Takes the user's board lock (`BoardLockService.lock`) as its first statement; no user row gives `404 resource-not-found`.
 2. Loads the application by `id` and `user_id`; none gives `404 application-not-found`. This comes after the lock, so a concurrent delete or move of the same card is serialized and the card is read in its current state.
 3. Calls `BoardOrderService.moveCard` (see [Board order invariant](#board-order-invariant)), which renumbers the columns it touches.
 4. If `status` differs from the stored one, inserts one status history entry (`from_status` = old, `to_status` = new). A move inside a column and a move to the position the card already has write no history entry; the latter writes nothing at all.
@@ -249,11 +252,11 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 ## Concurrency: the per-user board lock
 
-`UsersService.lockForBoardChange(manager, userId)` runs `SELECT ... FROM users WHERE id = ? FOR NO KEY UPDATE` inside the caller's transaction and returns `false` when the user no longer exists. The lock is held until the transaction commits or rolls back.
+`BoardLockService.lock(manager, userId)` (in `BoardModule`) takes the lock through `UsersService.lockForBoardChange(manager, userId)`, which owns the query on the `users` table. The query runs `SELECT ... FROM users WHERE id = ? FOR NO KEY UPDATE` inside the caller's transaction and returns `false` when the user no longer exists; `lock` turns `false` into `ResourceNotFoundException`. The lock is held until the transaction commits or rolls back.
 
 - **Why lock the user row:** locking the affected application rows is not enough. An empty column has no rows to lock, so two concurrent creates in it would both read `MAX(board_order)` as nothing and both pick position `0`. The user row always exists while the user does, so it serializes every board write of that user.
 - **Why `FOR NO KEY UPDATE` and not `FOR UPDATE`:** foreign key checks take `FOR KEY SHARE` on the referenced user row. `FOR NO KEY UPDATE` does not conflict with it, so inserting a session (a login of the same user) is not blocked by a board write. `FOR UPDATE` would block it.
-- **Lock-ordering rule:** every board write takes this lock first, before it reads or changes any application row. With one lock always taken first, two board writes of the same user cannot deadlock each other. `ApplicationsService.lockBoard` wraps the call and turns `false` into `ResourceNotFoundException`; create, delete and move all go through it.
+- **Lock-ordering rule:** every board write takes this lock first, before it reads or changes any application row. With one lock always taken first, two board writes of the same user cannot deadlock each other. Create, delete and move all call `BoardLockService.lock` as the first statement of their transaction.
 - Board writes of different users never wait for each other.
 
 ## Logging
@@ -269,7 +272,7 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 - `apps/api/test/database/board-order.e2e-spec.ts`: `BoardOrderService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`): moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/move-transaction.e2e-spec.ts`: the move as one transaction (rollback when a step fails) and concurrent moves. One test makes the request that started first take the board lock last and checks that the history of the card is a consistent chain, which fails if `changed_at` is the transaction start (`now()`).
 - `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of both tables.
-- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts` and `status-history.mapper.spec.ts` under `apps/api/src/applications/`; `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
+- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts` and `status-history.mapper.spec.ts` under `apps/api/src/applications/`; `BoardLockService` unit tests in `apps/api/src/board/board-lock.service.spec.ts` (delegation to `UsersService` and the missing-user error); `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
 
 ## Related docs
 

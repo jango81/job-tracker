@@ -6,11 +6,12 @@ How the Job Tracker API returns the kanban board: one endpoint that lists all ca
 
 Entry points:
 
-- `apps/api/src/board/board.module.ts` (`BoardModule`): registers the controller, `BoardService`, `BoardMapper` and `BoardOrderService`; exports `BoardOrderService`
+- `apps/api/src/board/board.module.ts` (`BoardModule`): imports `UsersModule`; registers the controller, `BoardService`, `BoardMapper`, `BoardLockService` and `BoardOrderService`; exports `BoardLockService` and `BoardOrderService`
 - `apps/api/src/board/board.controller.ts` (`BoardController`): `GET /api/v1/board`
 - `apps/api/src/board/board.service.ts` (`BoardService.getBoard`): the single board query and the grouping into columns
 - `apps/api/src/board/mappers/board.mapper.ts` (`BoardMapper`): copies the public card fields into the DTOs
 - `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a column
+- `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): the per-user board lock that every board write takes first
 - `apps/api/src/board/board.constants.ts`: the route
 
 ## Endpoint
@@ -58,8 +59,9 @@ Entry points:
 
 ## Module split
 
-- `BoardModule` owns reading the board (`BoardService`) and every mutation of `board_order` (`BoardOrderService`: `nextPosition`, `moveCard`, `closeGap`). No other code writes `board_order`.
-- `ApplicationsModule` imports `BoardModule` and calls `BoardOrderService` inside its own transactions (create, move, delete), after taking the per-user board lock. `BoardModule` does not import `ApplicationsModule`, so there is no import cycle; it reads the `Application` entity through `TypeOrmModule.forFeature([Application])`.
+- `BoardModule` owns reading the board (`BoardService`), the per-user board lock (`BoardLockService`) and every mutation of `board_order` (`BoardOrderService`: `nextPosition`, `moveCard`, `closeGap`). No other code writes `board_order`.
+- `BoardLockService.lock(manager, userId)` calls `UsersService.lockForBoardChange`, the `FOR NO KEY UPDATE` query on the `users` row, which stays in `UsersModule` because that module owns the `users` table. It throws `ResourceNotFoundException` when the user no longer exists. See [applications.md, "Concurrency"](./applications.md#concurrency-the-per-user-board-lock).
+- `ApplicationsModule` imports `BoardModule` and, inside its own transactions (create, move, delete), first calls `BoardLockService.lock` and then `BoardOrderService`. `BoardModule` imports `UsersModule` but not `ApplicationsModule`, and `UsersModule` does not import `BoardModule`, so there is no import cycle; `BoardModule` reads the `Application` entity through `TypeOrmModule.forFeature([Application])`.
 - Moving a card and reading its history stay on `/api/v1/applications/:id/move` and `/api/v1/applications/:id/history`.
 
 ## Accepted risk: the board is not paginated

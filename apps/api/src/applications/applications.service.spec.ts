@@ -1,9 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
+import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardOrderService } from '@/board/board-order.service.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
-import { UsersService } from '@/users/users.service.js';
 import {
   APPLICATION_COMPANY,
   APPLICATION_ID,
@@ -26,6 +26,10 @@ import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /** Position that the fake `BoardOrderService` hands out. */
 const NEXT_POSITION = 4;
+
+/** What `BoardLockService.lock` throws when the user row is gone. */
+const accountGone = () =>
+  new ResourceNotFoundException('The account no longer exists.');
 
 /** The smallest valid create body. */
 const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
@@ -53,9 +57,7 @@ describe('ApplicationsService', () => {
     findOneBy: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn<EntityManager['delete']>>;
   };
-  let lockForBoardChange: ReturnType<
-    typeof vi.fn<UsersService['lockForBoardChange']>
-  >;
+  let lock: ReturnType<typeof vi.fn<BoardLockService['lock']>>;
   let nextPosition: ReturnType<typeof vi.fn<BoardOrderService['nextPosition']>>;
   let closeGap: ReturnType<typeof vi.fn<BoardOrderService['closeGap']>>;
   let moveCard: ReturnType<typeof vi.fn<BoardOrderService['moveCard']>>;
@@ -81,9 +83,7 @@ describe('ApplicationsService', () => {
       status: ApplicationStatus.APPLIED,
       boardOrder: 0,
     });
-    lockForBoardChange = vi
-      .fn<UsersService['lockForBoardChange']>()
-      .mockResolvedValue(true);
+    lock = vi.fn<BoardLockService['lock']>().mockResolvedValue(undefined);
     nextPosition = vi
       .fn<BoardOrderService['nextPosition']>()
       .mockResolvedValue(NEXT_POSITION);
@@ -98,7 +98,7 @@ describe('ApplicationsService', () => {
         ApplicationMapper,
         StatusHistoryMapper,
         { provide: DataSource, useValue: { transaction } },
-        { provide: UsersService, useValue: { lockForBoardChange } },
+        { provide: BoardLockService, useValue: { lock } },
         {
           provide: BoardOrderService,
           useValue: { nextPosition, closeGap, moveCard },
@@ -210,7 +210,7 @@ describe('ApplicationsService', () => {
     });
 
     it('throws ResourceNotFoundException and inserts nothing when the user no longer exists', async () => {
-      lockForBoardChange.mockResolvedValue(false);
+      lock.mockRejectedValue(accountGone());
 
       const create = service.create(USER_ID, MINIMAL_DTO);
 
@@ -413,7 +413,7 @@ describe('ApplicationsService', () => {
         position: 0,
       });
 
-      const [lockOrder] = lockForBoardChange.mock.invocationCallOrder;
+      const [lockOrder] = lock.mock.invocationCallOrder;
       const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
       expect(lockOrder).toBeLessThan(readOrder);
     });
@@ -528,7 +528,7 @@ describe('ApplicationsService', () => {
     });
 
     it('throws ResourceNotFoundException and moves nothing when the account no longer exists', async () => {
-      lockForBoardChange.mockResolvedValue(false);
+      lock.mockRejectedValue(accountGone());
 
       const move = service.move(USER_ID, APPLICATION_ID, {
         status: ApplicationStatus.INTERVIEW,
@@ -599,7 +599,7 @@ describe('ApplicationsService', () => {
     it('takes the board lock before reading the application', async () => {
       await service.remove(USER_ID, APPLICATION_ID);
 
-      const [lockOrder] = lockForBoardChange.mock.invocationCallOrder;
+      const [lockOrder] = lock.mock.invocationCallOrder;
       const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
       expect(lockOrder).toBeLessThan(readOrder);
     });
@@ -615,7 +615,7 @@ describe('ApplicationsService', () => {
     });
 
     it('throws ResourceNotFoundException when the account no longer exists', async () => {
-      lockForBoardChange.mockResolvedValue(false);
+      lock.mockRejectedValue(accountGone());
 
       const remove = service.remove(USER_ID, APPLICATION_ID);
 

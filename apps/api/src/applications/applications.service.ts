@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
+import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardOrderService } from '@/board/board-order.service.js';
-import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
-import { UsersService } from '@/users/users.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
@@ -21,7 +20,7 @@ import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 /**
  * Job applications of the authenticated user: the cards of the kanban board. Every
  * board write runs in one transaction that first takes the user's board lock
- * (`UsersService.lockForBoardChange`). Events are logged with ids only, never with
+ * (`BoardLockService.lock`). Events are logged with ids only, never with
  * company names, links or notes.
  */
 @Injectable()
@@ -35,7 +34,7 @@ export class ApplicationsService {
       Repository<Application>,
       'findOneBy' | 'update'
     >,
-    private readonly users: UsersService,
+    private readonly boardLock: BoardLockService,
     private readonly boardOrder: BoardOrderService,
     private readonly mapper: ApplicationMapper,
     @InjectRepository(StatusHistoryEntry)
@@ -60,7 +59,7 @@ export class ApplicationsService {
   ): Promise<ApplicationResponseDto> {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
     const application = await this.dataSource.transaction(async (manager) => {
-      await this.lockBoard(manager, userId);
+      await this.boardLock.lock(manager, userId);
       const boardOrder = await this.boardOrder.nextPosition(
         manager,
         userId,
@@ -146,7 +145,7 @@ export class ApplicationsService {
    */
   async remove(userId: string, id: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      await this.lockBoard(manager, userId);
+      await this.boardLock.lock(manager, userId);
       const application = await manager.findOneBy(Application, { id, userId });
       if (application === null) {
         throw new ApplicationNotFoundException();
@@ -183,7 +182,7 @@ export class ApplicationsService {
   ): Promise<ApplicationResponseDto> {
     const { fromStatus, moved } = await this.dataSource.transaction(
       async (manager) => {
-        await this.lockBoard(manager, userId);
+        await this.boardLock.lock(manager, userId);
         const application = await manager.findOneBy(Application, {
           id,
           userId,
@@ -253,20 +252,6 @@ export class ApplicationsService {
       throw new ApplicationNotFoundException();
     }
     return application;
-  }
-
-  /**
-   * Takes the user's board lock; it must be the first statement of every board write.
-   *
-   * @throws ResourceNotFoundException when the user no longer exists.
-   */
-  private async lockBoard(
-    manager: EntityManager,
-    userId: string,
-  ): Promise<void> {
-    if (!(await this.users.lockForBoardChange(manager, userId))) {
-      throw new ResourceNotFoundException('The account no longer exists.');
-    }
   }
 
   /** Inserts a new application row and returns its id; unset fields become `null`. */

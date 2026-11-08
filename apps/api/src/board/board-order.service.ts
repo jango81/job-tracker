@@ -11,7 +11,7 @@ interface NextPositionRow {
 
 /**
  * Positions of cards inside a board column (`board_order`, dense from 0). Every method
- * runs inside the caller's transaction, after `UsersService.lockForBoardChange`, so
+ * runs inside the caller's transaction, after `BoardLockService.lock`, so
  * concurrent board writes of one user never see the same positions.
  */
 @Injectable()
