@@ -387,6 +387,62 @@ describe('BoardOrderService.moveCard (e2e)', () => {
       ).resolves.toEqual(['X@0', 'Y@1']);
     });
 
+    it('leaves the positions and updated_at of another user untouched when a card moves inside the same column', async () => {
+      const own = await seeder.seedColumn(USER_ID, ApplicationStatus.APPLIED, [
+        'A',
+        'B',
+        'C',
+      ]);
+      await seeder.seedColumn(OTHER_USER_ID, ApplicationStatus.APPLIED, [
+        'A',
+        'B',
+        'C',
+      ]);
+
+      await moveCard(own[0], ApplicationStatus.APPLIED, 2);
+
+      await expect(
+        seeder.readColumn(USER_ID, ApplicationStatus.APPLIED),
+      ).resolves.toEqual(['B@0', 'C@1', 'A@2']);
+      await expect(
+        seeder.readColumn(OTHER_USER_ID, ApplicationStatus.APPLIED),
+      ).resolves.toEqual(['A@0', 'B@1', 'C@2']);
+      await expect(
+        Promise.all([
+          seeder.readUpdatedAt(OTHER_USER_ID, 'A'),
+          seeder.readUpdatedAt(OTHER_USER_ID, 'B'),
+          seeder.readUpdatedAt(OTHER_USER_ID, 'C'),
+        ]),
+      ).resolves.toEqual([
+        SEEDED_UPDATED_AT,
+        SEEDED_UPDATED_AT,
+        SEEDED_UPDATED_AT,
+      ]);
+    });
+
+    it('does not count the cards of another user when it clamps the position inside the same column', async () => {
+      const own = await seeder.seedColumn(USER_ID, ApplicationStatus.APPLIED, [
+        'A',
+        'B',
+      ]);
+      await seeder.seedColumn(OTHER_USER_ID, ApplicationStatus.APPLIED, [
+        'X',
+        'Y',
+        'Z',
+      ]);
+
+      const placement = await moveCard(
+        own[0],
+        ApplicationStatus.APPLIED,
+        POSITION_PAST_THE_END,
+      );
+
+      expect(placement).toEqual({
+        status: ApplicationStatus.APPLIED,
+        boardOrder: 1,
+      });
+    });
+
     it('does not count the cards of another user when it clamps the position', async () => {
       const own = await seeder.seedColumn(USER_ID, ApplicationStatus.APPLIED, [
         'A',

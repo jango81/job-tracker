@@ -52,7 +52,7 @@ Entry points:
 
 ## Query and ordering
 
-`BoardService.getBoard` runs one `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `board_order` selected (so the large `notes` text is never read), ordered by `status`, then `board_order`. The query count does not grow with the number of cards (no query per card or per column); a unit test guards this. The unique constraint `UQ_applications_user_status_board_order` leads with `user_id`, and its btree index serves this query.
+`BoardService.getBoard` runs one `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `board_order` selected (so the large `notes` text is never read), ordered by `status`, then `board_order`. The query count does not grow with the number of cards (no query per card or per column). Two tests guard this: the unit test in `board.service.spec.ts` checks only that the service calls the repository once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (through a spy on `DataSource.logger.logQuery`) for a board of 2 cards and a board of 20 cards and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_board_order` leads with `user_id`, and its btree index serves this query.
 
 **Ordering guarantee:** cards in a column are sorted by `board_order` ascending. Positions are dense (0..n-1) per user and column (see [applications.md, "Board order invariant"](./applications.md#board-order-invariant)), so after a create, move or delete the next `GET /board` shows exactly the new order.
 
@@ -68,8 +68,8 @@ The board is the one list endpoint that returns every row of the user in a singl
 
 ## Tests
 
-- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, `board_order` order after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `boardOrder` or `userId`) and isolation between two users.
-- Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one query regardless of the number of cards, the query scoped by user id and without `notes`) and `mappers/board.mapper.spec.ts` (only the public fields).
+- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, `board_order` order after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `boardOrder` or `userId`) and isolation between two users, and the query count for 2 versus 20 cards.
+- Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one repository call regardless of the number of cards, the query scoped by user id and without `notes`) and `mappers/board.mapper.spec.ts` (only the public fields).
 
 ## Related docs
 

@@ -141,7 +141,10 @@ describe('BoardService.getBoard', () => {
     });
   });
 
-  it('runs exactly one query regardless of the number of cards', async () => {
+  // Checks only that the service calls the repository once. It cannot see queries that
+  // TypeORM sends for relations; the real query count is guarded by the e2e test
+  // `test/board.e2e-spec.ts` (2 cards versus 20 cards).
+  it('calls the repository exactly once regardless of the number of cards', async () => {
     const cards = Array.from({ length: 50 }, (_, index) =>
       buildApplication({
         id: `card-${index}`,

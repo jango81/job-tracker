@@ -1,11 +1,13 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { BOARD_ROUTE } from '@/board/board.constants.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
 import { APPLICATION_ROLE } from './builders/application.builder.js';
 import { createTestApp } from './utils/create-test-app.js';
+import { ApplicationSeeder } from './utils/seed-applications.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
@@ -47,15 +49,23 @@ describe('GET /board (e2e)', () => {
   let app: NestExpressApplication;
   let infrastructure: TestInfrastructure;
   let owner: RegisteredUser;
+  let dataSource: DataSource;
+  let seeder: ApplicationSeeder;
 
   beforeAll(async () => {
     app = await createTestApp();
     infrastructure = new TestInfrastructure(app);
+    dataSource = app.get(DataSource);
+    seeder = new ApplicationSeeder(dataSource);
   });
 
   beforeEach(async () => {
     await infrastructure.reset();
     owner = await registerUser(app, OWNER_EMAIL);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -105,6 +115,20 @@ describe('GET /board (e2e)', () => {
     const columns: ColumnView[] = response.body.columns;
     const column = columns.find((candidate) => candidate.status === status);
     return (column?.cards ?? []).map(({ company }) => company);
+  }
+
+  /**
+   * Counts the SQL statements one `GET /board` sends to the real database. TypeORM's
+   * query runner reports every statement to `DataSource.logger.logQuery`, so a spy on
+   * that method sees them all without changing the logging configuration; the spy is
+   * removed by `vi.restoreAllMocks()` in `afterEach`.
+   */
+  async function countQueriesOfGetBoard(user: RegisteredUser): Promise<number> {
+    const logQuery = vi.spyOn(dataSource.logger, 'logQuery');
+    await getBoard(user);
+    const count = logQuery.mock.calls.length;
+    logQuery.mockRestore();
+    return count;
   }
 
   it('rejects a request without an access token with 401', async () => {
@@ -243,5 +267,21 @@ describe('GET /board (e2e)', () => {
     ]);
     expect(JSON.stringify(ownerBoard.body)).not.toContain('Other card');
     expect(JSON.stringify(otherBoard.body)).not.toContain('Owner card');
+  });
+
+  it('sends the same number of SQL queries for a board of 20 cards as for a board of 2', async () => {
+    await seeder.seedColumn(owner.userId, ApplicationStatus.WISHLIST, ['A']);
+    await seeder.seedColumn(owner.userId, ApplicationStatus.APPLIED, ['B']);
+    const queriesForTwoCards = await countQueriesOfGetBoard(owner);
+    await seeder.seedColumn(
+      owner.userId,
+      ApplicationStatus.INTERVIEW,
+      Array.from({ length: 18 }, (_, index) => `Card ${index}`),
+    );
+
+    const queriesForTwentyCards = await countQueriesOfGetBoard(owner);
+
+    expect(queriesForTwoCards).toBeGreaterThan(0);
+    expect(queriesForTwentyCards).toBe(queriesForTwoCards);
   });
 });
