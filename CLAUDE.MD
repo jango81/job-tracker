@@ -21,6 +21,7 @@ This is a portfolio project and the first feature of a larger job-search helper 
 
 - Everything is written ONLY in English: code, identifiers, comments, JSDoc, documentation, README, commit messages, error messages and UI texts.
 - TypeScript strict mode; no `any` without a comment explaining why.
+- Never change, weaken, skip or delete a test just to get a green build. Change a test only when the behavior it protects changed on purpose; otherwise fix the code (details in the `backend-testing` skill).
 - Small, focused commits with clear messages (see "Commits" below).
 
 ## Commits

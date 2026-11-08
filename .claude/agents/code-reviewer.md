@@ -35,6 +35,7 @@ Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions") and the "Backen
 - Missing ownership check on an endpoint or query (cross-user access).
 - Missing or wrong input validation on a DTO.
 - Broken optimistic update or missing rollback in the frontend.
+- Existing tests edited to fit new output instead of the code being fixed: changed expected values, removed or loosened assertions, `it.skip` / `it.todo`, deleted tests, or tests excluded in the config. Check test changes in the diff against the intended behavior change (plan, task, commit message). A weakened or removed test without a stated behavior change is a critical finding.
 
 **Code quality (high)**
 
