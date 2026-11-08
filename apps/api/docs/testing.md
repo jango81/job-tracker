@@ -54,19 +54,29 @@ The e2e tests never touch development data on the same servers (constants in `ap
 
 Test helpers:
 
-| Helper                                                         | Purpose                                                                                                                                                      |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api/test/builders/user.builder.ts`, `session.builder.ts` | `buildUser`, `buildSession`: `User` and `Session` entities as loaded from the database, with sensible defaults                                               |
-| `apps/api/test/builders/application.builder.ts`                | `buildApplication(overrides)`: an `Application` entity of the default test user, plus ids such as `APPLICATION_ID` and `OTHER_USER_ID`                       |
-| `apps/api/test/utils/auth-cookie.ts`                           | Refresh cookie helpers                                                                                                                                       |
-| `apps/api/test/utils/test-users.ts`                            | `registerUser(app, email)`: registers a user through the real API and returns its access token and id, so e2e tests act as an authenticated client           |
-| `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests |
-| `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                              |
+| Helper                                                         | Purpose                                                                                                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/test/builders/user.builder.ts`, `session.builder.ts` | `buildUser`, `buildSession`: `User` and `Session` entities as loaded from the database, with sensible defaults                                                 |
+| `apps/api/test/builders/application.builder.ts`                | `buildApplication(overrides)`: an `Application` entity of the default test user, plus ids such as `APPLICATION_ID` and `OTHER_USER_ID`                         |
+| `apps/api/test/utils/auth-cookie.ts`                           | Refresh cookie helpers                                                                                                                                         |
+| `apps/api/test/utils/test-users.ts`                            | `registerUser(app, email)`: registers a user through the real API and returns its access token and id, so e2e tests act as an authenticated client             |
+| `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests   |
+| `apps/api/test/utils/seed-applications.ts`                     | `ApplicationSeeder`: inserts board columns directly with explicit `board_order` and a long-ago `updated_at`, and reads a column back as `<company>@<position>` |
+| `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                                |
+
+### Where the move rules are tested
+
+A rule is tested at one level (see the `backend-testing` skill). For `PATCH /applications/:id/move`:
+
+- **Database suite** (`apps/api/test/database/board-order.e2e-spec.ts`) owns the positioning matrix: moves inside a column and to another one, clamping past the end, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and other users' cards untouched.
+- **HTTP suite** (`apps/api/test/application-move.e2e-spec.ts`) owns the contract: the response shape, one happy-path move per kind (inside a column, to another column), status history rows, `updated_at` and history of a no-op, a repeated request, `401`, `400` and the identical `404` for a foreign or missing application. It does not repeat the positioning matrix.
+- **Unit tests** (`applications.service.spec.ts`, `move-application.dto.spec.ts`) own the service orchestration and the request bounds (for example the position range 0..2147483647).
 
 ### Concurrency tests
 
 - `apps/api/test/database/board-lock.e2e-spec.ts` runs two real transactions against `UsersService.lockForBoardChange`: a second board change of the same user is blocked (the second transaction sets a short `lock_timeout` and expects SQLSTATE `55P03`), while a session insert of the same user is not.
-- `apps/api/test/applications.e2e-spec.ts` sends concurrent creates, and a concurrent create and delete, in one column, holding each request at the board lock with `ArrivalBarrier` until all have arrived, and checks that positions stay dense. See [applications.md](./applications.md#concurrency-the-per-user-board-lock).
+- `apps/api/test/applications.e2e-spec.ts` sends concurrent creates, and a concurrent create and delete, in one column, holding each request at the board lock with `ArrivalBarrier` until all have arrived (the barrier wraps `UsersService.lockForBoardChange`, which `BoardLockService.lock` calls), and checks that positions stay dense. See [applications.md](./applications.md#concurrency-the-per-user-board-lock).
+- `apps/api/test/database/move-transaction.e2e-spec.ts` covers `PATCH /applications/:id/move` as one transaction. A failure is injected after the earlier steps of a cross-column move have run (closing the source gap, then writing the status history entry), and the test checks the 500 problem response and that both columns, every `updated_at` and `status_history` are exactly as seeded. It also sends concurrent moves in one column, concurrent moves between columns, and a move together with creates or a delete for the same user, each held at the board lock with `ArrivalBarrier`, and checks that every touched column stays dense (0..n-1) and no request fails. A further test makes the request that reached the lock first take it last and checks that the card's history is a consistent chain (each `fromStatus` equals the previous `toStatus`).
 
 ## CI
 
@@ -79,5 +89,6 @@ The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests
 ## Related docs
 
 - [authentication.md](./authentication.md): the auth flow covered by `apps/api/test/auth.e2e-spec.ts`, `auth-guard.e2e-spec.ts` and `throttling.e2e-spec.ts`.
-- [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
+- [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts`, `apps/api/test/application-move.e2e-spec.ts`, `apps/api/test/application-history.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
+- [board.md](./board.md): `GET /api/v1/board`, covered by `apps/api/test/board.e2e-spec.ts` and the unit tests in `apps/api/src/board/`.
 - [errors.md](./errors.md#testing): what the e2e tests check about the error format.

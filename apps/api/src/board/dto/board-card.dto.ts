@@ -1,0 +1,48 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
+
+/**
+ * A card on the board: the summary of one application. It has no `notes`, link, owner
+ * id or position (the position is the index of the card in its column), so a large
+ * board stays small on the wire.
+ */
+export class BoardCardDto {
+  /** Application id. */
+  @ApiProperty({
+    format: 'uuid',
+    example: '5d1f3c2a-8b4e-4a6f-9c7d-2e3f4a5b6c7d',
+  })
+  id: string;
+
+  /** Company name. */
+  @ApiProperty({
+    maxLength: APPLICATION_LIMITS.companyMaxLength,
+    example: 'Acme Corp',
+  })
+  company: string;
+
+  /** Role (vacancy title). */
+  @ApiProperty({
+    maxLength: APPLICATION_LIMITS.roleMaxLength,
+    example: 'Backend Developer',
+  })
+  role: string;
+
+  /** When the next step happens (ISO 8601, UTC); `null` when none is planned. */
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-11-20T13:00:00.000Z',
+  })
+  nextStepAt: Date | null;
+
+  /** What the next step is; `null` when not set. */
+  @ApiProperty({
+    type: String,
+    maxLength: APPLICATION_LIMITS.nextStepLabelMaxLength,
+    nullable: true,
+    example: 'Technical interview',
+  })
+  nextStepLabel: string | null;
+}

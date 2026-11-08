@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ApplicationsModule } from './applications/applications.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BoardModule } from './board/board.module.js';
 import { Environment } from './common/enums/environment.enum.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -33,6 +34,7 @@ const configModule = await ConfigModule.forRoot({
     ThrottlingModule,
     AuthModule,
     ApplicationsModule,
+    BoardModule,
   ],
 })
 export class AppModule {}

@@ -2,23 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
-import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
-import { UsersService } from '@/users/users.service.js';
+import { BoardLockService } from '@/board/board-lock.service.js';
+import { BoardOrderService } from '@/board/board-order.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
-import { BoardOrderService } from './board-order.service.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
+import type { MoveApplicationDto } from './dto/move-application.dto.js';
+import type { StatusHistoryResponseDto } from './dto/status-history-response.dto.js';
 import type { UpdateApplicationDto } from './dto/update-application.dto.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import type { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
+import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /**
  * Job applications of the authenticated user: the cards of the kanban board. Every
  * board write runs in one transaction that first takes the user's board lock
- * (`UsersService.lockForBoardChange`). Events are logged with ids only, never with
+ * (`BoardLockService.lock`). Events are logged with ids only, never with
  * company names, links or notes.
  */
 @Injectable()
@@ -32,9 +34,12 @@ export class ApplicationsService {
       Repository<Application>,
       'findOneBy' | 'update'
     >,
-    private readonly users: UsersService,
+    private readonly boardLock: BoardLockService,
     private readonly boardOrder: BoardOrderService,
     private readonly mapper: ApplicationMapper,
+    @InjectRepository(StatusHistoryEntry)
+    private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
+    private readonly historyMapper: StatusHistoryMapper,
   ) {}
 
   /**
@@ -54,7 +59,7 @@ export class ApplicationsService {
   ): Promise<ApplicationResponseDto> {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
     const application = await this.dataSource.transaction(async (manager) => {
-      await this.lockBoard(manager, userId);
+      await this.boardLock.lock(manager, userId);
       const boardOrder = await this.boardOrder.nextPosition(
         manager,
         userId,
@@ -140,7 +145,7 @@ export class ApplicationsService {
    */
   async remove(userId: string, id: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      await this.lockBoard(manager, userId);
+      await this.boardLock.lock(manager, userId);
       const application = await manager.findOneBy(Application, { id, userId });
       if (application === null) {
         throw new ApplicationNotFoundException();
@@ -156,6 +161,91 @@ export class ApplicationsService {
     this.logger.log({ msg: 'application deleted', applicationId: id, userId });
   }
 
+  /**
+   * Moves an application to a column and a position, in one transaction under the
+   * user's board lock. `BoardOrderService.moveCard` renumbers the columns it touches;
+   * a change of column also writes one status history entry. A move inside a column
+   * and a move to the position the card already has write no history, and the latter
+   * writes nothing at all.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @param dto - Validated request body: the target column and the final position.
+   * @returns The application after the move.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   * @throws ResourceNotFoundException when the user's account no longer exists.
+   */
+  async move(
+    userId: string,
+    id: string,
+    dto: MoveApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    const { fromStatus, moved } = await this.dataSource.transaction(
+      async (manager) => {
+        await this.boardLock.lock(manager, userId);
+        const application = await manager.findOneBy(Application, {
+          id,
+          userId,
+        });
+        if (application === null) {
+          throw new ApplicationNotFoundException();
+        }
+        await this.boardOrder.moveCard(
+          manager,
+          userId,
+          application,
+          dto.status,
+          dto.position,
+        );
+        if (dto.status !== application.status) {
+          await this.recordStatusChange(
+            manager,
+            id,
+            application.status,
+            dto.status,
+          );
+        }
+        return {
+          fromStatus: application.status,
+          moved: await manager.findOneByOrFail(Application, { id, userId }),
+        };
+      },
+    );
+    this.logger.log({
+      msg: 'application moved',
+      applicationId: id,
+      userId,
+      fromStatus,
+      toStatus: moved.status,
+      position: moved.boardOrder,
+    });
+    return this.mapper.toResponse(moved);
+  }
+
+  /**
+   * Returns the status history of one application of the user, oldest change first.
+   * The ownership check runs first, so the history of a missing or another user's
+   * application is never queried; the history query is scoped to the owner as well, so
+   * it cannot return another user's rows even if the first check is ever changed. The
+   * list is not paginated: it grows only with user-driven column changes of one card.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @returns The history entries in chronological order; the first has no `fromStatus`.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   */
+  async getHistory(
+    userId: string,
+    id: string,
+  ): Promise<StatusHistoryResponseDto> {
+    await this.findOwned(userId, id);
+    const entries = await this.history.find({
+      where: { applicationId: id, application: { userId } },
+      order: { changedAt: 'ASC' },
+    });
+    return this.historyMapper.toResponse(entries);
+  }
+
   /** Loads an application of the user, or throws when it is missing or not owned. */
   private async findOwned(userId: string, id: string): Promise<Application> {
     const application = await this.applications.findOneBy({ id, userId });
@@ -163,20 +253,6 @@ export class ApplicationsService {
       throw new ApplicationNotFoundException();
     }
     return application;
-  }
-
-  /**
-   * Takes the user's board lock; it must be the first statement of every board write.
-   *
-   * @throws ResourceNotFoundException when the user no longer exists.
-   */
-  private async lockBoard(
-    manager: EntityManager,
-    userId: string,
-  ): Promise<void> {
-    if (!(await this.users.lockForBoardChange(manager, userId))) {
-      throw new ResourceNotFoundException('The account no longer exists.');
-    }
   }
 
   /** Inserts a new application row and returns its id; unset fields become `null`. */
@@ -198,7 +274,14 @@ export class ApplicationsService {
     return id;
   }
 
-  /** Writes one status history entry; `fromStatus` is `null` for a new application. */
+  /**
+   * Writes one status history entry; `fromStatus` is `null` for a new application.
+   * `changed_at` is set to `clock_timestamp()` and not left to the column default
+   * `now()`: `now()` is the start of the transaction, taken before the board lock was
+   * granted, so two concurrent moves of one card could get timestamps in the opposite
+   * order of how they were applied. `clock_timestamp()` runs after the lock, so history
+   * sorted by `changed_at` follows the order in which the moves were applied.
+   */
   private async recordStatusChange(
     manager: EntityManager,
     applicationId: string,
@@ -210,6 +293,7 @@ export class ApplicationsService {
       applicationId,
       fromStatus,
       toStatus,
+      changedAt: () => 'clock_timestamp()',
     });
   }
 }

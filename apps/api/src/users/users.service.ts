@@ -84,18 +84,17 @@ export class UsersService {
 
   /**
    * Locks the user's row for a change of the board order, inside a transaction. Every
-   * board write of one user (create, delete and, from phase 7, move) takes this lock,
-   * so they run one after another. Locking the affected application rows is not
-   * enough: an empty column has no rows to lock, so two concurrent inserts into it
-   * would both pick `board_order` 0.
+   * board write of one user (create, delete and move) takes this lock through
+   * `BoardLockService`, so they run one after another. Locking the affected application
+   * rows is not enough: an empty column has no rows to lock, so two concurrent inserts
+   * into it would both pick `board_order` 0.
    *
    * The lock is `FOR NO KEY UPDATE`, not `FOR UPDATE`: it does not conflict with the
    * `FOR KEY SHARE` lock that PostgreSQL takes on the user row for foreign key checks,
    * so inserting a session (a login of the same user) is not blocked by a board write.
    *
-   * Lock ordering: every board write takes this lock first, before it reads or
-   * changes any application row, so two board writes can never deadlock each other.
-   * The lock is held until the transaction ends.
+   * The lock is held until the transaction ends. The lock-ordering rule (take it first)
+   * is documented on `BoardLockService.lock`.
    *
    * @param manager - Entity manager of the running transaction (the lock lasts until
    *   it commits or rolls back; outside a transaction it would be released at once).

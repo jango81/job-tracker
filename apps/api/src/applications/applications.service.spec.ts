@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
+import { BoardLockService } from '@/board/board-lock.service.js';
+import { BoardOrderService } from '@/board/board-order.service.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
-import { UsersService } from '@/users/users.service.js';
 import {
   APPLICATION_COMPANY,
   APPLICATION_ID,
@@ -10,20 +11,32 @@ import {
   buildApplication,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
+import {
+  buildStatusHistoryEntry,
+  STATUS_HISTORY_CHANGED_AT,
+} from '../../test/builders/status-history.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
 import { ApplicationsService } from './applications.service.js';
-import { BoardOrderService } from './board-order.service.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
+import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /** Position that the fake `BoardOrderService` hands out. */
 const NEXT_POSITION = 4;
 
+/** What `BoardLockService.lock` throws when the user row is gone. */
+const accountGone = () =>
+  new ResourceNotFoundException('The account no longer exists.');
+
 /** The smallest valid create body. */
 const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
+
+/** Ids of the history entries in the `getHistory` tests. */
+const FIRST_ENTRY_ID = '11111111-1111-4111-8111-111111111111';
+const SECOND_ENTRY_ID = '22222222-2222-4222-8222-222222222222';
 
 /** An `UPDATE` result that matched one row (the owned application). */
 const ONE_ROW_AFFECTED = { affected: 1, raw: [], generatedMaps: [] };
@@ -35,17 +48,19 @@ describe('ApplicationsService', () => {
   let service: ApplicationsService;
   let findOneBy: ReturnType<typeof vi.fn<Repository<Application>['findOneBy']>>;
   let update: ReturnType<typeof vi.fn<Repository<Application>['update']>>;
+  let findHistory: ReturnType<
+    typeof vi.fn<Repository<StatusHistoryEntry>['find']>
+  >;
   let manager: {
     insert: ReturnType<typeof vi.fn<EntityManager['insert']>>;
     findOneByOrFail: ReturnType<typeof vi.fn>;
     findOneBy: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn<EntityManager['delete']>>;
   };
-  let lockForBoardChange: ReturnType<
-    typeof vi.fn<UsersService['lockForBoardChange']>
-  >;
+  let lock: ReturnType<typeof vi.fn<BoardLockService['lock']>>;
   let nextPosition: ReturnType<typeof vi.fn<BoardOrderService['nextPosition']>>;
   let closeGap: ReturnType<typeof vi.fn<BoardOrderService['closeGap']>>;
+  let moveCard: ReturnType<typeof vi.fn<BoardOrderService['moveCard']>>;
 
   beforeEach(async () => {
     findOneBy = vi
@@ -54,6 +69,9 @@ describe('ApplicationsService', () => {
     update = vi
       .fn<Repository<Application>['update']>()
       .mockResolvedValue(ONE_ROW_AFFECTED);
+    findHistory = vi
+      .fn<Repository<StatusHistoryEntry>['find']>()
+      .mockResolvedValue([]);
     manager = {
       insert: vi.fn<EntityManager['insert']>(),
       findOneByOrFail: vi.fn().mockResolvedValue(buildApplication()),
@@ -61,9 +79,11 @@ describe('ApplicationsService', () => {
       delete: vi.fn<EntityManager['delete']>(),
     };
     closeGap = vi.fn<BoardOrderService['closeGap']>();
-    lockForBoardChange = vi
-      .fn<UsersService['lockForBoardChange']>()
-      .mockResolvedValue(true);
+    moveCard = vi.fn<BoardOrderService['moveCard']>().mockResolvedValue({
+      status: ApplicationStatus.APPLIED,
+      boardOrder: 0,
+    });
+    lock = vi.fn<BoardLockService['lock']>().mockResolvedValue(undefined);
     nextPosition = vi
       .fn<BoardOrderService['nextPosition']>()
       .mockResolvedValue(NEXT_POSITION);
@@ -76,17 +96,31 @@ describe('ApplicationsService', () => {
       providers: [
         ApplicationsService,
         ApplicationMapper,
+        StatusHistoryMapper,
         { provide: DataSource, useValue: { transaction } },
-        { provide: UsersService, useValue: { lockForBoardChange } },
-        { provide: BoardOrderService, useValue: { nextPosition, closeGap } },
+        { provide: BoardLockService, useValue: { lock } },
+        {
+          provide: BoardOrderService,
+          useValue: { nextPosition, closeGap, moveCard },
+        },
         {
           provide: getRepositoryToken(Application),
           useValue: { findOneBy, update },
+        },
+        {
+          provide: getRepositoryToken(StatusHistoryEntry),
+          useValue: { find: findHistory },
         },
       ],
     }).compile();
     service = moduleRef.get(ApplicationsService);
   });
+
+  /** The history entries written through the manager. */
+  const historyInserts = () =>
+    manager.insert.mock.calls.filter(
+      ([entity]) => entity === StatusHistoryEntry,
+    );
 
   describe('create', () => {
     it('creates the application in the wishlist column when no status is given', async () => {
@@ -176,7 +210,7 @@ describe('ApplicationsService', () => {
     });
 
     it('throws ResourceNotFoundException and inserts nothing when the user no longer exists', async () => {
-      lockForBoardChange.mockResolvedValue(false);
+      lock.mockRejectedValue(accountGone());
 
       const create = service.create(USER_ID, MINIMAL_DTO);
 
@@ -202,6 +236,72 @@ describe('ApplicationsService', () => {
       const find = service.findOne(OTHER_USER_ID, APPLICATION_ID);
 
       await expect(find).rejects.toThrow(ApplicationNotFoundException);
+    });
+  });
+
+  describe('getHistory', () => {
+    it('returns the entries of the application mapped to the public fields', async () => {
+      findHistory.mockResolvedValue([
+        buildStatusHistoryEntry({
+          id: FIRST_ENTRY_ID,
+          fromStatus: null,
+          toStatus: ApplicationStatus.WISHLIST,
+        }),
+        buildStatusHistoryEntry({
+          id: SECOND_ENTRY_ID,
+          fromStatus: ApplicationStatus.WISHLIST,
+          toStatus: ApplicationStatus.APPLIED,
+        }),
+      ]);
+
+      const history = await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(history).toEqual({
+        items: [
+          {
+            id: FIRST_ENTRY_ID,
+            fromStatus: null,
+            toStatus: ApplicationStatus.WISHLIST,
+            changedAt: STATUS_HISTORY_CHANGED_AT,
+          },
+          {
+            id: SECOND_ENTRY_ID,
+            fromStatus: ApplicationStatus.WISHLIST,
+            toStatus: ApplicationStatus.APPLIED,
+            changedAt: STATUS_HISTORY_CHANGED_AT,
+          },
+        ],
+      });
+    });
+
+    it('asks for the entries of the application scoped to its owner, oldest first', async () => {
+      await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(findHistory).toHaveBeenCalledWith({
+        where: {
+          applicationId: APPLICATION_ID,
+          application: { userId: USER_ID },
+        },
+        order: { changedAt: 'ASC' },
+      });
+    });
+
+    it('checks that the application belongs to the user before reading its history', async () => {
+      await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(findOneBy).toHaveBeenCalledWith({
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('throws ApplicationNotFoundException and reads no history when no application of the user has the id', async () => {
+      findOneBy.mockResolvedValue(null);
+
+      const history = service.getHistory(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(history).rejects.toThrow(ApplicationNotFoundException);
+      expect(findHistory).not.toHaveBeenCalled();
     });
   });
 
@@ -300,6 +400,177 @@ describe('ApplicationsService', () => {
     });
   });
 
+  describe('move', () => {
+    const storedCard = buildApplication({
+      status: ApplicationStatus.APPLIED,
+      boardOrder: 2,
+    });
+
+    beforeEach(() => {
+      manager.findOneBy.mockResolvedValue(storedCard);
+    });
+
+    it('takes the board lock before loading the application', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      const [lockOrder] = lock.mock.invocationCallOrder;
+      const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
+      expect(lockOrder).toBeLessThan(readOrder);
+    });
+
+    it('loads the application scoped by owner', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      expect(manager.findOneBy).toHaveBeenCalledWith(Application, {
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('asks BoardOrderService to place the stored card at the requested status and position', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 1,
+      });
+
+      expect(moveCard).toHaveBeenCalledWith(
+        manager,
+        USER_ID,
+        storedCard,
+        ApplicationStatus.INTERVIEW,
+        1,
+      );
+    });
+
+    it('writes one history entry from the old to the new status when the column changes', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      expect(historyInserts()).toEqual([
+        [
+          StatusHistoryEntry,
+          expect.objectContaining({
+            applicationId: APPLICATION_ID,
+            fromStatus: ApplicationStatus.APPLIED,
+            toStatus: ApplicationStatus.INTERVIEW,
+          }),
+        ],
+      ]);
+    });
+
+    it('takes the history time from clock_timestamp() instead of the transaction start', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      const [[, entry]] = historyInserts();
+      const changedAt: unknown = Reflect.get(entry, 'changedAt');
+      // TypeORM runs a function value as a raw SQL expression.
+      expect(changedAt).toBeInstanceOf(Function);
+      expect(String(changedAt)).toContain('clock_timestamp()');
+    });
+
+    it('re-reads the moved application scoped by owner', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      expect(manager.findOneByOrFail).toHaveBeenCalledWith(Application, {
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('writes no history entry when the card stays in its column', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.APPLIED,
+        position: 0,
+      });
+
+      expect(historyInserts()).toEqual([]);
+    });
+
+    it('writes no history entry for a move to the position the card already has', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.APPLIED,
+        position: 2,
+      });
+
+      expect(historyInserts()).toEqual([]);
+    });
+
+    it('returns the reloaded application with its new status and position', async () => {
+      manager.findOneByOrFail.mockResolvedValue(
+        buildApplication({
+          status: ApplicationStatus.INTERVIEW,
+          boardOrder: 1,
+        }),
+      );
+
+      const moved = await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 1,
+      });
+
+      expect(moved).toMatchObject({
+        id: APPLICATION_ID,
+        status: ApplicationStatus.INTERVIEW,
+        boardOrder: 1,
+      });
+      expect(moved).not.toHaveProperty('userId');
+    });
+
+    it('throws ResourceNotFoundException and moves nothing when the account no longer exists', async () => {
+      lock.mockRejectedValue(accountGone());
+
+      const move = service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      await expect(move).rejects.toThrow(ResourceNotFoundException);
+      expect(manager.findOneBy).not.toHaveBeenCalled();
+      expect(moveCard).not.toHaveBeenCalled();
+      expect(historyInserts()).toEqual([]);
+    });
+
+    it('throws ApplicationNotFoundException and writes nothing when the application is missing or not owned', async () => {
+      manager.findOneBy.mockResolvedValue(null);
+
+      const move = service.move(OTHER_USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      await expect(move).rejects.toThrow(ApplicationNotFoundException);
+      expect(moveCard).not.toHaveBeenCalled();
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failure of moveCard and writes no history entry', async () => {
+      const failure = new Error('database unavailable');
+      moveCard.mockRejectedValue(failure);
+
+      const move = service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      await expect(move).rejects.toBe(failure);
+      expect(historyInserts()).toEqual([]);
+    });
+  });
+
   describe('remove', () => {
     it('deletes the application scoped by owner', async () => {
       await service.remove(USER_ID, APPLICATION_ID);
@@ -331,7 +602,7 @@ describe('ApplicationsService', () => {
     it('takes the board lock before reading the application', async () => {
       await service.remove(USER_ID, APPLICATION_ID);
 
-      const [lockOrder] = lockForBoardChange.mock.invocationCallOrder;
+      const [lockOrder] = lock.mock.invocationCallOrder;
       const [readOrder] = manager.findOneBy.mock.invocationCallOrder;
       expect(lockOrder).toBeLessThan(readOrder);
     });
@@ -347,7 +618,7 @@ describe('ApplicationsService', () => {
     });
 
     it('throws ResourceNotFoundException when the account no longer exists', async () => {
-      lockForBoardChange.mockResolvedValue(false);
+      lock.mockRejectedValue(accountGone());
 
       const remove = service.remove(USER_ID, APPLICATION_ID);
 

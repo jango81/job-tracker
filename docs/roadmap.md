@@ -22,8 +22,8 @@ The roadmap is also the progress tracker:
 | 3   | GitHub Actions                          | `chore/ci`                       | ✅   |
 | 4   | Error handling                          | `feature/problem-details-errors` | ✅   |
 | 5   | Authentication                          | `feature/authentication`         | ✅   |
-| 6   | Applications CRUD                       | `feature/applications-crud`      | ⬜   |
-| 7   | Kanban board, moving and status history | `feature/kanban-board`           | ⬜   |
+| 6   | Applications CRUD                       | `feature/applications-crud`      | ✅   |
+| 7   | Kanban board, moving and status history | `feature/kanban-board`           | ✅   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ⬜   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ⬜   |
 | 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
@@ -152,7 +152,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 
 ### Board
 
-- [ ] `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `company`, `role`, `nextStepAt`, `nextStepLabel`, contact count (after phase 8).
+- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`. The contact count is added to the card in phase 8.
 
 ### Moving a card
 
@@ -163,19 +163,19 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
 4. If the status changed, insert a row into `status_history`.
 
-- [ ] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
+- [x] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
 
 ### Status history
 
 - [x] `status_history`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `from_status` (nullable), `to_status`, `changed_at`. Index on `(application_id, changed_at)`. (created in phase 6; the history endpoint stays in this phase)
-- [ ] `GET /api/v1/applications/:id/history` returns the entries in chronological order.
+- [x] `GET /api/v1/applications/:id/history` returns the entries in chronological order.
 
 ### Tests
 
-- [ ] Integration tests for renumbering: inside one column, between columns, at the edges, out-of-range positions.
-- [ ] Transaction rollback when any step fails.
-- [ ] A history entry is written when the status changes and not written when the card moves inside its column.
-- [ ] E2e test: moving another user's application returns 404.
+- [x] Integration tests for renumbering: inside one column, between columns, at the edges, out-of-range positions.
+- [x] Transaction rollback when any step fails.
+- [x] A history entry is written when the status changes and not written when the card moves inside its column.
+- [x] E2e test: moving another user's application returns 404.
 
 ## 8. Recruiter contacts
 
@@ -184,6 +184,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 - [ ] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `linkedin_url` (nullable, `http` and `https` only), `note` (nullable).
 - [ ] Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
 - [ ] Ownership is checked through the parent application.
+- [ ] Add `contactCount` to the board card returned by `GET /api/v1/board` (left out in phase 7).
 
 ## 9. Documentation
 
