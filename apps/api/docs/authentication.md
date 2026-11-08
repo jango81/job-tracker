@@ -37,7 +37,7 @@ Entry points:
 
 ## Endpoints
 
-All routes live under `/api/v1/auth` (`AUTH_ROUTE` in `apps/api/src/auth/auth.constants.ts`). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the request and response schemas.
+All routes live under `/api/v1/auth` (`AUTH_ROUTE` in `apps/api/src/auth/auth.constants.ts`). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the request and response schemas. In Swagger UI, calling `register`, `login` or `refresh` fills in the "Authorize" dialog with the returned access token, and the token is kept across page reloads.
 
 | Method and path              | Access token | Rate limit (per IP) | Success                                                            | Errors             |
 | ---------------------------- | ------------ | ------------------- | ------------------------------------------------------------------ | ------------------ |
