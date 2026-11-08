@@ -19,10 +19,15 @@ import type { ProblemDetails } from './interfaces/problem-details.interface.js';
  */
 @Injectable()
 export class ProblemDetailsMapper {
-  /** Details that are safe to show; they never include exception messages. */
+  /**
+   * Default details that are safe to show; they never include exception messages.
+   * Every type has one except `application-not-found`, whose only exception always
+   * carries its own detail.
+   */
   private static readonly ERROR_DETAILS: Partial<Record<ErrorType, string>> = {
     [ErrorType.VALIDATION_ERROR]: 'The request is malformed or invalid.',
     [ErrorType.UNAUTHENTICATED]: 'Authentication is required.',
+    [ErrorType.FORBIDDEN]: 'You are not allowed to perform this action.',
     [ErrorType.RESOURCE_NOT_FOUND]: 'The requested resource does not exist.',
     [ErrorType.CONFLICT]: 'The request conflicts with existing data.',
     [ErrorType.PAYLOAD_TOO_LARGE]: 'The request body exceeds the allowed size.',

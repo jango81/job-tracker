@@ -195,6 +195,7 @@ describe('Problem details (e2e)', () => {
         type: `${TYPE_BASE_URL}/forbidden`,
         title: 'Forbidden',
         status: 403,
+        detail: 'You are not allowed to perform this action.',
         instance: `${FIXTURE_PATH}/forbidden`,
         requestId: response.headers['x-request-id'],
       });
