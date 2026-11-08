@@ -5,9 +5,7 @@ import request from 'supertest';
 import { SWAGGER_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import { CreateApplicationDto } from './applications/dto/create-application.dto.js';
-import { setupSwagger } from './swagger.js';
 import { authorizeFromTokenResponse, setupSwagger } from './swagger.js';
-
 
 const DOCS_PATH = `/${SWAGGER_PATH}`;
 const DOCS_JSON_PATH = `/${SWAGGER_PATH}-json`;
