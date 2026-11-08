@@ -28,6 +28,7 @@ import { ApplicationsService } from './applications.service.js';
 import { ApplicationResponseDto } from './dto/application-response.dto.js';
 import { CreateApplicationDto } from './dto/create-application.dto.js';
 import { MoveApplicationDto } from './dto/move-application.dto.js';
+import { StatusHistoryResponseDto } from './dto/status-history-response.dto.js';
 import { UpdateApplicationDto } from './dto/update-application.dto.js';
 
 /** Documents the `:id` path parameter of the single-application routes. */
@@ -77,6 +78,25 @@ export class ApplicationsController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<ApplicationResponseDto> {
     return this.applications.findOne(user.userId, id);
+  }
+
+  @Get(':id/history')
+  @ApiOperation({
+    summary: 'Get the status history of an application',
+    description:
+      'Returns every status change of the application, oldest first, as `{ items }`. The first entry ' +
+      'has a null `fromStatus` (the application was created in `toStatus`). The list is not paginated. ' +
+      'A missing id and an application of another user both return 404 application-not-found ' +
+      'with the same body.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiOkResponse({ type: StatusHistoryResponseDto })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  getHistory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StatusHistoryResponseDto> {
+    return this.applications.getHistory(user.userId, id);
   }
 
   @Patch(':id')

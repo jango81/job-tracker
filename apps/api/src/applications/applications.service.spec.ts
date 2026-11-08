@@ -11,6 +11,10 @@ import {
   buildApplication,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
+import {
+  buildStatusHistoryEntry,
+  STATUS_HISTORY_CHANGED_AT,
+} from '../../test/builders/status-history.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
 import { ApplicationsService } from './applications.service.js';
 import { Application } from './entities/application.entity.js';
@@ -18,12 +22,17 @@ import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
+import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /** Position that the fake `BoardOrderService` hands out. */
 const NEXT_POSITION = 4;
 
 /** The smallest valid create body. */
 const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
+
+/** Ids of the history entries in the `getHistory` tests. */
+const FIRST_ENTRY_ID = '11111111-1111-4111-8111-111111111111';
+const SECOND_ENTRY_ID = '22222222-2222-4222-8222-222222222222';
 
 /** An `UPDATE` result that matched one row (the owned application). */
 const ONE_ROW_AFFECTED = { affected: 1, raw: [], generatedMaps: [] };
@@ -35,6 +44,9 @@ describe('ApplicationsService', () => {
   let service: ApplicationsService;
   let findOneBy: ReturnType<typeof vi.fn<Repository<Application>['findOneBy']>>;
   let update: ReturnType<typeof vi.fn<Repository<Application>['update']>>;
+  let findHistory: ReturnType<
+    typeof vi.fn<Repository<StatusHistoryEntry>['find']>
+  >;
   let manager: {
     insert: ReturnType<typeof vi.fn<EntityManager['insert']>>;
     findOneByOrFail: ReturnType<typeof vi.fn>;
@@ -55,6 +67,9 @@ describe('ApplicationsService', () => {
     update = vi
       .fn<Repository<Application>['update']>()
       .mockResolvedValue(ONE_ROW_AFFECTED);
+    findHistory = vi
+      .fn<Repository<StatusHistoryEntry>['find']>()
+      .mockResolvedValue([]);
     manager = {
       insert: vi.fn<EntityManager['insert']>(),
       findOneByOrFail: vi.fn().mockResolvedValue(buildApplication()),
@@ -81,6 +96,7 @@ describe('ApplicationsService', () => {
       providers: [
         ApplicationsService,
         ApplicationMapper,
+        StatusHistoryMapper,
         { provide: DataSource, useValue: { transaction } },
         { provide: UsersService, useValue: { lockForBoardChange } },
         {
@@ -90,6 +106,10 @@ describe('ApplicationsService', () => {
         {
           provide: getRepositoryToken(Application),
           useValue: { findOneBy, update },
+        },
+        {
+          provide: getRepositoryToken(StatusHistoryEntry),
+          useValue: { find: findHistory },
         },
       ],
     }).compile();
@@ -216,6 +236,69 @@ describe('ApplicationsService', () => {
       const find = service.findOne(OTHER_USER_ID, APPLICATION_ID);
 
       await expect(find).rejects.toThrow(ApplicationNotFoundException);
+    });
+  });
+
+  describe('getHistory', () => {
+    it('returns the entries of the application mapped to the public fields', async () => {
+      findHistory.mockResolvedValue([
+        buildStatusHistoryEntry({
+          id: FIRST_ENTRY_ID,
+          fromStatus: null,
+          toStatus: ApplicationStatus.WISHLIST,
+        }),
+        buildStatusHistoryEntry({
+          id: SECOND_ENTRY_ID,
+          fromStatus: ApplicationStatus.WISHLIST,
+          toStatus: ApplicationStatus.APPLIED,
+        }),
+      ]);
+
+      const history = await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(history).toEqual({
+        items: [
+          {
+            id: FIRST_ENTRY_ID,
+            fromStatus: null,
+            toStatus: ApplicationStatus.WISHLIST,
+            changedAt: STATUS_HISTORY_CHANGED_AT,
+          },
+          {
+            id: SECOND_ENTRY_ID,
+            fromStatus: ApplicationStatus.WISHLIST,
+            toStatus: ApplicationStatus.APPLIED,
+            changedAt: STATUS_HISTORY_CHANGED_AT,
+          },
+        ],
+      });
+    });
+
+    it('asks for the entries of the application, oldest first', async () => {
+      await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(findHistory).toHaveBeenCalledWith({
+        where: { applicationId: APPLICATION_ID },
+        order: { changedAt: 'ASC' },
+      });
+    });
+
+    it('checks that the application belongs to the user before reading its history', async () => {
+      await service.getHistory(USER_ID, APPLICATION_ID);
+
+      expect(findOneBy).toHaveBeenCalledWith({
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
+    it('throws ApplicationNotFoundException and reads no history when no application of the user has the id', async () => {
+      findOneBy.mockResolvedValue(null);
+
+      const history = service.getHistory(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(history).rejects.toThrow(ApplicationNotFoundException);
+      expect(findHistory).not.toHaveBeenCalled();
     });
   });
 

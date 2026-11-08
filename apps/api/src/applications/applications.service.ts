@@ -9,12 +9,14 @@ import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
 import type { MoveApplicationDto } from './dto/move-application.dto.js';
+import type { StatusHistoryResponseDto } from './dto/status-history-response.dto.js';
 import type { UpdateApplicationDto } from './dto/update-application.dto.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import type { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
+import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /**
  * Job applications of the authenticated user: the cards of the kanban board. Every
@@ -36,6 +38,9 @@ export class ApplicationsService {
     private readonly users: UsersService,
     private readonly boardOrder: BoardOrderService,
     private readonly mapper: ApplicationMapper,
+    @InjectRepository(StatusHistoryEntry)
+    private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
+    private readonly historyMapper: StatusHistoryMapper,
   ) {}
 
   /**
@@ -216,6 +221,29 @@ export class ApplicationsService {
       position: moved.boardOrder,
     });
     return this.mapper.toResponse(moved);
+  }
+
+  /**
+   * Returns the status history of one application of the user, oldest change first.
+   * The ownership check runs first, so the history of a missing or another user's
+   * application is never queried. The list is not paginated: it grows only with
+   * user-driven column changes of one card.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @returns The history entries in chronological order; the first has no `fromStatus`.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   */
+  async getHistory(
+    userId: string,
+    id: string,
+  ): Promise<StatusHistoryResponseDto> {
+    await this.findOwned(userId, id);
+    const entries = await this.history.find({
+      where: { applicationId: id },
+      order: { changedAt: 'ASC' },
+    });
+    return this.historyMapper.toResponse(entries);
   }
 
   /** Loads an application of the user, or throws when it is missing or not owned. */

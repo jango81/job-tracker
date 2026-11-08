@@ -2,11 +2,11 @@
 
 Last updated: 2026-11-08
 
-How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD and move endpoints, the board order invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
+How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the board order invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, the mapper and both entities; imports `UsersModule` for the board lock and `BoardModule` for the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `UsersModule` for the board lock and `BoardModule` for the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
 - `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardOrderService`; imported by `ApplicationsModule`
@@ -126,13 +126,14 @@ Notes on the rules:
 
 All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`) and require an access token. The `:id` parameter must be a UUID (`ParseUUIDPipe`). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
 
-| Method and path                       | Success                         | Errors                  |
-| ------------------------------------- | ------------------------------- | ----------------------- |
-| `POST /api/v1/applications`           | `201`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
-| `GET /api/v1/applications/:id`        | `200`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
-| `PATCH /api/v1/applications/:id`      | `200`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
-| `PATCH /api/v1/applications/:id/move` | `200`, `ApplicationResponseDto` | 400, 401, 404, 429, 503 |
-| `DELETE /api/v1/applications/:id`     | `204`, empty body               | 400, 401, 404, 429, 503 |
+| Method and path                        | Success                           | Errors                  |
+| -------------------------------------- | --------------------------------- | ----------------------- |
+| `POST /api/v1/applications`            | `201`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
+| `GET /api/v1/applications/:id`         | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
+| `PATCH /api/v1/applications/:id`       | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
+| `PATCH /api/v1/applications/:id/move`  | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
+| `GET /api/v1/applications/:id/history` | `200`, `StatusHistoryResponseDto` | 400, 401, 404, 429, 503 |
+| `DELETE /api/v1/applications/:id`      | `204`, empty body                 | 400, 401, 404, 429, 503 |
 
 `ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `boardOrder`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id.
 
@@ -140,7 +141,7 @@ Error cases:
 
 - **`400 validation-error`**: an invalid body (see [Validation](#validation)) or a `:id` that is not a UUID.
 - **`404 application-not-found`**: the user has no application with this id. A missing application and another user's application give the same body, so the response never reveals whether an id exists.
-- **`404 resource-not-found`**: on `POST`, `DELETE` and `PATCH .../move`, the account was deleted after the access token was issued (the board lock finds no user row). `GET` and a plain `PATCH` return `application-not-found` in that case, because the applications were deleted with the account.
+- **`404 resource-not-found`**: on `POST`, `DELETE` and `PATCH .../move`, the account was deleted after the access token was issued (the board lock finds no user row). `GET` (also the history) and a plain `PATCH` return `application-not-found` in that case, because the applications were deleted with the account.
 - **`401 unauthenticated`**: missing or invalid access token.
 - **`429 rate-limited`**: the default limit of 100 requests per minute per client IP (`DEFAULT_THROTTLE`, see [authentication.md, "Rate limiting"](./authentication.md#rate-limiting)).
 - **`503 service-unavailable`**: the database or Redis is unavailable.
@@ -154,7 +155,7 @@ Error cases:
 3. Inserts the application with that `board_order` (`status` defaults to `wishlist`).
 4. Inserts the first status history entry, `from_status = NULL`, `to_status = status`.
 
-The history endpoint (`GET /api/v1/applications/:id/history`) arrives in phase 7.
+The history is read through [the history endpoint](#history).
 
 ### Read
 
@@ -192,6 +193,35 @@ The request states the target, not a delta, so repeating it gives the same resul
 5. Reloads the application and returns it.
 
 **Lock order:** the board lock is taken before the application is read, and every statement of `moveCard` runs after it, so a move cannot deadlock with a create, delete or other move of the same user.
+
+### History
+
+`GET /api/v1/applications/:id/history` returns the status changes of one application, oldest first:
+
+```json
+{
+  "items": [
+    {
+      "id": "…",
+      "fromStatus": null,
+      "toStatus": "wishlist",
+      "changedAt": "2026-11-07T10:15:30.000Z"
+    },
+    {
+      "id": "…",
+      "fromStatus": "wishlist",
+      "toStatus": "applied",
+      "changedAt": "2026-11-08T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+- **Shape:** `StatusHistoryResponseDto` (`dto/status-history-response.dto.ts`) with `items: StatusHistoryEntryResponseDto[]` (`dto/status-history-entry-response.dto.ts`: `id`, `fromStatus`, `toStatus`, `changedAt`). `StatusHistoryMapper` copies only these fields, so the application id never leaves the server. The `{ items }` wrapper (not a bare array) is deliberate: pagination members can be added later without breaking clients.
+- **`fromStatus` is `null`** only for the first entry, written when the application was created. Every later entry is a column change; a move inside a column and a no-op move write none.
+- **Order:** `ApplicationsService.getHistory` sorts by `changed_at ASC`, served by the `(application_id, changed_at)` index. `changed_at` is the `now()` of the writing transaction, and every write adds at most one entry per transaction, so entries of one application do not share a timestamp and no tiebreaker is needed (a random `id` would not order anything anyway). Two moves of the same application are serialized by the board lock, but `now()` is taken when the transaction starts, so a request that began earlier and waited for the lock could, in theory, get an earlier `changed_at` than the one it follows.
+- **Ownership:** the service loads the application by `id` and `user_id` first (`findOwned`); a missing or foreign application gives `404 application-not-found` with an identical body, and the history query does not run. The history query itself filters by `application_id` only, which is safe because it runs after that check.
+- **Accepted risk, no pagination:** the response is not paginated. An application's history grows only with user-driven column changes, and the default throttle (100 requests per minute per IP) bounds how fast one client can add entries. A per-user cap on history size is in the roadmap's out-of-scope list. Add pagination (cursor on `changed_at`, `id`) inside the `{ items }` wrapper if histories grow.
 
 ### Delete
 
@@ -234,14 +264,15 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 - `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
 - `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end: the response shape, moves inside a column and to another one, clamping, status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases.
+- `apps/api/test/application-history.e2e-spec.ts`: `GET /applications/:id/history` end to end: the strict response shape, the single `fromStatus: null` entry of a new application, chronological entries after cross-column moves, no entry for a same-column move, no entries of other applications or users, ownership (`404` identical to a missing id) and the `400`/`401` cases.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
 - `apps/api/test/database/board-order.e2e-spec.ts`: `BoardOrderService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`): moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of both tables.
-- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts` under `apps/api/src/applications/`; `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
+- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts` and `status-history.mapper.spec.ts` under `apps/api/src/applications/`; `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
 
 ## Related docs
 
 - [errors.md](./errors.md): problem document format; ["Application errors"](./errors.md#application-errors) lists the responses of these endpoints.
 - [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
 - [testing.md](./testing.md): how to run the e2e tests and the helpers they use.
-- [roadmap.md](../../../docs/roadmap.md): phase 7 adds the board, the move endpoint and the history endpoint (the move endpoint is done).
+- [roadmap.md](../../../docs/roadmap.md): phase 7 adds the board, the move endpoint and the history endpoint (the move and history endpoints are done).

@@ -7,6 +7,7 @@ import { ApplicationsService } from './applications.service.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
+import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 
 /**
  * Job applications: the `applications` table (the cards of the kanban board), the
@@ -21,6 +22,6 @@ import { ApplicationMapper } from './mappers/application.mapper.js';
     BoardModule,
   ],
   controllers: [ApplicationsController],
-  providers: [ApplicationsService, ApplicationMapper],
+  providers: [ApplicationsService, ApplicationMapper, StatusHistoryMapper],
 })
 export class ApplicationsModule {}
