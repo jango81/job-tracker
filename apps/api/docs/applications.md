@@ -186,7 +186,13 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 - **Create** appends the card at position `n` of its column (`0` in an empty column). Cards of other users and other columns are not counted.
 - **Delete** moves every card of the same user and column below the removed position up by one, in one multi-row `UPDATE`. The unique constraint is deferrable (`INITIALLY IMMEDIATE`), so PostgreSQL checks it at the end of the statement, not per row, and the shift does not collide with itself.
-- **Shifted cards keep `updated_at`:** `closeGap` sets `updated_at` to its own value, because a card that moved up after another card's removal was not edited.
+- **Move** (`BoardOrderService.moveCard`) takes the final zero-based index of the card in the target column. Only the upper bound is clamped: a position past the end places the card last. Negative and non-integer positions are rejected earlier, by the request DTO. The column size is `nextPosition` (positions are dense, so `MAX + 1` is the size). The clamp is `min(position, size - 1)` inside the same column and `min(position, size)` in another one. All statements run through the caller's transaction `manager`, are scoped by `user_id` and bind every value as a parameter.
+  - **Same position:** same column and the clamped position equals the current one. Nothing is written.
+  - **Inside a column:** one `UPDATE` over the positions between the old and the new one. The moved card takes the new position, every other card in that range shifts by `-1` (card moved down) or `+1` (card moved up). One statement is enough because the unique constraint is checked at its end.
+  - **To another column:** three statements, in this order: (1) shift the target cards at or below the position down by one (skipped when appending); (2) set `status` and `board_order` of the card; (3) `closeGap` in the source column. Step 3 comes after step 2, so the card is no longer counted in the source column.
+  - Alternatives that were rejected: `SET CONSTRAINTS ... DEFERRED` (hides violations until commit), parking the card at `-1` (violates the non-negative `CHECK`) and fractional ranks (need rebalancing).
+  - `moveCard` does not take the board lock and does not write `status_history`; its caller does both, in the same transaction.
+- **`updated_at` rule:** shifted cards keep their `updated_at` (`openGap`, `closeGap` and the shift inside a column set it to its own value), because a card that moved after another card's change was not edited. The moved card gets `updated_at = now()`. A move to the same position changes nothing.
 - The unique constraint is the database's last line of defense; the lock below is what prevents two writers from choosing the same position.
 
 ## Concurrency: the per-user board lock
@@ -206,6 +212,7 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 - `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
+- `apps/api/test/database/board-order.e2e-spec.ts`: `BoardOrderService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`): moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of both tables.
 - Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts` and `application.mapper.spec.ts` under `apps/api/src/applications/`; `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
 

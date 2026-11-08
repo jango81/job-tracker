@@ -54,14 +54,15 @@ The e2e tests never touch development data on the same servers (constants in `ap
 
 Test helpers:
 
-| Helper                                                         | Purpose                                                                                                                                                      |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api/test/builders/user.builder.ts`, `session.builder.ts` | `buildUser`, `buildSession`: `User` and `Session` entities as loaded from the database, with sensible defaults                                               |
-| `apps/api/test/builders/application.builder.ts`                | `buildApplication(overrides)`: an `Application` entity of the default test user, plus ids such as `APPLICATION_ID` and `OTHER_USER_ID`                       |
-| `apps/api/test/utils/auth-cookie.ts`                           | Refresh cookie helpers                                                                                                                                       |
-| `apps/api/test/utils/test-users.ts`                            | `registerUser(app, email)`: registers a user through the real API and returns its access token and id, so e2e tests act as an authenticated client           |
-| `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests |
-| `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                              |
+| Helper                                                         | Purpose                                                                                                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/test/builders/user.builder.ts`, `session.builder.ts` | `buildUser`, `buildSession`: `User` and `Session` entities as loaded from the database, with sensible defaults                                                 |
+| `apps/api/test/builders/application.builder.ts`                | `buildApplication(overrides)`: an `Application` entity of the default test user, plus ids such as `APPLICATION_ID` and `OTHER_USER_ID`                         |
+| `apps/api/test/utils/auth-cookie.ts`                           | Refresh cookie helpers                                                                                                                                         |
+| `apps/api/test/utils/test-users.ts`                            | `registerUser(app, email)`: registers a user through the real API and returns its access token and id, so e2e tests act as an authenticated client             |
+| `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests   |
+| `apps/api/test/utils/seed-applications.ts`                     | `ApplicationSeeder`: inserts board columns directly with explicit `board_order` and a long-ago `updated_at`, and reads a column back as `<company>@<position>` |
+| `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                                |
 
 ### Concurrency tests
 

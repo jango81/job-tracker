@@ -172,7 +172,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 
 ### Tests
 
-- [ ] Integration tests for renumbering: inside one column, between columns, at the edges, out-of-range positions.
+- [x] Integration tests for renumbering: inside one column, between columns, at the edges, out-of-range positions.
 - [ ] Transaction rollback when any step fails.
 - [ ] A history entry is written when the status changes and not written when the card moves inside its column.
 - [ ] E2e test: moving another user's application returns 404.
