@@ -159,6 +159,47 @@ describe('card move transaction (e2e)', () => {
     );
   }
 
+  /**
+   * Makes the request that reaches the board lock second take it first: the first
+   * arrival waits until the second one has been granted the lock, and only then asks
+   * for it, so it queues behind the second one. The first request has the earlier
+   * transaction start time but is applied last.
+   */
+  function lockSecondArrivalFirst(): void {
+    const users = app.get(UsersService);
+    const lockForBoardChange = users.lockForBoardChange.bind(users);
+    let arrivals = 0;
+    let secondHasLock!: () => void;
+    const secondHasLockPromise = new Promise<void>((resolve) => {
+      secondHasLock = resolve;
+    });
+    vi.spyOn(users, 'lockForBoardChange').mockImplementation(
+      async (manager, userId) => {
+        arrivals += 1;
+        if (arrivals === 1) {
+          await secondHasLockPromise;
+          return lockForBoardChange(manager, userId);
+        }
+        const found = await lockForBoardChange(manager, userId);
+        secondHasLock();
+        return found;
+      },
+    );
+  }
+
+  /** The status history of a card of the owner, as the API returns it. */
+  async function historyOf(id: string): Promise<
+    {
+      fromStatus: ApplicationStatus | null;
+      toStatus: ApplicationStatus;
+    }[]
+  > {
+    const response = await request(app.getHttpServer())
+      .get(`${APPLICATIONS_PATH}/${id}/history`)
+      .set('Authorization', `Bearer ${owner.accessToken}`);
+    return response.body.items;
+  }
+
   /** Asserts that the board is exactly as seeded and no history was written. */
   async function expectBoardUnchanged(): Promise<void> {
     expect(await seeder.readColumn(owner.userId, WISHLIST)).toEqual([
@@ -271,6 +312,26 @@ describe('card move transaction (e2e)', () => {
       expect(await storedPositions(WISHLIST)).toEqual([0]);
       expect(await storedPositions(APPLIED)).toEqual([0, 1, 2, 3, 4]);
       expect(await storedHistoryCount()).toBe(3);
+    });
+
+    it('records the history of one card in the order its moves were applied, not the order the transactions started', async () => {
+      const created = await create(WISHLIST);
+      const id = String(created.body.id);
+      lockSecondArrivalFirst();
+
+      const responses = await Promise.all([
+        move(id, APPLIED, 0),
+        move(id, ApplicationStatus.INTERVIEW, 0),
+      ]);
+
+      expect(responses.map((response) => response.status)).toEqual([200, 200]);
+      const history = await historyOf(id);
+      // The creation entry plus one entry per move: both moves changed the status.
+      expect(history).toHaveLength(3);
+      expect(history[0].fromStatus).toBeNull();
+      expect(history.slice(1).map(({ fromStatus }) => fromStatus)).toEqual(
+        history.slice(0, -1).map(({ toStatus }) => toStatus),
+      );
     });
   });
 

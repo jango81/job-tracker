@@ -463,6 +463,31 @@ describe('ApplicationsService', () => {
       ]);
     });
 
+    it('takes the history time from clock_timestamp() instead of the transaction start', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      const [[, entry]] = historyInserts();
+      const changedAt: unknown = Reflect.get(entry, 'changedAt');
+      // TypeORM runs a function value as a raw SQL expression.
+      expect(changedAt).toBeInstanceOf(Function);
+      expect(String(changedAt)).toContain('clock_timestamp()');
+    });
+
+    it('re-reads the moved application scoped by owner', async () => {
+      await service.move(USER_ID, APPLICATION_ID, {
+        status: ApplicationStatus.INTERVIEW,
+        position: 0,
+      });
+
+      expect(manager.findOneByOrFail).toHaveBeenCalledWith(Application, {
+        id: APPLICATION_ID,
+        userId: USER_ID,
+      });
+    });
+
     it('writes no history entry when the card stays in its column', async () => {
       await service.move(USER_ID, APPLICATION_ID, {
         status: ApplicationStatus.APPLIED,

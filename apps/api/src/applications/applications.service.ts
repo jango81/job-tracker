@@ -208,7 +208,7 @@ export class ApplicationsService {
         }
         return {
           fromStatus: application.status,
-          moved: await manager.findOneByOrFail(Application, { id }),
+          moved: await manager.findOneByOrFail(Application, { id, userId }),
         };
       },
     );
@@ -288,7 +288,14 @@ export class ApplicationsService {
     return id;
   }
 
-  /** Writes one status history entry; `fromStatus` is `null` for a new application. */
+  /**
+   * Writes one status history entry; `fromStatus` is `null` for a new application.
+   * `changed_at` is set to `clock_timestamp()` and not left to the column default
+   * `now()`: `now()` is the start of the transaction, taken before the board lock was
+   * granted, so two concurrent moves of one card could get timestamps in the opposite
+   * order of how they were applied. `clock_timestamp()` runs after the lock, so history
+   * sorted by `changed_at` follows the order in which the moves were applied.
+   */
   private async recordStatusChange(
     manager: EntityManager,
     applicationId: string,
@@ -300,6 +307,7 @@ export class ApplicationsService {
       applicationId,
       fromStatus,
       toStatus,
+      changedAt: () => 'clock_timestamp()',
     });
   }
 }
