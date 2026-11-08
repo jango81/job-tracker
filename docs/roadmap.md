@@ -163,7 +163,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
 4. If the status changed, insert a row into `status_history`.
 
-- [ ] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
+- [x] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
 
 ### Status history
 

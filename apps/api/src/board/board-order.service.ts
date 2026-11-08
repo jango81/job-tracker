@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import { Application } from './entities/application.entity.js';
-import type { ApplicationStatus } from './enums/application-status.enum.js';
+import { Application } from '@/applications/entities/application.entity.js';
+import type { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 
 /** Raw row of the next position query. */
 interface NextPositionRow {

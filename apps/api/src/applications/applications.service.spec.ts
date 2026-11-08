@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
+import { BoardOrderService } from '@/board/board-order.service.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import { UsersService } from '@/users/users.service.js';
 import {
@@ -12,7 +13,6 @@ import {
 } from '../../test/builders/application.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
 import { ApplicationsService } from './applications.service.js';
-import { BoardOrderService } from './board-order.service.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import { ApplicationStatus } from './enums/application-status.enum.js';

@@ -6,10 +6,11 @@ How the Job Tracker API stores and changes job applications, the cards of the ka
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the services, the mapper and both entities; imports `UsersModule` for the board lock
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, the mapper and both entities; imports `UsersModule` for the board lock and `BoardModule` for the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update and delete, with the board transactions
-- `apps/api/src/applications/board-order.service.ts` (`BoardOrderService`): positions inside a board column
+- `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardOrderService`; imported by `ApplicationsModule`
+- `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the per-user board lock
 - `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
 - `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
@@ -34,7 +35,7 @@ Entry points:
                                                |        \
                                                |         \--- UsersService.lockForBoardChange --> users (row lock)
                                                |
-                                           BoardOrderService (nextPosition, closeGap)
+                                           BoardOrderService (BoardModule: nextPosition, closeGap)
                                                |
                                            applications, status_history (TypeORM)
 ```
