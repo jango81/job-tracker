@@ -80,5 +80,5 @@ The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests
 ## Related docs
 
 - [authentication.md](./authentication.md): the auth flow covered by `apps/api/test/auth.e2e-spec.ts`, `auth-guard.e2e-spec.ts` and `throttling.e2e-spec.ts`.
-- [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
+- [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts`, `apps/api/test/application-move.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
 - [errors.md](./errors.md#testing): what the e2e tests check about the error format.

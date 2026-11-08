@@ -27,6 +27,7 @@ import { APPLICATIONS_ROUTE } from './applications.constants.js';
 import { ApplicationsService } from './applications.service.js';
 import { ApplicationResponseDto } from './dto/application-response.dto.js';
 import { CreateApplicationDto } from './dto/create-application.dto.js';
+import { MoveApplicationDto } from './dto/move-application.dto.js';
 import { UpdateApplicationDto } from './dto/update-application.dto.js';
 
 /** Documents the `:id` path parameter of the single-application routes. */
@@ -83,8 +84,8 @@ export class ApplicationsController {
     summary: 'Update an application',
     description:
       'Changes only the fields present in the body; `null` clears an optional field. ' +
-      'The status and the board position change only by moving the card, so `status` and ' +
-      '`boardOrder` are rejected. An empty body changes nothing and returns the application.',
+      'The status and the board position change only by moving the card (`PATCH /applications/:id/move`), ' +
+      'so `status` and `boardOrder` are rejected. An empty body changes nothing and returns the application.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
   @ApiOkResponse({ type: ApplicationResponseDto })
@@ -95,6 +96,29 @@ export class ApplicationsController {
     @Body() dto: UpdateApplicationDto,
   ): Promise<ApplicationResponseDto> {
     return this.applications.update(user.userId, id, dto);
+  }
+
+  @Patch(':id/move')
+  @ApiOperation({
+    summary: 'Move an application',
+    description:
+      'Puts the card in the given column at the given final zero-based position, renumbers the ' +
+      'cards of the columns it touches and, when the column changes, records one status history ' +
+      'entry, all in one transaction. A position past the end of the column places the card last; ' +
+      'negative and fractional positions are rejected. The request states the target, not a delta, ' +
+      'so repeating it changes nothing. A missing id and an application of another user both ' +
+      'return 404 application-not-found; 404 resource-not-found is returned when the account was ' +
+      'deleted after the access token was issued.',
+  })
+  @ApiParam(APPLICATION_ID_PARAM)
+  @ApiOkResponse({ type: ApplicationResponseDto })
+  @ApiProblemResponses(400, 401, 404, 429, 503)
+  move(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: MoveApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    return this.applications.move(user.userId, id, dto);
   }
 
   @Delete(':id')

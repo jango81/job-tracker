@@ -8,6 +8,7 @@ import { UsersService } from '@/users/users.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
+import type { MoveApplicationDto } from './dto/move-application.dto.js';
 import type { UpdateApplicationDto } from './dto/update-application.dto.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
@@ -154,6 +155,67 @@ export class ApplicationsService {
       );
     });
     this.logger.log({ msg: 'application deleted', applicationId: id, userId });
+  }
+
+  /**
+   * Moves an application to a column and a position, in one transaction under the
+   * user's board lock. `BoardOrderService.moveCard` renumbers the columns it touches;
+   * a change of column also writes one status history entry. A move inside a column
+   * and a move to the position the card already has write no history, and the latter
+   * writes nothing at all.
+   *
+   * @param userId - The authenticated user.
+   * @param id - Application id.
+   * @param dto - Validated request body: the target column and the final position.
+   * @returns The application after the move.
+   * @throws ApplicationNotFoundException when the user has no application with this id.
+   * @throws ResourceNotFoundException when the user's account no longer exists.
+   */
+  async move(
+    userId: string,
+    id: string,
+    dto: MoveApplicationDto,
+  ): Promise<ApplicationResponseDto> {
+    const { fromStatus, moved } = await this.dataSource.transaction(
+      async (manager) => {
+        await this.lockBoard(manager, userId);
+        const application = await manager.findOneBy(Application, {
+          id,
+          userId,
+        });
+        if (application === null) {
+          throw new ApplicationNotFoundException();
+        }
+        await this.boardOrder.moveCard(
+          manager,
+          userId,
+          application,
+          dto.status,
+          dto.position,
+        );
+        if (dto.status !== application.status) {
+          await this.recordStatusChange(
+            manager,
+            id,
+            application.status,
+            dto.status,
+          );
+        }
+        return {
+          fromStatus: application.status,
+          moved: await manager.findOneByOrFail(Application, { id }),
+        };
+      },
+    );
+    this.logger.log({
+      msg: 'application moved',
+      applicationId: id,
+      userId,
+      fromStatus,
+      toStatus: moved.status,
+      position: moved.boardOrder,
+    });
+    return this.mapper.toResponse(moved);
   }
 
   /** Loads an application of the user, or throws when it is missing or not owned. */
