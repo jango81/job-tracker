@@ -6,6 +6,22 @@ import type { Application } from '../entities/application.entity.js';
 import type { ApplicationChanges } from '../interfaces/application-changes.interface.js';
 import type { NewApplicationValues } from '../interfaces/new-application-values.interface.js';
 
+/**
+ * Plain editable fields of an update body, copied as is. `nextStepAt` is converted
+ * separately because it arrives as a string and is stored as a `Date`. The list must
+ * name every plain editable field: a field missing here is silently ignored on update.
+ */
+const EDITABLE_FIELDS = [
+  'company',
+  'role',
+  'vacancyUrl',
+  'nextStepLabel',
+  'notes',
+] as const satisfies readonly Exclude<
+  keyof ApplicationChanges & keyof UpdateApplicationDto,
+  'nextStepAt'
+>[];
+
 /** Maps between the internal `Application` entity and its DTOs. */
 @Injectable()
 export class ApplicationMapper {
@@ -56,7 +72,8 @@ export class ApplicationMapper {
   /**
    * Turns an update body into column values. Only properties present in the body are
    * included; `null` is kept (it clears the field) and `nextStepAt` becomes a `Date`.
-   * Fields are copied one by one, so nothing outside the editable set can get in.
+   * Only the listed editable fields are copied, so nothing outside the editable set
+   * can get in.
    *
    * @param dto - Validated update body.
    * @returns The values to write; empty when the body changes nothing.
@@ -64,24 +81,15 @@ export class ApplicationMapper {
    */
   toChanges(dto: UpdateApplicationDto): ApplicationChanges {
     const changes: ApplicationChanges = {};
-    if (dto.company !== undefined) {
-      changes.company = dto.company;
-    }
-    if (dto.role !== undefined) {
-      changes.role = dto.role;
-    }
-    if (dto.vacancyUrl !== undefined) {
-      changes.vacancyUrl = dto.vacancyUrl;
+    for (const field of EDITABLE_FIELDS) {
+      const value = dto[field];
+      if (value !== undefined) {
+        Object.assign(changes, { [field]: value });
+      }
     }
     if (dto.nextStepAt !== undefined) {
       changes.nextStepAt =
         dto.nextStepAt === null ? null : this.toNextStepAt(dto.nextStepAt);
-    }
-    if (dto.nextStepLabel !== undefined) {
-      changes.nextStepLabel = dto.nextStepLabel;
-    }
-    if (dto.notes !== undefined) {
-      changes.notes = dto.notes;
     }
     return changes;
   }
