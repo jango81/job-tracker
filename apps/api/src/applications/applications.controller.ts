@@ -103,7 +103,9 @@ export class ApplicationsController {
     summary: 'Delete an application',
     description:
       'Deletes the application and its status history. The cards below it in the same column ' +
-      'move up by one, so positions stay 0..n-1.',
+      'move up by one, so positions stay 0..n-1. A missing id and an application of another ' +
+      'user both return 404 application-not-found; 404 resource-not-found is returned when the ' +
+      'account was deleted after the access token was issued.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
   @ApiNoContentResponse({ description: 'The application was deleted.' })
