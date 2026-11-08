@@ -164,4 +164,51 @@ describe('ApplicationMapper.toChanges', () => {
 
     expect(toChanges).toThrow('not a parseable date-time');
   });
+
+  it.each([
+    ['company', 'Globex'],
+    ['role', 'Staff Engineer'],
+    ['vacancyUrl', 'https://globex.example/jobs/7'],
+    ['nextStepLabel', 'Phone screen'],
+    ['notes', 'Ask about the team size.'],
+  ] as const)('copies %s as is', (field, value) => {
+    const dto = Object.assign(new UpdateApplicationDto(), { [field]: value });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ [field]: value });
+  });
+
+  it.each(['vacancyUrl', 'nextStepLabel', 'notes'] as const)(
+    'keeps a null %s to clear the field',
+    (field) => {
+      const dto = Object.assign(new UpdateApplicationDto(), { [field]: null });
+
+      expect(mapper.toChanges(dto)).toStrictEqual({ [field]: null });
+    },
+  );
+
+  it('returns an empty object for an empty body', () => {
+    const changes = mapper.toChanges(new UpdateApplicationDto());
+
+    expect(changes).toStrictEqual({});
+  });
+
+  it('omits fields that are absent from the body', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), {
+      company: 'Globex',
+    });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ company: 'Globex' });
+  });
+
+  it('never copies properties outside the editable set', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), {
+      company: 'Globex',
+      status: ApplicationStatus.OFFER,
+      boardOrder: 5,
+      userId: USER_ID,
+      id: APPLICATION_ID,
+    });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ company: 'Globex' });
+  });
 });
