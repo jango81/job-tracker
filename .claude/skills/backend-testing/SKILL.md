@@ -91,8 +91,31 @@ These business scenarios carry the most risk; cover them before anything else:
 4. Next step date: overdue and upcoming classification, with a fixed clock and boundary dates (today, yesterday, the edge of the "upcoming" window).
 5. Error paths: not found, forbidden and conflict cases, not only the happy path.
 
+## Changing existing tests
+
+A failing test is a signal, not an obstacle. Never change a test just to make the build green.
+
+Before editing a test that fails, answer one question: did the behavior this test protects change on purpose (a new requirement, a changed API contract, an approved plan)?
+
+- **Yes.** Update the test together with the code in the same commit, and say in the commit body why the expectation changed.
+- **No.** The test is right and the code is wrong. Fix the code.
+- **Not sure.** Stop and ask the user. Do not guess.
+
+Allowed without that question: mechanical updates after a refactor that keeps behavior (renamed method, moved file, new constructor argument), as long as the assertions stay the same. If you have to change an assertion during a pure refactor, the behavior changed after all; go back to the question above.
+
+Forbidden ways to get a green build:
+
+- Editing an expected value to match whatever the code returns now.
+- Removing, loosening or commenting out an assertion (an exact value replaced by `toBeDefined()`, `expect.anything()` or a wider range).
+- Deleting or skipping (`it.skip`, `it.todo`) a failing test, or excluding it in the Vitest config.
+- Mocking or stubbing the very thing the test is meant to verify.
+- Adding retries, longer timeouts or `sleep` to hide a flaky or failing test instead of finding the cause.
+
+Deleting a test is fine only when the behavior it covered was removed on purpose, or when an equal or stricter test replaces it. Report every changed or removed assertion in your summary.
+
 ## Anti-patterns
 
+- Editing, weakening or skipping a failing test to get a green build (see "Changing existing tests").
 - Tests that pass only in a specific order or only after another test created data.
 - `setTimeout` / `sleep` waits, or assertions on `new Date()` and `Math.random()` without control.
 - Asserting on mock call details when a result or state could be asserted instead.
@@ -112,3 +135,4 @@ These business scenarios carry the most risk; cover them before anything else:
 6. Is test data named, built by helpers and free of unexplained magic values?
 7. Do the critical scenarios above have tests, including error paths?
 8. Did I run the suite and report the actual result?
+9. If I changed or removed an existing assertion, did the behavior really change on purpose, and did I say so in the report?
