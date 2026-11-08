@@ -274,11 +274,14 @@ describe('ApplicationsService', () => {
       });
     });
 
-    it('asks for the entries of the application, oldest first', async () => {
+    it('asks for the entries of the application scoped to its owner, oldest first', async () => {
       await service.getHistory(USER_ID, APPLICATION_ID);
 
       expect(findHistory).toHaveBeenCalledWith({
-        where: { applicationId: APPLICATION_ID },
+        where: {
+          applicationId: APPLICATION_ID,
+          application: { userId: USER_ID },
+        },
         order: { changedAt: 'ASC' },
       });
     });

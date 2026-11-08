@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsInt, Min } from 'class-validator';
+import { IsEnum, IsInt, Max, Min } from 'class-validator';
+import { MAX_BOARD_POSITION } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 
 /**
@@ -19,19 +20,22 @@ export class MoveApplicationDto {
   status: ApplicationStatus;
 
   /**
-   * Final zero-based index of the card in the target column, a non-negative integer.
-   * A position past the end of the column is not an error: the service clamps it and
-   * the card goes last.
+   * Final zero-based index of the card in the target column, an integer from 0 to
+   * `MAX_BOARD_POSITION`. A position past the end of the column is not an error: the
+   * service clamps it and the card goes last.
    */
   @ApiProperty({
     type: 'integer',
     minimum: 0,
+    maximum: MAX_BOARD_POSITION,
     example: 0,
     description:
       'Final zero-based index of the card in the target column. A value past the end ' +
-      'of the column places the card last; negative and fractional values are rejected.',
+      'of the column places the card last; negative, fractional and values above ' +
+      `${MAX_BOARD_POSITION} are rejected.`,
   })
   @IsInt()
   @Min(0)
+  @Max(MAX_BOARD_POSITION)
   position: number;
 }

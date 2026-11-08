@@ -4,7 +4,10 @@ import {
   Entity,
   ForeignKey,
   Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
+  type Relation,
 } from 'typeorm';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 import { APPLICATION_STATUS_ENUM_NAME } from './application.constraints.js';
@@ -41,6 +44,16 @@ export class StatusHistoryEntry {
     onDelete: 'CASCADE',
   })
   applicationId: string;
+
+  /**
+   * Read-only handle on the owning application, used only to scope queries by its
+   * `userId` (`where: { application: { userId } }`). It shares the `application_id`
+   * column and creates no constraint of its own: the foreign key above is the only one.
+   * Never loaded or set by the app.
+   */
+  @ManyToOne(() => Application, { createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'application_id' })
+  application?: Relation<Application>;
 
   /** Status before the change; `null` for the entry written on creation. */
   @Column({

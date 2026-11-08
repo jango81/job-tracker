@@ -225,7 +225,8 @@ export class ApplicationsService {
   /**
    * Returns the status history of one application of the user, oldest change first.
    * The ownership check runs first, so the history of a missing or another user's
-   * application is never queried. The list is not paginated: it grows only with
+   * application is never queried; the history query is scoped to the owner as well, so
+   * it cannot return another user's rows even if the first check is ever changed. The list is not paginated: it grows only with
    * user-driven column changes of one card.
    *
    * @param userId - The authenticated user.
@@ -239,7 +240,7 @@ export class ApplicationsService {
   ): Promise<StatusHistoryResponseDto> {
     await this.findOwned(userId, id);
     const entries = await this.history.find({
-      where: { applicationId: id },
+      where: { applicationId: id, application: { userId } },
       order: { changedAt: 'ASC' },
     });
     return this.historyMapper.toResponse(entries);

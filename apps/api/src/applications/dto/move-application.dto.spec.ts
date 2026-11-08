@@ -1,4 +1,5 @@
 import { DtoValidator } from '../../../test/utils/dto-validator.js';
+import { MAX_BOARD_POSITION } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 import { MoveApplicationDto } from './move-application.dto.js';
 
@@ -17,6 +18,21 @@ describe('MoveApplicationDto', () => {
 
   it('accepts position 0', async () => {
     expect(await invalidProperties({ ...VALID_BODY, position: 0 })).toEqual([]);
+  });
+
+  it('accepts the largest position, the maximum of the integer column', async () => {
+    expect(
+      await invalidProperties({ ...VALID_BODY, position: MAX_BOARD_POSITION }),
+    ).toEqual([]);
+  });
+
+  it('rejects a position above the maximum of the integer column', async () => {
+    expect(
+      await invalidProperties({
+        ...VALID_BODY,
+        position: MAX_BOARD_POSITION + 1,
+      }),
+    ).toEqual(['position']);
   });
 
   it.each(Object.values(ApplicationStatus))(
