@@ -60,11 +60,11 @@ it('throws NotFoundException when the application belongs to another user', asyn
 
 ## Golden rules
 
-- **One scenario per test.** One behavior, one reason to fail. A failing test name should tell you what broke. Several `expect` calls are fine when they describe the same outcome (for example, the status and `board_order` of the moved card).
+- **One scenario per test.** One behavior, one reason to fail. A failing test name should tell you what broke. Several `expect` calls are fine when they describe the same outcome (for example, the status and `position` of the moved card).
 - **Clear names.** The name states the behavior, the condition and the expected result, in the spirit of `MethodName_StateUnderTest_ExpectedBehavior`. In Vitest this reads best as a `describe` for the method plus an `it` for the rest:
   ```ts
   describe('ApplicationsService.moveCard', () => {
-    it('recalculates board_order of the target column when a card is dropped between two cards', ...)
+    it('recalculates position of the target column when a card is dropped between two cards', ...)
     it('writes one StatusHistory record when the status changes', ...)
     it('throws NotFoundException when the application belongs to another user', ...)
   });
@@ -85,7 +85,7 @@ it('throws NotFoundException when the application belongs to another user', asyn
 
 These business scenarios carry the most risk; cover them before anything else:
 
-1. Moving a card: status update, `board_order` recalculation and the StatusHistory write happen in a single transaction, and nothing is persisted if one step fails (integration test with a real database).
+1. Moving a card: status update, `position` recalculation and the StatusHistory write happen in a single transaction, and nothing is persisted if one step fails (integration test with a real database).
 2. Ownership: every endpoint rejects access to another user's application (service unit test plus an e2e check of the response).
 3. Validation: invalid DTOs are rejected with the unified error format.
 4. Next step date: overdue and upcoming classification, with a fixed clock and boundary dates (today, yesterday, the edge of the "upcoming" window).

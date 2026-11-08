@@ -273,7 +273,7 @@ describe('CreateApplicationDto', () => {
     expect(await invalidProperties(body)).toEqual(['nextStepAt']);
   });
 
-  it.each(['userId', 'boardOrder', 'id'])(
+  it.each(['userId', 'position', 'id'])(
     'rejects the unknown field %s',
     async (field) => {
       const body = { ...MINIMAL_BODY, [field]: 'x' };

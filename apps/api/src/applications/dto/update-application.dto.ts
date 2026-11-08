@@ -7,7 +7,7 @@ import { CreateApplicationDto } from './create-application.dto.js';
  * `null` clears a nullable field (`vacancyUrl`, `nextStepAt`, `nextStepLabel`,
  * `notes`, which keep their own `@IsOptional()`) and is rejected for `company` and
  * `role` (`skipNullProperties: false`). Unknown fields such as `status` or
- * `boardOrder` are rejected by the global `ValidationPipe` (`forbidNonWhitelisted`).
+ * `position` are rejected by the global `ValidationPipe` (`forbidNonWhitelisted`).
  */
 export class UpdateApplicationDto extends PartialType(
   OmitType(CreateApplicationDto, ['status'] as const),

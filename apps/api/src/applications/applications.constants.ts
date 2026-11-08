@@ -24,7 +24,7 @@ export const APPLICATION_LIMITS = {
 
 /**
  * Largest accepted `position` of a move: the maximum of a PostgreSQL `integer`, the type
- * of the `board_order` column. A larger value would be clamped to the end of the column
+ * of the `position` column. A larger value would be clamped to the end of the column
  * anyway, but the contract states the bound instead of accepting any number.
  */
 export const MAX_BOARD_POSITION = 2_147_483_647;

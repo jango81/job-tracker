@@ -6,7 +6,7 @@ import { ApplicationStatus } from '../enums/application-status.enum.js';
 /**
  * Body of `PATCH /api/v1/applications/:id/move`: the target state of the card, not a
  * delta, so repeating the request gives the same result. Both fields are required;
- * unknown fields such as `userId` or `boardOrder` are rejected by the global
+ * unknown fields such as `userId` or `id` are rejected by the global
  * `ValidationPipe` (`forbidNonWhitelisted`).
  */
 export class MoveApplicationDto {

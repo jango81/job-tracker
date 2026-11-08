@@ -108,7 +108,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
     return rows.map(({ id }) => id);
   }
 
@@ -120,8 +120,8 @@ describe('PATCH /applications/:id/move (e2e)', () => {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
-    return rows.map(({ boardOrder }) => boardOrder);
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
+    return rows.map(({ position }) => position);
   }
 
   /** The status history of one application, oldest first. */
@@ -160,7 +160,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
         role: APPLICATION_ROLE,
         vacancyUrl: null,
         status: ApplicationStatus.APPLIED,
-        boardOrder: 1,
+        position: 1,
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
@@ -183,7 +183,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
         status: ApplicationStatus.WISHLIST,
-        boardOrder: 0,
+        position: 0,
       });
       expect(await storedColumn(owner.userId)).toEqual([third, first, second]);
       expect(await storedHistory(third)).toEqual([
@@ -202,7 +202,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
 
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({
-        boardOrder: 1,
+        position: 1,
         updatedAt: LONG_AGO.toISOString(),
       });
       expect(await storedHistory(second)).toHaveLength(1);
@@ -242,7 +242,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
 
       expect(response.body).toMatchObject({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 1,
+        position: 1,
       });
       expect(await storedColumn(owner.userId)).toEqual([first, last]);
       expect(await storedPositions(owner.userId)).toEqual([0, 1]);
@@ -340,11 +340,6 @@ describe('PATCH /applications/:id/move (e2e)', () => {
       ['a missing position', { status: 'applied' }, 'position'],
       ['a missing status', { position: 0 }, 'status'],
       ['an unknown status', { status: 'archived', position: 0 }, 'status'],
-      [
-        'a boardOrder',
-        { status: 'applied', position: 0, boardOrder: 0 },
-        'boardOrder',
-      ],
     ])(
       'rejects %s with 400 and leaves the card where it was',
       async (_name, body, pointer) => {

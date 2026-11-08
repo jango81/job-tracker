@@ -28,7 +28,7 @@ describe('BoardMapper', () => {
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: NEXT_STEP_LABEL,
         notes: 'Private note',
-        boardOrder: 3,
+        position: 3,
       });
 
       const card = mapper.toCard(application);

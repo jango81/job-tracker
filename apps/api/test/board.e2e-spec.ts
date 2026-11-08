@@ -26,8 +26,8 @@ const NEXT_STEP_LABEL = 'Technical interview';
 const PRIVATE_NOTES = 'Private notes of the owner';
 const VACANCY_URL = 'https://jobs.example.com/backend-developer';
 
-/** Statuses in board order, written out so the test does not reuse the code under test. */
-const BOARD_ORDER = [
+/** Statuses in column order, written out so the test does not reuse the code under test. */
+const COLUMN_ORDER = [
   'wishlist',
   'applied',
   'screening',
@@ -138,12 +138,12 @@ describe('GET /board (e2e)', () => {
     expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
   });
 
-  it('returns six empty columns in board order for a user without applications', async () => {
+  it('returns six empty columns in column order for a user without applications', async () => {
     const response = await getBoard(owner);
 
     expect(response.status).toBe(200);
     expect(response.body).toStrictEqual({
-      columns: BOARD_ORDER.map((status) => ({ status, cards: [] })),
+      columns: COLUMN_ORDER.map((status) => ({ status, cards: [] })),
     });
   });
 
@@ -193,7 +193,7 @@ describe('GET /board (e2e)', () => {
     expect(card.nextStepAt).toMatch(ISO_DATE_PATTERN);
   });
 
-  it('gives a card exactly the public keys and never notes, vacancyUrl, boardOrder or userId', async () => {
+  it('gives a card exactly the public keys and never notes, vacancyUrl, position or userId', async () => {
     await createCard(owner, 'Acme', ApplicationStatus.WISHLIST, {
       notes: PRIVATE_NOTES,
       vacancyUrl: VACANCY_URL,

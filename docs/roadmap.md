@@ -129,14 +129,16 @@ The board comes before recruiter contacts because it is the core of the product.
 | `role`            | text, max 200, not blank                                                              |
 | `vacancy_url`     | text, nullable (optional), max 2048, absolute `http` and `https` only, no credentials |
 | `status`          | enum, see below                                                                       |
-| `board_order`     | int, position inside the status column                                                |
+| `position`        | int, position inside the status column                                                |
 | `next_step_at`    | timestamptz, nullable                                                                 |
 | `next_step_label` | text, nullable, for example "Technical interview"                                     |
 | `notes`           | text, nullable, max 10000                                                             |
 | `created_at`      | timestamptz                                                                           |
 | `updated_at`      | timestamptz                                                                           |
 
-A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE INITIALLY IMMEDIATE`) keeps positions unique per user and column; its index also serves the board query. Details: [apps/api/docs/applications.md](../apps/api/docs/applications.md).
+A deferrable unique constraint on `(user_id, status, position)` (`DEFERRABLE INITIALLY IMMEDIATE`) keeps positions unique per user and column; its index also serves the board query. Details: [apps/api/docs/applications.md](../apps/api/docs/applications.md).
+
+The column was named `board_order` until migration `RenameBoardOrderToPosition1794160257480` renamed it to `position`.
 
 **Statuses** (board columns) are a fixed enum: `wishlist → applied → screening → interview → offer → rejected`. User-defined columns are out of scope for the MVP.
 
@@ -152,18 +154,18 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 
 ### Board
 
-- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`. The contact count is added to the card in phase 8.
+- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `position`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`. The contact count is added to the card in phase 8.
 
 ### Moving a card
 
 `PATCH /api/v1/applications/:id/move` with body `{ status, position }`. Everything runs in **one transaction**:
 
 1. Lock the user's row first (`UsersService.lockForBoardChange`, `FOR NO KEY UPDATE`), following the lock-ordering rule: every board write takes this lock before it reads or changes any application row. Locking application rows is not enough, because an empty target column has no rows to lock.
-2. Remove the card from the source column and close the gap in `board_order` (`BoardOrderService.closeGap` can be reused). Cards shifted by the move keep their `updated_at`, as on delete (a decision to confirm in this phase).
+2. Remove the card from the source column and close the gap in `position` (`BoardPositionService.closeGap` can be reused). Cards shifted by the move keep their `updated_at`, as on delete (a decision to confirm in this phase).
 3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
 4. If the status changed, insert a row into `status_history`.
 
-- [x] Move `BoardOrderService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
+- [x] Move `BoardPositionService` from the `applications` module into the new `board` module when it is created. It serves both creating and moving cards, so `BoardModule` exports it and `ApplicationsModule` imports it.
 
 ### Status history
 
@@ -191,7 +193,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 **Branch:** `docs/readme-mvp`. Workflow 7: `doc-updater`, following the `readme` skill.
 
 - [ ] README: what the project is, stack, quick start (`make up`, with a note that on Windows `make` comes from Git Bash, WSL or `choco install make`), env variables, commands, Swagger link, tests, a short architecture overview.
-- [ ] `docs/`: data model (ER diagram), authentication flow, the `board_order` algorithm.
+- [ ] `docs/`: data model (ER diagram), authentication flow, the `position` algorithm.
 
 ## 10. Dependabot
 

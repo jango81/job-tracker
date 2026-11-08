@@ -36,7 +36,7 @@ Every byte from the client is untrusted: body, query, params and headers.
 - Describe every field with `class-validator` decorators and explicit limits (`@MaxLength` on company, notes and contact fields; `@IsEnum` for status; `@IsISO8601` for the next-step date). Unbounded text invites oversized payloads.
 - Validate ids with `ParseUUIDPipe` (or the id type you use) so malformed ids return 400, not a database error.
 - Set a request body size limit and cap page sizes on list endpoints.
-- Fields the server owns (`userId`, `board_order`, timestamps, status history) must not exist in create/update DTOs. Status and `board_order` change only through the move operation.
+- Fields the server owns (`userId`, `position`, timestamps, status history) must not exist in create/update DTOs. Status and `position` change only through the move operation.
 - Use allowlists, not blocklists: validate against the values you accept.
 
 ### Vacancy links
@@ -66,7 +66,7 @@ if (!application) {
 ```
 
 - Return **404**, not 403, for records that belong to someone else, so the API does not confirm that an id exists.
-- The rule covers more than reads of a single card: list endpoints filter by `userId`; update, delete and move check ownership; related data (contacts, status history, notes) is reached only through an owned application; the move transaction verifies ownership inside the transaction before changing `status` and `board_order`.
+- The rule covers more than reads of a single card: list endpoints filter by `userId`; update, delete and move check ownership; related data (contacts, status history, notes) is reached only through an owned application; the move transaction verifies ownership inside the transaction before changing `status` and `position`.
 - Apply the authentication guard globally and opt out explicitly with a `@Public()` decorator for the few open routes, so a forgotten decorator fails closed.
 - Do not trust a hidden or disabled UI element as access control. The backend decides.
 
@@ -142,7 +142,7 @@ it("returns 404 when moving another user's application", async () => {
   await request(app.getHttpServer())
     .patch(`/api/v1/applications/${otherUsersApplicationId}/move`)
     .set('Authorization', `Bearer ${userAToken}`)
-    .send({ status: 'interview', boardOrder: 0 })
+    .send({ status: 'interview', position: 0 })
     .expect(404);
 });
 

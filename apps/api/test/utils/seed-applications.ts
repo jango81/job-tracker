@@ -8,7 +8,7 @@ import { buildApplication } from '../builders/application.builder.js';
 export const SEEDED_UPDATED_AT = new Date('2026-01-01T00:00:00.000Z');
 
 /**
- * Seeds and reads board columns directly in the database, with explicit `board_order`
+ * Seeds and reads board columns directly in the database, with explicit `position`
  * values, bypassing the application services. Cards are labelled by their company name.
  */
 export class ApplicationSeeder {
@@ -28,13 +28,13 @@ export class ApplicationSeeder {
     status: ApplicationStatus,
     companies: readonly string[],
   ): Promise<Application[]> {
-    const cards = companies.map((company, boardOrder) =>
+    const cards = companies.map((company, position) =>
       buildApplication({
         id: randomUUID(),
         userId,
         status,
         company,
-        boardOrder,
+        position,
         updatedAt: SEEDED_UPDATED_AT,
       }),
     );
@@ -56,9 +56,9 @@ export class ApplicationSeeder {
   ): Promise<string[]> {
     const cards = await this.dataSource.getRepository(Application).find({
       where: { userId, status },
-      order: { boardOrder: 'ASC' },
+      order: { position: 'ASC' },
     });
-    return cards.map((card) => `${card.company}@${card.boardOrder}`);
+    return cards.map((card) => `${card.company}@${card.position}`);
   }
 
   /**

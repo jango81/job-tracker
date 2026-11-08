@@ -8,7 +8,7 @@ import { BoardMapper } from './mappers/board.mapper.js';
 
 /**
  * Reads the kanban board of a user. Moving and creating cards, which change the
- * positions, belong to `ApplicationsService` and `BoardOrderService`.
+ * positions, belong to `ApplicationsService` and `BoardPositionService`.
  */
 @Injectable()
 export class BoardService {
@@ -29,7 +29,7 @@ export class BoardService {
    * a status without cards gets an empty column.
    *
    * @param userId - The authenticated user; only their cards are returned.
-   * @returns Six columns in board order; the cards of a column are sorted by `board_order`.
+   * @returns Six columns in column order; the cards of a column are sorted by `position`.
    */
   async getBoard(userId: string): Promise<BoardResponseDto> {
     const applications = await this.applications.find({
@@ -41,9 +41,9 @@ export class BoardService {
         nextStepAt: true,
         nextStepLabel: true,
         status: true,
-        boardOrder: true,
+        position: true,
       },
-      order: { status: 'ASC', boardOrder: 'ASC' },
+      order: { status: 'ASC', position: 'ASC' },
     });
 
     const columns = Object.values(ApplicationStatus).map((status) =>

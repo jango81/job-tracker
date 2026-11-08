@@ -15,9 +15,9 @@ import {
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 import {
   APPLICATION_STATUS_ENUM_NAME,
-  APPLICATIONS_BOARD_ORDER_CHECK,
-  APPLICATIONS_BOARD_POSITION_UNIQUE_CONSTRAINT,
   APPLICATIONS_COMPANY_CHECK,
+  APPLICATIONS_POSITION_CHECK,
+  APPLICATIONS_POSITION_UNIQUE_CONSTRAINT,
   APPLICATIONS_ROLE_CHECK,
   APPLICATIONS_USER_FOREIGN_KEY,
   APPLICATIONS_VACANCY_URL_CHECK,
@@ -27,17 +27,17 @@ import {
  * A job application of one user: a card on the kanban board. Internal only: never
  * returned from the API. Deleting the user deletes its applications.
  *
- * Positions are unique per user and column (`user_id`, `status`, `board_order`); the
+ * Positions are unique per user and column (`user_id`, `status`, `position`); the
  * constraint is `DEFERRABLE INITIALLY IMMEDIATE`, so a reordering transaction may defer
  * it to commit with `SET CONSTRAINTS ... DEFERRED`.
  */
 @Entity({ name: 'applications' })
 @Unique(
-  APPLICATIONS_BOARD_POSITION_UNIQUE_CONSTRAINT,
-  ['userId', 'status', 'boardOrder'],
+  APPLICATIONS_POSITION_UNIQUE_CONSTRAINT,
+  ['userId', 'status', 'position'],
   { deferrable: 'INITIALLY IMMEDIATE' },
 )
-@Check(APPLICATIONS_BOARD_ORDER_CHECK, `"board_order" >= 0`)
+@Check(APPLICATIONS_POSITION_CHECK, `"position" >= 0`)
 @Check(APPLICATIONS_COMPANY_CHECK, `btrim("company") <> ''`)
 @Check(APPLICATIONS_ROLE_CHECK, `btrim("role") <> ''`)
 @Check(APPLICATIONS_VACANCY_URL_CHECK, `"vacancy_url" ~* '^https?://'`)
@@ -90,8 +90,8 @@ export class Application {
   status: ApplicationStatus;
 
   /** Zero-based position of the card in its column. */
-  @Column({ name: 'board_order', type: 'integer' })
-  boardOrder: number;
+  @Column({ type: 'integer' })
+  position: number;
 
   /** Free-text notes, at most 10000 characters; `null` when empty. */
   @Column({

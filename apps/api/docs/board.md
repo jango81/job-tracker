@@ -6,11 +6,11 @@ How the Job Tracker API returns the kanban board: one endpoint that lists all ca
 
 Entry points:
 
-- `apps/api/src/board/board.module.ts` (`BoardModule`): imports `UsersModule`; registers the controller, `BoardService`, `BoardMapper`, `BoardLockService` and `BoardOrderService`; exports `BoardLockService` and `BoardOrderService`
+- `apps/api/src/board/board.module.ts` (`BoardModule`): imports `UsersModule`; registers the controller, `BoardService`, `BoardMapper`, `BoardLockService` and `BoardPositionService`; exports `BoardLockService` and `BoardPositionService`
 - `apps/api/src/board/board.controller.ts` (`BoardController`): `GET /api/v1/board`
 - `apps/api/src/board/board.service.ts` (`BoardService.getBoard`): the single board query and the grouping into columns
 - `apps/api/src/board/mappers/board.mapper.ts` (`BoardMapper`): copies the public card fields into the DTOs
-- `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a column
+- `apps/api/src/board/board-position.service.ts` (`BoardPositionService`): positions inside a column
 - `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): the per-user board lock that every board write takes first
 - `apps/api/src/board/board.constants.ts`: the route
 
@@ -47,21 +47,21 @@ Entry points:
 ```
 
 - **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`.
-- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `boardOrder`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The contact count is not part of the card yet; it is added in phase 8 (recruiter contacts), see the [roadmap](../../../docs/roadmap.md).
-- **Always six columns.** There is exactly one column per `ApplicationStatus` value, in board order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
+- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `position`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The contact count is not part of the card yet; it is added in phase 8 (recruiter contacts), see the [roadmap](../../../docs/roadmap.md).
+- **Always six columns.** There is exactly one column per `ApplicationStatus` value, in column order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
 - **Errors:** `401 unauthenticated`, `429 rate-limited` and `503 service-unavailable`, as for every protected route (see [errors.md](./errors.md#authentication-errors)). The board of a user without applications, or of a deleted account whose token is still valid, is six empty columns, not an error.
 
 ## Query and ordering
 
-`BoardService.getBoard` runs one `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `board_order` selected (so the large `notes` text is never read), ordered by `status`, then `board_order`. The query count does not grow with the number of cards (no query per card or per column). Two tests guard this: the unit test in `board.service.spec.ts` checks only that the service calls the repository once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (through a spy on `DataSource.logger.logQuery`) for a board of 2 cards and a board of 20 cards and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_board_order` leads with `user_id`, and its btree index serves this query.
+`BoardService.getBoard` runs one `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`. The query count does not grow with the number of cards (no query per card or per column). Two tests guard this: the unit test in `board.service.spec.ts` checks only that the service calls the repository once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (through a spy on `DataSource.logger.logQuery`) for a board of 2 cards and a board of 20 cards and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_position` leads with `user_id`, and its btree index serves this query.
 
-**Ordering guarantee:** cards in a column are sorted by `board_order` ascending. Positions are dense (0..n-1) per user and column (see [applications.md, "Board order invariant"](./applications.md#board-order-invariant)), so after a create, move or delete the next `GET /board` shows exactly the new order.
+**Ordering guarantee:** cards in a column are sorted by `position` ascending. Positions are dense (0..n-1) per user and column (see [applications.md, "Position invariant"](./applications.md#position-invariant)), so after a create, move or delete the next `GET /board` shows exactly the new order.
 
 ## Module split
 
-- `BoardModule` owns reading the board (`BoardService`), the per-user board lock (`BoardLockService`) and every mutation of `board_order` (`BoardOrderService`: `nextPosition`, `moveCard`, `closeGap`). No other code writes `board_order`.
+- `BoardModule` owns reading the board (`BoardService`), the per-user board lock (`BoardLockService`) and every mutation of `position` (`BoardPositionService`: `nextPosition`, `moveCard`, `closeGap`). No other code writes `position`.
 - `BoardLockService.lock(manager, userId)` calls `UsersService.lockForBoardChange`, the `FOR NO KEY UPDATE` query on the `users` row, which stays in `UsersModule` because that module owns the `users` table. It throws `ResourceNotFoundException` when the user no longer exists. See [applications.md, "Concurrency"](./applications.md#concurrency-the-per-user-board-lock).
-- `ApplicationsModule` imports `BoardModule` and, inside its own transactions (create, move, delete), first calls `BoardLockService.lock` and then `BoardOrderService`. `BoardModule` imports `UsersModule` but not `ApplicationsModule`, and `UsersModule` does not import `BoardModule`, so there is no import cycle; `BoardModule` reads the `Application` entity through `TypeOrmModule.forFeature([Application])`.
+- `ApplicationsModule` imports `BoardModule` and, inside its own transactions (create, move, delete), first calls `BoardLockService.lock` and then `BoardPositionService`. `BoardModule` imports `UsersModule` but not `ApplicationsModule`, and `UsersModule` does not import `BoardModule`, so there is no import cycle; `BoardModule` reads the `Application` entity through `TypeOrmModule.forFeature([Application])`.
 - Moving a card and reading its history stay on `/api/v1/applications/:id/move` and `/api/v1/applications/:id/history`.
 
 ## Accepted risk: the board is not paginated
@@ -70,12 +70,12 @@ The board is the one list endpoint that returns every row of the user in a singl
 
 ## Tests
 
-- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, `board_order` order after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `boardOrder` or `userId`) and isolation between two users, and the query count for 2 versus 20 cards.
+- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, card order (`position`) after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `position` or `userId`) and isolation between two users, and the query count for 2 versus 20 cards.
 - Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one repository call regardless of the number of cards, the query scoped by user id and without `notes`) and `mappers/board.mapper.spec.ts` (only the public fields).
 
 ## Related docs
 
-- [applications.md](./applications.md): the data model, move and history endpoints and the board order invariant.
+- [applications.md](./applications.md): the data model, move and history endpoints and the position invariant.
 - [errors.md](./errors.md): problem document format.
 - [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
 - [testing.md](./testing.md): how to run the tests.

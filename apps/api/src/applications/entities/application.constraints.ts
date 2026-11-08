@@ -1,17 +1,17 @@
 /**
- * Unique constraint on `(user_id, status, board_order)`: no two cards of one user share
+ * Unique constraint on `(user_id, status, position)`: no two cards of one user share
  * a position in a column. Deferrable, so a transaction that reorders a column can defer
  * it to commit; its btree index also serves the board query.
  */
-export const APPLICATIONS_BOARD_POSITION_UNIQUE_CONSTRAINT =
-  'UQ_applications_user_status_board_order';
+export const APPLICATIONS_POSITION_UNIQUE_CONSTRAINT =
+  'UQ_applications_user_status_position';
 
 /** Foreign key from `applications.user_id` to `users.id`, cascading on delete. */
 export const APPLICATIONS_USER_FOREIGN_KEY = 'FK_applications_user_id';
 
-/** Check that `applications.board_order` is not negative. */
-export const APPLICATIONS_BOARD_ORDER_CHECK =
-  'CHK_applications_board_order_non_negative';
+/** Check that `applications.position` is not negative. */
+export const APPLICATIONS_POSITION_CHECK =
+  'CHK_applications_position_non_negative';
 
 /** Check that `applications.company` is not blank. */
 export const APPLICATIONS_COMPANY_CHECK = 'CHK_applications_company_not_blank';

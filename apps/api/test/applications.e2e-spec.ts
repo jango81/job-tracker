@@ -132,12 +132,12 @@ describe('applications endpoints (e2e)', () => {
   async function storedColumn(
     userId: string,
     status = ApplicationStatus.WISHLIST,
-  ): Promise<{ id: string; boardOrder: number }[]> {
+  ): Promise<{ id: string; position: number }[]> {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
-    return rows.map(({ id, boardOrder }) => ({ id, boardOrder }));
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
+    return rows.map(({ id, position }) => ({ id, position }));
   }
 
   /** Creates an application through the API and returns its id. */
@@ -186,7 +186,7 @@ describe('applications endpoints (e2e)', () => {
         role: APPLICATION_ROLE,
         vacancyUrl: APPLICATION_VACANCY_URL,
         status: ApplicationStatus.WISHLIST,
-        boardOrder: 0,
+        position: 0,
         nextStepAt: '2026-11-20T13:00:00.000Z',
         nextStepLabel: 'Technical interview',
         notes: 'Referred by a former colleague.',
@@ -223,7 +223,7 @@ describe('applications endpoints (e2e)', () => {
 
       const response = await create(owner, MINIMAL_BODY);
 
-      expect(response.body.boardOrder).toBe(1);
+      expect(response.body.position).toBe(1);
     });
 
     it('starts another column at position 0', async () => {
@@ -236,7 +236,7 @@ describe('applications endpoints (e2e)', () => {
 
       expect(response.body).toMatchObject({
         status: ApplicationStatus.APPLIED,
-        boardOrder: 0,
+        position: 0,
       });
     });
 
@@ -246,7 +246,7 @@ describe('applications endpoints (e2e)', () => {
 
       const response = await create(owner, MINIMAL_BODY);
 
-      expect(response.body.boardOrder).toBe(0);
+      expect(response.body.position).toBe(0);
     });
 
     it('writes the first status history entry from null to the status', async () => {
@@ -290,12 +290,12 @@ describe('applications endpoints (e2e)', () => {
       expect(JSON.stringify(response.body)).not.toContain(SMUGGLED_USER_ID);
     });
 
-    it('rejects a boardOrder in the body with 400', async () => {
-      const response = await create(owner, { ...MINIMAL_BODY, boardOrder: 0 });
+    it('rejects a position in the body with 400', async () => {
+      const response = await create(owner, { ...MINIMAL_BODY, position: 0 });
 
       expect(response.status).toBe(400);
       expect(response.body.errors).toEqual([
-        expect.objectContaining({ pointer: '#/boardOrder' }),
+        expect.objectContaining({ pointer: '#/position' }),
       ]);
     });
 
@@ -352,7 +352,7 @@ describe('applications endpoints (e2e)', () => {
       ]);
       expect(
         responses
-          .map((response) => Number(response.body.boardOrder))
+          .map((response) => Number(response.body.position))
           .toSorted((a, b) => a - b),
       ).toEqual([0, 1, 2, 3, 4]);
     });
@@ -424,7 +424,7 @@ describe('applications endpoints (e2e)', () => {
         nextStepAt: '2026-12-01T09:30:00.000Z',
         notes: 'First call went well.',
         status: ApplicationStatus.WISHLIST,
-        boardOrder: 0,
+        position: 0,
       });
     });
 
@@ -480,7 +480,7 @@ describe('applications endpoints (e2e)', () => {
     it.each([
       ['company', { company: null }],
       ['status', { status: ApplicationStatus.OFFER }],
-      ['boardOrder', { boardOrder: 3 }],
+      ['position', { position: 3 }],
     ])('rejects %s in the body with 400', async (field, body) => {
       const id = await createdId(owner);
 
@@ -504,7 +504,7 @@ describe('applications endpoints (e2e)', () => {
       expect(response.body.errors).toEqual([
         expect.objectContaining({ pointer: '#/userId' }),
       ]);
-      expect(await storedColumn(owner.userId)).toEqual([{ id, boardOrder: 0 }]);
+      expect(await storedColumn(owner.userId)).toEqual([{ id, position: 0 }]);
       expect(await storedColumn(other.userId)).toEqual([]);
     });
 
@@ -559,8 +559,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, middle);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: first, boardOrder: 0 },
-        { id: last, boardOrder: 1 },
+        { id: first, position: 0 },
+        { id: last, position: 1 },
       ]);
     });
 
@@ -570,8 +570,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, last);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: first, boardOrder: 0 },
-        { id: middle, boardOrder: 1 },
+        { id: first, position: 0 },
+        { id: middle, position: 1 },
       ]);
     });
 
@@ -581,8 +581,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, first);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: middle, boardOrder: 0 },
-        { id: last, boardOrder: 1 },
+        { id: middle, position: 0 },
+        { id: last, position: 1 },
       ]);
     });
 
@@ -604,12 +604,12 @@ describe('applications endpoints (e2e)', () => {
       expect(
         await storedColumn(owner.userId, ApplicationStatus.APPLIED),
       ).toEqual([
-        { id: appliedColumn[0], boardOrder: 0 },
-        { id: appliedColumn[1], boardOrder: 1 },
+        { id: appliedColumn[0], position: 0 },
+        { id: appliedColumn[1], position: 1 },
       ]);
       expect(await storedColumn(other.userId)).toEqual([
-        { id: othersColumn[0], boardOrder: 0 },
-        { id: othersColumn[1], boardOrder: 1 },
+        { id: othersColumn[0], position: 0 },
+        { id: othersColumn[1], position: 1 },
       ]);
     });
 
@@ -626,7 +626,7 @@ describe('applications endpoints (e2e)', () => {
 
       const moved = await get(owner, second);
       expect(moved.body).toMatchObject({
-        boardOrder: 0,
+        position: 0,
         updatedAt: LONG_AGO.toISOString(),
       });
     });
@@ -652,7 +652,7 @@ describe('applications endpoints (e2e)', () => {
       expect(response.status).toBe(404);
       expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
       expect(await storedColumn(other.userId)).toEqual([
-        { id: foreignId, boardOrder: 0 },
+        { id: foreignId, position: 0 },
       ]);
     });
 
@@ -695,7 +695,7 @@ describe('applications endpoints (e2e)', () => {
 
       expect([created.status, deleted.status]).toEqual([201, 204]);
       expect(
-        (await storedColumn(owner.userId)).map((card) => card.boardOrder),
+        (await storedColumn(owner.userId)).map((card) => card.position),
       ).toEqual([0, 1, 2]);
     });
   });

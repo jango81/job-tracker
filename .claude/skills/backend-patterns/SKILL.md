@@ -26,16 +26,16 @@ Related skills: `security-checklist` (the rules for auth, validation and rate li
 **Resources and verbs.** Model nouns, not actions: `/api/v1/applications`, `/api/v1/applications/:id`. Use `GET` to read, `POST` to create, `PATCH` to partially update, `DELETE` to remove. A state change with its own rules gets a dedicated sub-resource instead of a generic update, because it has side effects that a plain field update must not trigger:
 
 ```
-PATCH /api/v1/applications/:id/move   { "status": "interview", "boardOrder": 2 }
+PATCH /api/v1/applications/:id/move   { "status": "interview", "position": 2 }
 ```
 
-`status` and `board_order` change only here (see section 2, transactions). The plain `PATCH /applications/:id` DTO does not contain them.
+`status` and `position` change only here (see section 2, transactions). The plain `PATCH /applications/:id` DTO does not contain them.
 
 **Versioning.** Put the version in the path (`/api/v1`) from the first endpoint with Nest's `app.enableVersioning` or a global prefix. Adding it later breaks every client.
 
 **DTOs in, DTOs out.** Never accept or return TypeORM entities directly. Request DTOs are validated (`class-validator`, see `security-checklist` section 2); response DTOs choose exactly which fields leave the server, so adding a column or relation never leaks it by accident. Separate `CreateApplicationDto`, `UpdateApplicationDto` (use `PartialType` from `@nestjs/swagger`) and `ApplicationResponseDto`.
 
-**Status codes.** `200` read/update, `201` create (with the created resource), `204` delete with no body, `400` validation, `401` unauthenticated, `404` missing or not owned, `409` conflict (for example a stale `board_order`), `422` only if you distinguish semantic errors, `429` throttled. Do not return `200` with an error body.
+**Status codes.** `200` read/update, `201` create (with the created resource), `204` delete with no body, `400` validation, `401` unauthenticated, `404` missing or not owned, `409` conflict (for example a stale `position`), `422` only if you distinguish semantic errors, `429` throttled. Do not return `200` with an error body.
 
 **One error format: RFC 9457 Problem Details.** A global exception filter returns an `application/problem+json` document (`type`, `title`, `status`, `detail`, `instance`) for every failure, so the frontend writes one error handler and branches on `type`. Services throw exceptions; they never build error bodies. The full spec, the problem type catalog and the Nest implementation are in `apps/api/docs/errors.md`. Read it before adding or changing any error response.
 
@@ -46,7 +46,7 @@ PATCH /api/v1/applications/:id/move   { "status": "interview", "boardOrder": 2 }
 - Use cursor (keyset) pagination only for large, append-heavy feeds such as status history or a future activity log, where offset gets slow and unstable.
 - Sort and filter fields come from an allowlist (`security-checklist` section 4).
 
-**Idempotency and safe retries.** `GET`, `PUT` and `DELETE` are idempotent by definition; make `move` idempotent too by sending the target state (`status`, `boardOrder`), not a delta ("move down by one"). Repeating the request then gives the same result, which matters because the optimistic UI may retry. For a `POST` that must not duplicate (imports, payments-like actions), accept an `Idempotency-Key` header and store the key with the result.
+**Idempotency and safe retries.** `GET`, `PUT` and `DELETE` are idempotent by definition; make `move` idempotent too by sending the target state (`status`, `position`), not a delta ("move down by one"). Repeating the request then gives the same result, which matters because the optimistic UI may retry. For a `POST` that must not duplicate (imports, payments-like actions), accept an `Idempotency-Key` header and store the key with the result.
 
 **OpenAPI is the contract.** Annotate controllers and DTOs (`@ApiTags`, `@ApiOperation`, `@ApiProperty`, `@ApiResponse`, `@ApiBearerAuth`) so the generated spec matches reality. Prefer the `@nestjs/swagger` CLI plugin to avoid hand-writing every `@ApiProperty`. Document error responses too. The frontend can generate its types from the spec instead of duplicating them.
 
@@ -82,7 +82,7 @@ const apps = await this.repo
   .createQueryBuilder('app')
   .leftJoinAndSelect('app.contacts', 'contact')
   .where('app.userId = :userId', { userId })
-  .orderBy('app.boardOrder', 'ASC')
+  .orderBy('app.position', 'ASC')
   .getMany();
 
 // 3. When a JOIN would multiply rows (several one-to-many relations), batch with IN
@@ -104,7 +104,7 @@ Test the guarantee by asserting a bounded query count (for example with a query-
 
 ### Transactions
 
-Use a transaction whenever several writes must succeed or fail together. Moving a card is the project's key case: update `status`, recalculate `board_order` for affected cards, and insert into `StatusHistory` atomically, so a failure never leaves a card in a new column with no history entry.
+Use a transaction whenever several writes must succeed or fail together. Moving a card is the project's key case: update `status`, recalculate `position` for affected cards, and insert into `StatusHistory` atomically, so a failure never leaves a card in a new column with no history entry.
 
 ```typescript
 async move(userId: string, id: string, dto: MoveApplicationDto) {
@@ -116,9 +116,9 @@ async move(userId: string, id: string, dto: MoveApplicationDto) {
     if (!application) throw new NotFoundException('Application not found');
 
     const previousStatus = application.status;
-    // …recalculate board_order for the source and target columns with `manager`…
+    // …recalculate position for the source and target columns with `manager`…
     application.status = dto.status;
-    application.boardOrder = dto.boardOrder;
+    application.position = dto.position;
     await manager.save(application);
     await manager.insert(StatusHistory, { applicationId: id, from: previousStatus, to: dto.status });
     return application;
@@ -129,13 +129,13 @@ async move(userId: string, id: string, dto: MoveApplicationDto) {
 - Do all work through the transaction's `manager`. A call through an injected repository inside the callback runs outside the transaction.
 - Keep transactions short: no HTTP calls, no queue publishing, no waiting on slow work inside. Do that after commit.
 - Verify ownership inside the transaction (the `where: { id, userId }` above), as in `security-checklist` section 3.
-- Concurrency: two simultaneous moves in the same column can corrupt `board_order`. A `pessimistic_write` lock on the affected rows serializes them. Use optimistic locking (`@VersionColumn`) for user-edited records such as notes, to detect lost updates, and return `409` on conflict.
-- For `board_order`, rewriting the order of one column's cards in a single `UPDATE` is simple and correct at this scale. Fractional ordering (a float or string rank between neighbors) avoids rewrites but needs periodic rebalancing; do not adopt it before it is needed.
+- Concurrency: two simultaneous moves in the same column can corrupt `position`. A `pessimistic_write` lock on the affected rows serializes them. Use optimistic locking (`@VersionColumn`) for user-edited records such as notes, to detect lost updates, and return `409` on conflict.
+- For `position`, rewriting the order of one column's cards in a single `UPDATE` is simple and correct at this scale. Fractional ordering (a float or string rank between neighbors) avoids rewrites but needs periodic rebalancing; do not adopt it before it is needed.
 
 ### Schema, indexes and constraints
 
 - Let the database enforce invariants: `NOT NULL`, foreign keys with an explicit `ON DELETE` (deleting an application removes its contacts and history), `UNIQUE` where duplicates are bugs, and `CHECK` or a native enum for `status`.
-- Index what you filter and sort by. The hot query is "this user's applications, by status and order": a composite index `(user_id, status, board_order)` serves the board; add `(user_id, next_step_date)` for the overdue/upcoming view. Index foreign keys used in joins (`application_id` on contacts and history). Order composite columns equality-first, then range or sort.
+- Index what you filter and sort by. The hot query is "this user's applications, by status and order": a composite index `(user_id, status, position)` serves the board; add `(user_id, next_step_date)` for the overdue/upcoming view. Index foreign keys used in joins (`application_id` on contacts and history). Order composite columns equality-first, then range or sort.
 - Do not index speculatively: each index slows writes. Confirm with `EXPLAIN (ANALYZE, BUFFERS)` on realistic data that the planner uses it.
 - Use `timestamptz` for dates and times, UUID or bigint primary keys consistently, and snake_case column names with a naming strategy so entities stay camelCase.
 - `next_step_date`: if it is a date without a time, use `date`; compare overdue/upcoming in one place (a service or SQL expression) so the board and any reminder job agree.

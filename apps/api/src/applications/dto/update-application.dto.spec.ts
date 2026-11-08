@@ -70,7 +70,7 @@ describe('UpdateApplicationDto', () => {
 
   it.each([
     ['status', ApplicationStatus.OFFER],
-    ['boardOrder', 0],
+    ['position', 0],
     ['userId', '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c'],
     ['id', '5d1f3c2a-8b4e-4a6f-9c7d-2e3f4a5b6c7d'],
   ])('rejects the field %s', async (field, value) => {

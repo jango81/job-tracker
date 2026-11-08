@@ -74,12 +74,9 @@ describe('MoveApplicationDto', () => {
     },
   );
 
-  it.each(['userId', 'boardOrder', 'id'])(
-    'rejects the unknown field %s',
-    async (field) => {
-      const body = { ...VALID_BODY, [field]: 'x' };
+  it.each(['userId', 'id'])('rejects the unknown field %s', async (field) => {
+    const body = { ...VALID_BODY, [field]: 'x' };
 
-      expect(await invalidProperties(body)).toEqual([field]);
-    },
-  );
+    expect(await invalidProperties(body)).toEqual([field]);
+  });
 });
