@@ -121,22 +121,22 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### `applications` table
 
-| Column            | Type / rule                                       |
-| ----------------- | ------------------------------------------------- |
-| `id`              | uuid                                              |
-| `user_id`         | FK to `users`, `ON DELETE CASCADE`                |
-| `company`         | text, max 200                                     |
-| `role`            | text, max 200                                     |
-| `vacancy_url`     | text, max 2048, `http` and `https` only           |
-| `status`          | enum, see below                                   |
-| `board_order`     | int, position inside the status column            |
-| `next_step_at`    | timestamptz, nullable                             |
-| `next_step_label` | text, nullable, for example "Technical interview" |
-| `notes`           | text, nullable, length limit                      |
-| `created_at`      | timestamptz                                       |
-| `updated_at`      | timestamptz                                       |
+| Column            | Type / rule                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `id`              | uuid                                                                                  |
+| `user_id`         | FK to `users`, `ON DELETE CASCADE`                                                    |
+| `company`         | text, max 200, not blank                                                              |
+| `role`            | text, max 200, not blank                                                              |
+| `vacancy_url`     | text, nullable (optional), max 2048, absolute `http` and `https` only, no credentials |
+| `status`          | enum, see below                                                                       |
+| `board_order`     | int, position inside the status column                                                |
+| `next_step_at`    | timestamptz, nullable                                                                 |
+| `next_step_label` | text, nullable, for example "Technical interview"                                     |
+| `notes`           | text, nullable, max 10000                                                             |
+| `created_at`      | timestamptz                                                                           |
+| `updated_at`      | timestamptz                                                                           |
 
-Index on `(user_id, status, board_order)`.
+A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE INITIALLY IMMEDIATE`) keeps positions unique per user and column; its index also serves the board query. Details: [apps/api/docs/applications.md](../apps/api/docs/applications.md).
 
 **Statuses** (board columns) are a fixed enum: `wishlist → applied → screening → interview → offer → rejected`. User-defined columns are out of scope for the MVP.
 
@@ -158,8 +158,8 @@ Index on `(user_id, status, board_order)`.
 
 `PATCH /api/v1/applications/:id/move` with body `{ status, position }`. Everything runs in **one transaction**:
 
-1. Lock the rows of the affected columns of this user with `SELECT ... FOR UPDATE`.
-2. Remove the card from the source column and close the gap in `board_order`.
+1. Lock the user's row first (`UsersService.lockForBoardChange`, `FOR NO KEY UPDATE`), following the lock-ordering rule: every board write takes this lock before it reads or changes any application row. Locking application rows is not enough, because an empty target column has no rows to lock.
+2. Remove the card from the source column and close the gap in `board_order` (`BoardOrderService.closeGap` can be reused). Cards shifted by the move keep their `updated_at`, as on delete (a decision to confirm in this phase).
 3. Insert it into the target column at `position` (clamped to the valid range) and renumber.
 4. If the status changed, insert a row into `status_history`.
 
@@ -209,5 +209,7 @@ Index on `(user_id, status, board_order)`.
 - A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
 - Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
 - **Reminder:** when refresh token reuse detection or expired-session cleanup is implemented, first move session persistence (creating, rotating and deleting `sessions` rows) out of `AuthService` into a `SessionsService`, so `AuthService` only orchestrates. It already has 9 dependencies.
+- A per-user cap on the number of applications, and per-user (instead of per-IP) throttling on authenticated write routes.
+- Database timeouts: `lock_timeout`, `statement_timeout` and pool connection timeouts, with SQLSTATE `55P03` (lock not available) mapped to a retryable problem. Not part of the MVP phases, but planned as its own `fix/` or `chore/` branch rather than left out.
 - License inventory: `pause@0.0.1`, a transitive dependency of `passport`, declares no license.
 - Deployment, AI vacancy matching, interview prep.
