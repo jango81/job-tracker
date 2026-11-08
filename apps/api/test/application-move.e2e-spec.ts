@@ -108,7 +108,7 @@ describe('PATCH /applications/:id/move (e2e)', () => {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
     return rows.map(({ id }) => id);
   }
 
@@ -120,8 +120,8 @@ describe('PATCH /applications/:id/move (e2e)', () => {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
-    return rows.map(({ boardOrder }) => boardOrder);
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
+    return rows.map(({ position }) => position);
   }
 
   /** The status history of one application, oldest first. */

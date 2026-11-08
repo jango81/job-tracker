@@ -70,17 +70,17 @@ describe('BoardService.getBoard', () => {
       buildApplication({
         id: 'top',
         status: ApplicationStatus.APPLIED,
-        boardOrder: 0,
+        position: 0,
       }),
       buildApplication({
         id: 'middle',
         status: ApplicationStatus.APPLIED,
-        boardOrder: 1,
+        position: 1,
       }),
       buildApplication({
         id: 'bottom',
         status: ApplicationStatus.APPLIED,
-        boardOrder: 2,
+        position: 2,
       }),
     ]);
 
@@ -137,7 +137,7 @@ describe('BoardService.getBoard', () => {
       nextStepAt: true,
       nextStepLabel: true,
       status: true,
-      boardOrder: true,
+      position: true,
     });
   });
 
@@ -149,7 +149,7 @@ describe('BoardService.getBoard', () => {
       buildApplication({
         id: `card-${index}`,
         status: Object.values(ApplicationStatus)[index % 6],
-        boardOrder: Math.floor(index / 6),
+        position: Math.floor(index / 6),
       }),
     );
     find.mockResolvedValue(cards);

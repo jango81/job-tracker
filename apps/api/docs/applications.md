@@ -20,7 +20,7 @@ Entry points:
 
 ## Overview
 
-- An **application** belongs to exactly one user and sits in one board column (`status`) at one position (`board_order`).
+- An **application** belongs to exactly one user and sits in one board column (`status`) at one position (`position`).
 - Every query is scoped by the user id from the access token (`@CurrentUser()`), never by a user id from the request. A missing application and another user's application return the same `404 application-not-found`.
 - Board writes (create, delete and move) run in one transaction that first locks the user's row, so positions stay dense (0..n-1) per user and column.
 - Creating an application also writes its first status history entry in the same transaction.
@@ -47,7 +47,7 @@ Entry points:
 
 ### `applications`
 
-Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`), migration `apps/api/src/database/migrations/1794091937981-CreateApplications.ts`. Internal only: the API returns `ApplicationResponseDto`, never the entity.
+Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`), migration `apps/api/src/database/migrations/1794091937981-CreateApplications.ts`; `1794160257480-RenameBoardOrderToPosition.ts` renamed the `board_order` column and its two constraints to `position`. Internal only: the API returns `ApplicationResponseDto`, never the entity.
 
 | Column            | Type                                               | Notes                                                                    |
 | ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -57,7 +57,7 @@ Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`
 | `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
 | `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)              |
 | `status`          | `application_status`, not null, default `wishlist` | The board column                                                         |
-| `board_order`     | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                |
+| `position`        | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                |
 | `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                     |
 | `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                               |
 | `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                 |
@@ -66,14 +66,14 @@ Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`
 
 Constraints (names in `entities/application.constraints.ts`):
 
-| Name                                        | Rule                                                                                                                                                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UQ_applications_user_status_board_order`   | `UNIQUE (user_id, status, board_order) DEFERRABLE INITIALLY IMMEDIATE`: no two cards of one user share a position in a column. Its btree index also serves the board query and the cascade from `users` |
-| `CHK_applications_board_order_non_negative` | `board_order >= 0`                                                                                                                                                                                      |
-| `CHK_applications_company_not_blank`        | `btrim(company) <> ''`                                                                                                                                                                                  |
-| `CHK_applications_role_not_blank`           | `btrim(role) <> ''`                                                                                                                                                                                     |
-| `CHK_applications_vacancy_url_http`         | `vacancy_url ~* '^https?://'` (a `NULL` link passes)                                                                                                                                                    |
-| `FK_applications_user_id`                   | `user_id` references `users(id)` `ON DELETE CASCADE`                                                                                                                                                    |
+| Name                                     | Rule                                                                                                                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UQ_applications_user_status_position`   | `UNIQUE (user_id, status, position) DEFERRABLE INITIALLY IMMEDIATE`: no two cards of one user share a position in a column. Its btree index also serves the board query and the cascade from `users` |
+| `CHK_applications_position_non_negative` | `position >= 0`                                                                                                                                                                                      |
+| `CHK_applications_company_not_blank`     | `btrim(company) <> ''`                                                                                                                                                                               |
+| `CHK_applications_role_not_blank`        | `btrim(role) <> ''`                                                                                                                                                                                  |
+| `CHK_applications_vacancy_url_http`      | `vacancy_url ~* '^https?://'` (a `NULL` link passes)                                                                                                                                                 |
+| `FK_applications_user_id`                | `user_id` references `users(id)` `ON DELETE CASCADE`                                                                                                                                                 |
 
 There is no separate index on `user_id`: the unique constraint leads with it.
 
@@ -154,8 +154,8 @@ Error cases:
 `POST /api/v1/applications`, body `CreateApplicationDto`. `ApplicationsService.create`, in one transaction:
 
 1. Takes the user's board lock (`BoardLockService.lock`); no user row gives `404 resource-not-found`.
-2. Computes the position after the last card of the target column (`BoardPositionService.nextPosition`: `COALESCE(MAX(board_order) + 1, 0)` over the user's cards in that column).
-3. Inserts the application with that `board_order` (`status` defaults to `wishlist`).
+2. Computes the position after the last card of the target column (`BoardPositionService.nextPosition`: `COALESCE(MAX(position) + 1, 0)` over the user's cards in that column).
+3. Inserts the application with that `position` (`status` defaults to `wishlist`).
 4. Inserts the first status history entry, `from_status = NULL`, `to_status = status`.
 
 The history is read through [the history endpoint](#history).
@@ -174,7 +174,7 @@ The history is read through [the history endpoint](#history).
 - `status` and `boardOrder` **cannot be changed** here and are rejected as unknown fields; the card moves only through [the move endpoint](#move).
 - An **empty body** is allowed: nothing is written and the current application is returned.
 
-`ApplicationsService.update` builds the changes with `ApplicationMapper.toChanges` (only the fields present in the body) and runs one column-level `UPDATE ... WHERE id = ? AND user_id = ?`. No affected row gives `404 application-not-found`. The update never touches `status` or `board_order`, so it needs no board lock and cannot overwrite a concurrent move. `updated_at` moves forward.
+`ApplicationsService.update` builds the changes with `ApplicationMapper.toChanges` (only the fields present in the body) and runs one column-level `UPDATE ... WHERE id = ? AND user_id = ?`. No affected row gives `404 application-not-found`. The update never touches `status` or `position`, so it needs no board lock and cannot overwrite a concurrent move. `updated_at` moves forward.
 
 ### Move
 
@@ -237,14 +237,14 @@ The request states the target, not a delta, so repeating it gives the same resul
 
 ## Board order invariant
 
-For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`, with no gaps and no duplicates.
+For every user and column, the `position` values are dense: `0, 1, ..., n-1`, with no gaps and no duplicates.
 
 - **Create** appends the card at position `n` of its column (`0` in an empty column). Cards of other users and other columns are not counted.
 - **Delete** moves every card of the same user and column below the removed position up by one, in one multi-row `UPDATE`. The unique constraint is deferrable (`INITIALLY IMMEDIATE`), so PostgreSQL checks it at the end of the statement, not per row, and the shift does not collide with itself.
 - **Move** (`BoardPositionService.moveCard`) takes the final zero-based index of the card in the target column. Only the upper bound is clamped: a position past the end places the card last. Negative, non-integer and above-`MAX_BOARD_POSITION` positions are rejected earlier, by the request DTO. The column size is `nextPosition` (positions are dense, so `MAX + 1` is the size). The clamp is `min(position, size - 1)` inside the same column and `min(position, size)` in another one. All statements run through the caller's transaction `manager`, are scoped by `user_id` and bind every value as a parameter.
   - **Same position:** same column and the clamped position equals the current one. Nothing is written.
   - **Inside a column:** one `UPDATE` over the positions between the old and the new one. The moved card takes the new position, every other card in that range shifts by `-1` (card moved down) or `+1` (card moved up). One statement is enough because the unique constraint is checked at its end.
-  - **To another column:** three statements, in this order: (1) shift the target cards at or below the position down by one (skipped when appending); (2) set `status` and `board_order` of the card; (3) `closeGap` in the source column. Step 3 comes after step 2, so the card is no longer counted in the source column.
+  - **To another column:** three statements, in this order: (1) shift the target cards at or below the position down by one (skipped when appending); (2) set `status` and `position` of the card; (3) `closeGap` in the source column. Step 3 comes after step 2, so the card is no longer counted in the source column.
   - Alternatives that were rejected: `SET CONSTRAINTS ... DEFERRED` (hides violations until commit), parking the card at `-1` (violates the non-negative `CHECK`) and fractional ranks (need rebalancing).
   - `moveCard` does not take the board lock and does not write `status_history`; its caller does both, in the same transaction.
 - **`updated_at` rule:** shifted cards keep their `updated_at` (`openGap`, `closeGap` and the shift inside a column set it to its own value), because a card that moved after another card's change was not edited. The moved card gets `updated_at = now()`. A move to the same position changes nothing.
@@ -254,7 +254,7 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 `BoardLockService.lock(manager, userId)` (in `BoardModule`) takes the lock through `UsersService.lockForBoardChange(manager, userId)`, which owns the query on the `users` table. The query runs `SELECT ... FROM users WHERE id = ? FOR NO KEY UPDATE` inside the caller's transaction and returns `false` when the user no longer exists; `lock` turns `false` into `ResourceNotFoundException`. The lock is held until the transaction commits or rolls back.
 
-- **Why lock the user row:** locking the affected application rows is not enough. An empty column has no rows to lock, so two concurrent creates in it would both read `MAX(board_order)` as nothing and both pick position `0`. The user row always exists while the user does, so it serializes every board write of that user.
+- **Why lock the user row:** locking the affected application rows is not enough. An empty column has no rows to lock, so two concurrent creates in it would both read `MAX(position)` as nothing and both pick position `0`. The user row always exists while the user does, so it serializes every board write of that user.
 - **Why `FOR NO KEY UPDATE` and not `FOR UPDATE`:** foreign key checks take `FOR KEY SHARE` on the referenced user row. `FOR NO KEY UPDATE` does not conflict with it, so inserting a session (a login of the same user) is not blocked by a board write. `FOR UPDATE` would block it.
 - **Lock-ordering rule:** every board write takes this lock first, before it reads or changes any application row. With one lock always taken first, two board writes of the same user cannot deadlock each other. Create, delete and move all call `BoardLockService.lock` as the first statement of their transaction.
 - Board writes of different users never wait for each other.

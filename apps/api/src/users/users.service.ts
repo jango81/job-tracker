@@ -83,11 +83,11 @@ export class UsersService {
   }
 
   /**
-   * Locks the user's row for a change of the board order, inside a transaction. Every
+   * Locks the user's row for a change of card positions, inside a transaction. Every
    * board write of one user (create, delete and move) takes this lock through
    * `BoardLockService`, so they run one after another. Locking the affected application
    * rows is not enough: an empty column has no rows to lock, so two concurrent inserts
-   * into it would both pick `board_order` 0.
+   * into it would both pick position 0.
    *
    * The lock is `FOR NO KEY UPDATE`, not `FOR UPDATE`: it does not conflict with the
    * `FOR KEY SHARE` lock that PostgreSQL takes on the user row for foreign key checks,

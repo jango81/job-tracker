@@ -132,12 +132,12 @@ describe('applications endpoints (e2e)', () => {
   async function storedColumn(
     userId: string,
     status = ApplicationStatus.WISHLIST,
-  ): Promise<{ id: string; boardOrder: number }[]> {
+  ): Promise<{ id: string; position: number }[]> {
     const rows = await app
       .get(DataSource)
       .getRepository(Application)
-      .find({ where: { userId, status }, order: { boardOrder: 'ASC' } });
-    return rows.map(({ id, boardOrder }) => ({ id, boardOrder }));
+      .find({ where: { userId, status }, order: { position: 'ASC' } });
+    return rows.map(({ id, position }) => ({ id, position }));
   }
 
   /** Creates an application through the API and returns its id. */
@@ -504,7 +504,7 @@ describe('applications endpoints (e2e)', () => {
       expect(response.body.errors).toEqual([
         expect.objectContaining({ pointer: '#/userId' }),
       ]);
-      expect(await storedColumn(owner.userId)).toEqual([{ id, boardOrder: 0 }]);
+      expect(await storedColumn(owner.userId)).toEqual([{ id, position: 0 }]);
       expect(await storedColumn(other.userId)).toEqual([]);
     });
 
@@ -559,8 +559,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, middle);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: first, boardOrder: 0 },
-        { id: last, boardOrder: 1 },
+        { id: first, position: 0 },
+        { id: last, position: 1 },
       ]);
     });
 
@@ -570,8 +570,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, last);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: first, boardOrder: 0 },
-        { id: middle, boardOrder: 1 },
+        { id: first, position: 0 },
+        { id: middle, position: 1 },
       ]);
     });
 
@@ -581,8 +581,8 @@ describe('applications endpoints (e2e)', () => {
       await remove(owner, first);
 
       expect(await storedColumn(owner.userId)).toEqual([
-        { id: middle, boardOrder: 0 },
-        { id: last, boardOrder: 1 },
+        { id: middle, position: 0 },
+        { id: last, position: 1 },
       ]);
     });
 
@@ -604,12 +604,12 @@ describe('applications endpoints (e2e)', () => {
       expect(
         await storedColumn(owner.userId, ApplicationStatus.APPLIED),
       ).toEqual([
-        { id: appliedColumn[0], boardOrder: 0 },
-        { id: appliedColumn[1], boardOrder: 1 },
+        { id: appliedColumn[0], position: 0 },
+        { id: appliedColumn[1], position: 1 },
       ]);
       expect(await storedColumn(other.userId)).toEqual([
-        { id: othersColumn[0], boardOrder: 0 },
-        { id: othersColumn[1], boardOrder: 1 },
+        { id: othersColumn[0], position: 0 },
+        { id: othersColumn[1], position: 1 },
       ]);
     });
 
@@ -652,7 +652,7 @@ describe('applications endpoints (e2e)', () => {
       expect(response.status).toBe(404);
       expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
       expect(await storedColumn(other.userId)).toEqual([
-        { id: foreignId, boardOrder: 0 },
+        { id: foreignId, position: 0 },
       ]);
     });
 
@@ -695,7 +695,7 @@ describe('applications endpoints (e2e)', () => {
 
       expect([created.status, deleted.status]).toEqual([201, 204]);
       expect(
-        (await storedColumn(owner.userId)).map((card) => card.boardOrder),
+        (await storedColumn(owner.userId)).map((card) => card.position),
       ).toEqual([0, 1, 2]);
     });
   });

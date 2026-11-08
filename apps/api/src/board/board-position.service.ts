@@ -10,7 +10,7 @@ interface NextPositionRow {
 }
 
 /**
- * Positions of cards inside a board column (`board_order`, dense from 0). Every method
+ * Positions of cards inside a board column (`position`, dense from 0). Every method
  * runs inside the caller's transaction, after `BoardLockService.lock`, so
  * concurrent board writes of one user never see the same positions.
  */
@@ -23,7 +23,7 @@ export class BoardPositionService {
    *   board lock of the user.
    * @param userId - Owner of the board.
    * @param status - The column.
-   * @returns The `board_order` for a card appended to the column.
+   * @returns The `position` for a card appended to the column.
    */
   async nextPosition(
     manager: EntityManager,
@@ -32,7 +32,7 @@ export class BoardPositionService {
   ): Promise<number> {
     const row = await manager
       .createQueryBuilder(Application, 'application')
-      .select('COALESCE(MAX(application.boardOrder) + 1, 0)', 'next')
+      .select('COALESCE(MAX(application.position) + 1, 0)', 'next')
       .where('application.userId = :userId', { userId })
       .andWhere('application.status = :status', { status })
       .getRawOne<NextPositionRow>();
@@ -41,7 +41,7 @@ export class BoardPositionService {
   }
 
   /**
-   * Moves a card to a column and a position, and keeps `board_order` dense (0..n-1) in
+   * Moves a card to a column and a position, and keeps `position` dense (0..n-1) in
    * every column it touches.
    *
    * `requestedPosition` is the final zero-based index of the card in the target column.
@@ -63,7 +63,7 @@ export class BoardPositionService {
   async moveCard(
     manager: EntityManager,
     userId: string,
-    card: Pick<Application, 'id' | 'status' | 'boardOrder'>,
+    card: Pick<Application, 'id' | 'status' | 'position'>,
     targetStatus: ApplicationStatus,
     requestedPosition: number,
   ): Promise<CardPlacement> {
@@ -71,7 +71,7 @@ export class BoardPositionService {
     const size = await this.nextPosition(manager, userId, targetStatus);
     if (card.status === targetStatus) {
       const to = Math.min(requestedPosition, size - 1);
-      if (to !== card.boardOrder) {
+      if (to !== card.position) {
         await this.moveWithinColumn(manager, userId, card, to);
       }
       return { status: targetStatus, position: to };
@@ -90,24 +90,24 @@ export class BoardPositionService {
   private async moveWithinColumn(
     manager: EntityManager,
     userId: string,
-    card: Pick<Application, 'id' | 'status' | 'boardOrder'>,
+    card: Pick<Application, 'id' | 'status' | 'position'>,
     to: number,
   ): Promise<void> {
-    const movingDown = to > card.boardOrder;
+    const movingDown = to > card.position;
     await manager
       .createQueryBuilder()
       .update(Application)
       .set({
-        boardOrder: () =>
-          'CASE WHEN "id" = :id THEN CAST(:to AS integer) ELSE "board_order" + CAST(:delta AS integer) END',
+        position: () =>
+          'CASE WHEN "id" = :id THEN CAST(:to AS integer) ELSE "position" + CAST(:delta AS integer) END',
         updatedAt: () =>
           'CASE WHEN "id" = :id THEN now() ELSE "updated_at" END',
       })
       .where('"user_id" = :userId', { userId })
       .andWhere('"status" = :status', { status: card.status })
-      .andWhere('"board_order" BETWEEN :low AND :high', {
-        low: Math.min(card.boardOrder, to),
-        high: Math.max(card.boardOrder, to),
+      .andWhere('"position" BETWEEN :low AND :high', {
+        low: Math.min(card.position, to),
+        high: Math.max(card.position, to),
       })
       .setParameters({ id: card.id, to, delta: movingDown ? -1 : 1 })
       .execute();
@@ -122,7 +122,7 @@ export class BoardPositionService {
   private async moveToColumn(
     manager: EntityManager,
     userId: string,
-    card: Pick<Application, 'id' | 'status' | 'boardOrder'>,
+    card: Pick<Application, 'id' | 'status' | 'position'>,
     targetStatus: ApplicationStatus,
     to: number,
     targetSize: number,
@@ -135,13 +135,13 @@ export class BoardPositionService {
       .update(Application)
       .set({
         status: targetStatus,
-        boardOrder: to,
+        position: to,
         updatedAt: () => 'now()',
       })
       .where('"id" = :id', { id: card.id })
       .andWhere('"user_id" = :userId', { userId })
       .execute();
-    await this.closeGap(manager, userId, card.status, card.boardOrder);
+    await this.closeGap(manager, userId, card.status, card.position);
   }
 
   /**
@@ -158,12 +158,12 @@ export class BoardPositionService {
       .createQueryBuilder()
       .update(Application)
       .set({
-        boardOrder: () => '"board_order" + 1',
+        position: () => '"position" + 1',
         updatedAt: () => '"updated_at"',
       })
       .where('"user_id" = :userId', { userId })
       .andWhere('"status" = :status', { status })
-      .andWhere('"board_order" >= :position', { position })
+      .andWhere('"position" >= :position', { position })
       .execute();
   }
 
@@ -180,7 +180,7 @@ export class BoardPositionService {
    *   board lock of the user.
    * @param userId - Owner of the board; only this user's cards are renumbered.
    * @param status - The column the card was removed from.
-   * @param removedPosition - `board_order` of the removed card.
+   * @param removedPosition - `position` of the removed card.
    */
   async closeGap(
     manager: EntityManager,
@@ -192,12 +192,12 @@ export class BoardPositionService {
       .createQueryBuilder()
       .update(Application)
       .set({
-        boardOrder: () => '"board_order" - 1',
+        position: () => '"position" - 1',
         updatedAt: () => '"updated_at"',
       })
       .where('"user_id" = :userId', { userId })
       .andWhere('"status" = :status', { status })
-      .andWhere('"board_order" > :removedPosition', { removedPosition })
+      .andWhere('"position" > :removedPosition', { removedPosition })
       .execute();
   }
 }

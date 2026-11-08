@@ -47,7 +47,7 @@ const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
 const UNKNOWN_STATUS = 'archived';
 
 /** First position in a board column. */
-const FIRST_BOARD_ORDER = 0;
+const FIRST_POSITION = 0;
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -189,7 +189,7 @@ describe('database schema (e2e)', () => {
         role: APPLICATION_ROLE,
         vacancyUrl: APPLICATION_VACANCY_URL,
         status: ApplicationStatus.APPLIED,
-        boardOrder: FIRST_BOARD_ORDER,
+        position: FIRST_POSITION,
         ...overrides,
       });
 
@@ -209,7 +209,7 @@ describe('database schema (e2e)', () => {
           userId,
           company: APPLICATION_COMPANY,
           role: APPLICATION_ROLE,
-          boardOrder: FIRST_BOARD_ORDER,
+          position: FIRST_POSITION,
         }),
       );
 
@@ -229,14 +229,14 @@ describe('database schema (e2e)', () => {
     it('rejects a status that is not an application_status label', async () => {
       // Raw SQL: the entity type does not allow a status outside the enum.
       const insert = app.get(DataSource).query(
-        `INSERT INTO "applications" ("user_id", "company", "role", "status", "board_order")
+        `INSERT INTO "applications" ("user_id", "company", "role", "status", "position")
          VALUES ($1, $2, $3, $4, $5)`,
         [
           userId,
           APPLICATION_COMPANY,
           APPLICATION_ROLE,
           UNKNOWN_STATUS,
-          FIRST_BOARD_ORDER,
+          FIRST_POSITION,
         ],
       );
 
@@ -278,12 +278,12 @@ describe('database schema (e2e)', () => {
       expect(await applications.countBy({ userId })).toBe(1);
     });
 
-    it('rejects a negative board order', async () => {
-      const insert = insertApplication({ boardOrder: -1 });
+    it('rejects a negative position', async () => {
+      const insert = insertApplication({ position: -1 });
 
       await expect(insert).rejects.toMatchObject({
         code: CHECK_VIOLATION,
-        constraint: 'CHK_applications_board_order_non_negative',
+        constraint: 'CHK_applications_position_non_negative',
       });
     });
 
@@ -294,8 +294,20 @@ describe('database schema (e2e)', () => {
 
       await expect(duplicate).rejects.toMatchObject({
         code: UNIQUE_VIOLATION,
-        constraint: 'UQ_applications_user_status_board_order',
+        constraint: 'UQ_applications_user_status_position',
       });
+    });
+
+    it('keeps the position constraint deferrable but not deferred by default', async () => {
+      const rows: { condeferrable: boolean; condeferred: boolean }[] = await app
+        .get(DataSource)
+        .query(
+          `SELECT condeferrable, condeferred FROM pg_constraint
+           WHERE conname = $1 AND conrelid = 'applications'::regclass`,
+          ['UQ_applications_user_status_position'],
+        );
+
+      expect(rows).toEqual([{ condeferrable: true, condeferred: false }]);
     });
 
     it('rejects an application of a user that does not exist', async () => {
@@ -337,7 +349,7 @@ describe('database schema (e2e)', () => {
         company: APPLICATION_COMPANY,
         role: APPLICATION_ROLE,
         status: ApplicationStatus.APPLIED,
-        boardOrder: FIRST_BOARD_ORDER,
+        position: FIRST_POSITION,
       });
     });
 

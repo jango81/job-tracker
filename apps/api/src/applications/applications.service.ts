@@ -60,7 +60,7 @@ export class ApplicationsService {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
     const application = await this.dataSource.transaction(async (manager) => {
       await this.boardLock.lock(manager, userId);
-      const boardOrder = await this.boardPosition.nextPosition(
+      const position = await this.boardPosition.nextPosition(
         manager,
         userId,
         status,
@@ -70,7 +70,7 @@ export class ApplicationsService {
         userId,
         dto,
         status,
-        boardOrder,
+        position,
       );
       await this.recordStatusChange(manager, id, null, status);
       return manager.findOneByOrFail(Application, { id });
@@ -155,7 +155,7 @@ export class ApplicationsService {
         manager,
         userId,
         application.status,
-        application.boardOrder,
+        application.position,
       );
     });
     this.logger.log({ msg: 'application deleted', applicationId: id, userId });
@@ -217,7 +217,7 @@ export class ApplicationsService {
       userId,
       fromStatus,
       toStatus: moved.status,
-      position: moved.boardOrder,
+      position: moved.position,
     });
     return this.mapper.toResponse(moved);
   }
@@ -261,7 +261,7 @@ export class ApplicationsService {
     userId: string,
     dto: CreateApplicationDto,
     status: ApplicationStatus,
-    boardOrder: number,
+    position: number,
   ): Promise<string> {
     const id = randomUUID();
     await manager.insert(Application, {
@@ -269,7 +269,7 @@ export class ApplicationsService {
       userId,
       ...this.mapper.toNewApplication(dto),
       status,
-      boardOrder,
+      position,
     });
     return id;
   }

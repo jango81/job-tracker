@@ -38,7 +38,7 @@ export class ApplicationMapper {
     dto.role = application.role;
     dto.vacancyUrl = application.vacancyUrl;
     dto.status = application.status;
-    dto.boardOrder = application.boardOrder;
+    dto.boardOrder = application.position;
     dto.nextStepAt = application.nextStepAt;
     dto.nextStepLabel = application.nextStepLabel;
     dto.notes = application.notes;
@@ -52,7 +52,7 @@ export class ApplicationMapper {
    * omitted or sent as `null` become `null`, and `nextStepAt` becomes a `Date`.
    *
    * @param dto - Validated create body.
-   * @returns The values to insert, without `id`, `userId`, `status` and `boardOrder`.
+   * @returns The values to insert, without `id`, `userId`, `status` and `position`.
    * @throws Error when `nextStepAt` is not a parseable date-time (a validation gap).
    */
   toNewApplication(dto: CreateApplicationDto): NewApplicationValues {

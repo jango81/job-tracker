@@ -145,7 +145,7 @@ describe('ApplicationsService', () => {
         expect.objectContaining({
           userId: USER_ID,
           status: ApplicationStatus.OFFER,
-          boardOrder: NEXT_POSITION,
+          position: NEXT_POSITION,
         }),
       );
     });
@@ -405,7 +405,7 @@ describe('ApplicationsService', () => {
   describe('move', () => {
     const storedCard = buildApplication({
       status: ApplicationStatus.APPLIED,
-      boardOrder: 2,
+      position: 2,
     });
 
     beforeEach(() => {
@@ -515,7 +515,7 @@ describe('ApplicationsService', () => {
       manager.findOneByOrFail.mockResolvedValue(
         buildApplication({
           status: ApplicationStatus.INTERVIEW,
-          boardOrder: 1,
+          position: 1,
         }),
       );
 
@@ -587,7 +587,7 @@ describe('ApplicationsService', () => {
       manager.findOneBy.mockResolvedValue(
         buildApplication({
           status: ApplicationStatus.SCREENING,
-          boardOrder: 2,
+          position: 2,
         }),
       );
 

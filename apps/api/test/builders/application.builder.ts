@@ -37,7 +37,7 @@ export function buildApplication(
     role: APPLICATION_ROLE,
     vacancyUrl: APPLICATION_VACANCY_URL,
     status: ApplicationStatus.APPLIED,
-    boardOrder: 0,
+    position: 0,
     nextStepAt: null,
     nextStepLabel: null,
     notes: null,

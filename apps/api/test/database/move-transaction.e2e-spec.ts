@@ -123,9 +123,9 @@ describe('card move transaction (e2e)', () => {
   async function storedPositions(status: ApplicationStatus): Promise<number[]> {
     const rows = await dataSource.getRepository(Application).find({
       where: { userId: owner.userId, status },
-      order: { boardOrder: 'ASC' },
+      order: { position: 'ASC' },
     });
-    return rows.map(({ boardOrder }) => boardOrder);
+    return rows.map(({ position }) => position);
   }
 
   /** `updated_at` of every card of the owner, as ISO strings. */

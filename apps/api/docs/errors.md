@@ -95,7 +95,7 @@ The base URI is configured with `ERROR_TYPE_BASE_URL` (default `https://job-trac
 | `forbidden`             | 403    | Forbidden                 | Authenticated but not allowed, for a non-ownership reason (for example a role check). Not used for other users' records |
 | `application-not-found` | 404    | Application not found     | Missing **or not owned** application                                                                                    |
 | `resource-not-found`    | 404    | Resource not found        | Unknown route, or another entity that does not exist or is not owned                                                    |
-| `conflict`              | 409    | Conflict                  | Version conflict (optimistic lock), stale `board_order`, unique-constraint violation mapped to a domain error           |
+| `conflict`              | 409    | Conflict                  | Version conflict (optimistic lock), stale `position`, unique-constraint violation mapped to a domain error              |
 | `payload-too-large`     | 413    | Payload too large         | Body over the size limit                                                                                                |
 | `rate-limited`          | 429    | Too many requests         | Throttled. Also sends the `Retry-After` header                                                                          |
 | `internal-error`        | 500    | Internal server error     | Any unhandled exception. Generic `detail`                                                                               |

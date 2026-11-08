@@ -41,7 +41,7 @@ describe('ApplicationMapper.toResponse', () => {
   it('returns an ApplicationResponseDto with every public field', () => {
     const application = buildApplication({
       status: ApplicationStatus.INTERVIEW,
-      boardOrder: 3,
+      position: 3,
       nextStepAt: NEXT_STEP_AT,
       nextStepLabel: 'Technical interview',
       notes: 'Bring the portfolio.',
