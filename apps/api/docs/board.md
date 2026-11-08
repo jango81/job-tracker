@@ -46,7 +46,7 @@ Entry points:
 ```
 
 - **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`.
-- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `boardOrder`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The contact count is not part of the card yet.
+- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `boardOrder`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The contact count is not part of the card yet; it is added in phase 8 (recruiter contacts), see the [roadmap](../../../docs/roadmap.md).
 - **Always six columns.** There is exactly one column per `ApplicationStatus` value, in board order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
 - **Errors:** `401 unauthenticated`, `429 rate-limited` and `503 service-unavailable`, as for every protected route (see [errors.md](./errors.md#authentication-errors)). The board of a user without applications, or of a deleted account whose token is still valid, is six empty columns, not an error.
 
