@@ -2,6 +2,7 @@
 name: security-reviewer
 description: Read-only security reviewer for the Job Tracker project. Use proactively after adding or changing an endpoint, DTO, guard, authentication, config or env variables, a database query, user-supplied links or free text, CORS or HTTP headers, Docker/CI setup, or dependencies. Finds vulnerabilities and reports remediation steps. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
+model: opus
 skills:
   - security-checklist
   - backend-patterns

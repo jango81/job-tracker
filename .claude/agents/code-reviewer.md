@@ -2,6 +2,7 @@
 name: code-reviewer
 description: Read-only code reviewer for the Job Tracker project. Use proactively right after code is written or changed, before the user commits. Reviews the diff (Nest.js backend and React frontend) for correctness, project rules, maintainability, tests and performance. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
+model: opus
 skills:
   - programming-principles
   - backend-patterns
