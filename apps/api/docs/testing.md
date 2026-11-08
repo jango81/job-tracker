@@ -64,6 +64,14 @@ Test helpers:
 | `apps/api/test/utils/seed-applications.ts`                     | `ApplicationSeeder`: inserts board columns directly with explicit `board_order` and a long-ago `updated_at`, and reads a column back as `<company>@<position>` |
 | `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                                |
 
+### Where the move rules are tested
+
+A rule is tested at one level (see the `backend-testing` skill). For `PATCH /applications/:id/move`:
+
+- **Database suite** (`apps/api/test/database/board-order.e2e-spec.ts`) owns the positioning matrix: moves inside a column and to another one, clamping past the end, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and other users' cards untouched.
+- **HTTP suite** (`apps/api/test/application-move.e2e-spec.ts`) owns the contract: the response shape, one happy-path move per kind (inside a column, to another column), status history rows, `updated_at` and history of a no-op, a repeated request, `401`, `400` and the identical `404` for a foreign or missing application. It does not repeat the positioning matrix.
+- **Unit tests** (`applications.service.spec.ts`, `move-application.dto.spec.ts`) own the service orchestration and the request bounds (for example the position range 0..2147483647).
+
 ### Concurrency tests
 
 - `apps/api/test/database/board-lock.e2e-spec.ts` runs two real transactions against `UsersService.lockForBoardChange`: a second board change of the same user is blocked (the second transaction sets a short `lock_timeout` and expects SQLSTATE `55P03`), while a session insert of the same user is not.

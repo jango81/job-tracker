@@ -32,8 +32,6 @@ const MISSING_APPLICATION_ID = '00000000-0000-4000-8000-000000000001';
 const MALFORMED_ID = 'not-a-uuid';
 /** A moment well before any test runs, written into `updated_at` before a move. */
 const LONG_AGO = new Date('2020-01-01T00:00:00.000Z');
-/** A position far past the end of any column in these tests. */
-const FAR_PAST_THE_END = 1000;
 /** A user id smuggled into the body; it must neither be accepted nor echoed. */
 const SMUGGLED_USER_ID = '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c';
 
@@ -193,29 +191,6 @@ describe('PATCH /applications/:id/move (e2e)', () => {
       ]);
     });
 
-    it('keeps the positions dense', async () => {
-      const [first] = await createColumn(owner, 4);
-
-      await move(owner, first, {
-        status: ApplicationStatus.WISHLIST,
-        position: 2,
-      });
-
-      expect(await storedPositions(owner.userId)).toEqual([0, 1, 2, 3]);
-    });
-
-    it('places the card last when the position is past the end of the column', async () => {
-      const [first, second, third] = await createColumn(owner, 3);
-
-      const response = await move(owner, first, {
-        status: ApplicationStatus.WISHLIST,
-        position: FAR_PAST_THE_END,
-      });
-
-      expect(response.body.boardOrder).toBe(2);
-      expect(await storedColumn(owner.userId)).toEqual([second, third, first]);
-    });
-
     it('leaves updatedAt and the history alone when the card is already at the position', async () => {
       const [, second] = await createColumn(owner, 3);
       await ageCard(second);
@@ -277,58 +252,6 @@ describe('PATCH /applications/:id/move (e2e)', () => {
       expect(
         await storedPositions(owner.userId, ApplicationStatus.APPLIED),
       ).toEqual([0, 1, 2]);
-    });
-
-    it('places the card last in the target column when the position is past the end', async () => {
-      const [id] = await createColumn(owner, 1);
-      const applied = await createColumn(owner, 2, ApplicationStatus.APPLIED);
-
-      const response = await move(owner, id, {
-        status: ApplicationStatus.APPLIED,
-        position: FAR_PAST_THE_END,
-      });
-
-      expect(response.body.boardOrder).toBe(2);
-      expect(
-        await storedColumn(owner.userId, ApplicationStatus.APPLIED),
-      ).toEqual([...applied, id]);
-    });
-
-    it('moves into an empty column at position 0', async () => {
-      const [id] = await createColumn(owner, 1);
-
-      const response = await move(owner, id, {
-        status: ApplicationStatus.OFFER,
-        position: FAR_PAST_THE_END,
-      });
-
-      expect(response.body).toMatchObject({
-        status: ApplicationStatus.OFFER,
-        boardOrder: 0,
-      });
-    });
-
-    it('does not touch the cards of other users', async () => {
-      const other = await registerUser(app, OTHER_EMAIL);
-      const [id] = await createColumn(owner, 1);
-      const othersApplied = await createColumn(
-        other,
-        2,
-        ApplicationStatus.APPLIED,
-      );
-
-      const response = await move(owner, id, {
-        status: ApplicationStatus.APPLIED,
-        position: 0,
-      });
-
-      expect(response.body.boardOrder).toBe(0);
-      expect(
-        await storedColumn(other.userId, ApplicationStatus.APPLIED),
-      ).toEqual(othersApplied);
-      expect(
-        await storedPositions(other.userId, ApplicationStatus.APPLIED),
-      ).toEqual([0, 1]);
     });
   });
 
