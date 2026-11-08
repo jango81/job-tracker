@@ -5,13 +5,7 @@ import {
   APPLICATION_VACANCY_URL,
 } from '../../../test/builders/application.builder.js';
 import { DtoValidator } from '../../../test/utils/dto-validator.js';
-import {
-  COMPANY_MAX_LENGTH,
-  NEXT_STEP_LABEL_MAX_LENGTH,
-  NOTES_MAX_LENGTH,
-  ROLE_MAX_LENGTH,
-  VACANCY_URL_MAX_LENGTH,
-} from '../applications.constants.js';
+import { APPLICATION_LIMITS } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 import { CreateApplicationDto } from './create-application.dto.js';
 
@@ -118,10 +112,10 @@ describe('CreateApplicationDto', () => {
   });
 
   it.each([
-    ['company', COMPANY_MAX_LENGTH],
-    ['role', ROLE_MAX_LENGTH],
-    ['nextStepLabel', NEXT_STEP_LABEL_MAX_LENGTH],
-    ['notes', NOTES_MAX_LENGTH],
+    ['company', APPLICATION_LIMITS.companyMaxLength],
+    ['role', APPLICATION_LIMITS.roleMaxLength],
+    ['nextStepLabel', APPLICATION_LIMITS.nextStepLabelMaxLength],
+    ['notes', APPLICATION_LIMITS.notesMaxLength],
   ])('rejects %s longer than %i characters', async (field, maxLength) => {
     const body = { ...MINIMAL_BODY, [field]: 'a'.repeat(maxLength + 1) };
 
@@ -129,10 +123,10 @@ describe('CreateApplicationDto', () => {
   });
 
   it.each([
-    ['company', COMPANY_MAX_LENGTH],
-    ['role', ROLE_MAX_LENGTH],
-    ['nextStepLabel', NEXT_STEP_LABEL_MAX_LENGTH],
-    ['notes', NOTES_MAX_LENGTH],
+    ['company', APPLICATION_LIMITS.companyMaxLength],
+    ['role', APPLICATION_LIMITS.roleMaxLength],
+    ['nextStepLabel', APPLICATION_LIMITS.nextStepLabelMaxLength],
+    ['notes', APPLICATION_LIMITS.notesMaxLength],
   ])('accepts %s of exactly %i characters', async (field, maxLength) => {
     const body = { ...MINIMAL_BODY, [field]: 'a'.repeat(maxLength) };
 
@@ -217,7 +211,7 @@ describe('CreateApplicationDto', () => {
   it('accepts a vacancy link of exactly 2048 characters', async () => {
     const body = {
       ...MINIMAL_BODY,
-      vacancyUrl: urlOfLength(VACANCY_URL_MAX_LENGTH),
+      vacancyUrl: urlOfLength(APPLICATION_LIMITS.vacancyUrlMaxLength),
     };
 
     expect(await invalidProperties(body)).toEqual([]);
@@ -226,7 +220,7 @@ describe('CreateApplicationDto', () => {
   it('rejects a vacancy link longer than 2048 characters', async () => {
     const body = {
       ...MINIMAL_BODY,
-      vacancyUrl: urlOfLength(VACANCY_URL_MAX_LENGTH + 1),
+      vacancyUrl: urlOfLength(APPLICATION_LIMITS.vacancyUrlMaxLength + 1),
     };
 
     expect(await invalidProperties(body)).toEqual(['vacancyUrl']);

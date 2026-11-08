@@ -13,18 +13,14 @@ import {
 import { BlankToNull } from '@/common/decorators/blank-to-null.decorator.js';
 import { Trim } from '@/common/decorators/trim.decorator.js';
 import {
-  COMPANY_MAX_LENGTH,
   MULTI_LINE_TEXT_MESSAGE,
   MULTI_LINE_TEXT_PATTERN,
-  NEXT_STEP_LABEL_MAX_LENGTH,
-  NOTES_MAX_LENGTH,
-  RFC_3339_DATE_TIME_PATTERN,
-  ROLE_MAX_LENGTH,
   SINGLE_LINE_TEXT_MESSAGE,
   SINGLE_LINE_TEXT_PATTERN,
-  TEXT_MIN_LENGTH,
-  VACANCY_URL_MAX_LENGTH,
-  VACANCY_URL_PROTOCOLS,
+} from '@/common/validation/text-patterns.js';
+import {
+  APPLICATION_FORMATS,
+  APPLICATION_LIMITS,
 } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 
@@ -42,25 +38,25 @@ import { ApplicationStatus } from '../enums/application-status.enum.js';
 export class CreateApplicationDto {
   /** Company name, 1-200 characters after trimming. */
   @ApiProperty({
-    minLength: TEXT_MIN_LENGTH,
-    maxLength: COMPANY_MAX_LENGTH,
+    minLength: APPLICATION_LIMITS.textMinLength,
+    maxLength: APPLICATION_LIMITS.companyMaxLength,
     example: 'Acme Corp',
   })
   @Trim()
   @IsString()
-  @Length(TEXT_MIN_LENGTH, COMPANY_MAX_LENGTH)
+  @Length(APPLICATION_LIMITS.textMinLength, APPLICATION_LIMITS.companyMaxLength)
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   company: string;
 
   /** Role (vacancy title), 1-200 characters after trimming. */
   @ApiProperty({
-    minLength: TEXT_MIN_LENGTH,
-    maxLength: ROLE_MAX_LENGTH,
+    minLength: APPLICATION_LIMITS.textMinLength,
+    maxLength: APPLICATION_LIMITS.roleMaxLength,
     example: 'Backend Developer',
   })
   @Trim()
   @IsString()
-  @Length(TEXT_MIN_LENGTH, ROLE_MAX_LENGTH)
+  @Length(APPLICATION_LIMITS.textMinLength, APPLICATION_LIMITS.roleMaxLength)
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   role: string;
 
@@ -75,17 +71,17 @@ export class CreateApplicationDto {
   @ApiPropertyOptional({
     type: String,
     format: 'uri',
-    maxLength: VACANCY_URL_MAX_LENGTH,
+    maxLength: APPLICATION_LIMITS.vacancyUrlMaxLength,
     nullable: true,
     example: 'https://jobs.example.com/backend-developer',
   })
   @IsOptional()
   @Trim()
   @IsString()
-  @MaxLength(VACANCY_URL_MAX_LENGTH)
+  @MaxLength(APPLICATION_LIMITS.vacancyUrlMaxLength)
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   @IsUrl({
-    protocols: VACANCY_URL_PROTOCOLS,
+    protocols: [...APPLICATION_FORMATS.vacancyUrlProtocols],
     require_protocol: true,
     disallow_auth: true,
   })
@@ -123,7 +119,7 @@ export class CreateApplicationDto {
   })
   @IsOptional()
   @IsISO8601({ strict: true })
-  @Matches(RFC_3339_DATE_TIME_PATTERN, {
+  @Matches(APPLICATION_FORMATS.nextStepAtPattern, {
     message:
       'nextStepAt must be an RFC 3339 date-time with a time zone offset, for example 2026-11-20T14:00:00Z',
   })
@@ -132,15 +128,18 @@ export class CreateApplicationDto {
   /** What the next step is, 1-200 characters after trimming. */
   @ApiPropertyOptional({
     type: String,
-    minLength: TEXT_MIN_LENGTH,
-    maxLength: NEXT_STEP_LABEL_MAX_LENGTH,
+    minLength: APPLICATION_LIMITS.textMinLength,
+    maxLength: APPLICATION_LIMITS.nextStepLabelMaxLength,
     nullable: true,
     example: 'Technical interview',
   })
   @IsOptional()
   @Trim()
   @IsString()
-  @Length(TEXT_MIN_LENGTH, NEXT_STEP_LABEL_MAX_LENGTH)
+  @Length(
+    APPLICATION_LIMITS.textMinLength,
+    APPLICATION_LIMITS.nextStepLabelMaxLength,
+  )
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   nextStepLabel?: string | null;
 
@@ -151,7 +150,7 @@ export class CreateApplicationDto {
    */
   @ApiPropertyOptional({
     type: String,
-    maxLength: NOTES_MAX_LENGTH,
+    maxLength: APPLICATION_LIMITS.notesMaxLength,
     nullable: true,
     description:
       'Free-text notes, kept as sent. An empty or whitespace-only value is stored ' +
@@ -161,7 +160,7 @@ export class CreateApplicationDto {
   @BlankToNull()
   @IsOptional()
   @IsString()
-  @MaxLength(NOTES_MAX_LENGTH)
+  @MaxLength(APPLICATION_LIMITS.notesMaxLength)
   @Matches(MULTI_LINE_TEXT_PATTERN, { message: MULTI_LINE_TEXT_MESSAGE })
   notes?: string | null;
 }

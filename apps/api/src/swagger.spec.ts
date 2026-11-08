@@ -1,8 +1,10 @@
 import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { SWAGGER_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
+import { CreateApplicationDto } from './applications/dto/create-application.dto.js';
 import { setupSwagger } from './swagger.js';
 
 const DOCS_PATH = `/${SWAGGER_PATH}`;
@@ -17,10 +19,20 @@ class PingController {
   }
 }
 
+/** Controller whose only job is to publish the application schema in the document. */
+@Controller('schema-probe')
+class SchemaProbeController {
+  @Get()
+  @ApiOkResponse({ type: CreateApplicationDto })
+  probe(): string {
+    return 'probe';
+  }
+}
+
 /** Creates an initialized app with Swagger configured for the given environment. */
 async function createApp(nodeEnv: Environment): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
-    controllers: [PingController],
+    controllers: [PingController, SchemaProbeController],
   }).compile();
   const app = moduleRef.createNestApplication();
   setupSwagger(app, nodeEnv);
@@ -61,6 +73,24 @@ describe('setupSwagger', () => {
         bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
         refresh_token: { type: 'apiKey', in: 'cookie', name: 'refresh_token' },
       });
+    });
+
+    it('publishes the application length limits in the create schema', async () => {
+      const response = await request(app.getHttpServer()).get(DOCS_JSON_PATH);
+
+      const properties =
+        response.body.components.schemas.CreateApplicationDto.properties;
+      expect(properties.company).toMatchObject({
+        minLength: 1,
+        maxLength: 200,
+      });
+      expect(properties.role).toMatchObject({ minLength: 1, maxLength: 200 });
+      expect(properties.vacancyUrl).toMatchObject({ maxLength: 2048 });
+      expect(properties.nextStepLabel).toMatchObject({
+        minLength: 1,
+        maxLength: 200,
+      });
+      expect(properties.notes).toMatchObject({ maxLength: 10000 });
     });
   });
 

@@ -11,7 +11,10 @@ Entry points:
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update and delete, with the board transactions
 - `apps/api/src/applications/board-order.service.ts` (`BoardOrderService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the per-user board lock
-- `apps/api/src/applications/applications.constants.ts`: limits, constraint names and validation patterns
+- `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
+- `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
+- `apps/api/src/applications/entities/status-history.constraints.ts`: foreign key and index names of `status_history`
+- `apps/api/src/common/validation/text-patterns.ts`: single-line and multi-line text patterns and their messages
 
 ## Overview
 
@@ -57,7 +60,7 @@ Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`
 | `created_at`      | `timestamptz`, not null, default `now()`           |                                                                          |
 | `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)     |
 
-Constraints (names in `applications.constants.ts`):
+Constraints (names in `entities/application.constraints.ts`):
 
 | Name                                        | Rule                                                                                                                                                                                                    |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +95,7 @@ Entity `StatusHistoryEntry` (`apps/api/src/applications/entities/status-history-
 | `to_status`      | `application_status`, not null           |                                                              |
 | `changed_at`     | `timestamptz`, not null, default `now()` |                                                              |
 
-The index `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)` serves the chronological history of one application and the cascade from `applications`.
+The index `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)` serves the chronological history of one application and the cascade from `applications`. The names of the history foreign key and this index are in `entities/status-history.constraints.ts`.
 
 **Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history.
 
@@ -113,10 +116,10 @@ The index `IDX_status_history_application_id_changed_at` on `(application_id, ch
 Notes on the rules:
 
 - **Trimming:** `@Trim()` (`apps/api/src/common/decorators/trim.decorator.ts`) runs before validation, so a whitespace-only `company`, `role` or `nextStepLabel` fails the minimum length, and stored values never carry stray spaces. `@BlankToNull()` (`apps/api/src/common/decorators/blank-to-null.decorator.ts`) turns a blank `notes` into `null`.
-- **Control characters:** `SINGLE_LINE_TEXT_PATTERN` rejects every Unicode `Cc` character (PostgreSQL rejects NUL in `varchar`, which would otherwise be a 500); `MULTI_LINE_TEXT_PATTERN` allows tab and line breaks for `notes`.
+- **Control characters:** `SINGLE_LINE_TEXT_PATTERN` (in `common/validation/text-patterns.ts`) rejects every Unicode `Cc` character (PostgreSQL rejects NUL in `varchar`, which would otherwise be a 500); `MULTI_LINE_TEXT_PATTERN` allows tab and line breaks for `notes`.
 - **Vacancy links:** credentials are rejected so a link cannot pose as another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such as `127.0.0.1` or `169.254.169.254` are accepted on purpose, because the API never fetches the link. **Any future server-side fetch of a vacancy link must block private, loopback and link-local addresses.** The database `CHECK` repeats the scheme rule as a second line of defense.
-- **`nextStepAt`:** the offset is required, so the stored moment never depends on the server's time zone (`RFC_3339_DATE_TIME_PATTERN`). `ApplicationMapper` converts the string to a `Date`, which drops fractional digits after the third. Responses return it as an ISO 8601 UTC string.
-- **Limits** match the column sizes: `COMPANY_MAX_LENGTH`, `ROLE_MAX_LENGTH`, `VACANCY_URL_MAX_LENGTH`, `NEXT_STEP_LABEL_MAX_LENGTH` and `NOTES_MAX_LENGTH` in `applications.constants.ts`.
+- **`nextStepAt`:** the offset is required, so the stored moment never depends on the server's time zone (`APPLICATION_FORMATS.nextStepAtPattern`). `ApplicationMapper` converts the string to a `Date`, which drops fractional digits after the third. Responses return it as an ISO 8601 UTC string.
+- **Limits** match the column sizes: `APPLICATION_LIMITS.companyMaxLength`, `roleMaxLength`, `vacancyUrlMaxLength`, `nextStepLabelMaxLength` and `notesMaxLength` in `applications.constants.ts`.
 
 ## Endpoints
 

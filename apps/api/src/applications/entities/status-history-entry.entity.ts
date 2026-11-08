@@ -6,13 +6,13 @@ import {
   Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { ApplicationStatus } from '../enums/application-status.enum.js';
+import { APPLICATION_STATUS_ENUM_NAME } from './application.constraints.js';
+import { Application } from './application.entity.js';
 import {
-  APPLICATION_STATUS_ENUM_NAME,
   STATUS_HISTORY_APPLICATION_CHANGED_AT_INDEX,
   STATUS_HISTORY_APPLICATION_FOREIGN_KEY,
-} from '../applications.constants.js';
-import { ApplicationStatus } from '../enums/application-status.enum.js';
-import { Application } from './application.entity.js';
+} from './status-history.constraints.js';
 
 /**
  * One status change of an application, kept for its history. The first entry of an

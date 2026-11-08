@@ -1,11 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  COMPANY_MAX_LENGTH,
-  NEXT_STEP_LABEL_MAX_LENGTH,
-  NOTES_MAX_LENGTH,
-  ROLE_MAX_LENGTH,
-  VACANCY_URL_MAX_LENGTH,
-} from '../applications.constants.js';
+import { APPLICATION_LIMITS } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 
 /** Public view of a job application. Never contains the owner id. */
@@ -18,18 +12,24 @@ export class ApplicationResponseDto {
   id: string;
 
   /** Company name. */
-  @ApiProperty({ maxLength: COMPANY_MAX_LENGTH, example: 'Acme Corp' })
+  @ApiProperty({
+    maxLength: APPLICATION_LIMITS.companyMaxLength,
+    example: 'Acme Corp',
+  })
   company: string;
 
   /** Role (vacancy title). */
-  @ApiProperty({ maxLength: ROLE_MAX_LENGTH, example: 'Backend Developer' })
+  @ApiProperty({
+    maxLength: APPLICATION_LIMITS.roleMaxLength,
+    example: 'Backend Developer',
+  })
   role: string;
 
   /** Link to the vacancy; `null` when not set. */
   @ApiProperty({
     type: String,
     format: 'uri',
-    maxLength: VACANCY_URL_MAX_LENGTH,
+    maxLength: APPLICATION_LIMITS.vacancyUrlMaxLength,
     nullable: true,
     example: 'https://jobs.example.com/backend-developer',
   })
@@ -59,7 +59,7 @@ export class ApplicationResponseDto {
   /** What the next step is; `null` when not set. */
   @ApiProperty({
     type: String,
-    maxLength: NEXT_STEP_LABEL_MAX_LENGTH,
+    maxLength: APPLICATION_LIMITS.nextStepLabelMaxLength,
     nullable: true,
     example: 'Technical interview',
   })
@@ -68,7 +68,7 @@ export class ApplicationResponseDto {
   /** Free-text notes; `null` when not set. */
   @ApiProperty({
     type: String,
-    maxLength: NOTES_MAX_LENGTH,
+    maxLength: APPLICATION_LIMITS.notesMaxLength,
     nullable: true,
     example: 'Referred by a former colleague.',
   })

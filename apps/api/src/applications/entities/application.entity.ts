@@ -9,6 +9,11 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import {
+  APPLICATION_LIMITS,
+  DEFAULT_APPLICATION_STATUS,
+} from '../applications.constants.js';
+import { ApplicationStatus } from '../enums/application-status.enum.js';
+import {
   APPLICATION_STATUS_ENUM_NAME,
   APPLICATIONS_BOARD_ORDER_CHECK,
   APPLICATIONS_BOARD_POSITION_UNIQUE_CONSTRAINT,
@@ -16,14 +21,7 @@ import {
   APPLICATIONS_ROLE_CHECK,
   APPLICATIONS_USER_FOREIGN_KEY,
   APPLICATIONS_VACANCY_URL_CHECK,
-  COMPANY_MAX_LENGTH,
-  DEFAULT_APPLICATION_STATUS,
-  NEXT_STEP_LABEL_MAX_LENGTH,
-  NOTES_MAX_LENGTH,
-  ROLE_MAX_LENGTH,
-  VACANCY_URL_MAX_LENGTH,
-} from '../applications.constants.js';
-import { ApplicationStatus } from '../enums/application-status.enum.js';
+} from './application.constraints.js';
 
 /**
  * A job application of one user: a card on the kanban board. Internal only: never
@@ -66,18 +64,18 @@ export class Application {
   userId: string;
 
   /** Company name, 1-200 characters, not blank. */
-  @Column({ type: 'varchar', length: COMPANY_MAX_LENGTH })
+  @Column({ type: 'varchar', length: APPLICATION_LIMITS.companyMaxLength })
   company: string;
 
   /** Role (vacancy title), 1-200 characters, not blank. */
-  @Column({ type: 'varchar', length: ROLE_MAX_LENGTH })
+  @Column({ type: 'varchar', length: APPLICATION_LIMITS.roleMaxLength })
   role: string;
 
   /** Link to the vacancy, http or https only; `null` when not given. */
   @Column({
     name: 'vacancy_url',
     type: 'varchar',
-    length: VACANCY_URL_MAX_LENGTH,
+    length: APPLICATION_LIMITS.vacancyUrlMaxLength,
     nullable: true,
   })
   vacancyUrl: string | null;
@@ -98,7 +96,7 @@ export class Application {
   /** Free-text notes, at most 10000 characters; `null` when empty. */
   @Column({
     type: 'varchar',
-    length: NOTES_MAX_LENGTH,
+    length: APPLICATION_LIMITS.notesMaxLength,
     nullable: true,
   })
   notes: string | null;
@@ -111,7 +109,7 @@ export class Application {
   @Column({
     name: 'next_step_label',
     type: 'varchar',
-    length: NEXT_STEP_LABEL_MAX_LENGTH,
+    length: APPLICATION_LIMITS.nextStepLabelMaxLength,
     nullable: true,
   })
   nextStepLabel: string | null;
