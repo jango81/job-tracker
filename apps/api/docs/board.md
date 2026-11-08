@@ -1,0 +1,79 @@
+# Board
+
+Last updated: 2026-11-08
+
+How the Job Tracker API returns the kanban board: one endpoint that lists all cards of the user grouped by column. Moving cards and the status history are described in [applications.md](./applications.md); the error responses are in [errors.md](./errors.md).
+
+Entry points:
+
+- `apps/api/src/board/board.module.ts` (`BoardModule`): registers the controller, `BoardService`, `BoardMapper` and `BoardOrderService`; exports `BoardOrderService`
+- `apps/api/src/board/board.controller.ts` (`BoardController`): `GET /api/v1/board`
+- `apps/api/src/board/board.service.ts` (`BoardService.getBoard`): the single board query and the grouping into columns
+- `apps/api/src/board/mappers/board.mapper.ts` (`BoardMapper`): copies the public card fields into the DTOs
+- `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a column
+- `apps/api/src/board/board.constants.ts`: the route
+
+## Endpoint
+
+`GET /api/v1/board` (`BOARD_ROUTE`) requires an access token and takes no parameters. The user comes from the token (`@CurrentUser()`), never from the request.
+
+| Method and path     | Success                   | Errors        |
+| ------------------- | ------------------------- | ------------- |
+| `GET /api/v1/board` | `200`, `BoardResponseDto` | 401, 429, 503 |
+
+```json
+{
+  "columns": [
+    {
+      "status": "wishlist",
+      "cards": [
+        {
+          "id": "5d1f3c2a-8b4e-4a6f-9c7d-2e3f4a5b6c7d",
+          "company": "Acme Corp",
+          "role": "Backend Developer",
+          "nextStepAt": "2026-11-20T13:00:00.000Z",
+          "nextStepLabel": "Technical interview"
+        }
+      ]
+    },
+    { "status": "applied", "cards": [] },
+    { "status": "screening", "cards": [] },
+    { "status": "interview", "cards": [] },
+    { "status": "offer", "cards": [] },
+    { "status": "rejected", "cards": [] }
+  ]
+}
+```
+
+- **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`.
+- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `boardOrder`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The contact count is not part of the card yet.
+- **Always six columns.** There is exactly one column per `ApplicationStatus` value, in board order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
+- **Errors:** `401 unauthenticated`, `429 rate-limited` and `503 service-unavailable`, as for every protected route (see [errors.md](./errors.md#authentication-errors)). The board of a user without applications, or of a deleted account whose token is still valid, is six empty columns, not an error.
+
+## Query and ordering
+
+`BoardService.getBoard` runs one `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `board_order` selected (so the large `notes` text is never read), ordered by `status`, then `board_order`. The query count does not grow with the number of cards (no query per card or per column); a unit test guards this. The unique constraint `UQ_applications_user_status_board_order` leads with `user_id`, and its btree index serves this query.
+
+**Ordering guarantee:** cards in a column are sorted by `board_order` ascending. Positions are dense (0..n-1) per user and column (see [applications.md, "Board order invariant"](./applications.md#board-order-invariant)), so after a create, move or delete the next `GET /board` shows exactly the new order.
+
+## Module split
+
+- `BoardModule` owns reading the board (`BoardService`) and every mutation of `board_order` (`BoardOrderService`: `nextPosition`, `moveCard`, `closeGap`). No other code writes `board_order`.
+- `ApplicationsModule` imports `BoardModule` and calls `BoardOrderService` inside its own transactions (create, move, delete), after taking the per-user board lock. `BoardModule` does not import `ApplicationsModule`, so there is no import cycle; it reads the `Application` entity through `TypeOrmModule.forFeature([Application])`.
+- Moving a card and reading its history stay on `/api/v1/applications/:id/move` and `/api/v1/applications/:id/history`.
+
+## Accepted risk: the board is not paginated
+
+The board is the one list endpoint that returns every row of the user in a single response. The kanban view needs all cards of all columns at once, and a job search has tens to low hundreds of cards, so pagination would only complicate the client. The response stays small because a card is a summary. There is no per-user cap on the number of applications yet; a cap is in the roadmap's out-of-scope list. If boards grow, cap the applications per user or load closed columns lazily.
+
+## Tests
+
+- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, `board_order` order after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `boardOrder` or `userId`) and isolation between two users.
+- Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one query regardless of the number of cards, the query scoped by user id and without `notes`) and `mappers/board.mapper.spec.ts` (only the public fields).
+
+## Related docs
+
+- [applications.md](./applications.md): the data model, move and history endpoints and the board order invariant.
+- [errors.md](./errors.md): problem document format.
+- [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
+- [testing.md](./testing.md): how to run the tests.

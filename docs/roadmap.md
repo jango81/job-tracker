@@ -152,7 +152,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 
 ### Board
 
-- [ ] `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `company`, `role`, `nextStepAt`, `nextStepLabel`, contact count (after phase 8).
+- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `board_order`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`. The contact count is added to the card in phase 8.
 
 ### Moving a card
 
@@ -184,6 +184,7 @@ A deferrable unique constraint on `(user_id, status, board_order)` (`DEFERRABLE 
 - [ ] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `linkedin_url` (nullable, `http` and `https` only), `note` (nullable).
 - [ ] Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
 - [ ] Ownership is checked through the parent application.
+- [ ] Add `contactCount` to the board card returned by `GET /api/v1/board` (left out in phase 7).
 
 ## 9. Documentation
 

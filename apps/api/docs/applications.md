@@ -9,7 +9,7 @@ Entry points:
 - `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `UsersModule` for the board lock and `BoardModule` for the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
-- `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardOrderService`; imported by `ApplicationsModule`
+- `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardOrderService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
 - `apps/api/src/board/board-order.service.ts` (`BoardOrderService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the per-user board lock
 - `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
@@ -272,7 +272,8 @@ For every user and column, the `board_order` values are dense: `0, 1, ..., n-1`,
 
 ## Related docs
 
+- [board.md](./board.md): `GET /api/v1/board`, the whole board grouped by column, read after the creates, moves and deletes described here.
 - [errors.md](./errors.md): problem document format; ["Application errors"](./errors.md#application-errors) lists the responses of these endpoints.
 - [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
 - [testing.md](./testing.md): how to run the e2e tests and the helpers they use.
-- [roadmap.md](../../../docs/roadmap.md): phase 7 adds the board, the move endpoint and the history endpoint (the move and history endpoints are done).
+- [roadmap.md](../../../docs/roadmap.md): phase 7 adds the board, the move endpoint and the history endpoint (all three are done).

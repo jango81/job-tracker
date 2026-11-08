@@ -1,0 +1,55 @@
+import { Injectable } from '@nestjs/common';
+import type { Application } from '@/applications/entities/application.entity.js';
+import type { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
+import { BoardCardDto } from '../dto/board-card.dto.js';
+import { BoardColumnDto } from '../dto/board-column.dto.js';
+import { BoardResponseDto } from '../dto/board-response.dto.js';
+
+/** Maps stored applications to the DTOs of the board. */
+@Injectable()
+export class BoardMapper {
+  /**
+   * Copies only the public card fields, so a new entity column never leaks by accident.
+   *
+   * @param application - The stored application.
+   * @returns The card: no notes, link, owner id or position.
+   */
+  toCard(application: Application): BoardCardDto {
+    const card = new BoardCardDto();
+    card.id = application.id;
+    card.company = application.company;
+    card.role = application.role;
+    card.nextStepAt = application.nextStepAt;
+    card.nextStepLabel = application.nextStepLabel;
+    return card;
+  }
+
+  /**
+   * Builds one column from the applications of a status.
+   *
+   * @param status - The column.
+   * @param applications - Applications of this status, already in column order.
+   * @returns The column; its cards keep the order of `applications`.
+   */
+  toColumn(
+    status: ApplicationStatus,
+    applications: readonly Application[],
+  ): BoardColumnDto {
+    const column = new BoardColumnDto();
+    column.status = status;
+    column.cards = applications.map((application) => this.toCard(application));
+    return column;
+  }
+
+  /**
+   * Wraps the columns into the board response.
+   *
+   * @param columns - The columns, in board order.
+   * @returns The board response.
+   */
+  toResponse(columns: BoardColumnDto[]): BoardResponseDto {
+    const response = new BoardResponseDto();
+    response.columns = columns;
+    return response;
+  }
+}
