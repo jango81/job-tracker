@@ -24,7 +24,7 @@ The roadmap is also the progress tracker:
 | 5   | Authentication                          | `feature/authentication`         | ✅   |
 | 6   | Applications CRUD                       | `feature/applications-crud`      | ✅   |
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ✅   |
-| 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ⬜   |
+| 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ✅   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ⬜   |
 | 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
 
@@ -59,7 +59,7 @@ The board comes before recruiter contacts because it is the core of the product.
 **Branch:** `chore/makefile`. Trivial, done in the main session.
 
 - [x] Targets: `help`, `up`, `down`, `logs`, `infra` (db and redis only), `dev`, `build`, `lint`, `format`, `test`, `test-e2e`, `migrate`, `migration-generate name=...`, `migrate-revert`, `db-reset`.
-- [ ] On Windows `make` is available through Git Bash, WSL or `choco install make`. The Makefile header says so; the README mention is done in phase 9.
+- [x] On Windows `make` is available through Git Bash, WSL or `choco install make`. The Makefile header and the README say so.
 
 ## 3. GitHub Actions
 
@@ -192,8 +192,8 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 **Branch:** `docs/readme-mvp`. Workflow 7: `doc-updater`, following the `readme` skill.
 
-- [ ] README: what the project is, stack, quick start (`make up`, with a note that on Windows `make` comes from Git Bash, WSL or `choco install make`), env variables, commands, Swagger link, tests, a short architecture overview.
-- [ ] `docs/`: data model (ER diagram), authentication flow, the `position` algorithm.
+- [x] README: what the project is, stack, quick start (`make up`, with a note that on Windows `make` comes from Git Bash, WSL or `choco install make`), env variables, commands, Swagger link, tests, a short architecture overview.
+- [x] `docs/`: data model (ER diagram), authentication flow, the `position` algorithm.
 
 ## 10. Dependabot
 
