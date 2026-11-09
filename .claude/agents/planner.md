@@ -6,6 +6,8 @@ skills:
   - programming-principles
   - backend-patterns
   - backend-testing
+  - frontend-patterns
+  - frontend-testing
   - security-checklist
 ---
 

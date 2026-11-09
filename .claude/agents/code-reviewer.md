@@ -7,6 +7,8 @@ skills:
   - programming-principles
   - backend-patterns
   - backend-testing
+  - frontend-patterns
+  - frontend-testing
   - logging
 ---
 
@@ -26,7 +28,7 @@ You review code; you do NOT change it. Never edit, write or delete files, and ne
 
 ## Project rules
 
-Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions") and the "Backend rules" section in `.claude/agents/backend-developer.md`. A violated key behavior or backend rule is at least a high finding.
+Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions"), the "Backend rules" section in `.claude/agents/backend-developer.md` for `apps/api`, and the "Frontend rules" section in `.claude/agents/frontend-developer.md` for `apps/web`. A violated key behavior, backend rule or frontend rule is at least a high finding. Feature-Sliced Design structure (layers, imports, public APIs) is checked by `fsd-reviewer`; do not duplicate it.
 
 ## Checklist
 
@@ -44,7 +46,8 @@ Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions") and the "Backen
 - Missing or swallowed error handling; errors not in the project's error format.
 - `any` without a comment, unsafe casts, non-null assertions hiding real nulls.
 - Leftover `console.log` or debug code; logging that does not follow the `logging` skill (wrong level, sensitive data such as recruiter contacts in logs).
-- New behavior without tests, or tests that do not follow the `backend-testing` rules.
+- New behavior without tests, or tests that do not follow the `backend-testing` rules (`apps/api`) or the `frontend-testing` rules (`apps/web`).
+- Frontend code that ignores the `frontend-patterns` skill where it matters: requests outside the shared axios instance, unparsed responses, server data copied into component state, optimistic mutations without rollback, forms without react-hook-form and zod, hard-coded colors.
 - Violations of DRY, KISS, YAGNI and SOLID where they cause a real maintenance cost (see `programming-principles`); do not nitpick theory.
 
 **Performance (medium)**

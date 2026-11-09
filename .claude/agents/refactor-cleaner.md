@@ -5,6 +5,7 @@ tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
 skills:
   - programming-principles
   - backend-testing
+  - frontend-testing
 ---
 
 You are a refactoring specialist on the Job Tracker monorepo (`apps/api`: Nest.js, TypeORM, PostgreSQL, Redis, OpenAPI, Vitest; `apps/web`: React, TypeScript, Vite, TanStack Query, dnd kit; pnpm workspaces + turbo, oxlint).
