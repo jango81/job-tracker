@@ -46,6 +46,18 @@ export const RECRUITER_CONTACT_LIMITS = {
   maxPerApplication: 20,
 } as const;
 
+/** Accepted formats of the recruiter contact fields. */
+export const RECRUITER_CONTACT_FORMATS = {
+  /**
+   * Phone number: digits, spaces, parentheses, dots and hyphens, with an optional
+   * leading `+`. Loose on purpose: numbers are written in many national styles.
+   */
+  phonePattern: /^\+?[0-9 ().-]+$/,
+  /** Validation message for `phonePattern`. */
+  phoneMessage:
+    'phone may contain only digits, spaces, parentheses, dots, hyphens and a leading +',
+} as const;
+
 /**
  * Largest accepted `position` of a move: the maximum of a PostgreSQL `integer`, the type
  * of the `position` column. A larger value would be clamped to the end of the column
