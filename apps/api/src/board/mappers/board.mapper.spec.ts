@@ -12,13 +12,17 @@ import { BoardMapper } from './board.mapper.js';
 
 const NEXT_STEP_AT = new Date('2026-12-01T09:30:00.000Z');
 const NEXT_STEP_LABEL = 'Technical interview';
+/** Contact count of the card in the field mapping test. */
+const CONTACT_COUNT = 3;
+/** No contact counts: every card has none. */
+const NO_CONTACTS: ReadonlyMap<string, number> = new Map();
 
 describe('BoardMapper', () => {
   const mapper = new BoardMapper();
 
   describe('toCard', () => {
     it('returns a BoardCardDto', () => {
-      const card = mapper.toCard(buildApplication());
+      const card = mapper.toCard(buildApplication(), 0);
 
       expect(card).toBeInstanceOf(BoardCardDto);
     });
@@ -31,10 +35,11 @@ describe('BoardMapper', () => {
         position: 3,
       });
 
-      const card = mapper.toCard(application);
+      const card = mapper.toCard(application, CONTACT_COUNT);
 
       expect(Object.keys(card).toSorted()).toEqual([
         'company',
+        'contactCount',
         'id',
         'nextStepAt',
         'nextStepLabel',
@@ -46,11 +51,12 @@ describe('BoardMapper', () => {
         role: APPLICATION_ROLE,
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: NEXT_STEP_LABEL,
+        contactCount: CONTACT_COUNT,
       });
     });
 
     it('keeps null next step fields', () => {
-      const card = mapper.toCard(buildApplication());
+      const card = mapper.toCard(buildApplication(), 0);
 
       expect(card.nextStepAt).toBeNull();
       expect(card.nextStepLabel).toBeNull();
@@ -62,7 +68,11 @@ describe('BoardMapper', () => {
       const first = buildApplication({ id: 'first-id' });
       const second = buildApplication({ id: 'second-id' });
 
-      const column = mapper.toColumn(ApplicationStatus.OFFER, [first, second]);
+      const column = mapper.toColumn(
+        ApplicationStatus.OFFER,
+        [first, second],
+        NO_CONTACTS,
+      );
 
       expect(column).toBeInstanceOf(BoardColumnDto);
       expect(column.status).toBe(ApplicationStatus.OFFER);
@@ -73,15 +83,52 @@ describe('BoardMapper', () => {
     });
 
     it('returns an empty cards list for a column without applications', () => {
-      const column = mapper.toColumn(ApplicationStatus.WISHLIST, []);
+      const column = mapper.toColumn(
+        ApplicationStatus.WISHLIST,
+        [],
+        NO_CONTACTS,
+      );
 
       expect(column.cards).toEqual([]);
+    });
+
+    it('gives every card the contact count of its application', () => {
+      const first = buildApplication({ id: 'first-id' });
+      const second = buildApplication({ id: 'second-id' });
+      const counts = new Map([
+        ['first-id', 2],
+        ['second-id', 5],
+      ]);
+
+      const column = mapper.toColumn(
+        ApplicationStatus.OFFER,
+        [first, second],
+        counts,
+      );
+
+      expect(column.cards.map(({ contactCount }) => contactCount)).toEqual([
+        2, 5,
+      ]);
+    });
+
+    it('gives 0 to a card whose application has no contact count', () => {
+      const column = mapper.toColumn(
+        ApplicationStatus.OFFER,
+        [buildApplication({ id: 'no-contacts' })],
+        new Map([['other-id', 4]]),
+      );
+
+      expect(column.cards[0].contactCount).toBe(0);
     });
   });
 
   describe('toResponse', () => {
     it('wraps the columns into a BoardResponseDto', () => {
-      const column = mapper.toColumn(ApplicationStatus.WISHLIST, []);
+      const column = mapper.toColumn(
+        ApplicationStatus.WISHLIST,
+        [],
+        NO_CONTACTS,
+      );
 
       const response = mapper.toResponse([column]);
 

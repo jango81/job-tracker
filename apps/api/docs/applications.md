@@ -293,7 +293,7 @@ The request states the target, not a delta, so repeating it gives the same resul
 
 ### Recruiter contacts
 
-The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts are read through `GET /api/v1/applications/:id` (see [Read](#read)).
+The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts are read through `GET /api/v1/applications/:id` (see [Read](#read)); board cards carry only their number, `contactCount` (see [board.md](./board.md)).
 
 **Ownership** goes through the parent application. Every request first checks that the caller owns `:id`; a missing or foreign application gives `404 application-not-found`, so nothing about its contacts is revealed. The contact is then addressed by `id` **and** `application_id`, so a contact of another application (of the same or another user) gives `404 resource-not-found` with detail `No contact with the given id exists.` and is never changed.
 

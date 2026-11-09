@@ -4,7 +4,7 @@ import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
 /**
  * A card on the board: the summary of one application. It has no `notes`, link, owner
  * id or position (the position is the index of the card in its column), so a large
- * board stays small on the wire.
+ * board stays small on the wire. Contacts are not included, only their number.
  */
 export class BoardCardDto {
   /** Application id. */
@@ -45,4 +45,8 @@ export class BoardCardDto {
     example: 'Technical interview',
   })
   nextStepLabel: string | null;
+
+  /** Number of recruiter contacts of the application; `0` when it has none. */
+  @ApiProperty({ type: 'integer', minimum: 0, example: 2 })
+  contactCount: number;
 }

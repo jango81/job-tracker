@@ -2,10 +2,12 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { Application } from '@/applications/entities/application.entity.js';
+import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { buildApplication } from '../../test/builders/application.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
 import { BoardService } from './board.service.js';
+import type { ContactCountRow } from './interfaces/contact-count-row.interface.js';
 import { BoardMapper } from './mappers/board.mapper.js';
 
 /** Statuses in column order, written out so the expectation does not reuse the code under test. */
@@ -18,17 +20,42 @@ const COLUMN_ORDER = [
   'rejected',
 ];
 
+/**
+ * A fake of the query builder chain of the contact count query. Every chain method
+ * returns the builder; `getRawMany` resolves to the rows set by the test.
+ */
+class FakeContactCountQuery {
+  readonly innerJoin = vi.fn(() => this);
+  readonly select = vi.fn(() => this);
+  readonly addSelect = vi.fn(() => this);
+  readonly where = vi.fn(() => this);
+  readonly groupBy = vi.fn(() => this);
+  readonly getRawMany = vi.fn<() => Promise<ContactCountRow[]>>();
+
+  constructor(rows: ContactCountRow[] = []) {
+    this.getRawMany.mockResolvedValue(rows);
+  }
+}
+
 describe('BoardService.getBoard', () => {
   let service: BoardService;
   let find: ReturnType<typeof vi.fn<Repository<Application>['find']>>;
+  let countQuery: FakeContactCountQuery;
+  let createQueryBuilder: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     find = vi.fn<Repository<Application>['find']>().mockResolvedValue([]);
+    countQuery = new FakeContactCountQuery();
+    createQueryBuilder = vi.fn(() => countQuery);
     const moduleRef = await Test.createTestingModule({
       providers: [
         BoardService,
         BoardMapper,
         { provide: getRepositoryToken(Application), useValue: { find } },
+        {
+          provide: getRepositoryToken(RecruiterContact),
+          useValue: { createQueryBuilder },
+        },
       ],
     }).compile();
     service = moduleRef.get(BoardService);
@@ -111,11 +138,71 @@ describe('BoardService.getBoard', () => {
 
     expect(Object.keys(board.columns[1].cards[0]).toSorted()).toEqual([
       'company',
+      'contactCount',
       'id',
       'nextStepAt',
       'nextStepLabel',
       'role',
     ]);
+  });
+
+  it('gives a card 0 contacts when its application has no contacts', async () => {
+    find.mockResolvedValue([buildApplication({ id: 'lonely' })]);
+
+    const board = await service.getBoard(USER_ID);
+
+    expect(board.columns[1].cards[0].contactCount).toBe(0);
+  });
+
+  it('gives every card the contact count of its own application', async () => {
+    find.mockResolvedValue([
+      buildApplication({ id: 'two', status: ApplicationStatus.APPLIED }),
+      buildApplication({ id: 'none', status: ApplicationStatus.OFFER }),
+      buildApplication({ id: 'five', status: ApplicationStatus.OFFER }),
+    ]);
+    countQuery.getRawMany.mockResolvedValue([
+      { applicationId: 'five', contactCount: 5 },
+      { applicationId: 'two', contactCount: 2 },
+    ]);
+
+    const board = await service.getBoard(USER_ID);
+
+    expect(
+      board.columns.map(({ cards }) =>
+        cards.map(({ id, contactCount }) => ({ id, contactCount })),
+      ),
+    ).toEqual([
+      [],
+      [{ id: 'two', contactCount: 2 }],
+      [],
+      [],
+      [
+        { id: 'none', contactCount: 0 },
+        { id: 'five', contactCount: 5 },
+      ],
+      [],
+    ]);
+  });
+
+  it('scopes the contact count query by the user id', async () => {
+    await service.getBoard(USER_ID);
+
+    expect(countQuery.where).toHaveBeenCalledWith(
+      'application.userId = :userId',
+      { userId: USER_ID },
+    );
+  });
+
+  it('runs the contact count query once regardless of the number of cards', async () => {
+    find.mockResolvedValue(
+      Array.from({ length: 20 }, (_, index) =>
+        buildApplication({ id: `card-${index}` }),
+      ),
+    );
+
+    await service.getBoard(USER_ID);
+
+    expect(countQuery.getRawMany).toHaveBeenCalledTimes(1);
   });
 
   it('scopes the query by the user id', async () => {
