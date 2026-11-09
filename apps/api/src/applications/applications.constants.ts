@@ -31,8 +31,6 @@ export const MAX_BOARD_POSITION = 2_147_483_647;
 
 /** Accepted formats of the application fields. */
 export const APPLICATION_FORMATS = {
-  /** Schemes a vacancy link may use; matches `CHK_applications_vacancy_url_http`. */
-  vacancyUrlProtocols: ['http', 'https'],
   /**
    * Date-time format accepted for `nextStepAt`: the RFC 3339 profile of ISO 8601,
    * `YYYY-MM-DDThh:mm[:ss[.fraction]]` followed by `Z` or `+hh:mm`/`-hh:mm`, with an

@@ -4,13 +4,13 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
-  IsUrl,
   Length,
   Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
 import { BlankToNull } from '@/common/decorators/blank-to-null.decorator.js';
+import { IsWebLink } from '@/common/decorators/is-web-link.decorator.js';
 import { Trim } from '@/common/decorators/trim.decorator.js';
 import {
   MULTI_LINE_TEXT_MESSAGE,
@@ -61,12 +61,8 @@ export class CreateApplicationDto {
   role: string;
 
   /**
-   * Link to the vacancy: an absolute `http` or `https` URL, at most 2048 characters.
-   * Credentials (`user:pass@host`, `user@host`) are rejected, so a link cannot pose as
-   * another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such
-   * as `127.0.0.1` or `169.254.169.254` are accepted on purpose: the API never fetches
-   * the link. Any future server-side fetch must block private, loopback and link-local
-   * addresses.
+   * Link to the vacancy: an absolute `http` or `https` URL without credentials, at
+   * most 2048 characters after trimming (see `IsWebLink`).
    */
   @ApiPropertyOptional({
     type: String,
@@ -76,15 +72,7 @@ export class CreateApplicationDto {
     example: 'https://jobs.example.com/backend-developer',
   })
   @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(APPLICATION_LIMITS.vacancyUrlMaxLength)
-  @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
-  @IsUrl({
-    protocols: [...APPLICATION_FORMATS.vacancyUrlProtocols],
-    require_protocol: true,
-    disallow_auth: true,
-  })
+  @IsWebLink(APPLICATION_LIMITS.vacancyUrlMaxLength)
   vacancyUrl?: string | null;
 
   /**
