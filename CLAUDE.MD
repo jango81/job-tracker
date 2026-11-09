@@ -69,22 +69,25 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 
 ### Agents at a glance
 
-| Agent               | Role                                                   | Writes files          |
-| ------------------- | ------------------------------------------------------ | --------------------- |
-| `planner`           | Implementation plan before non-trivial work            | No                    |
-| `backend-developer` | Nest.js code, DTOs, TypeORM, migrations, backend tests | Yes (`apps/api` only) |
-| `devops-engineer`   | Docker, docker-compose, GitHub Actions                 | Yes (no app code)     |
-| `refactor-cleaner`  | Dead code, unused deps, duplicates                     | Yes                   |
-| `code-reviewer`     | Quality review of the diff                             | No                    |
-| `security-reviewer` | Security review of the diff                            | No                    |
-| `doc-updater`       | README, `docs/` codemaps, API docs                     | Yes (docs only)       |
+| Agent                | Role                                                              | Writes files          |
+| -------------------- | ----------------------------------------------------------------- | --------------------- |
+| `planner`            | Implementation plan before non-trivial work                       | No                    |
+| `backend-developer`  | Nest.js code, DTOs, TypeORM, migrations, backend tests            | Yes (`apps/api` only) |
+| `frontend-developer` | React code, TanStack Query, dnd kit, UI kit, frontend tests       | Yes (`apps/web` only) |
+| `devops-engineer`    | Docker, docker-compose, GitHub Actions                            | Yes (no app code)     |
+| `refactor-cleaner`   | Dead code, unused deps, duplicates                                | Yes                   |
+| `code-reviewer`      | Quality review of the diff                                        | No                    |
+| `security-reviewer`  | Security review of the diff                                       | No                    |
+| `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                    |
+| `qa-tester`          | Manual testing of a feature in a real browser (Playwright MCP)    | No                    |
+| `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)       |
 
 ### General rules
 
 - **Skip agents for trivial work**: typos, one-line fixes, renames, config tweaks. Do them in the main session.
 - **Plan first** when a task touches more than ~3 files, adds an entity or migration, or changes an API contract. Show the plan to the user and wait for approval before implementing.
 - **Stay in scope**: never ask an agent to work outside its domain. Split cross-domain tasks (e.g. a health endpoint for Docker: `backend-developer` adds the endpoint, `devops-engineer` wires the healthcheck).
-- **Run reviewers in parallel**: `code-reviewer` and `security-reviewer` are read-only and independent; launch them in the same turn.
+- **Run reviewers in parallel**: `code-reviewer`, `security-reviewer` and `fsd-reviewer` are read-only and independent; launch them in the same turn. `fsd-reviewer` runs on every change in `apps/web`.
 - **Hand off explicitly**: pass the approved plan to the implementer; pass review findings back to the agent that wrote the code. Prompts must be self-contained: goal, relevant files, constraints, expected output.
 - **Limit review loops** to two rounds. If critical findings remain, stop and ask the user.
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
@@ -104,9 +107,20 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 4. `backend-developer` fixes findings (max two rounds).
 5. `doc-updater` if the API, env variables or architecture changed.
 
+**1a. Frontend feature** (page, widget, feature or entity in `apps/web`)
+
+1. `planner` → user approves the plan (skip for a small change inside one slice).
+2. `frontend-developer` implements code and tests, following the light Feature-Sliced Design rules in its agent file.
+3. `code-reviewer` + `fsd-reviewer` in parallel; add `security-reviewer` if a trigger area is touched (auth, tokens, user-supplied links or free text, dependencies).
+4. `frontend-developer` fixes findings (max two rounds).
+5. `qa-tester` checks the feature in the browser once the review is clean; bugs it finds go back to `frontend-developer`, which first adds a test that reproduces each bug (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request. Skip it for changes with no visible behavior. It is the most token-heavy agent: run it once per phase, not after every fix.
+6. `doc-updater` if routes, frontend architecture or setup changed.
+
+If the feature needs an API change, `backend-developer` does it first in its own branch (workflow 1).
+
 **2. Bug fix**
 
-1. Small and local: `backend-developer` fixes it, starting with a failing test that reproduces the bug.
+1. Small and local: `backend-developer` or `frontend-developer` fixes it, depending on the area, starting with a failing test that reproduces the bug.
 2. Unclear cause or several modules: `planner` first to locate the cause and plan the fix.
 3. `code-reviewer`; `security-reviewer` if the bug is security-related or touches a trigger area.
 
@@ -126,12 +140,12 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 **5. Refactoring**
 
 1. Dead code or duplicates: `refactor-cleaner` → `code-reviewer`.
-2. Structural refactor (moving modules, changing abstractions): `planner` → `backend-developer` → `code-reviewer`.
+2. Structural refactor (moving modules, changing abstractions): `planner` → `backend-developer` or `frontend-developer` → `code-reviewer` (+ `fsd-reviewer` for `apps/web`).
 3. `doc-updater` if module structure changed.
 
 **6. Dependency changes** (add, upgrade or remove a package)
 
-1. `backend-developer` or `devops-engineer` makes the change, depending on the area.
+1. `backend-developer`, `frontend-developer` or `devops-engineer` makes the change, depending on the area.
 2. `security-reviewer` (audit, licenses, supply-chain risk).
 3. `refactor-cleaner` when the goal is removing unused packages.
 
@@ -141,7 +155,7 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 
 **8. Pre-commit check** (user asks "review before commit")
 
-1. `code-reviewer` always; `security-reviewer` in parallel if any trigger area is in the diff.
+1. `code-reviewer` always; in parallel `security-reviewer` if any trigger area is in the diff, and `fsd-reviewer` if `apps/web` is in the diff.
 2. Report findings grouped by severity; fix only what the user approves.
 
 ## graphify
