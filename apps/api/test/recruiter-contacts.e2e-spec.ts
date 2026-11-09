@@ -333,6 +333,18 @@ describe('recruiter contacts endpoints (e2e)', () => {
       },
     );
 
+    it('rejects a request without an access token with 401 and keeps the contact', async () => {
+      const response = await request(app.getHttpServer())
+        .patch(`${contactsPath(applicationId)}/${contactId}`)
+        .send({ name: 'Hijacked' });
+
+      expect(response.status).toBe(401);
+      expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+      expect(await storedContact(contactId)).toMatchObject({
+        name: RECRUITER_CONTACT_NAME,
+      });
+    });
+
     it('rejects a malformed contact id with 400', async () => {
       const response = await patch(owner, applicationId, MALFORMED_ID, {
         phone: '+380 67 765 43 21',
