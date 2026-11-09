@@ -91,7 +91,8 @@ export class ApplicationsService {
    * Returns one application of the user with its recruiter contacts, oldest first. A
    * missing application and another user's application give the same exception, so
    * the response never reveals which it is. The ownership check runs first, so the
-   * contacts of a missing or another user's application are never queried.
+   * contacts of a missing or another user's application are never queried; the
+   * contact query is scoped to the owner as well.
    *
    * @param userId - The authenticated user.
    * @param id - Application id.
@@ -103,7 +104,10 @@ export class ApplicationsService {
     id: string,
   ): Promise<ApplicationDetailResponseDto> {
     const application = await this.findOwned(userId, id);
-    const contacts = await this.recruiterContacts.listForApplication(id);
+    const contacts = await this.recruiterContacts.listForApplication(
+      userId,
+      id,
+    );
     return this.mapper.toDetailResponse(application, contacts);
   }
 

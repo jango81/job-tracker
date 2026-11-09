@@ -291,10 +291,10 @@ describe('ApplicationsService', () => {
       expect(found.contacts).toEqual([]);
     });
 
-    it('reads the contacts of the application only after the ownership check', async () => {
+    it('reads the contacts of the application for its owner, only after the ownership check', async () => {
       await service.findOne(USER_ID, APPLICATION_ID);
 
-      expect(listContacts).toHaveBeenCalledWith(APPLICATION_ID);
+      expect(listContacts).toHaveBeenCalledWith(USER_ID, APPLICATION_ID);
       expect(findOneBy.mock.invocationCallOrder[0]).toBeLessThan(
         listContacts.mock.invocationCallOrder[0],
       );

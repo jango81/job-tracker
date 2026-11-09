@@ -281,11 +281,14 @@ describe('RecruiterContactsService', () => {
   });
 
   describe('listForApplication', () => {
-    it('asks for the contacts of the application, oldest first with the id as tiebreaker', async () => {
-      await service.listForApplication(APPLICATION_ID);
+    it('asks for the contacts of the application scoped to its owner, oldest first with the id as tiebreaker', async () => {
+      await service.listForApplication(USER_ID, APPLICATION_ID);
 
       expect(find).toHaveBeenCalledWith({
-        where: { applicationId: APPLICATION_ID },
+        where: {
+          applicationId: APPLICATION_ID,
+          application: { userId: USER_ID },
+        },
         order: { createdAt: 'ASC', id: 'ASC' },
       });
     });
@@ -296,7 +299,10 @@ describe('RecruiterContactsService', () => {
         buildRecruiterContact({ id: SECOND_CONTACT_ID, name: 'John Hiring' }),
       ]);
 
-      const contacts = await service.listForApplication(APPLICATION_ID);
+      const contacts = await service.listForApplication(
+        USER_ID,
+        APPLICATION_ID,
+      );
 
       expect(contacts.map(({ id, name }) => ({ id, name }))).toEqual([
         { id: FIRST_CONTACT_ID, name: 'Jane Recruiter' },

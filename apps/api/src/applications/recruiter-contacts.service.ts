@@ -158,20 +158,25 @@ export class RecruiterContactsService {
   }
 
   /**
-   * Returns the contacts of one application, oldest first (`created_at`, then `id` so
-   * contacts created at the same moment keep a stable order). The query is scoped by
-   * the application only: call it **only after** checking that the caller owns the
-   * application, as `ApplicationsService.findOne` does. The list is bounded by the
-   * per-application limit, so it is not paginated.
+   * Returns the contacts of one application of the user, oldest first (`created_at`,
+   * then `id` so contacts created at the same moment keep a stable order). The query
+   * is scoped by the owner through the read-only `application` relation, so it never
+   * returns another user's contacts, whatever the caller checked before. It does not
+   * tell a missing application from an empty one: a caller that must answer `404` for
+   * a foreign application (as `ApplicationsService.findOne` does) checks ownership
+   * first. The list is bounded by the per-application limit, so it is not paginated.
    *
-   * @param applicationId - Id of an application the caller was checked to own.
-   * @returns The contacts as response DTOs; empty when there are none.
+   * @param userId - The authenticated user.
+   * @param applicationId - Application id.
+   * @returns The contacts as response DTOs; empty when there are none or the
+   *   application is not the user's.
    */
   async listForApplication(
+    userId: string,
     applicationId: string,
   ): Promise<RecruiterContactResponseDto[]> {
     const contacts = await this.contacts.find({
-      where: { applicationId },
+      where: { applicationId, application: { userId } },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
     return contacts.map((contact) => this.mapper.toResponse(contact));
