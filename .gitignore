@@ -30,5 +30,8 @@ Thumbs.db
 # turbo
 .turbo/
 
+# playwright mcp output (screenshots from the qa-tester agent)
+.playwright-mcp/
+
 # graphify output (generated, rebuild with /graphify .)
 graphify-out/
