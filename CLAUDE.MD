@@ -113,8 +113,9 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 2. `frontend-developer` implements code and tests, following the light Feature-Sliced Design rules in its agent file.
 3. `code-reviewer` + `fsd-reviewer` in parallel; add `security-reviewer` if a trigger area is touched (auth, tokens, user-supplied links or free text, dependencies).
 4. `frontend-developer` fixes findings (max two rounds).
-5. `qa-tester` checks the feature in the browser once the review is clean; bugs it finds go back to `frontend-developer`, which first adds a test that reproduces each bug (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request. Skip it for changes with no visible behavior. It is the most token-heavy agent: run it once per phase, not after every fix.
-6. `doc-updater` if routes, frontend architecture or setup changed.
+5. `doc-updater` if routes, frontend architecture or setup changed.
+6. `qa-tester` last, as the final check of the finished phase. Start it only when every reviewer's verdict is Approve or Approve with warnings, all fixable findings are fixed, and lint, type check, unit and e2e tests pass. It is the most token-heavy agent: run it once per phase, never between review rounds. Skip it for changes with no visible behavior.
+7. If `qa-tester` finds bugs: `frontend-developer` adds a test that reproduces each bug, then fixes it; `code-reviewer` (+ `fsd-reviewer`) checks only the fix diff; `qa-tester` re-checks only the failed scenarios (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request.
 
 If the feature needs an API change, `backend-developer` does it first in its own branch (workflow 1).
 
