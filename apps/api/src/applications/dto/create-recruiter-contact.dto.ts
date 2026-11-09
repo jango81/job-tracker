@@ -47,7 +47,11 @@ export class CreateRecruiterContactDto {
   @Matches(SINGLE_LINE_TEXT_PATTERN, { message: SINGLE_LINE_TEXT_MESSAGE })
   name: string;
 
-  /** Email address, at most 254 characters after trimming. Stored as sent, not lowercased. */
+  /**
+   * Email address, at most 254 characters after trimming. Stored as sent, not
+   * lowercased. Quoted local parts, display names, IP-literal domains and characters
+   * such as `<`, `>` or `"` are rejected (`RECRUITER_CONTACT_FORMATS.emailPattern`).
+   */
   @ApiPropertyOptional({
     type: String,
     format: 'email',
@@ -60,11 +64,14 @@ export class CreateRecruiterContactDto {
   @IsString()
   @MaxLength(RECRUITER_CONTACT_LIMITS.emailMaxLength)
   @IsEmail()
+  @Matches(RECRUITER_CONTACT_FORMATS.emailPattern, {
+    message: RECRUITER_CONTACT_FORMATS.emailMessage,
+  })
   email?: string | null;
 
   /**
-   * Phone number, at most 50 characters after trimming: digits, spaces, parentheses,
-   * dots, hyphens and an optional leading `+`.
+   * Phone number, at most 50 characters after trimming: at least one digit, plus
+   * spaces, parentheses, dots, hyphens and an optional leading `+`.
    */
   @ApiPropertyOptional({
     type: String,

@@ -40,6 +40,8 @@ describe('IsWebLink', () => {
     'https://user:pass@example.com',
     'https://linkedin.com@evil.com',
     'https://example.com/a\u0000b',
+    'https://example.com/\u202Egnp.exe',
+    'https://example.com/a\u2066b',
   ])('rejects the link %s', async (link) => {
     expect(await invalidProperties({ link })).toEqual(['link']);
   });

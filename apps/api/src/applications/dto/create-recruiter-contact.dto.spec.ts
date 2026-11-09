@@ -138,6 +138,24 @@ describe('CreateRecruiterContactDto', () => {
   });
 
   it.each([
+    ['name', 'Jane\u202ERecruiter'],
+    ['name', 'Jane\u2066Recruiter'],
+    ['note', 'Call back\u200F tomorrow'],
+    ['email', 'jane\u202E@example.com'],
+    ['profileUrl', 'https://www.linkedin.com/in/jane\u202Erecruiter'],
+  ])('rejects %s with a bidi formatting character', async (field, value) => {
+    const body = { ...MINIMAL_BODY, [field]: value };
+
+    expect(await invalidProperties(body)).toEqual([field]);
+  });
+
+  it('accepts a name with an emoji sequence joined by a zero-width joiner', async () => {
+    const body = { name: 'Jane 👩\u200D💻 Recruiter' };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it.each([
     ['name', 'a'.repeat(RECRUITER_CONTACT_LIMITS.nameMaxLength)],
     ['email', emailOfLength(RECRUITER_CONTACT_LIMITS.emailMaxLength)],
     ['phone', '1'.repeat(RECRUITER_CONTACT_LIMITS.phoneMaxLength)],
@@ -167,14 +185,46 @@ describe('CreateRecruiterContactDto', () => {
     expect(await invalidProperties(body)).toEqual([field]);
   });
 
-  it.each(['not an email', 'jane@', '@example.com', 'jane@example'])(
-    'rejects the email %s',
-    async (email) => {
-      const body = { ...MINIMAL_BODY, email };
+  it.each([
+    'not an email',
+    'jane@',
+    '@example.com',
+    'jane@example',
+    '"<img src=x onerror=alert(1)>"@example.com',
+    '"jane doe"@example.com',
+    'jane<script>@example.com',
+    'jane(comment)@example.com',
+    'jane@[192.168.0.1]',
+    'Jane Recruiter <jane@example.com>',
+  ])('rejects the email %s', async (email) => {
+    const body = { ...MINIMAL_BODY, email };
 
-      expect(await invalidProperties(body)).toEqual(['email']);
-    },
-  );
+    expect(await invalidProperties(body)).toEqual(['email']);
+  });
+
+  it.each([
+    'jane.recruiter+jobs@example.com',
+    "o'brien@example.co.uk",
+    'олена@example.com',
+  ])('accepts the email %s', async (email) => {
+    const body = { ...MINIMAL_BODY, email };
+
+    expect(await invalidProperties(body)).toEqual([]);
+  });
+
+  it('explains the forbidden email characters in the error message', async () => {
+    const dto = plainToInstance(CreateRecruiterContactDto, {
+      ...MINIMAL_BODY,
+      email: '"<img src=x onerror=alert(1)>"@example.com',
+    });
+
+    const [error] = await validate(dto);
+
+    expect(error.constraints).toMatchObject({
+      matches:
+        'email must not contain whitespace, quotes, angle brackets, backslashes, commas, semicolons, colons, parentheses, square brackets or control characters',
+    });
+  });
 
   it('keeps the case of the email', () => {
     const dto = plainToInstance(CreateRecruiterContactDto, {
@@ -194,16 +244,21 @@ describe('CreateRecruiterContactDto', () => {
     },
   );
 
-  it.each(['+380 44 CALL-ME', '044 123 45 67 ext. 5', '380+44', '   '])(
-    'rejects the phone %j',
-    async (phone) => {
-      const body = { ...MINIMAL_BODY, phone };
+  it.each([
+    '+380 44 CALL-ME',
+    '044 123 45 67 ext. 5',
+    '380+44',
+    '   ',
+    '+',
+    '()',
+    '- . -',
+  ])('rejects the phone %j', async (phone) => {
+    const body = { ...MINIMAL_BODY, phone };
 
-      expect(await invalidProperties(body)).toEqual(['phone']);
-    },
-  );
+    expect(await invalidProperties(body)).toEqual(['phone']);
+  });
 
-  it('explains the allowed phone characters in the error message', async () => {
+  it('explains the phone rules in the error message', async () => {
     const dto = plainToInstance(CreateRecruiterContactDto, {
       ...MINIMAL_BODY,
       phone: '+380 44 CALL-ME',
@@ -213,7 +268,7 @@ describe('CreateRecruiterContactDto', () => {
 
     expect(error.constraints).toEqual({
       matches:
-        'phone may contain only digits, spaces, parentheses, dots, hyphens and a leading +',
+        'phone must contain at least one digit and only digits, spaces, parentheses, dots, hyphens and a leading +',
     });
   });
 

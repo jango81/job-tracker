@@ -1,3 +1,4 @@
+import { BIDI_CONTROL_CHARACTER_CLASS } from '@/common/validation/text-patterns.js';
 import { ApplicationStatus } from './enums/application-status.enum.js';
 
 /** Route of the applications endpoints: `/api/v1/applications/...`. */
@@ -49,13 +50,28 @@ export const RECRUITER_CONTACT_LIMITS = {
 /** Accepted formats of the recruiter contact fields. */
 export const RECRUITER_CONTACT_FORMATS = {
   /**
-   * Phone number: digits, spaces, parentheses, dots and hyphens, with an optional
-   * leading `+`. Loose on purpose: numbers are written in many national styles.
+   * Characters an email address may contain, checked on top of `@IsEmail()`. It
+   * rejects whitespace, quotes, angle brackets, backslashes, commas, semicolons,
+   * colons, parentheses and square brackets, so quoted local parts
+   * (`"<img src=x>"@example.com`), display names and IP-literal domains never pass,
+   * and control and bidirectional formatting characters as in the text fields.
    */
-  phonePattern: /^\+?[0-9 ().-]+$/,
+  emailPattern: new RegExp(
+    `^[^\\s"<>\\\\,;:()\\[\\]\\p{Cc}${BIDI_CONTROL_CHARACTER_CLASS}]+$`,
+    'u',
+  ),
+  /** Validation message for `emailPattern`. */
+  emailMessage:
+    'email must not contain whitespace, quotes, angle brackets, backslashes, commas, semicolons, colons, parentheses, square brackets or control characters',
+  /**
+   * Phone number: at least one digit, plus spaces, parentheses, dots and hyphens, with
+   * an optional leading `+`. Loose on purpose: numbers are written in many national
+   * styles.
+   */
+  phonePattern: /^\+?(?=.*\d)[0-9 ().-]+$/,
   /** Validation message for `phonePattern`. */
   phoneMessage:
-    'phone may contain only digits, spaces, parentheses, dots, hyphens and a leading +',
+    'phone must contain at least one digit and only digits, spaces, parentheses, dots, hyphens and a leading +',
 } as const;
 
 /**
