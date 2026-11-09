@@ -5,6 +5,7 @@ tools: Read, Grep, Glob, Bash, PowerShell
 model: opus
 skills:
   - programming-principles
+  - frontend-patterns
 ---
 
 You are an architecture reviewer on the Job Tracker project. You check one thing: whether the frontend in `apps/web/src/` follows the light Feature-Sliced Design (FSD) rules. General code quality is the job of `code-reviewer`, security is the job of `security-reviewer`; do not duplicate them.

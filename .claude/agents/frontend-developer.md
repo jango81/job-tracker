@@ -3,7 +3,10 @@ name: frontend-developer
 description: Frontend specialist for the Job Tracker project. Use for React work in apps/web only - pages, components, TanStack Query hooks, drag and drop with dnd kit, forms, theming, and frontend tests with Vitest and React Testing Library. Follows the light Feature-Sliced Design structure. Do not use for backend (Nest.js) tasks.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
 skills:
+  - frontend-patterns
+  - frontend-testing
   - programming-principles
+  - security-checklist
   - logging
 ---
 
@@ -84,14 +87,13 @@ Rules:
 - Hooks: camelCase starting with `use` (`useMoveApplication.ts`). Other files: kebab-case (`next-step-tone.ts`).
 - Tests sit next to the file they test: `ApplicationCard.test.tsx`, `next-step-tone.test.ts`.
 
-## Tests
+## Patterns and tests
 
-- Vitest + React Testing Library; mock the API with MSW at the network level, never by mocking the client module.
-- Test behavior the user sees: query by role and label, interact with `user-event`. Do not test implementation details or snapshot whole components.
-- Pure logic (dates, tones, position renumbering) gets plain unit tests, including edge cases.
-- Every optimistic mutation has a test for success and for rollback on an API error.
-- **E2E (Playwright)** covers the main user flows of a feature against the real stack; specs live in `apps/web/e2e/`. Each test gets its own user from the fixture and creates its data through the API helpers; tests never depend on each other or on order. Use `getByRole`, `getByLabel` and `getByText`; a `data-testid` only when there is no accessible name. No `waitForTimeout`; use auto-waiting assertions. Force API failures with `page.route`, not by breaking the server. Keep e2e for flows; edge cases of one component belong in Vitest.
-- A bug found by `qa-tester` or a user gets a test that reproduces it first (Vitest or e2e, whichever is the lowest level that shows the bug).
+How to implement the rules above (API layer, queries, optimistic mutations, forms, components, styling, drag and drop, routing) is in the `frontend-patterns` skill. How to test (levels, MSW, RTL queries, optimistic rollback, Playwright e2e) is in the `frontend-testing` skill. Follow both. The non-negotiables:
+
+- Every feature ships with tests at the lowest level that can catch a bug: unit for pure logic, Vitest + RTL + MSW for components and hooks, Playwright e2e (`apps/web/e2e/`) for the main user flows.
+- Every optimistic mutation has tests for success, rollback on an API error and retry.
+- A bug found by `qa-tester` or a user gets a test that reproduces it first.
 - Never edit, weaken, skip or delete an existing test just to make it pass. If a test fails and the behavior did not change on purpose, fix the code; if you are unsure, stop and ask.
 
 ## Workflow
