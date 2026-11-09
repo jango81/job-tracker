@@ -176,19 +176,19 @@ A whitespace-only `email`, `phone` or `profileUrl` is rejected, not turned into 
 
 All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact routes use `RECRUITER_CONTACTS_ROUTE`, `applications/:id/contacts`) and require an access token. The `:id` and `:contactId` parameters must be UUIDs (`ParseUUIDPipe`). The contact errors are described in [Recruiter contacts](#recruiter-contacts). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
 
-| Method and path                                       | Success                              | Errors                       |
-| ----------------------------------------------------- | ------------------------------------ | ---------------------------- |
-| `POST /api/v1/applications`                           | `201`, `ApplicationResponseDto`      | 400, 401, 404, 429, 503      |
-| `GET /api/v1/applications/:id`                        | `200`, `ApplicationResponseDto`      | 400, 401, 404, 429, 503      |
-| `PATCH /api/v1/applications/:id`                      | `200`, `ApplicationResponseDto`      | 400, 401, 404, 429, 503      |
-| `PATCH /api/v1/applications/:id/move`                 | `200`, `ApplicationResponseDto`      | 400, 401, 404, 429, 503      |
-| `GET /api/v1/applications/:id/history`                | `200`, `StatusHistoryResponseDto`    | 400, 401, 404, 429, 503      |
-| `DELETE /api/v1/applications/:id`                     | `204`, empty body                    | 400, 401, 404, 429, 503      |
-| `POST /api/v1/applications/:id/contacts`              | `201`, `RecruiterContactResponseDto` | 400, 401, 404, 409, 429, 503 |
-| `PATCH /api/v1/applications/:id/contacts/:contactId`  | `200`, `RecruiterContactResponseDto` | 400, 401, 404, 429, 503      |
-| `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                    | 400, 401, 404, 429, 503      |
+| Method and path                                       | Success                               | Errors                       |
+| ----------------------------------------------------- | ------------------------------------- | ---------------------------- |
+| `POST /api/v1/applications`                           | `201`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `GET /api/v1/applications/:id`                        | `200`, `ApplicationDetailResponseDto` | 400, 401, 404, 429, 503      |
+| `PATCH /api/v1/applications/:id`                      | `200`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `PATCH /api/v1/applications/:id/move`                 | `200`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `GET /api/v1/applications/:id/history`                | `200`, `StatusHistoryResponseDto`     | 400, 401, 404, 429, 503      |
+| `DELETE /api/v1/applications/:id`                     | `204`, empty body                     | 400, 401, 404, 429, 503      |
+| `POST /api/v1/applications/:id/contacts`              | `201`, `RecruiterContactResponseDto`  | 400, 401, 404, 409, 429, 503 |
+| `PATCH /api/v1/applications/:id/contacts/:contactId`  | `200`, `RecruiterContactResponseDto`  | 400, 401, 404, 429, 503      |
+| `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
 
-`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id.
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
 Error cases:
 
@@ -212,7 +212,13 @@ The history is read through [the history endpoint](#history).
 
 ### Read
 
-`GET /api/v1/applications/:id` loads the application by `id` and `user_id` together.
+`GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto`: the application fields plus `contacts`, its recruiter contacts as `RecruiterContactResponseDto[]`, oldest first (`created_at`, then `id`), and `[]` when there are none. `ApplicationsService.findOne`:
+
+1. Loads the application by `id` and `user_id` together (`findOwned`); none gives `404 application-not-found` and the contacts are not queried.
+2. Reads the contacts with `RecruiterContactsService.listForApplication(id)`, a query scoped by `application_id` that may run only after this ownership check. The list is bounded by the limit of 20 contacts, so it is not paginated.
+3. Builds the response with `ApplicationMapper.toDetailResponse`.
+
+Both services live in `ApplicationsModule`, so `ApplicationsService` injects `RecruiterContactsService` directly, with no module cycle.
 
 ### Update
 
@@ -287,7 +293,7 @@ The request states the target, not a delta, so repeating it gives the same resul
 
 ### Recruiter contacts
 
-The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. Reading the contacts of an application through `GET /api/v1/applications/:id` is added in a later step of phase 8.
+The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts are read through `GET /api/v1/applications/:id` (see [Read](#read)).
 
 **Ownership** goes through the parent application. Every request first checks that the caller owns `:id`; a missing or foreign application gives `404 application-not-found`, so nothing about its contacts is revealed. The contact is then addressed by `id` **and** `application_id`, so a contact of another application (of the same or another user) gives `404 resource-not-found` with detail `No contact with the given id exists.` and is never changed.
 
@@ -330,7 +336,7 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 
 ## Tests
 
-- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
+- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, the `contacts` of `GET /applications/:id` (empty for a new application, creation order, no contacts of other applications or users), and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
 - `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end, the HTTP contract: the response shape, one happy-path move inside a column and one to another column (response and resulting board state), status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases. The positioning matrix (clamping, empty columns, dense positions, other users' cards) is not repeated here; it is owned by `board-position.e2e-spec.ts`.
 - `apps/api/test/application-history.e2e-spec.ts`: `GET /applications/:id/history` end to end: the strict response shape, the single `fromStatus: null` entry of a new application, chronological entries after cross-column moves, no entry for a same-column move, no entries of other applications or users, ownership (`404` identical to a missing id) and the `400`/`401` cases.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.

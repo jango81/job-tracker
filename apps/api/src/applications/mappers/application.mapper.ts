@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
 import type { CreateApplicationDto } from '../dto/create-application.dto.js';
+import type { RecruiterContactResponseDto } from '../dto/recruiter-contact-response.dto.js';
 import type { UpdateApplicationDto } from '../dto/update-application.dto.js';
 import type { Application } from '../entities/application.entity.js';
 import type { ApplicationChanges } from '../interfaces/application-changes.interface.js';
@@ -32,7 +34,33 @@ export class ApplicationMapper {
    * @returns The DTO sent to the client; it never contains the owner id.
    */
   toResponse(application: Application): ApplicationResponseDto {
-    const dto = new ApplicationResponseDto();
+    return this.copyPublicFields(application, new ApplicationResponseDto());
+  }
+
+  /**
+   * Builds the single-application view: the public fields plus the contacts.
+   *
+   * @param application - The stored application.
+   * @param contacts - Its contacts, already mapped and in display order.
+   * @returns The DTO of `GET /applications/:id`; it never contains the owner id.
+   */
+  toDetailResponse(
+    application: Application,
+    contacts: RecruiterContactResponseDto[],
+  ): ApplicationDetailResponseDto {
+    const dto = this.copyPublicFields(
+      application,
+      new ApplicationDetailResponseDto(),
+    );
+    dto.contacts = contacts;
+    return dto;
+  }
+
+  /** Copies the public application fields onto `dto` and returns it. */
+  private copyPublicFields<T extends ApplicationResponseDto>(
+    application: Application,
+    dto: T,
+  ): T {
     dto.id = application.id;
     dto.company = application.company;
     dto.role = application.role;

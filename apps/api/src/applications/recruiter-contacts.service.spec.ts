@@ -25,6 +25,10 @@ const CONTACT_LIMIT = 20;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** Ids of the contacts in the `listForApplication` tests, in creation order. */
+const FIRST_CONTACT_ID = '33333333-3333-4333-8333-333333333333';
+const SECOND_CONTACT_ID = '44444444-4444-4444-8444-444444444444';
+
 /** The smallest valid create body. */
 const MINIMAL_DTO = { name: RECRUITER_CONTACT_NAME };
 
@@ -43,6 +47,7 @@ describe('RecruiterContactsService', () => {
   let findOneBy: ReturnType<
     typeof vi.fn<Repository<RecruiterContact>['findOneBy']>
   >;
+  let find: ReturnType<typeof vi.fn<Repository<RecruiterContact>['find']>>;
   let update: ReturnType<typeof vi.fn<Repository<RecruiterContact>['update']>>;
   let deleteContact: ReturnType<
     typeof vi.fn<Repository<RecruiterContact>['delete']>
@@ -61,6 +66,7 @@ describe('RecruiterContactsService', () => {
     findOneBy = vi
       .fn<Repository<RecruiterContact>['findOneBy']>()
       .mockResolvedValue(buildRecruiterContact());
+    find = vi.fn<Repository<RecruiterContact>['find']>().mockResolvedValue([]);
     update = vi
       .fn<Repository<RecruiterContact>['update']>()
       .mockResolvedValue(ONE_ROW_AFFECTED);
@@ -86,7 +92,7 @@ describe('RecruiterContactsService', () => {
         { provide: getRepositoryToken(Application), useValue: { existsBy } },
         {
           provide: getRepositoryToken(RecruiterContact),
-          useValue: { findOneBy, update, delete: deleteContact },
+          useValue: { find, findOneBy, update, delete: deleteContact },
         },
       ],
     }).compile();
@@ -271,6 +277,32 @@ describe('RecruiterContactsService', () => {
         id: APPLICATION_ID,
         userId: USER_ID,
       });
+    });
+  });
+
+  describe('listForApplication', () => {
+    it('asks for the contacts of the application, oldest first with the id as tiebreaker', async () => {
+      await service.listForApplication(APPLICATION_ID);
+
+      expect(find).toHaveBeenCalledWith({
+        where: { applicationId: APPLICATION_ID },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      });
+    });
+
+    it('returns the contacts as response DTOs in the order of the query', async () => {
+      find.mockResolvedValue([
+        buildRecruiterContact({ id: FIRST_CONTACT_ID, name: 'Jane Recruiter' }),
+        buildRecruiterContact({ id: SECOND_CONTACT_ID, name: 'John Hiring' }),
+      ]);
+
+      const contacts = await service.listForApplication(APPLICATION_ID);
+
+      expect(contacts.map(({ id, name }) => ({ id, name }))).toEqual([
+        { id: FIRST_CONTACT_ID, name: 'Jane Recruiter' },
+        { id: SECOND_CONTACT_ID, name: 'John Hiring' },
+      ]);
+      expect(contacts[0]).not.toHaveProperty('applicationId');
     });
   });
 

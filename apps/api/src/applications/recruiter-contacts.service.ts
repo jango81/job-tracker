@@ -32,7 +32,7 @@ export class RecruiterContactsService {
     @InjectRepository(RecruiterContact)
     private readonly contacts: Pick<
       Repository<RecruiterContact>,
-      'findOneBy' | 'update' | 'delete'
+      'find' | 'findOneBy' | 'update' | 'delete'
     >,
     private readonly mapper: RecruiterContactMapper,
   ) {}
@@ -155,6 +155,26 @@ export class RecruiterContactsService {
       applicationId,
       userId,
     });
+  }
+
+  /**
+   * Returns the contacts of one application, oldest first (`created_at`, then `id` so
+   * contacts created at the same moment keep a stable order). The query is scoped by
+   * the application only: call it **only after** checking that the caller owns the
+   * application, as `ApplicationsService.findOne` does. The list is bounded by the
+   * per-application limit, so it is not paginated.
+   *
+   * @param applicationId - Id of an application the caller was checked to own.
+   * @returns The contacts as response DTOs; empty when there are none.
+   */
+  async listForApplication(
+    applicationId: string,
+  ): Promise<RecruiterContactResponseDto[]> {
+    const contacts = await this.contacts.find({
+      where: { applicationId },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    return contacts.map((contact) => this.mapper.toResponse(contact));
   }
 
   /** Throws when the user has no application with this id. */
