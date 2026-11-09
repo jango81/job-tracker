@@ -25,7 +25,7 @@ The roadmap is also the progress tracker:
 | 6   | Applications CRUD                       | `feature/applications-crud`      | ✅   |
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ✅   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ✅   |
-| 9   | Documentation                           | `docs/readme-mvp`                | ⬜   |
+| 9   | Documentation                           | `docs/readme-mvp`                | ✅   |
 | 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
 | 11  | Web skeleton and CI                     | `chore/web-setup`                | ⬜   |
 | 12  | Theme tokens and UI kit                 | `feature/web-ui-kit`             | ⬜   |
