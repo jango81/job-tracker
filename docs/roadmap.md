@@ -183,7 +183,7 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 **Branch:** `feature/recruiter-contacts`. Workflow 3 (a new table).
 
-- [ ] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `linkedin_url` (nullable, `http` and `https` only), `note` (nullable).
+- [ ] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `profile_url` (nullable, `http` and `https` only; a generic profile link such as LinkedIn), `note` (nullable).
 - [ ] Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
 - [ ] Ownership is checked through the parent application.
 - [ ] Add `contactCount` to the board card returned by `GET /api/v1/board` (left out in phase 7).

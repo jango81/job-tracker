@@ -23,6 +23,30 @@ export const APPLICATION_LIMITS = {
 } as const;
 
 /**
+ * Route of the recruiter contact endpoints of one application:
+ * `/api/v1/applications/:id/contacts/...`.
+ */
+export const RECRUITER_CONTACTS_ROUTE = `${APPLICATIONS_ROUTE}/:id/contacts`;
+
+/** Limits of the recruiter contacts; the lengths match the column sizes. */
+export const RECRUITER_CONTACT_LIMITS = {
+  /** Shortest accepted contact name, after trimming. */
+  nameMinLength: 1,
+  /** Longest accepted contact name; matches `recruiter_contacts.name varchar(200)`. */
+  nameMaxLength: 200,
+  /** Longest accepted email address (RFC 5321); matches `recruiter_contacts.email varchar(254)`. */
+  emailMaxLength: 254,
+  /** Longest accepted phone number; matches `recruiter_contacts.phone varchar(50)`. */
+  phoneMaxLength: 50,
+  /** Longest accepted profile link; matches `recruiter_contacts.profile_url varchar(2048)`. */
+  profileUrlMaxLength: 2048,
+  /** Longest accepted note; matches `recruiter_contacts.note varchar(2000)`. */
+  noteMaxLength: 2000,
+  /** Most contacts one application may have. */
+  maxPerApplication: 20,
+} as const;
+
+/**
  * Largest accepted `position` of a move: the maximum of a PostgreSQL `integer`, the type
  * of the `position` column. A larger value would be clamped to the end of the column
  * anyway, but the contract states the bound instead of accepting any number.

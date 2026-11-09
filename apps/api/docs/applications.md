@@ -1,22 +1,24 @@
 # Applications
 
-Last updated: 2026-11-08
+Last updated: 2026-11-09
 
 How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `BoardModule` for the board lock and the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
 - `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardLockService` and `BoardPositionService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
 - `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): takes the per-user board lock and turns a missing user into `ResourceNotFoundException`
 - `apps/api/src/board/board-position.service.ts` (`BoardPositionService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the lock query on the `users` row, used by `BoardLockService`
-- `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
+- `apps/api/src/applications/applications.constants.ts`: routes, default status, limits (including `RECRUITER_CONTACT_LIMITS`) and formats
 - `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
 - `apps/api/src/applications/entities/status-history.constraints.ts`: foreign key and index names of `status_history`
+- `apps/api/src/applications/entities/recruiter-contact.constraints.ts`: foreign key, index and check names of `recruiter_contacts`
 - `apps/api/src/common/validation/text-patterns.ts`: single-line and multi-line text patterns and their messages
+- `apps/api/src/common/decorators/is-web-link.decorator.ts` (`IsWebLink`): the shared http(s) link validation; the allowed schemes are `WEB_LINK_PROTOCOLS` in `apps/api/src/common/validation/web-link.ts`
 
 ## Overview
 
@@ -103,7 +105,34 @@ Entity `StatusHistoryEntry` (`apps/api/src/applications/entities/status-history-
 
 The index `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)` serves the chronological history of one application and the cascade from `applications`. The names of the history foreign key and this index are in `entities/status-history.constraints.ts`.
 
-**Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history.
+### `recruiter_contacts`
+
+Entity `RecruiterContact` (`apps/api/src/applications/entities/recruiter-contact.entity.ts`), migration `apps/api/src/database/migrations/1794240739795-CreateRecruiterContacts.ts`. Internal only. The recruiters and other contact persons of one application. Changing a contact does not change the application's `updated_at`.
+
+| Column           | Type                                     | Notes                                                                                        |
+| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `id`             | `uuid`, primary key                      | Assigned by the app; `gen_random_uuid()` is a fallback                                       |
+| `application_id` | `uuid`, not null                         | Foreign key to `applications.id`, `ON DELETE CASCADE`                                        |
+| `name`           | `varchar(200)`, not null                 | Not blank (`CHECK`)                                                                          |
+| `email`          | `varchar(254)`, nullable                 |                                                                                              |
+| `phone`          | `varchar(50)`, nullable                  |                                                                                              |
+| `profile_url`    | `varchar(2048)`, nullable                | A profile link such as LinkedIn; when set, must start with `http://` or `https://` (`CHECK`) |
+| `note`           | `varchar(2000)`, nullable                | Free multi-line text                                                                         |
+| `created_at`     | `timestamptz`, not null, default `now()` |                                                                                              |
+| `updated_at`     | `timestamptz`, not null, default `now()` | Set by TypeORM on update                                                                     |
+
+Constraints (names in `entities/recruiter-contact.constraints.ts`):
+
+| Name                                               | Rule                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `CHK_recruiter_contacts_name_not_blank`            | `btrim(name) <> ''`                                                                                                     |
+| `CHK_recruiter_contacts_profile_url_http`          | `profile_url ~* '^https?://'` (a `NULL` link passes)                                                                    |
+| `FK_recruiter_contacts_application_id`             | `application_id` references `applications(id)` `ON DELETE CASCADE`                                                      |
+| `IDX_recruiter_contacts_application_id_created_at` | Index on `(application_id, created_at)`: the contacts of one application in creation order, their count and the cascade |
+
+An application has at most 20 contacts (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). The service enforces the limit; the database has no constraint for it.
+
+**Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history and its recruiter contacts.
 
 ## Validation
 
