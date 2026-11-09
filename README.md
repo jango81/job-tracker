@@ -1,0 +1,104 @@
+# Job Tracker
+
+A web app that keeps a job search organized: applications move across a kanban board through hiring stages.
+
+## Overview
+
+A job search quickly gets messy: dozens of vacancies, recruiters and deadlines spread across tabs and notes. Job Tracker keeps every application on one kanban board. Each application stores the company, the vacancy link, notes, recruiter contacts and the date of the next step. It is the first feature of a larger job-search helper.
+
+The REST API is implemented. The web app (`apps/web`) is still the Vite + React starter and has no features yet.
+
+## Features
+
+- Register, log in and stay signed in with short-lived access tokens and rotating refresh tokens.
+- Create, edit and delete job applications with a vacancy link, notes, next step date and label.
+- One board with six fixed columns: `wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`.
+- Move a card between columns or inside a column; `position` is recalculated and the status change is recorded in the status history, all in one transaction.
+- Recruiter contacts per application (up to 20).
+- Per-user data isolation: every query is scoped to the authenticated user, and another user's application looks like a missing one (`404`).
+- Errors follow RFC 9457 problem details.
+
+## Tech stack
+
+- **Backend:** Nest.js, TypeScript, PostgreSQL 17, TypeORM, Redis 7 (rate limiting), OpenAPI (Swagger UI)
+- **Frontend:** React, TypeScript, Vite (starter only)
+- **Testing:** Vitest
+- **Tooling:** pnpm workspaces, Turborepo, Docker Compose, GitHub Actions
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 24 (the version of the Docker image in `apps/api/Dockerfile`) and pnpm 12 (`packageManager` in `package.json`)
+- Docker with Docker Compose
+- GNU `make`. On Windows it comes with Git Bash or WSL, or install it with `choco install make`. Run `make` from Git Bash or WSL, not from `cmd.exe` or plain PowerShell.
+
+### Run the full stack in Docker
+
+```sh
+pnpm install
+cp apps/api/.env.example apps/api/.env   # then fill in the empty secrets
+make up
+```
+
+`make up` builds and starts the API, PostgreSQL and Redis. The API listens on `http://localhost:3000`; the health check is `GET http://localhost:3000/api/v1/health`. The API does not run migrations on start, so run `make migrate` once to create the tables. Stop the stack with `make down`.
+
+### Configure the environment
+
+Copy `apps/api/.env.example` to `apps/api/.env`. Four values are empty on purpose and the API refuses to start until you set them: `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (at least 16 characters) and `JWT_ACCESS_SECRET` (at least 32 characters). Generate them with `openssl rand -base64 24` (`openssl rand -base64 48` for the JWT secret). Every variable is described in [`apps/api/.env.example`](apps/api/.env.example).
+
+### Develop with hot reload
+
+```sh
+make dev    # starts PostgreSQL and Redis in Docker, then the API on the host
+make migrate
+```
+
+The API runs at `http://localhost:3000`. Swagger UI (OpenAPI) is served at `http://localhost:3000/api/docs` only when `NODE_ENV=development`, so it is not available in the Docker container, which always runs in production mode.
+
+To run the web starter, use `pnpm dev:web` (Vite serves it at `http://localhost:5173`).
+
+## Scripts
+
+Run `make help` to list the Makefile targets.
+
+| Command                               | What it does                                             |
+| ------------------------------------- | -------------------------------------------------------- |
+| `make up` / `make down` / `make logs` | Start, stop and follow the Docker stack                  |
+| `make infra`                          | Start only PostgreSQL and Redis                          |
+| `make dev`                            | `make infra`, then the API with hot reload               |
+| `make migrate`                        | Apply pending database migrations                        |
+| `make migrate-revert`                 | Revert the last migration                                |
+| `make migration-generate name=<Name>` | Generate a migration from entity changes                 |
+| `make db-reset`                       | Delete the local database and re-apply migrations (asks) |
+| `pnpm build`                          | Build all workspaces                                     |
+| `pnpm lint`, `pnpm typecheck`         | Lint and type check                                      |
+| `pnpm format`, `pnpm format:check`    | Format with Prettier, or only check                      |
+| `pnpm dev:api`, `pnpm dev:web`        | Run one app on the host                                  |
+
+## Testing
+
+- `pnpm test` (or `make test`) runs the unit tests of the API. They need no database.
+- `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
+
+How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app has no tests yet.
+
+## Project structure
+
+```text
+apps/api/   Nest.js REST API (modules, migrations, unit and e2e tests, API docs)
+apps/web/   React + Vite web app (starter)
+docs/       Project-level documentation
+```
+
+The API is split into feature modules in `apps/api/src`: `auth`, `users`, `applications` (with status history and recruiter contacts), `board`, plus shared `exceptions`, `throttling`, `health`, `logging` and `database` modules. PostgreSQL stores the data; Redis stores the rate limit counters.
+
+## Documentation
+
+- [Data model](docs/data-model.md): tables, relations and the ER diagram
+- [Authentication flow](docs/authentication-flow.md): tokens, sessions and the request pipeline, with a link to the full reference
+- [Position algorithm](docs/position-algorithm.md): how card positions stay dense when cards move
+- [Applications API](apps/api/docs/applications.md), [Board API](apps/api/docs/board.md) and [Authentication API](apps/api/docs/authentication.md)
+- [API error format](apps/api/docs/errors.md)
+- [Testing the API](apps/api/docs/testing.md)
+- OpenAPI: Swagger UI at `/api/docs` in development
