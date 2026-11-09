@@ -5,6 +5,7 @@ import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
+import type { ApplicationDetailResponseDto } from './dto/application-detail-response.dto.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
 import type { CreateApplicationDto } from './dto/create-application.dto.js';
 import type { MoveApplicationDto } from './dto/move-application.dto.js';
@@ -16,6 +17,7 @@ import type { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
 import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
+import { RecruiterContactsService } from './recruiter-contacts.service.js';
 
 /**
  * Job applications of the authenticated user: the cards of the kanban board. Every
@@ -40,6 +42,7 @@ export class ApplicationsService {
     @InjectRepository(StatusHistoryEntry)
     private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
     private readonly historyMapper: StatusHistoryMapper,
+    private readonly recruiterContacts: RecruiterContactsService,
   ) {}
 
   /**
@@ -85,16 +88,27 @@ export class ApplicationsService {
   }
 
   /**
-   * Returns one application of the user. A missing application and another user's
-   * application give the same exception, so the response never reveals which it is.
+   * Returns one application of the user with its recruiter contacts, oldest first. A
+   * missing application and another user's application give the same exception, so
+   * the response never reveals which it is. The ownership check runs first, so the
+   * contacts of a missing or another user's application are never queried; the
+   * contact query is scoped to the owner as well.
    *
    * @param userId - The authenticated user.
    * @param id - Application id.
-   * @returns The application.
+   * @returns The application with its contacts.
    * @throws ApplicationNotFoundException when the user has no application with this id.
    */
-  async findOne(userId: string, id: string): Promise<ApplicationResponseDto> {
-    return this.mapper.toResponse(await this.findOwned(userId, id));
+  async findOne(
+    userId: string,
+    id: string,
+  ): Promise<ApplicationDetailResponseDto> {
+    const application = await this.findOwned(userId, id);
+    const contacts = await this.recruiterContacts.listForApplication(
+      userId,
+      id,
+    );
+    return this.mapper.toDetailResponse(application, contacts);
   }
 
   /**
@@ -118,7 +132,7 @@ export class ApplicationsService {
     const fields = Object.keys(changes);
     if (fields.length === 0) {
       // TypeORM rejects an UPDATE without columns; an empty PATCH is a plain read.
-      return this.findOne(userId, id);
+      return this.mapper.toResponse(await this.findOwned(userId, id));
     }
     const result = await this.applications.update({ id, userId }, changes);
     if (result.affected === 0) {
@@ -130,7 +144,7 @@ export class ApplicationsService {
       userId,
       fields,
     });
-    return this.findOne(userId, id);
+    return this.mapper.toResponse(await this.findOwned(userId, id));
   }
 
   /**

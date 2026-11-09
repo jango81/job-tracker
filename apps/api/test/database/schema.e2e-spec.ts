@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DataSource, type Repository } from 'typeorm';
 import { Application } from '@/applications/entities/application.entity.js';
+import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
 import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { Session } from '@/auth/entities/session.entity.js';
@@ -11,6 +12,13 @@ import {
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
 } from '../builders/application.builder.js';
+import {
+  RECRUITER_CONTACT_EMAIL,
+  RECRUITER_CONTACT_NAME,
+  RECRUITER_CONTACT_NOTE,
+  RECRUITER_CONTACT_PHONE,
+  RECRUITER_CONTACT_PROFILE_URL,
+} from '../builders/recruiter-contact.builder.js';
 import { USER_EMAIL, USER_PASSWORD_HASH } from '../builders/user.builder.js';
 import { createTestApp } from '../utils/create-test-app.js';
 import { TestInfrastructure } from '../utils/test-infrastructure.js';
@@ -423,6 +431,111 @@ describe('database schema (e2e)', () => {
       await users.delete({ id: userId });
 
       expect(await history.countBy({ applicationId: APPLICATION_ID })).toBe(0);
+    });
+  });
+
+  describe('recruiter_contacts', () => {
+    let users: Repository<User>;
+    let applications: Repository<Application>;
+    let contacts: Repository<RecruiterContact>;
+    let userId: string;
+
+    /** Inserts a contact of the test application; `overrides` hold what the test is about. */
+    const insertContact = (overrides: Partial<RecruiterContact> = {}) =>
+      contacts.insert({
+        applicationId: APPLICATION_ID,
+        name: RECRUITER_CONTACT_NAME,
+        ...overrides,
+      });
+
+    beforeEach(async () => {
+      const dataSource = app.get(DataSource);
+      users = dataSource.getRepository(User);
+      applications = dataSource.getRepository(Application);
+      contacts = dataSource.getRepository(RecruiterContact);
+      const user = await users.save(
+        users.create({ email: USER_EMAIL, passwordHash: USER_PASSWORD_HASH }),
+      );
+      userId = user.id;
+      await applications.insert({
+        id: APPLICATION_ID,
+        userId,
+        company: APPLICATION_COMPANY,
+        role: APPLICATION_ROLE,
+        status: ApplicationStatus.APPLIED,
+        position: FIRST_POSITION,
+      });
+    });
+
+    it('generates the id and the timestamps on insert', async () => {
+      const saved = await contacts.save(
+        contacts.create({
+          applicationId: APPLICATION_ID,
+          name: RECRUITER_CONTACT_NAME,
+          email: RECRUITER_CONTACT_EMAIL,
+          phone: RECRUITER_CONTACT_PHONE,
+          profileUrl: RECRUITER_CONTACT_PROFILE_URL,
+          note: RECRUITER_CONTACT_NOTE,
+        }),
+      );
+
+      expect(saved.id).toMatch(UUID_PATTERN);
+      expect(saved.createdAt).toBeInstanceOf(Date);
+      expect(saved.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it('accepts a contact with only a name', async () => {
+      await insertContact({
+        email: null,
+        phone: null,
+        profileUrl: null,
+        note: null,
+      });
+
+      expect(await contacts.countBy({ applicationId: APPLICATION_ID })).toBe(1);
+    });
+
+    it('rejects a blank name', async () => {
+      const insert = insertContact({ name: '   ' });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_recruiter_contacts_name_not_blank',
+      });
+    });
+
+    it('rejects a profile link that is not http or https', async () => {
+      const insert = insertContact({ profileUrl: 'javascript:alert(1)' });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_recruiter_contacts_profile_url_http',
+      });
+    });
+
+    it('rejects a contact of an application that does not exist', async () => {
+      const insert = insertContact({ applicationId: MISSING_APPLICATION_ID });
+
+      await expect(insert).rejects.toMatchObject({
+        code: FOREIGN_KEY_VIOLATION,
+        constraint: 'FK_recruiter_contacts_application_id',
+      });
+    });
+
+    it('deletes the contacts of an application when the application is deleted', async () => {
+      await insertContact();
+
+      await applications.delete({ id: APPLICATION_ID });
+
+      expect(await contacts.countBy({ applicationId: APPLICATION_ID })).toBe(0);
+    });
+
+    it('deletes the contacts through the applications when the user is deleted', async () => {
+      await insertContact();
+
+      await users.delete({ id: userId });
+
+      expect(await contacts.countBy({ applicationId: APPLICATION_ID })).toBe(0);
     });
   });
 });

@@ -1,22 +1,26 @@
 # Applications
 
-Last updated: 2026-11-08
+Last updated: 2026-11-09
 
 How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the controller, the service, both mappers and both entities; imports `BoardModule` for the board lock and the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers both controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
+- `apps/api/src/applications/recruiter-contacts.controller.ts` (`RecruiterContactsController`): the `/api/v1/applications/:id/contacts/...` endpoints
+- `apps/api/src/applications/recruiter-contacts.service.ts` (`RecruiterContactsService`): create, update and delete of recruiter contacts
 - `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardLockService` and `BoardPositionService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
 - `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): takes the per-user board lock and turns a missing user into `ResourceNotFoundException`
 - `apps/api/src/board/board-position.service.ts` (`BoardPositionService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the lock query on the `users` row, used by `BoardLockService`
-- `apps/api/src/applications/applications.constants.ts`: route, default status, limits and formats
+- `apps/api/src/applications/applications.constants.ts`: routes, default status, limits (including `RECRUITER_CONTACT_LIMITS`) and formats
 - `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
 - `apps/api/src/applications/entities/status-history.constraints.ts`: foreign key and index names of `status_history`
+- `apps/api/src/applications/entities/recruiter-contact.constraints.ts`: foreign key, index and check names of `recruiter_contacts`
 - `apps/api/src/common/validation/text-patterns.ts`: single-line and multi-line text patterns and their messages
+- `apps/api/src/common/decorators/is-web-link.decorator.ts` (`IsWebLink`): the shared http(s) link validation; the allowed schemes are `WEB_LINK_PROTOCOLS` in `apps/api/src/common/validation/web-link.ts`
 
 ## Overview
 
@@ -103,7 +107,34 @@ Entity `StatusHistoryEntry` (`apps/api/src/applications/entities/status-history-
 
 The index `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)` serves the chronological history of one application and the cascade from `applications`. The names of the history foreign key and this index are in `entities/status-history.constraints.ts`.
 
-**Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history.
+### `recruiter_contacts`
+
+Entity `RecruiterContact` (`apps/api/src/applications/entities/recruiter-contact.entity.ts`), migration `apps/api/src/database/migrations/1794240739795-CreateRecruiterContacts.ts`. Internal only. The recruiters and other contact persons of one application. Changing a contact does not change the application's `updated_at`.
+
+| Column           | Type                                     | Notes                                                                                        |
+| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `id`             | `uuid`, primary key                      | Assigned by the app; `gen_random_uuid()` is a fallback                                       |
+| `application_id` | `uuid`, not null                         | Foreign key to `applications.id`, `ON DELETE CASCADE`                                        |
+| `name`           | `varchar(200)`, not null                 | Not blank (`CHECK`)                                                                          |
+| `email`          | `varchar(254)`, nullable                 |                                                                                              |
+| `phone`          | `varchar(50)`, nullable                  |                                                                                              |
+| `profile_url`    | `varchar(2048)`, nullable                | A profile link such as LinkedIn; when set, must start with `http://` or `https://` (`CHECK`) |
+| `note`           | `varchar(2000)`, nullable                | Free multi-line text                                                                         |
+| `created_at`     | `timestamptz`, not null, default `now()` |                                                                                              |
+| `updated_at`     | `timestamptz`, not null, default `now()` | Set by TypeORM on update                                                                     |
+
+Constraints (names in `entities/recruiter-contact.constraints.ts`):
+
+| Name                                               | Rule                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `CHK_recruiter_contacts_name_not_blank`            | `btrim(name) <> ''`                                                                                                     |
+| `CHK_recruiter_contacts_profile_url_http`          | `profile_url ~* '^https?://'` (a `NULL` link passes)                                                                    |
+| `FK_recruiter_contacts_application_id`             | `application_id` references `applications(id)` `ON DELETE CASCADE`                                                      |
+| `IDX_recruiter_contacts_application_id_created_at` | Index on `(application_id, created_at)`: the contacts of one application in creation order, their count and the cascade |
+
+An application has at most 20 contacts (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). The service enforces the limit; the database has no constraint for it.
+
+**Cascades:** deleting a user deletes its applications, and deleting an application deletes its status history and its recruiter contacts.
 
 ## Validation
 
@@ -111,36 +142,54 @@ The index `IDX_status_history_application_id_changed_at` on `(application_id, ch
 
 | Field           | Required | Rules                                                                                                                                                                                                                                                              |
 | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `company`       | yes      | String, trimmed before validation, 1 to 200 characters, no control characters                                                                                                                                                                                      |
+| `company`       | yes      | String, trimmed before validation, 1 to 200 characters, no control or bidirectional formatting characters                                                                                                                                                          |
 | `role`          | yes      | Same as `company`                                                                                                                                                                                                                                                  |
-| `vacancyUrl`    | no       | String or `null`, trimmed, at most 2048 characters, an absolute `http` or `https` URL (the scheme is required), no credentials (`user:pass@host` or `user@host`), no control characters                                                                            |
+| `vacancyUrl`    | no       | String or `null`, trimmed, at most 2048 characters, an absolute `http` or `https` URL (the scheme is required), no credentials (`user:pass@host` or `user@host`), no control or bidirectional formatting characters                                                |
 | `status`        | no       | One of the `application_status` values; defaults to `wishlist` when omitted. `null` is rejected. Create only                                                                                                                                                       |
 | `nextStepAt`    | no       | String or `null`: an RFC 3339 date-time with an explicit offset (`Z` or `+hh:mm`/`-hh:mm`), for example `2026-11-20T14:00:00+01:00`. Seconds and a fraction are optional; impossible dates (month 13, February 30) are rejected. Precision is kept to milliseconds |
-| `nextStepLabel` | no       | String or `null`, trimmed, 1 to 200 characters, no control characters                                                                                                                                                                                              |
-| `notes`         | no       | String or `null`, at most 10000 characters, kept as sent (not trimmed). Tab, line feed and carriage return are allowed; other control characters are not. An empty or whitespace-only value is stored as `null`                                                    |
+| `nextStepLabel` | no       | String or `null`, trimmed, 1 to 200 characters, no control or bidirectional formatting characters                                                                                                                                                                  |
+| `notes`         | no       | String or `null`, at most 10000 characters, kept as sent (not trimmed). Tab, line feed and carriage return are allowed; other control characters and bidirectional formatting characters are not. An empty or whitespace-only value is stored as `null`            |
 
 Notes on the rules:
 
 - **Trimming:** `@Trim()` (`apps/api/src/common/decorators/trim.decorator.ts`) runs before validation, so a whitespace-only `company`, `role` or `nextStepLabel` fails the minimum length, and stored values never carry stray spaces. `@BlankToNull()` (`apps/api/src/common/decorators/blank-to-null.decorator.ts`) turns a blank `notes` into `null`.
 - **Control characters:** `SINGLE_LINE_TEXT_PATTERN` (in `common/validation/text-patterns.ts`) rejects every Unicode `Cc` character (PostgreSQL rejects NUL in `varchar`, which would otherwise be a 500); `MULTI_LINE_TEXT_PATTERN` allows tab and line breaks for `notes`.
+- **Bidirectional formatting characters:** both patterns also reject `BIDI_CONTROL_CHARACTER_CLASS`: LRM and RLM (U+200E, U+200F), the embeddings and overrides (U+202A to U+202E) and the isolates (U+2066 to U+2069). They are invisible but reorder the text around them, so `Acme` followed by U+202E and `gnp.exe` displays as `Acmeexe.png`. Multi-line text rejects them too, because an unterminated override would reorder whatever is displayed after it. Other format characters stay allowed: the zero-width joiner of emoji sequences and the soft hyphen. Right-to-left text (Arabic, Hebrew) displays correctly without these characters.
 - **Vacancy links:** credentials are rejected so a link cannot pose as another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such as `127.0.0.1` or `169.254.169.254` are accepted on purpose, because the API never fetches the link. **Any future server-side fetch of a vacancy link must block private, loopback and link-local addresses.** The database `CHECK` repeats the scheme rule as a second line of defense.
 - **`nextStepAt`:** the offset is required, so the stored moment never depends on the server's time zone (`APPLICATION_FORMATS.nextStepAtPattern`). `ApplicationMapper` converts the string to a `Date`, which drops fractional digits after the third. Responses return it as an ISO 8601 UTC string.
 - **Limits** match the column sizes: `APPLICATION_LIMITS.companyMaxLength`, `roleMaxLength`, `vacancyUrlMaxLength`, `nextStepLabelMaxLength` and `notesMaxLength` in `applications.constants.ts`.
 
+### Recruiter contact fields
+
+`CreateRecruiterContactDto` (`apps/api/src/applications/dto/create-recruiter-contact.dto.ts`) defines the rules; `UpdateRecruiterContactDto` reuses them as `PartialType(..., { skipNullProperties: false })`. Unknown fields, including `id`, `applicationId` and `userId`, give `400 validation-error`.
+
+| Field        | Required | Rules                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`       | yes      | String, trimmed, 1 to 200 characters, no control or bidirectional formatting characters. `null` is rejected, also on update                                                                                                                                                                                                                                                                                                          |
+| `email`      | no       | String or `null`, trimmed, at most 254 characters, a valid email address without whitespace, quotes, angle brackets, backslashes, commas, semicolons, colons, parentheses, square brackets, control or bidirectional formatting characters (`RECRUITER_CONTACT_FORMATS.emailPattern`), so quoted local parts such as `"<img src=x>"@example.com`, display names and IP-literal domains are rejected. Stored as sent (not lowercased) |
+| `phone`      | no       | String or `null`, trimmed, at most 50 characters: at least one digit, plus spaces, parentheses, dots, hyphens and an optional leading `+` (`RECRUITER_CONTACT_FORMATS.phonePattern`)                                                                                                                                                                                                                                                 |
+| `profileUrl` | no       | String or `null`: a profile link such as LinkedIn, with the same rules as `vacancyUrl` (`@IsWebLink`): trimmed, at most 2048 characters, absolute `http` or `https`, no credentials, any host                                                                                                                                                                                                                                        |
+| `note`       | no       | String or `null`, at most 2000 characters, kept as sent. Tab and line breaks are allowed; other control characters and bidirectional formatting characters are not. An empty or whitespace-only value becomes `null`                                                                                                                                                                                                                 |
+
+A whitespace-only `email`, `phone` or `profileUrl` is rejected, not turned into `null`; send `null` to clear the field. The limits are `RECRUITER_CONTACT_LIMITS` in `applications.constants.ts`.
+
 ## Endpoints
 
-All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`) and require an access token. The `:id` parameter must be a UUID (`ParseUUIDPipe`). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
+All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact routes use `RECRUITER_CONTACTS_ROUTE`, `applications/:id/contacts`) and require an access token. The `:id` and `:contactId` parameters must be UUIDs (`ParseUUIDPipe`). The contact errors are described in [Recruiter contacts](#recruiter-contacts). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
 
-| Method and path                        | Success                           | Errors                  |
-| -------------------------------------- | --------------------------------- | ----------------------- |
-| `POST /api/v1/applications`            | `201`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
-| `GET /api/v1/applications/:id`         | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
-| `PATCH /api/v1/applications/:id`       | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
-| `PATCH /api/v1/applications/:id/move`  | `200`, `ApplicationResponseDto`   | 400, 401, 404, 429, 503 |
-| `GET /api/v1/applications/:id/history` | `200`, `StatusHistoryResponseDto` | 400, 401, 404, 429, 503 |
-| `DELETE /api/v1/applications/:id`      | `204`, empty body                 | 400, 401, 404, 429, 503 |
+| Method and path                                       | Success                               | Errors                       |
+| ----------------------------------------------------- | ------------------------------------- | ---------------------------- |
+| `POST /api/v1/applications`                           | `201`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `GET /api/v1/applications/:id`                        | `200`, `ApplicationDetailResponseDto` | 400, 401, 404, 429, 503      |
+| `PATCH /api/v1/applications/:id`                      | `200`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `PATCH /api/v1/applications/:id/move`                 | `200`, `ApplicationResponseDto`       | 400, 401, 404, 429, 503      |
+| `GET /api/v1/applications/:id/history`                | `200`, `StatusHistoryResponseDto`     | 400, 401, 404, 429, 503      |
+| `DELETE /api/v1/applications/:id`                     | `204`, empty body                     | 400, 401, 404, 429, 503      |
+| `POST /api/v1/applications/:id/contacts`              | `201`, `RecruiterContactResponseDto`  | 400, 401, 404, 409, 429, 503 |
+| `PATCH /api/v1/applications/:id/contacts/:contactId`  | `200`, `RecruiterContactResponseDto`  | 400, 401, 404, 429, 503      |
+| `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
 
-`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id.
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
 Error cases:
 
@@ -164,7 +213,13 @@ The history is read through [the history endpoint](#history).
 
 ### Read
 
-`GET /api/v1/applications/:id` loads the application by `id` and `user_id` together.
+`GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto`: the application fields plus `contacts`, its recruiter contacts as `RecruiterContactResponseDto[]`, oldest first (`created_at`, then `id`), and `[]` when there are none. `ApplicationsService.findOne`:
+
+1. Loads the application by `id` and `user_id` together (`findOwned`); none gives `404 application-not-found` and the contacts are not queried.
+2. Reads the contacts with `RecruiterContactsService.listForApplication(id)`, a query scoped by `application_id` that may run only after this ownership check. The list is bounded by the limit of 20 contacts, so it is not paginated.
+3. Builds the response with `ApplicationMapper.toDetailResponse`.
+
+Both services live in `ApplicationsModule`, so `ApplicationsService` injects `RecruiterContactsService` directly, with no module cycle.
 
 ### Update
 
@@ -237,6 +292,19 @@ The request states the target, not a delta, so repeating it gives the same resul
 3. Deletes it; its status history goes with it (`ON DELETE CASCADE`).
 4. Closes the gap in its column (`BoardPositionService.closeGap`).
 
+### Recruiter contacts
+
+The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts are read through `GET /api/v1/applications/:id` (see [Read](#read)); board cards carry only their number, `contactCount` (see [board.md](./board.md)).
+
+**Ownership** goes through the parent application. Every request first checks that the caller owns `:id`; a missing or foreign application gives `404 application-not-found`, so nothing about its contacts is revealed. The contact is then addressed by `id` **and** `application_id`, so a contact of another application (of the same or another user) gives `404 resource-not-found` with detail `No contact with the given id exists.` and is never changed.
+
+- **Create** (`POST /api/v1/applications/:id/contacts`, body `CreateRecruiterContactDto`). `RecruiterContactsService.create`, in one transaction:
+  1. Loads the application by `id` and `user_id` with `SELECT ... FOR NO KEY UPDATE`; none gives `404 application-not-found`. The row lock serializes concurrent creates for one application, so the count below cannot be raced past the limit. `FOR NO KEY UPDATE` does not conflict with the `FOR KEY SHARE` lock that the foreign key check of the insert takes, nor with plain reads.
+  2. Counts the application's contacts; at 20 it throws `409 conflict` (detail `An application can have at most 20 contacts.`).
+  3. Inserts the contact with an app-generated UUID (unset fields `null`) and reads it back.
+- **Update** (`PATCH .../contacts/:contactId`, body `UpdateRecruiterContactDto`). Checks ownership (`existsBy({ id, userId })`), builds the changes with `RecruiterContactMapper.toChanges` (only fields present in the body; `null` clears a nullable field) and runs one `UPDATE ... WHERE id = :contactId AND application_id = :id`. No affected row gives `404 resource-not-found`. An empty body writes nothing and returns the contact (still `404` when it is missing).
+- **Delete** (`DELETE .../contacts/:contactId`). Checks ownership, then `DELETE ... WHERE id = :contactId AND application_id = :id`; no affected row gives `404 resource-not-found`. Deleting an application deletes its contacts (`ON DELETE CASCADE`).
+
 ## Position invariant
 
 For every user and column, the `position` values are dense: `0, 1, ..., n-1`, with no gaps and no duplicates.
@@ -265,16 +333,19 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 
 `ApplicationsService` logs `application created`, `application updated` (with the changed field names), `application moved` (`applicationId`, `userId`, `fromStatus`, `toStatus`, `position`) and `application deleted` with ids and statuses only, never company names, links or notes.
 
+`RecruiterContactsService` logs `recruiter contact created`, `recruiter contact updated` (with the changed field names in `fields`) and `recruiter contact deleted`, each with `contactId`, `applicationId` and `userId` only. Names, emails, phone numbers, profile links and notes are never logged. Rejected requests (limit reached, not found) are not logged.
+
 ## Tests
 
-- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
+- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, the `contacts` of `GET /applications/:id` (empty for a new application, creation order, no contacts of other applications or users), and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
 - `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end, the HTTP contract: the response shape, one happy-path move inside a column and one to another column (response and resulting board state), status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases. The positioning matrix (clamping, empty columns, dense positions, other users' cards) is not repeated here; it is owned by `board-position.e2e-spec.ts`.
 - `apps/api/test/application-history.e2e-spec.ts`: `GET /applications/:id/history` end to end: the strict response shape, the single `fromStatus: null` entry of a new application, chronological entries after cross-column moves, no entry for a same-column move, no entries of other applications or users, ownership (`404` identical to a missing id) and the `400`/`401` cases.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
 - `apps/api/test/database/board-position.e2e-spec.ts`: `BoardPositionService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`). It owns the positioning matrix: moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/move-transaction.e2e-spec.ts`: the move as one transaction (rollback when a step fails) and concurrent moves. One test makes the request that started first take the board lock last and checks that the history of the card is a consistent chain, which fails if `changed_at` is the transaction start (`now()`).
-- `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of both tables.
-- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts` and `status-history.mapper.spec.ts` under `apps/api/src/applications/`; `BoardLockService` unit tests in `apps/api/src/board/board-lock.service.spec.ts` (delegation to `UsersService` and the missing-user error); `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
+- `apps/api/test/recruiter-contacts.e2e-spec.ts`: the contact endpoints end to end: the exact response keys, partial update, `null` clearing a field, the empty `PATCH`, `400` for a `null` name, for `id`/`applicationId` in the body, a malformed id and a `javascript:` profile link, `401`, delete then `404`, the 21st contact (`409`), the application's `updated_at` left unchanged, and both ownership cases (another user's application gives `application-not-found`, a contact of another application gives `resource-not-found`), each checking that the foreign contact is unchanged.
+- `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of the tables.
+- Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts`, `status-history.mapper.spec.ts`, `recruiter-contacts.service.spec.ts`, `create-recruiter-contact.dto.spec.ts`, `update-recruiter-contact.dto.spec.ts` and `recruiter-contact.mapper.spec.ts` under `apps/api/src/applications/`; `BoardLockService` unit tests in `apps/api/src/board/board-lock.service.spec.ts` (delegation to `UsersService` and the missing-user error); `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
 
 ## Related docs
 

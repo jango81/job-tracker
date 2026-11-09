@@ -25,6 +25,7 @@ import type { AuthenticatedUser } from '@/common/interfaces/authenticated-user.i
 import { ApiProblemResponses } from '@/exceptions/decorators/api-problem-responses.decorator.js';
 import { APPLICATIONS_ROUTE } from './applications.constants.js';
 import { ApplicationsService } from './applications.service.js';
+import { ApplicationDetailResponseDto } from './dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from './dto/application-response.dto.js';
 import { CreateApplicationDto } from './dto/create-application.dto.js';
 import { MoveApplicationDto } from './dto/move-application.dto.js';
@@ -67,16 +68,17 @@ export class ApplicationsController {
   @ApiOperation({
     summary: 'Get an application',
     description:
-      'Returns one application of the caller. A missing id and an application of another user ' +
-      'both return 404 application-not-found with the same body.',
+      'Returns one application of the caller with its recruiter contacts (`contacts`, oldest first, ' +
+      'empty when there are none). A missing id and an application of another user both return ' +
+      '404 application-not-found with the same body.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
-  @ApiOkResponse({ type: ApplicationResponseDto })
+  @ApiOkResponse({ type: ApplicationDetailResponseDto })
   @ApiProblemResponses(400, 401, 404, 429, 503)
   findOne(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<ApplicationResponseDto> {
+  ): Promise<ApplicationDetailResponseDto> {
     return this.applications.findOne(user.userId, id);
   }
 

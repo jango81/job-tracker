@@ -140,6 +140,22 @@ describe('applications endpoints (e2e)', () => {
     return rows.map(({ id, position }) => ({ id, position }));
   }
 
+  /** Adds a contact with the given name to an application and returns the response body. */
+  async function createContact(
+    user: RegisteredUser,
+    applicationId: string,
+    name: string,
+  ): Promise<Record<string, unknown>> {
+    const response = await request(app.getHttpServer())
+      .post(`${APPLICATIONS_PATH}/${applicationId}/contacts`)
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .send({ name });
+    if (response.status !== 201) {
+      throw new Error(`contact creation failed with ${response.status}`);
+    }
+    return response.body;
+  }
+
   /** Creates an application through the API and returns its id. */
   async function createdId(
     user: RegisteredUser,
@@ -368,7 +384,33 @@ describe('applications endpoints (e2e)', () => {
       const response = await get(owner, String(created.body.id));
 
       expect(response.status).toBe(200);
-      expect(response.body).toStrictEqual(created.body);
+      // Intended contract change (phase 8): the single-application view adds `contacts`.
+      expect(response.body).toStrictEqual({ ...created.body, contacts: [] });
+    });
+
+    it('returns the contacts of the application in creation order', async () => {
+      const id = await createdId(owner);
+      const first = await createContact(owner, id, 'Jane Recruiter');
+      const second = await createContact(owner, id, 'John Hiring');
+
+      const response = await get(owner, id);
+
+      expect(response.status).toBe(200);
+      expect(response.body.contacts).toStrictEqual([first, second]);
+    });
+
+    it('returns only the contacts of this application', async () => {
+      const id = await createdId(owner);
+      const ownContact = await createContact(owner, id, 'Jane Recruiter');
+      const otherApplicationId = await createdId(owner);
+      await createContact(owner, otherApplicationId, 'John Hiring');
+      const other = await registerUser(app, OTHER_EMAIL);
+      const foreignApplicationId = await createdId(other);
+      await createContact(other, foreignApplicationId, 'Foreign Contact');
+
+      const response = await get(owner, id);
+
+      expect(response.body.contacts).toStrictEqual([ownContact]);
     });
 
     it('returns 404 for an application of another user, the same as for a missing one', async () => {

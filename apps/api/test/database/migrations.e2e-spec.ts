@@ -3,6 +3,7 @@ import { SchemaMigrator } from '../utils/schema-migrator.js';
 /** Every application table the migrations create, sorted by name. */
 const APPLICATION_TABLES = [
   'applications',
+  'recruiter_contacts',
   'sessions',
   'status_history',
   'users',

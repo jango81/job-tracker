@@ -88,18 +88,18 @@ RFC 9457 section 3 shows validation problems as an extension. We use an `errors`
 
 The base URI is configured with `ERROR_TYPE_BASE_URL` (default `https://job-tracker.example/errors`, a placeholder until the project has a public domain). The URI does not have to resolve, but keep it stable. Ideally it later resolves to a page that describes the problem.
 
-| `type` (suffix)         | Status | `title`                   | Used for                                                                                                                |
-| ----------------------- | ------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `validation-error`      | 400    | Request validation failed | DTO validation, malformed ids, malformed JSON, unknown fields (whitelist)                                               |
-| `unauthenticated`       | 401    | Authentication required   | Missing, invalid or expired token; failed login (one generic `detail`, never says which part was wrong)                 |
-| `forbidden`             | 403    | Forbidden                 | Authenticated but not allowed, for a non-ownership reason (for example a role check). Not used for other users' records |
-| `application-not-found` | 404    | Application not found     | Missing **or not owned** application                                                                                    |
-| `resource-not-found`    | 404    | Resource not found        | Unknown route, or another entity that does not exist or is not owned                                                    |
-| `conflict`              | 409    | Conflict                  | Version conflict (optimistic lock), stale `position`, unique-constraint violation mapped to a domain error              |
-| `payload-too-large`     | 413    | Payload too large         | Body over the size limit                                                                                                |
-| `rate-limited`          | 429    | Too many requests         | Throttled. Also sends the `Retry-After` header                                                                          |
-| `internal-error`        | 500    | Internal server error     | Any unhandled exception. Generic `detail`                                                                               |
-| `service-unavailable`   | 503    | Service unavailable       | Database or dependency down                                                                                             |
+| `type` (suffix)         | Status | `title`                   | Used for                                                                                                                                          |
+| ----------------------- | ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validation-error`      | 400    | Request validation failed | DTO validation, malformed ids, malformed JSON, unknown fields (whitelist)                                                                         |
+| `unauthenticated`       | 401    | Authentication required   | Missing, invalid or expired token; failed login (one generic `detail`, never says which part was wrong)                                           |
+| `forbidden`             | 403    | Forbidden                 | Authenticated but not allowed, for a non-ownership reason (for example a role check). Not used for other users' records                           |
+| `application-not-found` | 404    | Application not found     | Missing **or not owned** application                                                                                                              |
+| `resource-not-found`    | 404    | Resource not found        | Unknown route, or another entity that does not exist or is not owned                                                                              |
+| `conflict`              | 409    | Conflict                  | Version conflict (optimistic lock), stale `position`, unique-constraint violation mapped to a domain error, a full contact list of an application |
+| `payload-too-large`     | 413    | Payload too large         | Body over the size limit                                                                                                                          |
+| `rate-limited`          | 429    | Too many requests         | Throttled. Also sends the `Retry-After` header                                                                                                    |
+| `internal-error`        | 500    | Internal server error     | Any unhandled exception. Generic `detail`                                                                                                         |
+| `service-unavailable`   | 503    | Service unavailable       | Database or dependency down                                                                                                                       |
 
 Add a specific type (for example `invalid-status-transition`) only when a client needs to react to it differently from the generic type for that status. Otherwise reuse the generic one.
 
@@ -120,8 +120,13 @@ The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog
 The application endpoints (`/api/v1/applications/...`) raise these catalog types. The endpoints, validation rules and the position invariant are described in [applications.md](./applications.md).
 
 - **`validation-error` (400)** for an invalid body (every invalid field in `errors[]`, including forbidden fields such as `userId` on any body, `position` on create and `PATCH /applications/:id`, or `status` on `PATCH /applications/:id`) and for a `:id` path parameter that is not a UUID. On `PATCH /applications/:id/move` it also covers a missing or unknown `status` and a `position` that is missing, negative, fractional, above 2147483647 or not a number.
-- **`application-not-found` (404)** when the caller has no application with the id: it does not exist, was already deleted, or belongs to another user. All cases return the same body (detail `No application with the given id exists.`), so the response never reveals whether an id exists (rule 7). This includes `PATCH /applications/:id/move`; moving does not conflict with anything else, so it has no `409`. It also includes `GET /applications/:id/history`, where the ownership check runs before the history is read.
+- **`application-not-found` (404)** when the caller has no application with the id: it does not exist, was already deleted, or belongs to another user. All cases return the same body (detail `No application with the given id exists.`), so the response never reveals whether an id exists (rule 7). This includes `PATCH /applications/:id/move`; moving does not conflict with anything else, so it has no `409`; the only `409` of these routes is the contact limit (below). It also includes `GET /applications/:id/history`, where the ownership check runs before the history is read.
 - **`resource-not-found` (404)** on `POST`, `DELETE` and `PATCH /applications/:id/move` when the caller's account was deleted after the access token was issued (detail `The account no longer exists.`). `GET` (including `GET /applications/:id/history`) and a plain `PATCH /applications/:id` return `application-not-found` instead, because the account's applications were deleted with it.
+- **Recruiter contacts** (`/api/v1/applications/:id/contacts[/:contactId]`):
+  - `validation-error` (400) for an invalid contact body (including `id`, `applicationId` or `userId` in the body, or a `null` name on `PATCH`) and for an `:id` or `:contactId` that is not a UUID.
+  - `application-not-found` (404) when the caller has no application with `:id`, exactly as above. It is checked first, so a request for another user's application never reveals whether a contact exists.
+  - `resource-not-found` (404) when the caller's application has no contact with `:contactId`: it does not exist, was deleted, or belongs to another application (of the same or another user). All cases have the same detail, `No contact with the given id exists.`
+  - `conflict` (409) on `POST` when the application already has the maximum number of contacts (detail `An application can have at most 20 contacts.`).
 - **`unauthenticated` (401)**, **`rate-limited` (429)** and **`service-unavailable` (503)** as for every protected route (see [Authentication errors](#authentication-errors)). No application route returns `403`: ownership failures are `404`. `GET /api/v1/board` (see [board.md](./board.md)) has no path or body input and no `404`: it raises only these three types.
 
 ## Implementation (Nest.js)

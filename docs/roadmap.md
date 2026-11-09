@@ -154,7 +154,7 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ### Board
 
-- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `position`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`. The contact count is added to the card in phase 8.
+- [x] `GET /api/v1/board` returns every column in status order, with cards sorted by `position`. A card is a lightweight DTO: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`, plus `contactCount` (added in phase 8).
 
 ### Moving a card
 
@@ -183,10 +183,10 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 **Branch:** `feature/recruiter-contacts`. Workflow 3 (a new table).
 
-- [ ] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `linkedin_url` (nullable, `http` and `https` only), `note` (nullable).
-- [ ] Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
-- [ ] Ownership is checked through the parent application.
-- [ ] Add `contactCount` to the board card returned by `GET /api/v1/board` (left out in phase 7).
+- [x] `recruiter_contacts`: `id`, `application_id` (FK, `ON DELETE CASCADE`), `name`, `email` (nullable), `phone` (nullable), `profile_url` (nullable, `http` and `https` only; a generic profile link such as LinkedIn), `note` (nullable).
+- [x] Endpoints: `POST /api/v1/applications/:id/contacts`, `PATCH` and `DELETE /api/v1/applications/:id/contacts/:contactId`. Contacts are also returned inside `GET /api/v1/applications/:id`.
+- [x] Ownership is checked through the parent application.
+- [x] Add `contactCount` to the board card returned by `GET /api/v1/board` (left out in phase 7).
 
 ## 9. Documentation
 
@@ -213,6 +213,7 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 - A `TRUST_PROXY` setting, so rate limits and stored session IPs use the client address behind a reverse proxy (today the socket address is used).
 - A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
 - Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
+- A per-user write limit or a cap on applications per user: today writes are limited only per client IP (100 requests per minute), so the total number of applications and contacts of one account is unbounded (contacts are capped at 20 per application).
 - **Reminder:** when refresh token reuse detection or expired-session cleanup is implemented, first move session persistence (creating, rotating and deleting `sessions` rows) out of `AuthService` into a `SessionsService`, so `AuthService` only orchestrates. It already has 9 dependencies.
 - A per-user cap on the number of applications, and per-user (instead of per-IP) throttling on authenticated write routes.
 - Database timeouts: `lock_timeout`, `statement_timeout` and pool connection timeouts, with SQLSTATE `55P03` (lock not available) mapped to a retryable problem. Not part of the MVP phases, but planned as its own `fix/` or `chore/` branch rather than left out.

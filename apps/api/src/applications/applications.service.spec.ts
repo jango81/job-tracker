@@ -16,6 +16,7 @@ import {
   STATUS_HISTORY_CHANGED_AT,
 } from '../../test/builders/status-history.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
+import type { RecruiterContactResponseDto } from './dto/recruiter-contact-response.dto.js';
 import { ApplicationsService } from './applications.service.js';
 import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
@@ -23,6 +24,7 @@ import { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
 import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
+import { RecruiterContactsService } from './recruiter-contacts.service.js';
 
 /** Position that the fake `BoardPositionService` hands out. */
 const NEXT_POSITION = 4;
@@ -37,6 +39,25 @@ const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
 /** Ids of the history entries in the `getHistory` tests. */
 const FIRST_ENTRY_ID = '11111111-1111-4111-8111-111111111111';
 const SECOND_ENTRY_ID = '22222222-2222-4222-8222-222222222222';
+
+/** Ids of the contacts in the `findOne` tests, in creation order. */
+const FIRST_CONTACT_ID = '33333333-3333-4333-8333-333333333333';
+const SECOND_CONTACT_ID = '44444444-4444-4444-8444-444444444444';
+
+/** A contact as `RecruiterContactsService.listForApplication` returns it. */
+const contactResponse = (
+  id: string,
+  name: string,
+): RecruiterContactResponseDto => ({
+  id,
+  name,
+  email: null,
+  phone: null,
+  profileUrl: null,
+  note: null,
+  createdAt: STATUS_HISTORY_CHANGED_AT,
+  updatedAt: STATUS_HISTORY_CHANGED_AT,
+});
 
 /** An `UPDATE` result that matched one row (the owned application). */
 const ONE_ROW_AFFECTED = { affected: 1, raw: [], generatedMaps: [] };
@@ -63,6 +84,9 @@ describe('ApplicationsService', () => {
   >;
   let closeGap: ReturnType<typeof vi.fn<BoardPositionService['closeGap']>>;
   let moveCard: ReturnType<typeof vi.fn<BoardPositionService['moveCard']>>;
+  let listContacts: ReturnType<
+    typeof vi.fn<RecruiterContactsService['listForApplication']>
+  >;
 
   beforeEach(async () => {
     findOneBy = vi
@@ -86,6 +110,9 @@ describe('ApplicationsService', () => {
       position: 0,
     });
     lock = vi.fn<BoardLockService['lock']>().mockResolvedValue(undefined);
+    listContacts = vi
+      .fn<RecruiterContactsService['listForApplication']>()
+      .mockResolvedValue([]);
     nextPosition = vi
       .fn<BoardPositionService['nextPosition']>()
       .mockResolvedValue(NEXT_POSITION);
@@ -101,6 +128,10 @@ describe('ApplicationsService', () => {
         StatusHistoryMapper,
         { provide: DataSource, useValue: { transaction } },
         { provide: BoardLockService, useValue: { lock } },
+        {
+          provide: RecruiterContactsService,
+          useValue: { listForApplication: listContacts },
+        },
         {
           provide: BoardPositionService,
           useValue: { nextPosition, closeGap, moveCard },
@@ -238,6 +269,44 @@ describe('ApplicationsService', () => {
       const find = service.findOne(OTHER_USER_ID, APPLICATION_ID);
 
       await expect(find).rejects.toThrow(ApplicationNotFoundException);
+    });
+
+    it('returns the contacts of the application in the order of the contacts service', async () => {
+      listContacts.mockResolvedValue([
+        contactResponse(FIRST_CONTACT_ID, 'Jane Recruiter'),
+        contactResponse(SECOND_CONTACT_ID, 'John Hiring'),
+      ]);
+
+      const found = await service.findOne(USER_ID, APPLICATION_ID);
+
+      expect(found.contacts).toEqual([
+        contactResponse(FIRST_CONTACT_ID, 'Jane Recruiter'),
+        contactResponse(SECOND_CONTACT_ID, 'John Hiring'),
+      ]);
+    });
+
+    it('returns an empty contact list when the application has no contacts', async () => {
+      const found = await service.findOne(USER_ID, APPLICATION_ID);
+
+      expect(found.contacts).toEqual([]);
+    });
+
+    it('reads the contacts of the application for its owner, only after the ownership check', async () => {
+      await service.findOne(USER_ID, APPLICATION_ID);
+
+      expect(listContacts).toHaveBeenCalledWith(USER_ID, APPLICATION_ID);
+      expect(findOneBy.mock.invocationCallOrder[0]).toBeLessThan(
+        listContacts.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('never reads contacts when no application of the user has the id', async () => {
+      findOneBy.mockResolvedValue(null);
+
+      const find = service.findOne(OTHER_USER_ID, APPLICATION_ID);
+
+      await expect(find).rejects.toThrow(ApplicationNotFoundException);
+      expect(listContacts).not.toHaveBeenCalled();
     });
   });
 

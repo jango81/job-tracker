@@ -7,6 +7,7 @@ import {
   buildApplication,
 } from '../../../test/builders/application.builder.js';
 import { USER_ID } from '../../../test/builders/user.builder.js';
+import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
 import { CreateApplicationDto } from '../dto/create-application.dto.js';
 import { UpdateApplicationDto } from '../dto/update-application.dto.js';
@@ -80,6 +81,50 @@ describe('ApplicationMapper.toResponse', () => {
 
   it('never includes the owner id', () => {
     const dto = mapper.toResponse(buildApplication());
+
+    expect(JSON.stringify(dto)).not.toContain(USER_ID);
+  });
+});
+
+describe('ApplicationMapper.toDetailResponse', () => {
+  const mapper = new ApplicationMapper();
+
+  it('returns the public fields with the given contacts in the given order', () => {
+    const contacts = [
+      { id: 'first', name: 'Jane Recruiter' },
+      { id: 'second', name: 'John Hiring' },
+    ].map((contact) => ({
+      ...contact,
+      email: null,
+      phone: null,
+      profileUrl: null,
+      note: null,
+      createdAt: APPLICATION_CREATED_AT,
+      updatedAt: APPLICATION_CREATED_AT,
+    }));
+
+    const dto = mapper.toDetailResponse(buildApplication(), contacts);
+
+    expect(dto).toStrictEqual(
+      Object.assign(new ApplicationDetailResponseDto(), {
+        id: APPLICATION_ID,
+        company: APPLICATION_COMPANY,
+        role: APPLICATION_ROLE,
+        vacancyUrl: APPLICATION_VACANCY_URL,
+        status: ApplicationStatus.APPLIED,
+        position: 0,
+        nextStepAt: null,
+        nextStepLabel: null,
+        notes: null,
+        createdAt: APPLICATION_CREATED_AT,
+        updatedAt: APPLICATION_CREATED_AT,
+        contacts,
+      }),
+    );
+  });
+
+  it('never includes the owner id', () => {
+    const dto = mapper.toDetailResponse(buildApplication(), []);
 
     expect(JSON.stringify(dto)).not.toContain(USER_ID);
   });

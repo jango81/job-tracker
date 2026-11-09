@@ -1,11 +1,17 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
+import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { BOARD_ROUTE } from '@/board/board.constants.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
 import { APPLICATION_ROLE } from './builders/application.builder.js';
+import {
+  buildRecruiterContact,
+  RECRUITER_CONTACT_NAME,
+} from './builders/recruiter-contact.builder.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { ApplicationSeeder } from './utils/seed-applications.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
@@ -37,7 +43,14 @@ const COLUMN_ORDER = [
 ];
 
 /** The only keys of a card. */
-const CARD_KEYS = ['company', 'id', 'nextStepAt', 'nextStepLabel', 'role'];
+const CARD_KEYS = [
+  'company',
+  'contactCount',
+  'id',
+  'nextStepAt',
+  'nextStepLabel',
+  'role',
+];
 
 /** A column of the response, reduced to what the tests compare. */
 interface ColumnView {
@@ -91,6 +104,59 @@ describe('GET /board (e2e)', () => {
       .set('Authorization', `Bearer ${user.accessToken}`)
       .send({ company, role: APPLICATION_ROLE, status, ...extra });
     return String(response.body.id);
+  }
+
+  /** Adds a contact to an application through the API and returns its id. */
+  async function createContact(
+    user: RegisteredUser,
+    applicationId: string,
+  ): Promise<string> {
+    const response = await request(app.getHttpServer())
+      .post(`${APPLICATIONS_PATH}/${applicationId}/contacts`)
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .send({ name: RECRUITER_CONTACT_NAME });
+    return String(response.body.id);
+  }
+
+  /** Deletes a contact of an application through the API. */
+  async function deleteContact(
+    user: RegisteredUser,
+    applicationId: string,
+    contactId: string,
+  ): Promise<void> {
+    await request(app.getHttpServer())
+      .delete(`${APPLICATIONS_PATH}/${applicationId}/contacts/${contactId}`)
+      .set('Authorization', `Bearer ${user.accessToken}`);
+  }
+
+  /** The contact count of every card of the user, keyed by application id. */
+  async function contactCounts(
+    user: RegisteredUser,
+  ): Promise<Record<string, number>> {
+    const response = await getBoard(user);
+    const columns: { cards: { id: string; contactCount: number }[] }[] =
+      response.body.columns;
+    return Object.fromEntries(
+      columns.flatMap(({ cards }) =>
+        cards.map(({ id, contactCount }) => [id, contactCount]),
+      ),
+    );
+  }
+
+  /** Inserts `perApplication` contacts for each of the applications, in one statement. */
+  async function seedContacts(
+    applicationIds: readonly string[],
+    perApplication: number,
+  ): Promise<void> {
+    await dataSource
+      .getRepository(RecruiterContact)
+      .insert(
+        applicationIds.flatMap((applicationId) =>
+          Array.from({ length: perApplication }, () =>
+            buildRecruiterContact({ id: randomUUID(), applicationId }),
+          ),
+        ),
+      );
   }
 
   /** Moves a card of the user to a column and a position. */
@@ -165,9 +231,43 @@ describe('GET /board (e2e)', () => {
           role: APPLICATION_ROLE,
           nextStepAt: NEXT_STEP_AT,
           nextStepLabel: NEXT_STEP_LABEL,
+          contactCount: 0,
         },
       ],
     });
+  });
+
+  it('counts the contacts of every card', async () => {
+    const withTwo = await createCard(owner, 'Two contacts');
+    const withNone = await createCard(owner, 'No contacts');
+    await createContact(owner, withTwo);
+    await createContact(owner, withTwo);
+
+    expect(await contactCounts(owner)).toEqual({
+      [withTwo]: 2,
+      [withNone]: 0,
+    });
+  });
+
+  it('lowers the count when a contact is deleted', async () => {
+    const id = await createCard(owner, 'Acme');
+    const first = await createContact(owner, id);
+    await createContact(owner, id);
+
+    await deleteContact(owner, id, first);
+
+    expect(await contactCounts(owner)).toEqual({ [id]: 1 });
+  });
+
+  it('never counts the contacts of another user', async () => {
+    const other = await registerUser(app, OTHER_EMAIL);
+    const ownCard = await createCard(owner, 'Owner card');
+    const foreignCard = await createCard(other, 'Other card');
+    await createContact(owner, ownCard);
+    await createContact(other, foreignCard);
+    await createContact(other, foreignCard);
+
+    expect(await contactCounts(owner)).toEqual({ [ownCard]: 1 });
   });
 
   it('returns null next step fields for a card without a next step', async () => {
@@ -269,14 +369,23 @@ describe('GET /board (e2e)', () => {
     expect(JSON.stringify(otherBoard.body)).not.toContain('Owner card');
   });
 
-  it('sends the same number of SQL queries for a board of 20 cards as for a board of 2', async () => {
-    await seeder.seedColumn(owner.userId, ApplicationStatus.WISHLIST, ['A']);
+  it('sends the same number of SQL queries for a board of 20 cards with contacts as for a board of 2', async () => {
+    const [first] = await seeder.seedColumn(
+      owner.userId,
+      ApplicationStatus.WISHLIST,
+      ['A'],
+    );
     await seeder.seedColumn(owner.userId, ApplicationStatus.APPLIED, ['B']);
+    await seedContacts([first.id], 1);
     const queriesForTwoCards = await countQueriesOfGetBoard(owner);
-    await seeder.seedColumn(
+    const more = await seeder.seedColumn(
       owner.userId,
       ApplicationStatus.INTERVIEW,
       Array.from({ length: 18 }, (_, index) => `Card ${index}`),
+    );
+    await seedContacts(
+      more.map(({ id }) => id),
+      3,
     );
 
     const queriesForTwentyCards = await countQueriesOfGetBoard(owner);

@@ -152,6 +152,15 @@ describe('CreateApplicationDto', () => {
     ['notes', 'NUL', 'Referred\u0000by a colleague.'],
     ['notes', 'BEL', 'Referred\u0007by a colleague.'],
     ['notes', 'DEL', 'Referred\u007fby a colleague.'],
+    ['company', 'right-to-left override', 'Acme\u202ECorp'],
+    ['role', 'left-to-right isolate', 'Backend\u2066Developer'],
+    ['nextStepLabel', 'right-to-left mark', 'Call\u200F back'],
+    [
+      'vacancyUrl',
+      'right-to-left override',
+      'https://jobs.example.com/\u202Egnp.exe',
+    ],
+    ['notes', 'pop directional formatting', 'Referred\u202Cby a colleague.'],
   ])('rejects %s containing a %s character', async (field, _name, value) => {
     const body = { ...MINIMAL_BODY, [field]: value };
 

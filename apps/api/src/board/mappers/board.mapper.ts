@@ -12,15 +12,17 @@ export class BoardMapper {
    * Copies only the public card fields, so a new entity column never leaks by accident.
    *
    * @param application - The stored application.
+   * @param contactCount - Number of contacts of the application.
    * @returns The card: no notes, link, owner id or position.
    */
-  toCard(application: Application): BoardCardDto {
+  toCard(application: Application, contactCount: number): BoardCardDto {
     const card = new BoardCardDto();
     card.id = application.id;
     card.company = application.company;
     card.role = application.role;
     card.nextStepAt = application.nextStepAt;
     card.nextStepLabel = application.nextStepLabel;
+    card.contactCount = contactCount;
     return card;
   }
 
@@ -29,15 +31,19 @@ export class BoardMapper {
    *
    * @param status - The column.
    * @param applications - Applications of this status, already in column order.
+   * @param contactCounts - Contacts per application id; a missing id means `0`.
    * @returns The column; its cards keep the order of `applications`.
    */
   toColumn(
     status: ApplicationStatus,
     applications: readonly Application[],
+    contactCounts: ReadonlyMap<string, number>,
   ): BoardColumnDto {
     const column = new BoardColumnDto();
     column.status = status;
-    column.cards = applications.map((application) => this.toCard(application));
+    column.cards = applications.map((application) =>
+      this.toCard(application, contactCounts.get(application.id) ?? 0),
+    );
     return column;
   }
 
