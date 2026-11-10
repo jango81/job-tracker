@@ -274,7 +274,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
   | Layer      | Slices                                                                                                                                 |
   | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | providers (QueryClient, theme), router, global styles and theme tokens                                                                 |
+  | `app`      | segments: `query` (QueryClient), `theme`, `router`, global styles and theme tokens                                                     |
   | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                 |
   | `widgets`  | `app-shell` (sidebar, mobile top bar), `board` (columns, cards, DnD context), `status-history`                                         |
   | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`             |
@@ -326,7 +326,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 - [ ] Session bootstrap on page load: `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
 - [ ] Sign in / sign up page as designed: tabs, email and password fields, the inline alert "Email or password is incorrect.", `409` on register shown as a field error, `429` as a "Too many attempts" message.
 - [ ] Logout from the sidebar user block (`POST /auth/logout`, clear the query cache).
-- [ ] Tests: the client's refresh-and-retry flow, the auth page states, the route guard.
+- [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
+- [ ] Tests: the client's refresh-and-retry flow, the auth page states, the route guard, an unknown path shows the not-found page.
 
 ## 14. E2E tests with Playwright
 
