@@ -282,7 +282,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)  |
   | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config` |
 
-- [ ] Router with the routes above and placeholder pages; a `QueryClientProvider`.
+- [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 - [ ] CI: a web job with lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` (closes the open item in phase 3).
 
 ## 12. Theme tokens and UI kit

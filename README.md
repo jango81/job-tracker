@@ -78,7 +78,7 @@ Run `make help` to list the Makefile targets.
 
 ## Testing
 
-- `pnpm test` (or `make test`) runs the unit tests of the API. They need no database.
+- `pnpm test` (or `make test`) runs the unit tests of the API and the web app. They need no database.
 - `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
 
 How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app has no tests yet.
