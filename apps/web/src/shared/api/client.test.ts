@@ -101,3 +101,50 @@ describe('api client', () => {
     expect(serverCalls).toBe(0);
   });
 });
+
+const FOREIGN_ORIGIN = 'https://other.example';
+
+describe('api client with absolute URLs', () => {
+  it.each([
+    ['an absolute URL', `${FOREIGN_ORIGIN}/x`],
+    ['a protocol-relative URL', '//other.example/x'],
+    ['a backslash-relative URL', '/\\other.example/x'],
+  ])(
+    'never sends a request to another host with the token for %s',
+    async (_label, url) => {
+      const foreignRequests: Array<string | null> = [];
+      const sameOriginRequests: Array<{
+        origin: string;
+        pathname: string;
+        authorization: string | null;
+      }> = [];
+      server.use(
+        http.get(`${FOREIGN_ORIGIN}/*`, ({ request }) => {
+          foreignRequests.push(request.headers.get('authorization'));
+          return HttpResponse.json({ ok: true });
+        }),
+        http.get('/api/v1/*', ({ request }) => {
+          const requested = new URL(request.url);
+          sameOriginRequests.push({
+            origin: requested.origin,
+            pathname: requested.pathname,
+            authorization: request.headers.get('authorization'),
+          });
+          return HttpResponse.json({ ok: true });
+        }),
+      );
+      setAccessToken('access-token-3');
+
+      await api.get(url);
+
+      expect(foreignRequests).toEqual([]);
+      expect(sameOriginRequests).toEqual([
+        {
+          origin: window.location.origin,
+          pathname: expect.stringMatching(/^\/api\/v1\//),
+          authorization: null,
+        },
+      ]);
+    },
+  );
+});
