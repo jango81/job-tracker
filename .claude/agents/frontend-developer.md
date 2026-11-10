@@ -2,6 +2,7 @@
 name: frontend-developer
 description: Frontend specialist for the Job Tracker project. Use for React work in apps/web only - pages, components, TanStack Query hooks, drag and drop with dnd kit, forms, theming, and frontend tests with Vitest and React Testing Library. Follows the light Feature-Sliced Design structure. Do not use for backend (Nest.js) tasks.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, Artifact
+model: haiku
 skills:
   - frontend-patterns
   - frontend-testing
