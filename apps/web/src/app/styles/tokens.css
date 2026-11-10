@@ -86,6 +86,8 @@
 
   --shadow-overlay: 0 10px 30px rgba(0, 0, 0, 0.12);
   --shadow-drag: 0 14px 28px rgba(0, 0, 0, 0.18);
+  /* Modal scrim; the same in both themes. */
+  --overlay: rgba(10, 12, 16, 0.45);
 
   --focus-ring: 2px solid var(--accent);
   --focus-ring-offset: 2px;

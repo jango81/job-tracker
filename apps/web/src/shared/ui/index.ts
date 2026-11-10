@@ -6,3 +6,19 @@ export { StatusBadge } from './StatusBadge';
 export type { StatusBadgeProps, StatusBadgeStage } from './StatusBadge';
 export { DateChip } from './DateChip';
 export type { DateChipProps } from './DateChip';
+export { Dialog } from './Dialog';
+export type { DialogPlacement, DialogProps } from './Dialog';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
+export type {
+  TabsContentProps,
+  TabsListProps,
+  TabsProps,
+  TabsTriggerProps,
+} from './Tabs';
+export {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from './DropdownMenu';
+export type { DropdownMenuItemProps, DropdownMenuProps } from './DropdownMenu';
