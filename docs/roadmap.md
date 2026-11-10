@@ -266,7 +266,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 **Branch:** `chore/web-setup`. Workflow 6 (dependency changes): `frontend-developer`, then `security-reviewer`; `devops-engineer` for the CI job.
 
-- [ ] Remove the Vite template (`App.css`, demo assets, counter).
+- [x] Remove the Vite template (`App.css`, demo assets, counter).
 - [ ] Dependencies: `@tanstack/react-query`, `axios`, `zod`, `react-hook-form`, `@hookform/resolvers`, `react-router`, `@dnd-kit/core`, `@dnd-kit/sortable`; dev: `steiger`, `@feature-sliced/steiger-plugin`, `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`, `msw`.
 - [ ] UI library: [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
 - [ ] TypeScript strict mode, the `@/` path alias, `test`, `format`, `format:check` and type check scripts, the Makefile and turbo targets include the web app.
