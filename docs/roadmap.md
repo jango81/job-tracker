@@ -78,7 +78,7 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. The api e2e tests run against a Postgres service container and a password-protected Redis container started in a step (service containers cannot set `--requirepass`), both pinned to the same digests as `docker-compose.yml`; their test-only `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are at least 16 characters.
 - [x] Least-privilege `permissions: contents: read`; actions pinned to full commit SHAs with a version comment.
 - [x] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
-- [ ] Frontend jobs (added in phase 11).
+- [x] Frontend checks (added in phase 11): the workspace-wide jobs run them for the web app too.
 
 ## 4. Error handling
 
@@ -266,29 +266,29 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 **Branch:** `chore/web-setup`. Workflow 6 (dependency changes): `frontend-developer`, then `security-reviewer`; `devops-engineer` for the CI job.
 
-- [ ] Remove the Vite template (`App.css`, demo assets, counter).
-- [ ] Dependencies: `@tanstack/react-query`, `axios`, `zod`, `react-hook-form`, `@hookform/resolvers`, `react-router`, `@dnd-kit/core`, `@dnd-kit/sortable`; dev: `steiger`, `@feature-sliced/steiger-plugin`, `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`, `msw`.
-- [ ] UI library: [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
-- [ ] TypeScript strict mode, the `@/` path alias, `test`, `format`, `format:check` and type check scripts, the Makefile and turbo targets include the web app.
-- [ ] Vite dev proxy: `/api` → the api. The browser sees one origin, so the `SameSite=Strict` refresh cookie (`Path=/api/v1/auth`) works without CORS credentials.
-- [ ] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
+- [x] Remove the Vite template (`App.css`, demo assets, counter).
+- [x] Dependencies are added in the phase that first imports them, so no package sits unused. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui` and `lucide-react` (phase 12), `axios`, `zod` and `@testing-library/user-event` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
+- [x] TypeScript strict mode, the `@/` path alias, `test` and type check scripts (formatting is covered by the root Prettier `format` and `format:check` scripts), the Makefile and turbo targets include the web app.
+- [x] Vite dev proxy: `/api` → the api. The browser sees one origin, so the `SameSite=Strict` refresh cookie (`Path=/api/v1/auth`) works without CORS credentials.
+- [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
   | Layer      | Slices                                                                                                                                 |
   | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | providers (QueryClient, theme), router, global styles and theme tokens                                                                 |
+  | `app`      | segments: `query` (QueryClient), `theme`, `router`, global styles and theme tokens                                                     |
   | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                 |
   | `widgets`  | `app-shell` (sidebar, mobile top bar), `board` (columns, cards, DnD context), `status-history`                                         |
   | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`             |
   | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)  |
   | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config` |
 
-- [ ] Router with the routes above and placeholder pages; a `QueryClientProvider`.
-- [ ] CI: a web job with lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` (closes the open item in phase 3).
+- [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
+- [x] CI: no separate web job; the workspace-wide jobs run the web lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` through turbo (closes the open item in phase 3).
 
 ## 12. Theme tokens and UI kit
 
 **Branch:** `feature/web-ui-kit`. `frontend-developer`, then `code-reviewer`. Built from the "Components & states" artboard.
 
+- [ ] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
 - [ ] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
 
   | Token          | Light     | Dark      |
@@ -319,13 +319,15 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 **Branch:** `feature/web-auth`. Workflow 1a; `security-reviewer` is required (auth). Decisions D2–D4.
 
+- [ ] Dependencies: `axios`, `zod` (v4); dev: `@testing-library/user-event`.
 - [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory; a response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (with the `errors` array for validation), parsed with a zod schema. Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
 - [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred from the schemas (`z.infer`), not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client. A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
 - [ ] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; requests to `/auth/*` are never retried. A failed refresh clears the session and sends the user to `/login`.
 - [ ] Session bootstrap on page load: `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
 - [ ] Sign in / sign up page as designed: tabs, email and password fields, the inline alert "Email or password is incorrect.", `409` on register shown as a field error, `429` as a "Too many attempts" message.
 - [ ] Logout from the sidebar user block (`POST /auth/logout`, clear the query cache).
-- [ ] Tests: the client's refresh-and-retry flow, the auth page states, the route guard.
+- [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
+- [ ] Tests: the client's refresh-and-retry flow, the auth page states, the route guard, an unknown path shows the not-found page.
 
 ## 14. E2E tests with Playwright
 
@@ -362,6 +364,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Branch:** `feature/web-board-dnd`. `planner` first (the core interaction), then `frontend-developer`, `code-reviewer`.
 
+- [ ] Dependencies: `@dnd-kit/core` and `@dnd-kit/sortable` (peers accepting React 19).
 - [ ] dnd kit with pointer, touch and keyboard sensors. Keyboard: Space picks up, arrows move, Space drops; screen reader announcements for pick up, move and drop.
 - [ ] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move`.
 - [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the source card at 45% opacity; the target column gets the `accentSoft` background and an accent outline.
@@ -375,6 +378,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Branch:** `feature/web-application-form`. `frontend-developer`, then `code-reviewer` + `security-reviewer` (user-supplied links and free text). Decisions D1, D5, D6, D13, D14.
 
+- [ ] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4).
 - [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on both desktop and mobile, with Close and Cancel.
 - [ ] Fields: Company \*, Role \*, Vacancy link, Stage (create only, a `Select`), Next step, Next step date and optional time, Notes.
 - [ ] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.

@@ -6,7 +6,7 @@ A web app that keeps a job search organized: applications move across a kanban b
 
 A job search quickly gets messy: dozens of vacancies, recruiters and deadlines spread across tabs and notes. Job Tracker keeps every application on one kanban board. Each application stores the company, the vacancy link, notes, recruiter contacts and the date of the next step. It is the first feature of a larger job-search helper.
 
-The REST API is implemented. The web app (`apps/web`) is still the Vite + React starter and has no features yet.
+The REST API is implemented. The web app (`apps/web`) is a skeleton for now: routing with placeholder pages, TanStack Query and a light Feature-Sliced Design structure checked by Steiger. The board and the other features come in the next phases.
 
 ## Features
 
@@ -21,9 +21,9 @@ The REST API is implemented. The web app (`apps/web`) is still the Vite + React 
 ## Tech stack
 
 - **Backend:** Nest.js, TypeScript, PostgreSQL 17, TypeORM, Redis 7 (rate limiting), OpenAPI (Swagger UI)
-- **Frontend:** React, TypeScript, Vite (starter only)
-- **Testing:** Vitest
-- **Tooling:** pnpm workspaces, Turborepo, Docker Compose, GitHub Actions
+- **Frontend:** React, TypeScript, Vite, React Router, TanStack Query
+- **Testing:** Vitest, Testing Library, MSW
+- **Tooling:** pnpm workspaces, Turborepo, oxlint, Steiger (Feature-Sliced Design checks), Docker Compose, GitHub Actions
 
 ## Getting started
 
@@ -50,44 +50,44 @@ Copy `apps/api/.env.example` to `apps/api/.env`. Four values are empty on purpos
 ### Develop with hot reload
 
 ```sh
-make dev    # starts PostgreSQL and Redis in Docker, then the API on the host
+make dev    # starts PostgreSQL and Redis in Docker, then the API and the web app on the host
 make migrate
 ```
 
 The API runs at `http://localhost:3000`. Swagger UI (OpenAPI) is served at `http://localhost:3000/api/docs` only when `NODE_ENV=development`, so it is not available in the Docker container, which always runs in production mode.
 
-To run the web starter, use `pnpm dev:web` (Vite serves it at `http://localhost:5173`).
+The web app runs at `http://localhost:5173`. Vite proxies `/api` to the API, so the browser sees one origin.
 
 ## Scripts
 
 Run `make help` to list the Makefile targets.
 
-| Command                               | What it does                                             |
-| ------------------------------------- | -------------------------------------------------------- |
-| `make up` / `make down` / `make logs` | Start, stop and follow the Docker stack                  |
-| `make infra`                          | Start only PostgreSQL and Redis                          |
-| `make dev`                            | `make infra`, then the API with hot reload               |
-| `make migrate`                        | Apply pending database migrations                        |
-| `make migrate-revert`                 | Revert the last migration                                |
-| `make migration-generate name=<Name>` | Generate a migration from entity changes                 |
-| `make db-reset`                       | Delete the local database and re-apply migrations (asks) |
-| `pnpm build`                          | Build all workspaces                                     |
-| `pnpm lint`, `pnpm typecheck`         | Lint and type check                                      |
-| `pnpm format`, `pnpm format:check`    | Format with Prettier, or only check                      |
-| `pnpm dev:api`, `pnpm dev:web`        | Run one app on the host                                  |
+| Command                               | What it does                                               |
+| ------------------------------------- | ---------------------------------------------------------- |
+| `make up` / `make down` / `make logs` | Start, stop and follow the Docker stack                    |
+| `make infra`                          | Start only PostgreSQL and Redis                            |
+| `make dev`                            | `make infra`, then the API and the web app with hot reload |
+| `make migrate`                        | Apply pending database migrations                          |
+| `make migrate-revert`                 | Revert the last migration                                  |
+| `make migration-generate name=<Name>` | Generate a migration from entity changes                   |
+| `make db-reset`                       | Delete the local database and re-apply migrations (asks)   |
+| `pnpm build`                          | Build all workspaces                                       |
+| `make lint`, `make typecheck`         | Lint (oxlint, Steiger for the web app) and type check      |
+| `pnpm format`, `pnpm format:check`    | Format with Prettier, or only check                        |
+| `pnpm dev:api`, `pnpm dev:web`        | Run one app on the host                                    |
 
 ## Testing
 
-- `pnpm test` (or `make test`) runs the unit tests of the API. They need no database.
+- `pnpm test` (or `make test`) runs the unit tests of the API and the web app. They need no database.
 - `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
 
-How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app has no tests yet.
+How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app tests use Vitest, Testing Library and MSW.
 
 ## Project structure
 
 ```text
 apps/api/   Nest.js REST API (modules, migrations, unit and e2e tests, API docs)
-apps/web/   React + Vite web app (starter)
+apps/web/   React + Vite web app (Feature-Sliced Design layers: app, pages)
 docs/       Project-level documentation
 ```
 

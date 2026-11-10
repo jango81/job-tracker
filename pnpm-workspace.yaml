@@ -4,6 +4,8 @@ packages:
 
 allowBuilds:
   '@scarf/scarf': false
+  # msw's postinstall only copies the browser service worker; tests use the Node setupServer.
+  msw: false
 
 # @nest-lab/throttler-storage-redis 1.2.0 declares peers up to Nest 11 only; it uses
 # nothing that changed in Nest 12 (an injectable ThrottlerStorage on top of ioredis).

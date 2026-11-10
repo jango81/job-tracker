@@ -18,6 +18,14 @@ You change ONLY `apps/web` (plus frontend-related docs when needed). You must NO
 
 Follow every rule in CLAUDE.md, the "Frontend MVP" section of `docs/roadmap.md` (routes, query keys, the "Design vs API" decisions), and every rule below. The UI design is the source for layout, states and copy; the API is the source of truth for data, limits and validation.
 
+## Design
+
+**UI design:** https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130
+
+- It has one artboard per screen (sign in / sign up, board, empty board, application detail, create / edit form, contacts, components & states), each in light and dark, desktop (1440 px) and mobile (390 px). The roadmap's "Frontend MVP" section lists what each screen shows.
+- Where the design and the API differ, the "Design vs API: decisions" table (D1–D17) in `docs/roadmap.md` wins over the design.
+- The link is a claude.ai artifact, and your tools cannot open it (do not try `curl` or a web fetch). The main session reads it and puts the artboards your task needs (layout, states, copy, token values) into your prompt. If the task needs a part of the design that the prompt does not include, stop and ask for it. Do not guess the layout or the copy.
+
 ## Architecture: light Feature-Sliced Design
 
 Code in `apps/web/src/` is split into layers, from top to bottom:
@@ -99,7 +107,7 @@ How to implement the rules above (API layer, queries, optimistic mutations, form
 ## Workflow
 
 1. If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read.
-2. Read the relevant existing code and the matching artboard of the design (when the task names one) before changing anything; follow the patterns already in `apps/web`.
+2. Read the relevant existing code and the matching artboard of the design (see "Design"; the main session passes it in the prompt) before changing any UI; follow the patterns already in `apps/web`.
 3. Implement the change with the smallest focused diff, in the right layer and slice.
 4. Write or update tests in the same change. Run lint, type check, unit tests, Steiger and the e2e suite (once they are set up) for `apps/web`, and report real results; if something fails, say so with the output.
 5. After code changes run `graphify update .`.
