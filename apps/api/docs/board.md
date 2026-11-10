@@ -73,7 +73,7 @@ The query count does not grow with the number of cards or contacts (no query per
 
 ## Accepted risk: the board is not paginated
 
-The board is the one list endpoint that returns every row of the user in a single response. The kanban view needs all cards of all columns at once, and a job search has tens to low hundreds of cards, so pagination would only complicate the client. The response stays small because a card is a summary. There is no per-user cap on the number of applications yet; a cap is in the roadmap's out-of-scope list. If boards grow, cap the applications per user or load closed columns lazily.
+The board is the one list endpoint that returns every row of the user in a single response. The kanban view needs all cards of all columns at once, and a job search has tens to low hundreds of cards, so pagination would only complicate the client. The response stays small because a card is a summary. There is no per-user cap on the number of applications yet; a cap is in the MVP plan's out-of-scope list. If boards grow, cap the applications per user or load closed columns lazily.
 
 ## Tests
 

@@ -26,6 +26,7 @@ Web app for organizing a job search: applications move across a kanban board thr
 - [docs/authentication-flow.md](docs/authentication-flow.md): auth and token refresh
 - [docs/position-algorithm.md](docs/position-algorithm.md): card `position` recalculation
 - [docs/web-ui-kit.md](docs/web-ui-kit.md): frontend UI kit
-- [docs/roadmap.md](docs/roadmap.md): planned features
+- [apps/api/docs/mvp-plan.md](apps/api/docs/mvp-plan.md): backend MVP plan (phases 0–10)
+- [apps/web/docs/mvp-plan.md](apps/web/docs/mvp-plan.md): frontend MVP plan (phases 11–20)
 - [README.md](README.md): setup, running, testing
 - `.claude/agents/`: agent definitions; `.claude/skills/`: backend/frontend patterns, testing, security, logging, readme rules

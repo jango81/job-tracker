@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-10
 
-How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [roadmap.md](roadmap.md).
+How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [mvp-plan.md](../apps/web/docs/mvp-plan.md).
 
 Entry points:
 
@@ -87,7 +87,7 @@ All components are exported from `apps/web/src/shared/ui/index.ts`; each lives i
 Behavior notes:
 
 - `FormField` calls its child with `{ id, 'aria-invalid', 'aria-describedby' }`; spread them on the control. It works with react-hook-form, for example `(props) => <input {...props} {...register('company')} />`. The `required` prop only adds a visual asterisk; set `required` on the control itself. `Select` accepts the same props, so the label points at its trigger.
-- `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` is expected to map a status to a tone (roadmap phase 15). `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
+- `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` is expected to map a status to a tone (MVP plan phase 15). `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
 - `Select` option values must not be empty strings (Radix reserves them).
 - `ToastProvider` is mounted once in `apps/web/src/app/App.tsx`. `useToast` throws outside the provider.
 
@@ -122,5 +122,5 @@ Phase 15 builds the app shell. Render `<ThemeToggle />` (import from `@/shared/u
 
 ## Related
 
-- [roadmap.md](roadmap.md): phase 12 (this kit) and phase 15 (app shell)
+- [mvp-plan.md](../apps/web/docs/mvp-plan.md): phase 12 (this kit) and phase 15 (app shell)
 - [data-model.md](data-model.md): the statuses that `StatusBadge` tones will represent

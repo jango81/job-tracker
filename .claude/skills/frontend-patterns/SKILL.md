@@ -5,7 +5,7 @@ description: Frontend design patterns for Job Tracker (React, TypeScript, Vite, 
 
 # Frontend patterns
 
-How to build the Job Tracker web app (`apps/web`). The hard rules (scope, FSD layers, accessibility, security) are in `.claude/agents/frontend-developer.md`; this skill shows how to implement them well. The roadmap's "Frontend MVP" section holds the routes, query keys and the "Design vs API" decisions.
+How to build the Job Tracker web app (`apps/web`). The hard rules (scope, FSD layers, accessibility, security) are in `.claude/agents/frontend-developer.md`; this skill shows how to implement them well. The frontend MVP plan (`apps/web/docs/mvp-plan.md`) holds the routes, query keys and the items that follow the API.
 
 Two ideas run through everything here:
 
