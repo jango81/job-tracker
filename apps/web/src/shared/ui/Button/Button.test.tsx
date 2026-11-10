@@ -1,0 +1,102 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { Button } from './Button';
+import type { ButtonVariant } from './Button';
+
+describe('Button', () => {
+  it.each<ButtonVariant>(['primary', 'secondary', 'ghost', 'danger'])(
+    'renders the %s variant as a button with its label',
+    (variant) => {
+      render(<Button variant={variant}>Save</Button>);
+
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
+        'data-variant',
+        variant,
+      );
+    },
+  );
+
+  it('renders the primary variant by default', () => {
+    render(<Button>Save</Button>);
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
+      'data-variant',
+      'primary',
+    );
+  });
+
+  it('defaults to type button so it does not submit a form', () => {
+    render(<Button>Save</Button>);
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
+      'type',
+      'button',
+    );
+  });
+
+  it('calls onClick when clicked', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(<Button onClick={onClick}>Save</Button>);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onClick when disabled', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button disabled onClick={onClick}>
+        Save
+      </Button>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('is busy and does not call onClick while loading', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button loading onClick={onClick}>
+        Save
+      </Button>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('is not busy when not loading', () => {
+    render(<Button>Save</Button>);
+
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute(
+      'aria-busy',
+    );
+  });
+
+  it('forwards the ref and native props', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(
+      <Button ref={ref} type="submit" aria-label="Send form" title="Send">
+        Go
+      </Button>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Send form' });
+    expect(ref.current).toBe(button);
+    expect(button).toHaveAttribute('type', 'submit');
+    expect(button).toHaveAttribute('title', 'Send');
+  });
+});
