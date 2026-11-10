@@ -78,7 +78,7 @@ The board comes before recruiter contacts because it is the core of the product.
 - [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. The api e2e tests run against a Postgres service container and a password-protected Redis container started in a step (service containers cannot set `--requirepass`), both pinned to the same digests as `docker-compose.yml`; their test-only `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are at least 16 characters.
 - [x] Least-privilege `permissions: contents: read`; actions pinned to full commit SHAs with a version comment.
 - [x] Optional: build the Docker image without pushing (verifies the Dockerfile). Dependabot is a separate phase 10.
-- [ ] Frontend jobs (added in phase 11).
+- [x] Frontend checks (added in phase 11): the workspace-wide jobs run them for the web app too.
 
 ## 4. Error handling
 
@@ -282,7 +282,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config` |
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
-- [ ] CI: a web job with lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` (closes the open item in phase 3).
+- [x] CI: no separate web job; the workspace-wide jobs run the web lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` through turbo (closes the open item in phase 3).
 
 ## 12. Theme tokens and UI kit
 

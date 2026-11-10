@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   quality:
-    name: Format, lint and type check
+    name: Format, lint (oxlint, Steiger) and type check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
