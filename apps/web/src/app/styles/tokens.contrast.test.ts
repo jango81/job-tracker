@@ -64,6 +64,10 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
     ['text', 'surface'],
     ['muted', 'bg'],
     ['muted', 'surface'],
+    ['muted', 'surface2'],
+    ['danger', 'bg'],
+    ['danger', 'surface'],
+    ['accent', 'surface'],
     ['accent-fg', 'accent'],
     ['accent', 'accent-soft'],
     ['danger', 'danger-soft'],
@@ -86,10 +90,11 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
   );
 
   if (theme === 'light') {
-    it('stage dot rejected stays the documented sub-3:1 exception', () => {
-      for (const ground of grounds) {
+    it.each(grounds)(
+      'stage dot rejected on %s stays the documented sub-3:1 exception',
+      (ground) => {
         expect(ratio(theme, 'stage-rejected', ground)).toBeLessThan(3);
-      }
-    });
+      },
+    );
   }
 });

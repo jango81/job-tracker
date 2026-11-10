@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from './Toast';
 import { useToast, type ToastOptions } from './toast-context';
@@ -17,6 +17,11 @@ function viewport() {
   return within(screen.getByRole('region', { name: 'Notifications' }));
 }
 
+/** The toasts in the viewport; each one is a list item. */
+function toasts() {
+  return viewport().queryAllByRole('listitem');
+}
+
 function renderToast(options: ToastOptions) {
   return render(
     <ToastProvider>
@@ -30,7 +35,7 @@ describe('Toast', () => {
     vi.useRealTimers();
   });
 
-  it('shows an error toast as an alert with its title and description', async () => {
+  it('shows an error toast with its title and description', async () => {
     const user = userEvent.setup();
     renderToast({
       tone: 'error',
@@ -40,19 +45,38 @@ describe('Toast', () => {
 
     await user.click(screen.getByRole('button', { name: 'Show' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent("Couldn't save.");
-    expect(alert).toHaveTextContent('Check your connection.');
+    const toast = await viewport().findByRole('listitem');
+    expect(toast).toHaveTextContent("Couldn't save.");
+    expect(toast).toHaveTextContent('Check your connection.');
   });
 
-  it('shows a default toast as a status', async () => {
+  it('announces a default toast politely', async () => {
     const user = userEvent.setup();
     renderToast({ title: 'Saved.' });
 
     await user.click(screen.getByRole('button', { name: 'Show' }));
 
-    expect(await viewport().findByRole('status')).toHaveTextContent('Saved.');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await viewport().findByRole('listitem')).toHaveTextContent('Saved.');
+    // Radix mirrors the toast in its own hidden live region.
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Saved.'),
+    );
+    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('announces an error toast assertively', async () => {
+    const user = userEvent.setup();
+    renderToast({ tone: 'error', title: "Couldn't save." });
+
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent("Couldn't save."),
+    );
+    expect(screen.getByRole('status')).toHaveAttribute(
+      'aria-live',
+      'assertive',
+    );
   });
 
   it('runs the action and closes the toast', async () => {
@@ -61,15 +85,14 @@ describe('Toast', () => {
     renderToast({
       tone: 'error',
       title: "Couldn't move.",
-      actionLabel: 'Retry',
-      onAction,
+      action: { label: 'Retry', onClick: onAction },
     });
 
     await user.click(screen.getByRole('button', { name: 'Show' }));
     await user.click(await screen.findByRole('button', { name: 'Retry' }));
 
     expect(onAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(toasts()).toHaveLength(0);
   });
 
   it('closes with the Dismiss button', async () => {
@@ -79,7 +102,7 @@ describe('Toast', () => {
     await user.click(screen.getByRole('button', { name: 'Show' }));
     await user.click(await screen.findByRole('button', { name: 'Dismiss' }));
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(toasts()).toHaveLength(0);
   });
 
   it('closes on its own after the duration', async () => {
@@ -90,17 +113,17 @@ describe('Toast', () => {
     act(() => {
       screen.getByRole('button', { name: 'Show' }).click();
     });
-    expect(viewport().getByRole('status')).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1);
 
     act(() => {
       vi.advanceTimersByTime(2900);
     });
-    expect(viewport().getByRole('status')).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1);
 
     act(() => {
       vi.advanceTimersByTime(200);
     });
-    expect(viewport().queryByRole('status')).not.toBeInTheDocument();
+    expect(toasts()).toHaveLength(0);
   });
 
   it('keeps an error toast longer than a default one', async () => {
@@ -114,12 +137,12 @@ describe('Toast', () => {
     act(() => {
       vi.advanceTimersByTime(7000);
     });
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(toasts()).toHaveLength(1);
 
     act(() => {
       vi.advanceTimersByTime(1500);
     });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(toasts()).toHaveLength(0);
   });
 
   it('stacks two toasts', async () => {
@@ -129,7 +152,8 @@ describe('Toast', () => {
     await user.click(screen.getByRole('button', { name: 'Show' }));
     await user.click(screen.getByRole('button', { name: 'Show' }));
 
-    expect(await screen.findAllByRole('alert')).toHaveLength(2);
+    await viewport().findAllByRole('listitem');
+    expect(toasts()).toHaveLength(2);
   });
 
   it('throws when useToast is used without a provider', () => {

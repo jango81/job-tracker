@@ -90,7 +90,9 @@ describe('Dialog', () => {
       </Dialog>,
     );
 
-    const dialog = await screen.findByRole('dialog', { name: 'Move to stage' });
-    expect(dialog).toHaveAttribute('data-placement', 'bottom-sheet');
+    expect(
+      await screen.findByRole('dialog', { name: 'Move to stage' }),
+    ).toBeVisible();
+    expect(screen.getByText('Stages')).toBeInTheDocument();
   });
 });

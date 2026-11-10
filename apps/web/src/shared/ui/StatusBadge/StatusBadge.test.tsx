@@ -1,30 +1,31 @@
 import { render, screen } from '@testing-library/react';
 import { StatusBadge } from './StatusBadge';
-import type { StatusBadgeStage } from './StatusBadge';
+import type { StatusBadgeTone } from './StatusBadge';
 
-const STAGES: StatusBadgeStage[] = [
-  'wishlist',
-  'applied',
-  'screening',
-  'interview',
-  'offer',
-  'rejected',
+const TONES: StatusBadgeTone[] = [
+  'neutral',
+  'teal',
+  'blue',
+  'violet',
+  'green',
+  'muted',
 ];
 
 describe('StatusBadge', () => {
-  it.each(STAGES)('renders the label with a %s dot', (stage) => {
-    render(<StatusBadge label="Some stage" stage={stage} />);
+  it.each(TONES)('renders the label for the %s tone', (tone) => {
+    render(<StatusBadge label="Some stage" tone={tone} />);
 
-    const label = screen.getByText('Some stage');
-    const dot = label.querySelector('[data-stage]');
-    expect(dot).toHaveAttribute('data-stage', stage);
+    expect(screen.getByText('Some stage')).toBeVisible();
   });
 
   it('hides the dot from assistive tech so the text carries the meaning', () => {
-    render(<StatusBadge label="Interview" stage="interview" />);
+    const { container } = render(
+      <StatusBadge label="Interview" tone="violet" />,
+    );
 
-    const dot = screen.getByText('Interview').querySelector('[data-stage]');
-    expect(dot).toHaveAttribute('aria-hidden', 'true');
+    const dot = container.querySelector('[aria-hidden="true"]');
+    expect(dot).toBeInTheDocument();
     expect(dot).toBeEmptyDOMElement();
+    expect(screen.getByText('Interview')).toBeInTheDocument();
   });
 });

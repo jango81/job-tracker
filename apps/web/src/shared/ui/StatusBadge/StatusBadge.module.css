@@ -20,26 +20,26 @@
   border-radius: var(--radius-pill);
 }
 
-.dot[data-stage='wishlist'] {
+.dot[data-tone='teal'] {
   background: var(--stage-wishlist);
 }
 
-.dot[data-stage='applied'] {
+.dot[data-tone='neutral'] {
   background: var(--stage-applied);
 }
 
-.dot[data-stage='screening'] {
+.dot[data-tone='blue'] {
   background: var(--stage-screening);
 }
 
-.dot[data-stage='interview'] {
+.dot[data-tone='violet'] {
   background: var(--stage-interview);
 }
 
-.dot[data-stage='offer'] {
+.dot[data-tone='green'] {
   background: var(--stage-offer);
 }
 
-.dot[data-stage='rejected'] {
+.dot[data-tone='muted'] {
   background: var(--stage-rejected);
 }

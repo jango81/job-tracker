@@ -16,6 +16,7 @@ export function Button({
   loading = false,
   type = 'button',
   disabled,
+  onClick,
   className,
   children,
   ref,
@@ -26,9 +27,12 @@ export function Button({
       {...rest}
       ref={ref}
       type={type}
-      // The native `disabled` blocks the click, also while loading.
-      disabled={disabled || loading}
+      disabled={disabled}
+      // While loading the button stays focusable (no native `disabled`), so
+      // keyboard focus is not lost; the click is blocked here instead.
+      aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
+      onClick={loading ? undefined : onClick}
       data-variant={variant}
       className={className ? `${styles.button} ${className}` : styles.button}
     >

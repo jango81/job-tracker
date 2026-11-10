@@ -50,8 +50,7 @@ export function ToastProvider({
               key={toast.id}
               className={styles.toast}
               data-tone={tone}
-              // Radix renders role="status"; errors must interrupt, so override it.
-              role={isError ? 'alert' : 'status'}
+              // Errors use the foreground type, so Radix announces them at once; others wait for a pause.
               type={isError ? 'foreground' : 'background'}
               duration={
                 toast.duration ?? (isError ? ERROR_DURATION : DEFAULT_DURATION)
@@ -77,13 +76,13 @@ export function ToastProvider({
                   </RadixToast.Description>
                 ) : null}
               </div>
-              {toast.actionLabel && toast.onAction ? (
+              {toast.action ? (
                 <RadixToast.Action
-                  altText={toast.actionLabel}
+                  altText={toast.action.altText ?? toast.action.label}
                   className={styles.action}
-                  onClick={toast.onAction}
+                  onClick={toast.action.onClick}
                 >
-                  {toast.actionLabel}
+                  {toast.action.label}
                 </RadixToast.Action>
               ) : null}
               <RadixToast.Close

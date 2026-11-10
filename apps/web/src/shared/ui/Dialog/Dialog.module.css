@@ -22,7 +22,7 @@
 
 /* Design: a 480px card, centered horizontally, 120px from the top. */
 .content[data-placement='center'] {
-  top: min(120px, var(--space-4));
+  top: var(--space-4);
   left: 50%;
   width: min(480px, calc(100vw - var(--space-4) * 2));
   transform: translateX(-50%);
@@ -80,7 +80,7 @@
 
 .title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--font-size-dialog-title);
   font-weight: 700;
 }
 

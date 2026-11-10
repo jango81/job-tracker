@@ -24,8 +24,12 @@
 }
 
 .item[data-highlighted] {
-  outline: none;
   background: var(--surface2);
+}
+
+.item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .item[data-tone='danger'] {

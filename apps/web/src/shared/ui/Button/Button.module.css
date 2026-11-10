@@ -58,14 +58,15 @@
   background: var(--danger-soft);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   border-color: transparent;
   background: var(--surface2);
   color: var(--muted);
   cursor: not-allowed;
 }
 
-.button[aria-busy='true']:disabled {
+.button[aria-busy='true'] {
   cursor: progress;
 }
 

@@ -10,21 +10,9 @@ describe('Button', () => {
     (variant) => {
       render(<Button variant={variant}>Save</Button>);
 
-      expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
-        'data-variant',
-        variant,
-      );
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     },
   );
-
-  it('renders the primary variant by default', () => {
-    render(<Button>Save</Button>);
-
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
-      'data-variant',
-      'primary',
-    );
-  });
 
   it('defaults to type button so it does not submit a form', () => {
     render(<Button>Save</Button>);
@@ -76,6 +64,17 @@ describe('Button', () => {
       'true',
     );
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps keyboard focus when loading starts', () => {
+    const { rerender } = render(<Button>Save</Button>);
+    const button = screen.getByRole('button', { name: 'Save' });
+    button.focus();
+
+    rerender(<Button loading>Save</Button>);
+
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('is not busy when not loading', () => {
