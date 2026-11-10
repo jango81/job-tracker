@@ -140,7 +140,7 @@ export class AuthService {
       refreshTokenHash: currentHash,
     });
     // The lookup is already by hash, so the timingSafeEqual check in `matches` is
-    // defense in depth required by the roadmap, not the primary check.
+    // defense in depth required by the MVP plan (constant-time comparison), not the primary check.
     if (
       session === null ||
       !this.refreshTokens.matches(refreshToken, session.refreshTokenHash)

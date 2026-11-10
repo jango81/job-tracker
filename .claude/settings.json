@@ -1,4 +1,15 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/dist/**)",
+      "Read(**/build/**)",
+      "Read(**/coverage/**)",
+      "Read(**/.turbo/**)",
+      "Read(**/playwright-report/**)",
+      "Read(**/test-results/**)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
