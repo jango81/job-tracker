@@ -267,14 +267,14 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 **Branch:** `chore/web-setup`. Workflow 6 (dependency changes): `frontend-developer`, then `security-reviewer`; `devops-engineer` for the CI job.
 
 - [x] Remove the Vite template (`App.css`, demo assets, counter).
-- [x] Dependencies are added in the phase that first imports them, so no package sits unused. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui` and `lucide-react` (phase 12), `axios`, `zod` and `@testing-library/user-event` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
+- [x] Dependencies are added in the phase that first imports them, so no package sits unused. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
 - [x] TypeScript strict mode, the `@/` path alias, `test` and type check scripts (formatting is covered by the root Prettier `format` and `format:check` scripts), the Makefile and turbo targets include the web app.
 - [x] Vite dev proxy: `/api` → the api. The browser sees one origin, so the `SameSite=Strict` refresh cookie (`Path=/api/v1/auth`) works without CORS credentials.
 - [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
   | Layer      | Slices                                                                                                                                 |
   | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | segments: `query` (QueryClient), `theme`, `router`, global styles and theme tokens                                                     |
+  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                              |
   | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                 |
   | `widgets`  | `app-shell` (sidebar, mobile top bar), `board` (columns, cards, DnD context), `status-history`                                         |
   | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`             |
@@ -288,8 +288,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 **Branch:** `feature/web-ui-kit`. `frontend-developer`, then `code-reviewer`. Built from the "Components & states" artboard.
 
-- [ ] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
-- [ ] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
+- [x] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
+- [x] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
 
   | Token          | Light     | Dark      |
   | -------------- | --------- | --------- |
@@ -308,18 +308,18 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `warn`         | `#8A5300` | `#F2C36B` |
   | `warnSoft`     | `#FFF1D6` | `#382A12` |
 
-  Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist (D1) needs a color of its own; pick one that passes contrast in both themes.
+  Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist (D1) uses its own teal, `#0F766E` / `#5EEAD4`, which passes 3:1 on `bg`, `surface` and `surface2` in both themes. Rejected stays below 3:1 in the light theme (design value kept); its dot always sits next to the stage name.
 
-- [ ] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
-- [ ] Theme switch (sidebar button): follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`).
-- [ ] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
-- [ ] Next-step tone as a pure function `getNextStepTone(nextStepAt, now)`: `overdue` (before today), `soon` (today to +2 days), `later`, `none` (no date). The date label: "Overdue · Nov 6", "Today", "Tomorrow", "Wed, Nov 11" (within a week), "Nov 18", "No next step". Unit tests for every boundary, including midnight and time zones.
+- [x] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
+- [x] Theme switch: the logic (`useTheme` in `shared/lib/theme`, a no-flash inline script in `index.html`) and the `ThemeToggle` component (`shared/ui`) are done in this phase; placing the toggle in the sidebar is part of phase 15's app shell item. Follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`).
+- [x] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
+- [x] Next-step tone as a pure function `getNextStepTone(nextStepAt, now)`: `overdue` (before today), `soon` (today to +2 days), `later`, `none` (no date). The date label: "Overdue · Nov 6", "Today", "Tomorrow", "Wed, Nov 11" (within a week), "Nov 18", "No next step". Unit tests for every boundary, including midnight and time zones.
 
 ## 13. API client and authentication
 
 **Branch:** `feature/web-auth`. Workflow 1a; `security-reviewer` is required (auth). Decisions D2–D4.
 
-- [ ] Dependencies: `axios`, `zod` (v4); dev: `@testing-library/user-event`.
+- [ ] Dependencies: `axios`, `zod` (v4).
 - [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory; a response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (with the `errors` array for validation), parsed with a zod schema. Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
 - [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred from the schemas (`z.infer`), not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client. A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
 - [ ] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; requests to `/auth/*` are never retried. A failed refresh clears the session and sends the user to `/login`.
@@ -352,7 +352,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile.
 - [ ] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`).
 - [ ] `StageColumn`: colored dot, name, count, `+` link to the form with that stage preselected; the empty column state "No applications in {stage}".
-- [ ] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page.
+- [ ] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses).
 - [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client. Counts in column headers stay unfiltered.
 - [ ] Empty board: "Start your search" with `Add application`.
 - [ ] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.

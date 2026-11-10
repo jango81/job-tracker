@@ -1,7 +1,7 @@
 ---
 name: frontend-developer
 description: Frontend specialist for the Job Tracker project. Use for React work in apps/web only - pages, components, TanStack Query hooks, drag and drop with dnd kit, forms, theming, and frontend tests with Vitest and React Testing Library. Follows the light Feature-Sliced Design structure. Do not use for backend (Nest.js) tasks.
-tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
+tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, Artifact
 skills:
   - frontend-patterns
   - frontend-testing
@@ -24,7 +24,7 @@ Follow every rule in CLAUDE.md, the "Frontend MVP" section of `docs/roadmap.md` 
 
 - It has one artboard per screen (sign in / sign up, board, empty board, application detail, create / edit form, contacts, components & states), each in light and dark, desktop (1440 px) and mobile (390 px). The roadmap's "Frontend MVP" section lists what each screen shows.
 - Where the design and the API differ, the "Design vs API: decisions" table (D1–D17) in `docs/roadmap.md` wins over the design.
-- The link is a claude.ai artifact, and your tools cannot open it (do not try `curl` or a web fetch). The main session reads it and puts the artboards your task needs (layout, states, copy, token values) into your prompt. If the task needs a part of the design that the prompt does not include, stop and ask for it. Do not guess the layout or the copy.
+- The link is a claude.ai artifact. Open it with the `Artifact` tool, `action: "read"` only (do not try `curl` or a web fetch). Never publish, update, delete, pin or upload with it: the design is read-only for you. Read only the artboards your task needs (layout, states, copy, token values). If the design is unreachable or does not cover what the task needs, stop and ask. Do not guess the layout or the copy.
 
 ## Architecture: light Feature-Sliced Design
 
@@ -32,12 +32,12 @@ Code in `apps/web/src/` is split into layers, from top to bottom:
 
 | Layer      | Holds                                                                                              | Slices?           |
 | ---------- | -------------------------------------------------------------------------------------------------- | ----------------- |
-| `app`      | Providers (QueryClient, theme), router, global styles and theme tokens                             | No, segments only |
+| `app`      | Providers (QueryClient, Toast), router, global styles and theme tokens                             | No, segments only |
 | `pages`    | One slice per route; composes widgets, features and entities                                       | Yes               |
 | `widgets`  | Large self-contained blocks used by pages (`app-shell`, `board`, `status-history`)                 | Yes               |
 | `features` | One user action with business value (`move-application`, `reschedule-next-step`, `auth`)           | Yes               |
 | `entities` | Domain objects: types, queries, and their display components (`application`, `contact`, `session`) | Yes               |
-| `shared`   | Business-agnostic code: `api` client, `ui` kit, `lib`, `config`                                    | No, segments only |
+| `shared`   | Business-agnostic code: `api` client, `ui` kit, `lib` (theme, next-step helpers), `config`         | No, segments only |
 
 Rules:
 

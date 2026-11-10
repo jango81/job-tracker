@@ -21,7 +21,7 @@ The REST API is implemented. The web app (`apps/web`) is a skeleton for now: rou
 ## Tech stack
 
 - **Backend:** Nest.js, TypeScript, PostgreSQL 17, TypeORM, Redis 7 (rate limiting), OpenAPI (Swagger UI)
-- **Frontend:** React, TypeScript, Vite, React Router, TanStack Query
+- **Frontend:** React, TypeScript, Vite, React Router, TanStack Query, Radix UI, Lucide
 - **Testing:** Vitest, Testing Library, MSW
 - **Tooling:** pnpm workspaces, Turborepo, oxlint, Steiger (Feature-Sliced Design checks), Docker Compose, GitHub Actions
 
@@ -98,6 +98,7 @@ The API is split into feature modules in `apps/api/src`: `auth`, `users`, `appli
 - [Data model](docs/data-model.md): tables, relations and the ER diagram
 - [Authentication flow](docs/authentication-flow.md): tokens, sessions and the request pipeline, with a link to the full reference
 - [Position algorithm](docs/position-algorithm.md): how card positions stay dense when cards move
+- [Web UI kit and theming](docs/web-ui-kit.md): design tokens, light and dark themes and the shared components
 - [Applications API](apps/api/docs/applications.md), [Board API](apps/api/docs/board.md) and [Authentication API](apps/api/docs/authentication.md)
 - [API error format](apps/api/docs/errors.md)
 - [Testing the API](apps/api/docs/testing.md)
