@@ -289,7 +289,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 **Branch:** `feature/web-ui-kit`. `frontend-developer`, then `code-reviewer`. Built from the "Components & states" artboard.
 
 - [ ] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
-- [ ] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
+- [x] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
 
   | Token          | Light     | Dark      |
   | -------------- | --------- | --------- |
@@ -308,9 +308,9 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `warn`         | `#8A5300` | `#F2C36B` |
   | `warnSoft`     | `#FFF1D6` | `#382A12` |
 
-  Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist (D1) needs a color of its own; pick one that passes contrast in both themes.
+  Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist (D1) uses its own teal, `#0F766E` / `#5EEAD4`, which passes 3:1 on `bg`, `surface` and `surface2` in both themes. Rejected stays below 3:1 in the light theme (design value kept); its dot always sits next to the stage name.
 
-- [ ] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
+- [x] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
 - [ ] Theme switch (sidebar button): follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`).
 - [ ] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
 - [ ] Next-step tone as a pure function `getNextStepTone(nextStepAt, now)`: `overdue` (before today), `soon` (today to +2 days), `later`, `none` (no date). The date label: "Overdue · Nov 6", "Today", "Tomorrow", "Wed, Nov 11" (within a week), "Nov 18", "No next step". Unit tests for every boundary, including midnight and time zones.

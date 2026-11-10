@@ -1,0 +1,101 @@
+/*
+ * Theme tokens. Light values live on :root, dark values on [data-theme='dark'].
+ * Colors come from the "Components & states" artboard; the Wishlist stage dot
+ * is a decision of its own (roadmap D1). Contrast is checked by
+ * tokens.contrast.test.ts, so keep color tokens as plain `--name: #hex;` lines.
+ */
+:root {
+  color-scheme: light;
+
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface2: #eef0f3;
+  --border: #e1e4e9;
+  --border-strong: #c3c9d2;
+  --text: #14171c;
+  --muted: #596170;
+  --accent: #2f5bd3;
+  --accent-fg: #ffffff;
+  --accent-soft: #e7edfc;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warn: #8a5300;
+  --warn-soft: #fff1d6;
+
+  /* Stage dots. Rejected is below 3:1 on purpose: the dot always sits next to the stage name. */
+  --stage-wishlist: #0f766e;
+  --stage-applied: #64748b;
+  --stage-screening: #2f5bd3;
+  --stage-interview: #7a4fd1;
+  --stage-offer: #1e7a46;
+  --stage-rejected: #a0a6af;
+
+  --shadow: 0 1px 2px rgba(20, 23, 28, 0.06);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0f1216;
+  --surface: #171b21;
+  --surface2: #1e232a;
+  --border: #2b323c;
+  --border-strong: #465060;
+  --text: #e8ebf0;
+  --muted: #9ba4b1;
+  --accent: #8aabff;
+  --accent-fg: #0f1216;
+  --accent-soft: #1c2742;
+  --danger: #ff9b8f;
+  --danger-soft: #3a1d1b;
+  --warn: #f2c36b;
+  --warn-soft: #382a12;
+
+  --stage-wishlist: #5eead4;
+  --stage-applied: #94a3b8;
+  --stage-screening: #8aabff;
+  --stage-interview: #b79cff;
+  --stage-offer: #7ad6a1;
+  --stage-rejected: #6b7380;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Theme-independent tokens. */
+:root {
+  --font-sans:
+    'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --font-size-body: 14px;
+  --font-size-label: 13px;
+  --font-size-chip: 12px;
+  --font-size-title: 16px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  --shadow-overlay: 0 10px 30px rgba(0, 0, 0, 0.12);
+  --shadow-drag: 0 14px 28px rgba(0, 0, 0, 0.18);
+
+  --focus-ring: 2px solid var(--accent);
+  --focus-ring-offset: 2px;
+
+  --control-height: 44px;
+  --duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}
