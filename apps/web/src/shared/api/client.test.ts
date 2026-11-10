@@ -1,0 +1,103 @@
+import axios from 'axios';
+import { delay, http, HttpResponse } from 'msw';
+import { afterEach, describe, expect, it } from 'vitest';
+import { server } from '../../../test/msw/server';
+import { api } from './client';
+import { setAccessToken } from './token-store';
+
+const PING_URL = '/api/v1/ping';
+
+afterEach(() => {
+  setAccessToken(null);
+});
+
+/** Registers a handler that records the Authorization header of every request. */
+function recordAuthorizationHeaders(): Array<string | null> {
+  const seen: Array<string | null> = [];
+  server.use(
+    http.get(PING_URL, ({ request }) => {
+      seen.push(request.headers.get('authorization'));
+      return HttpResponse.json({ ok: true });
+    }),
+  );
+  return seen;
+}
+
+/** Resolves once the handler has been called, so a test can act on a request in flight. */
+function requestStartedSignal(): {
+  started: Promise<void>;
+  markStarted: () => void;
+} {
+  let markStarted: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  return { started, markStarted };
+}
+
+describe('api client', () => {
+  it('sends the access token from memory as a bearer header', async () => {
+    const seen = recordAuthorizationHeaders();
+    setAccessToken('access-token-1');
+
+    await api.get('/ping');
+
+    expect(seen).toEqual(['Bearer access-token-1']);
+  });
+
+  it('sends no authorization header while no token is set', async () => {
+    const seen = recordAuthorizationHeaders();
+
+    await api.get('/ping');
+
+    expect(seen).toEqual([null]);
+  });
+
+  it('uses a token set after the client was loaded on the next request', async () => {
+    const seen = recordAuthorizationHeaders();
+    await api.get('/ping');
+
+    setAccessToken('access-token-2');
+    await api.get('/ping');
+
+    expect(seen).toEqual([null, 'Bearer access-token-2']);
+  });
+
+  it('aborts a request in flight when its signal is aborted', async () => {
+    const { started, markStarted } = requestStartedSignal();
+    server.use(
+      http.get(PING_URL, async () => {
+        markStarted();
+        await delay('infinite');
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const controller = new AbortController();
+
+    const request = api.get('/ping', { signal: controller.signal });
+    await started;
+    controller.abort();
+    const error: unknown = await request.catch((reason: unknown) => reason);
+
+    expect(axios.isCancel(error)).toBe(true);
+  });
+
+  it('rejects a request whose signal is already aborted without calling the server', async () => {
+    let serverCalls = 0;
+    server.use(
+      http.get(PING_URL, () => {
+        serverCalls += 1;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const controller = new AbortController();
+    controller.abort();
+
+    const error: unknown = await api
+      .get('/ping', { signal: controller.signal })
+      .catch((reason: unknown) => reason);
+
+    expect(axios.isCancel(error)).toBe(true);
+    expect(serverCalls).toBe(0);
+  });
+});
