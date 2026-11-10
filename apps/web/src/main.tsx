@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { App } from '@/app/App';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -8,6 +9,6 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <h1>Job Tracker</h1>
+    <App />
   </StrictMode>,
 );
