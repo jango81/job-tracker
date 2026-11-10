@@ -1,0 +1,126 @@
+# Web UI kit and theming
+
+Last updated: 2026-11-10
+
+How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [roadmap.md](roadmap.md).
+
+Entry points:
+
+- `apps/web/src/app/styles/tokens.css` (all design tokens)
+- `apps/web/src/app/styles/global.css` (font import, base reset, focus ring)
+- `apps/web/index.html` (inline no-flash theme script)
+- `apps/web/src/shared/lib/index.ts` (`useTheme`, `getNextStepTone`, `formatNextStepLabel`)
+- `apps/web/src/shared/ui/index.ts` (the public API of the UI kit)
+- `apps/web/src/app/App.tsx` (mounts `ToastProvider`)
+
+## Architecture
+
+```
+index.html  --inline script-->  <html data-theme="light|dark">
+                                      |
+global.css --imports--> tokens.css  (:root = light, [data-theme='dark'] = dark)
+                                      |  CSS custom properties
+                                      v
+shared/ui/<Component>/<Component>.module.css   (var(--...) only)
+shared/ui/*  --uses-->  shared/lib/theme, shared/lib/next-step
+
+app/App.tsx:  QueryClientProvider > ToastProvider > RouterProvider
+```
+
+Layers follow Feature-Sliced Design: `shared/ui` and `shared/lib` import nothing from higher layers. `shared/ui` is built on Radix (`radix-ui` package) for behavior and accessibility, and on Lucide (`lucide-react`) for icons. Styling is plain CSS modules over tokens.
+
+## Tokens and theming
+
+Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
+
+| Group             | Examples                                                                                                                     | Notes                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Theme colors      | `--bg`, `--surface`, `--surface2`, `--border`, `--text`, `--muted`, `--accent`, `--danger`, `--warn` (plus `-soft` variants) | Defined twice: light on `:root`, dark on `[data-theme='dark']`.                                                               |
+| Stage dots        | `--stage-wishlist` to `--stage-rejected`                                                                                     | Wishlist is teal for contrast. `--stage-rejected` is below 3:1 on purpose because the dot always sits next to the stage name. |
+| Shadows and scrim | `--shadow`, `--shadow-overlay`, `--shadow-toast`, `--shadow-drag`, `--overlay`                                               | `--shadow` is per theme; the others and `--overlay` are the same in both themes.                                              |
+| Typography        | `--font-sans`, `--font-size-body`, `--font-size-label`, `--font-size-chip`, `--font-size-title`                              | `--font-sans` starts with `Inter Variable`, from `@fontsource-variable/inter` (self-hosted, imported in `global.css`).        |
+| Shape and spacing | `--radius-sm` to `--radius-pill`, `--space-1` to `--space-5`                                                                 | Theme-independent.                                                                                                            |
+| Interaction       | `--focus-ring`, `--focus-ring-offset`, `--control-height` (44px), `--duration`                                               | `--duration` becomes `0ms` under `prefers-reduced-motion: reduce`.                                                            |
+
+### Adding a token
+
+1. Theme-dependent color: add `--name: #hex;` to both `:root` and `[data-theme='dark']`. Keep it a plain one-line hex declaration, because `apps/web/src/app/styles/tokens.contrast.test.ts` parses these lines and checks contrast in both themes. If the new color is a text or surface pair that must meet a ratio, add it to that test.
+2. Theme-independent value: add it to the last `:root` block ("Theme-independent tokens").
+3. Use it as `var(--name)` in a CSS module. Do not hard-code colors, radii or heights in components.
+
+### How theme switching works
+
+- Theme logic lives in `apps/web/src/shared/lib/theme/`. `Theme` is `'light' | 'dark'` (two states, no "system" option in the UI).
+- The effective theme is the stored choice (`localStorage` key `jt-theme`, exported as `THEME_STORAGE_KEY`) or, until the user chooses, the `prefers-color-scheme` media query. `resolveTheme`, `getEffectiveTheme` and `applyTheme` (sets `document.documentElement.dataset.theme`) are in `theme.ts`. Storage access is wrapped in `try`/`catch`, so blocked storage only means the choice lasts for the page.
+- `useTheme()` (`use-theme.ts`) returns `{ theme, toggleTheme }` through `useSyncExternalStore`. `toggleTheme` stores the opposite theme as the explicit choice, applies it and notifies subscribers in the same tab. The hook also reacts to system preference changes (only while nothing is stored) and to `storage` events from other tabs.
+- No-flash script: `apps/web/index.html` has an inline `<script>` in `<head>` that repeats the same resolution logic and sets `data-theme` before the first paint, so dark mode does not flash. It cannot import modules because it runs before any module loads, so the key and logic are duplicated. `theme-script.test.ts` keeps the script and `theme.ts` in sync.
+- CSP note: a strict `Content-Security-Policy` (`script-src 'self'`) blocks inline scripts. When security headers are added for the web app, allow this script with a hash (`'sha256-...'` of the script text) or a nonce. Any edit to the script changes its hash, so regenerate the hash with it.
+
+## Key modules
+
+### shared/lib
+
+| Module                              | Purpose                                        | Main exports                                                                                                                         | Depends on                   |
+| ----------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, type `Theme` (the module index); helpers such as `applyTheme` are internal to the module            | `localStorage`, `matchMedia` |
+| `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, type `NextStepTone` (`overdue`, `soon`, `later`, `none`) | `Intl.DateTimeFormat`        |
+
+`next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
+
+### shared/ui
+
+All components are exported from `apps/web/src/shared/ui/index.ts`; each lives in its own folder with a CSS module and a test.
+
+| Component                                                                        | Purpose                                  | Props at a glance                                                                                                                                        | Built on                 |
+| -------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `Button`                                                                         | Action button                            | `variant` (`primary`, `secondary`, `ghost`, `danger`), `loading`, native button props, `ref`; `type` defaults to `button`                                | native, Lucide `Loader2` |
+| `FormField`                                                                      | Label, hint and error around one control | `label`, `hint`, `error`, `required`, `children: (controlProps) => ReactNode` (render prop)                                                              | native                   |
+| `StatusBadge`                                                                    | Text with a colored dot                  | `label`, `tone` (`neutral`, `teal`, `blue`, `violet`, `green`, `muted`)                                                                                  | native                   |
+| `DateChip`                                                                       | Next step chip                           | `tone: NextStepTone`, `label`                                                                                                                            | Lucide                   |
+| `Dialog`                                                                         | Modal, center or bottom sheet            | `title` (required), `description`, `icon`, `children`, `footer`, `open`, `onOpenChange`, `trigger`, `placement` (`center`, `bottom-sheet`), `closeLabel` | Radix Dialog             |
+| `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`                                 | Tabs                                     | Radix props (`value`, `onValueChange`, `defaultValue`) plus `className`                                                                                  | Radix Tabs               |
+| `DropdownMenu`, `DropdownMenuItem`, `DropdownMenuLabel`, `DropdownMenuSeparator` | Action menu                              | `trigger`, `align`, `open`, `onOpenChange`; item: `icon`, `tone` (`default`, `danger`), `disabled`, `onSelect`                                           | Radix Dropdown Menu      |
+| `Select`                                                                         | Single choice list                       | `options` (`value`, `label`, `disabled`, `icon`), `value`, `onValueChange`, `placeholder`, `disabled`, `name`, `id`, `aria-*`                            | Radix Select             |
+| `ToastProvider`, `useToast`                                                      | Transient notifications                  | `useToast().show({ title, description, action, tone, duration })`; provider: `dismissLabel`, `viewportLabel`                                             | Radix Toast              |
+| `ThemeToggle`                                                                    | Icon button switching light and dark     | none                                                                                                                                                     | `useTheme`, Lucide       |
+
+Behavior notes:
+
+- `FormField` calls its child with `{ id, 'aria-invalid', 'aria-describedby' }`; spread them on the control. It works with react-hook-form, for example `(props) => <input {...props} {...register('company')} />`. The `required` prop only adds a visual asterisk; set `required` on the control itself. `Select` accepts the same props, so the label points at its trigger.
+- `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` is expected to map a status to a tone (roadmap phase 15). `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
+- `Select` option values must not be empty strings (Radix reserves them).
+- `ToastProvider` is mounted once in `apps/web/src/app/App.tsx`. `useToast` throws outside the provider.
+
+### Accessibility
+
+- Touch targets: `--control-height` is 44px and is used for buttons, form controls, the select trigger and options, menu items, the dialog close button, toast actions and dismiss, and `ThemeToggle`. The tabs trigger is the exception at `min-height: 40px`.
+- `FormField`: the label is tied to the control with `htmlFor`; hint and error ids go into `aria-describedby`; the error is `role="alert"` and sets `aria-invalid` on the control.
+- `Button` with `loading`: shows a spinner, sets `aria-busy` and `aria-disabled` but not native `disabled`, so keyboard focus stays; the click handler calls `preventDefault`, which also blocks form submission (including Enter in a field).
+- `StatusBadge` and `DateChip`: the text carries the meaning. The dot is `aria-hidden`; `DateChip` uses a different icon per tone, so tone is not conveyed by color alone.
+- `Dialog`: `title` is the accessible name; `description` is the accessible description (without one, `aria-describedby` is explicitly cleared); the close button is named by `closeLabel`. Focus trapping and Escape come from Radix.
+- `Toast`: errors (`tone: 'error'`) use Radix `type="foreground"`, so they are announced immediately, stay 8 seconds and show an alert icon. Other toasts use `background` (announced at the next pause) and stay 5 seconds. Actions get `altText` (defaults to the label); the region is named by `viewportLabel`.
+- `ThemeToggle`: `aria-label` is "Switch to light theme" or "Switch to dark theme" depending on the current theme; the icon is decorative.
+- Motion and focus: `--duration` is `0ms` when the user prefers reduced motion; a global `:focus-visible` ring is defined in `global.css`.
+
+## Data flow
+
+1. First paint: the inline script in `index.html` sets `data-theme` from `jt-theme` or the system preference.
+2. React starts: `useTheme` reads the same value through `getEffectiveTheme`, so the state matches what is already painted.
+3. The user clicks `ThemeToggle`: `toggleTheme` writes `jt-theme`, sets `data-theme` and notifies subscribers; the CSS custom properties switch at once.
+4. A feature shows feedback by calling `useToast().show(...)`, and `ToastProvider` renders it in the viewport.
+
+## Using ThemeToggle in phase 15
+
+Phase 15 builds the app shell. Render `<ThemeToggle />` (import from `@/shared/ui`) in the sidebar, and in the mobile header or menu if the sidebar is hidden there. It needs no props and no extra provider, because `useTheme` keeps its state outside React. Do not call `applyTheme` yourself and do not add a second toggle with its own state.
+
+## External dependencies
+
+- `radix-ui`: Dialog, Tabs, Dropdown Menu, Select and Toast primitives.
+- `lucide-react`: icons.
+- `@fontsource-variable/inter`: self-hosted Inter variable font.
+- Dev: `@testing-library/user-event` for interaction tests.
+
+## Related
+
+- [roadmap.md](roadmap.md): phase 12 (this kit) and phase 15 (app shell)
+- [data-model.md](data-model.md): the statuses that `StatusBadge` tones will represent
