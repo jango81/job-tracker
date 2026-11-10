@@ -1,7 +1,7 @@
 /*
  * Theme tokens. Light values live on :root, dark values on [data-theme='dark'].
  * Colors come from the "Components & states" artboard; the Wishlist stage dot
- * is a decision of its own (roadmap D1). Contrast is checked by
+ * is a decision of its own (frontend MVP plan, phase 12). Contrast is checked by
  * tokens.contrast.test.ts, so keep color tokens as plain `--name: #hex;` lines.
  */
 :root {
