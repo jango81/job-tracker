@@ -26,3 +26,4 @@ export { Select } from './Select';
 export type { SelectOption, SelectProps } from './Select';
 export { ToastProvider, useToast } from './Toast';
 export type { ToastOptions, ToastTone } from './Toast';
+export { ThemeToggle } from './ThemeToggle';

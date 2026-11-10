@@ -274,7 +274,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
   | Layer      | Slices                                                                                                                                 |
   | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | segments: `query` (QueryClient), `theme`, `router`, global styles and theme tokens                                                     |
+  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                              |
   | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                 |
   | `widgets`  | `app-shell` (sidebar, mobile top bar), `board` (columns, cards, DnD context), `status-history`                                         |
   | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`             |
@@ -288,7 +288,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 **Branch:** `feature/web-ui-kit`. `frontend-developer`, then `code-reviewer`. Built from the "Components & states" artboard.
 
-- [ ] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
+- [x] UI library (added in this phase): [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens instead of fighting a ready-made theme, and it covers the hard parts of the design: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback). The design's icons are thin stroke icons in the same style as Lucide.
 - [x] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
 
   | Token          | Light     | Dark      |
@@ -311,8 +311,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist (D1) uses its own teal, `#0F766E` / `#5EEAD4`, which passes 3:1 on `bg`, `surface` and `surface2` in both themes. Rejected stays below 3:1 in the light theme (design value kept); its dot always sits next to the stage name.
 
 - [x] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
-- [ ] Theme switch: the logic (`useTheme` in `shared/lib/theme`, a no-flash inline script in `index.html`) and the `ThemeToggle` component land in this phase; the sidebar placement lands in phase 15. Follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`).
-- [ ] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
+- [x] Theme switch: the logic (`useTheme` in `shared/lib/theme`, a no-flash inline script in `index.html`) and the `ThemeToggle` component (`shared/ui`) are done in this phase; placing the toggle in the sidebar is part of phase 15's app shell item. Follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`).
+- [x] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
 - [x] Next-step tone as a pure function `getNextStepTone(nextStepAt, now)`: `overdue` (before today), `soon` (today to +2 days), `later`, `none` (no date). The date label: "Overdue · Nov 6", "Today", "Tomorrow", "Wed, Nov 11" (within a week), "Nov 18", "No next step". Unit tests for every boundary, including midnight and time zones.
 
 ## 13. API client and authentication
