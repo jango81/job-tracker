@@ -2,6 +2,7 @@
 name: backend-developer
 description: Backend specialist for the Job Tracker project. Use for Nest.js backend work only - implementing endpoints, services, DTOs, TypeORM entities and migrations, PostgreSQL queries, and writing backend tests. Do not use for frontend (React/Vite) tasks.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
+model: haiku
 skills:
   - backend-testing
   - backend-patterns
