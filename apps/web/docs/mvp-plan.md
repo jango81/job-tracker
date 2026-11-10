@@ -43,15 +43,27 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 - **Routes:** `/login`, `/` (board), `/applications/new`, `/applications/:id`, `/applications/:id/edit`, `/contacts`. Every route except `/login` requires a session.
 - **Data:** TanStack Query only, no global store. Query keys: `['board']`, `['application', id]`, `['application', id, 'history']`, `['contacts']`, `['me']`.
+- **Tasks:** a phase is split into tasks (`N.k`). A task is one checkpoint: tick its items and commit them on their own, with their tests.
 
 ## 11. Web skeleton and CI
 
 **Branch:** `chore/web-setup`. Workflow 6 (dependency changes): `frontend-developer`, then `security-reviewer`; `devops-engineer` for the CI job.
 
+### 11.1 Template removal and TypeScript setup
+
 - [x] Remove the Vite template (`App.css`, demo assets, counter).
-- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
 - [x] TypeScript strict mode, the `@/` path alias, `test` and type check scripts (formatting is covered by the root Prettier scripts); the Makefile and turbo targets include the web app.
+
+### 11.2 Dependencies
+
+- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
+
+### 11.3 Dev proxy
+
 - [x] Vite dev proxy: `/api` → the api. The browser sees one origin, so the `SameSite=Strict` refresh cookie (`Path=/api/v1/auth`) works without CORS credentials.
+
+### 11.4 Folder structure and router
+
 - [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
   | Layer      | Slices                                                                                                                                 |
@@ -64,13 +76,21 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config` |
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
+
+### 11.5 CI
+
 - [x] CI: no separate web job; the workspace-wide jobs run the web lint, [Steiger](https://github.com/feature-sliced/steiger) (the FSD layer and import rules), format check, type check, tests and `build` through turbo (closes the open item in phase 3).
 
 ## 12. Theme tokens and UI kit
 
 **Branch:** `feature/web-ui-kit`. `frontend-developer`, then `code-reviewer`. Built from the "Components & states" artboard.
 
+### 12.1 UI library
+
 - [x] UI library: [Radix UI Primitives](https://www.radix-ui.com/primitives) (`radix-ui`) for behavior and accessibility, styled with CSS Modules on the theme tokens; [Lucide](https://lucide.dev) (`lucide-react`) for icons. Radix is headless, so it keeps the design's own look and tokens, and it covers the hard parts: `Dialog` (reschedule, delete confirmation, the mobile stage picker sheet), `Select` (stage), `DropdownMenu` (More actions), `Tabs` (sign in / create account), `Toast` (move rollback).
+
+### 12.2 Theme tokens and typography
+
 - [x] Theme tokens as CSS variables on `:root` and `[data-theme="dark"]`, values from the design:
 
   | Token          | Light     | Dark      |
@@ -93,23 +113,57 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   Stage dots: Applied `#64748B` / `#94A3B8`, Screening `#2F5BD3` / `#8AABFF`, Interview `#7A4FD1` / `#B79CFF`, Offer `#1E7A46` / `#7AD6A1`, Rejected `#A0A6AF` / `#6B7380`. Wishlist uses its own teal, `#0F766E` / `#5EEAD4`, which passes 3:1 on `bg`, `surface` and `surface2` in both themes. Rejected stays below 3:1 in the light theme (design value kept); its dot always sits next to the stage name.
 
 - [x] Inter font; base sizes from the design (14 px body, 13 px labels, 12 px chips).
+
+### 12.3 Theme switch
+
 - [x] Theme switch: the logic (`useTheme` in `shared/lib/theme`, a no-flash inline script in `index.html`) and the `ThemeToggle` component (`shared/ui`). Follows `prefers-color-scheme` by default; the user's choice is kept in `localStorage` (wrapped in `try`/`catch`). Placing it in the sidebar is part of phase 15.
+
+### 12.4 Shared components
+
 - [x] Components: `Button` (primary, secondary, ghost, danger, disabled), `FormField` (label, error, `aria-invalid`, `aria-describedby`), `StatusBadge`, `DateChip`, and styled wrappers over the Radix `Dialog`, `Select`, `DropdownMenu`, `Tabs` and `Toast`.
+
+### 12.5 Next-step tone
+
 - [x] Next-step tone as a pure function `getNextStepTone(nextStepAt, now)`: `overdue` (before today), `soon` (today to +2 days), `later`, `none` (no date). The date label: "Overdue · Nov 6", "Today", "Tomorrow", "Wed, Nov 11" (within a week), "Nov 18", "No next step". Unit tests for every boundary, including midnight and time zones.
 
 ## 13. API client and authentication
 
-**Branch:** `feature/web-auth`. Workflow 1a; `security-reviewer` is required (auth).
+**Branch:** `feature/web-auth`. Workflow 1a; `security-reviewer` is required (auth). The tasks below share one branch and run in order. Each task is a checkpoint: it is reviewed and committed on its own, and its tests are part of it.
 
-- [ ] Dependencies: `axios`, `zod` (v4).
-- [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory; a response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (with the `errors` array for validation), parsed with a zod schema. Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
-- [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client. A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
+### 13.1 Axios instance and transport
+
+- [ ] Dependency: `axios`.
+- [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory.
+- [ ] A response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (the `errors` array carries validation details; the schema is in 13.2).
+- [ ] Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
+- [ ] Tests: the bearer header is added from memory, a problem response becomes a `ProblemDetails` error, a cancelled signal aborts the request.
+
+### 13.2 Response contracts with zod
+
+- [ ] Dependency: `zod` (v4).
+- [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client.
+- [ ] `ProblemDetails` error bodies are parsed with their own zod schema in the same way.
+- [ ] A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
+- [ ] Tests: a valid response is parsed, unknown keys are stripped, a mismatch raises a contract error and the log has no response body.
+
+### 13.3 Token refresh and session bootstrap
+
 - [ ] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; requests to `/auth/*` are never retried. A failed refresh clears the session and sends the user to `/login`.
-- [ ] Session bootstrap on page load: `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
-- [ ] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope. Inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
+- [ ] Session bootstrap on page load in `entities/session` (`useMe`): `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
+- [ ] Tests: refresh and retry, single flight for parallel requests, no retry on `/auth/*`, a failed refresh clears the session and redirects to `/login`.
+
+### 13.4 Sign in and sign up page
+
+- [ ] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
+- [ ] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
+- [ ] Tests: the auth page states (tabs, validation hint, each error case).
+
+### 13.5 Logout, route guard and fallback routes
+
 - [ ] Logout from the sidebar user block (`POST /auth/logout`, clear the query cache).
+- [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login`.
 - [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
-- [ ] Tests: the client's refresh-and-retry flow, the auth page states, the route guard, an unknown path shows the not-found page.
+- [ ] Tests: the route guard redirects to `/login`, an unknown path shows the not-found page, logout clears the session and the query cache.
 
 ## 14. E2E tests with Playwright
 
@@ -117,73 +171,196 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, with no mocks. They guard the main user flows on every pull request; each later frontend phase adds specs for its own flows.
 
+### 14.1 Playwright setup
+
 - [ ] `@playwright/test` (pinned) in `apps/web`; specs in `apps/web/e2e/` (outside `src/`, so the FSD rules and Vitest do not apply). Two projects: `desktop` (Chromium, 1440×960) and `mobile` (Chromium, 390×844, touch). Firefox and WebKit are out of scope for the MVP.
+
+### 14.2 Test stack and global setup
+
 - [ ] The stack under test uses its own database (`job_tracker_e2e`) and Redis, separate from dev data. Global setup runs the migrations; `webServer` starts the built api and `vite preview` (with the same `/api` proxy) on fixed ports.
+
+### 14.3 Isolation and rate limits
+
 - [ ] Isolation: every test gets its own user from a fixture that registers through `page.request`. It shares the browser context's cookies, so the app restores the session from the refresh cookie on the first page load. Test data is created through the API with helpers, not through the UI, unless the UI is what the test checks. Tests do not depend on each other and run in parallel.
 - [ ] Rate limits: register and login allow 5 requests per minute per IP, which a suite with one user per test exceeds. The fixture clears the e2e Redis (today it holds only throttler counters) before each test; a test that checks the `429` message makes its own attempts after the reset. The API's limits are not changed for tests.
+
+### 14.4 Conventions and failure artifacts
+
 - [ ] Selectors by role, label and text (`getByRole`, `getByLabel`, `getByText`); a `data-testid` only where an element has no accessible name. No fixed waits (`waitForTimeout`); rely on auto-waiting assertions.
 - [ ] Failure artifacts: trace on the first retry, screenshot and video on failure. `retries: 2` in CI, `0` locally. `playwright-report/` and `test-results/` are git-ignored.
+
+### 14.5 Auth specs
+
 - [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload; logout returns to `/login`, and protected routes redirect there.
+
+### 14.6 Commands
+
 - [ ] Commands: `make e2e` (starts infra, runs the suite) and `make e2e-ui` (Playwright UI mode); a turbo `test:e2e` task for the web app.
+
+### 14.7 CI job
+
 - [ ] CI: a `web-e2e` job with PostgreSQL and Redis containers set up like the api e2e job, Playwright's Chromium installed with system dependencies (browser cache keyed by the Playwright version), the api and web builds, the suite, and the HTML report uploaded as an artifact on failure.
 
 ## 15. Board view
 
 **Branch:** `feature/web-board`. `frontend-developer`, then `code-reviewer`.
 
+### 15.1 App shell
+
 - [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile.
+
+### 15.2 Board data and header
+
 - [ ] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`).
+
+### 15.3 Stage columns
+
 - [ ] Six columns in status order: Wishlist first (its own teal), then Applied → Rejected. `StageColumn`: colored dot, name, count, a `+` link to the form with that stage preselected, and the empty state "No applications in {stage}". Counts in column headers stay unfiltered.
+- [ ] Tests: columns and counts.
+
+### 15.4 Application cards
+
 - [ ] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses).
+
+### 15.5 Search and filters
+
 - [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
+- [ ] Tests: filters and search.
+
+### 15.6 Empty board
+
 - [ ] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
+- [ ] Tests: empty states.
+
+### 15.7 Mobile layout
+
 - [ ] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.
+- [ ] Tests: mobile tabs.
+
+### 15.8 Loading and error states
+
 - [ ] Loading skeleton and an error state with a retry button.
-- [ ] Tests: columns and counts, filters and search, empty states, mobile tabs.
+
+### 15.9 E2E
+
 - [ ] E2E: a new user sees the empty board; applications created through the API appear in their columns with the right next-step chips; search and filters narrow the cards; on mobile the stage tabs switch columns.
 
 ## 16. Drag and drop with optimistic moves
 
 **Branch:** `feature/web-board-dnd`. `planner` first (the core interaction), then `frontend-developer`, `code-reviewer`.
 
+### 16.1 Dependencies and sensors
+
 - [ ] Dependencies: `@dnd-kit/core` and `@dnd-kit/sortable` (peers accepting React 19).
 - [ ] dnd kit with pointer, touch and keyboard sensors. Keyboard: Space picks up, arrows move, Space drops; screen reader announcements for pick up, move and drop.
+- [ ] Tests: keyboard moving.
+
+### 16.2 Sortable cards and drop position
+
 - [ ] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move`.
+- [ ] Tests: a move inside one column.
+
+### 16.3 Drag overlay and drop visuals
+
 - [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the source card at 45% opacity; the target column gets the `accentSoft` background and an accent outline.
+
+### 16.4 Optimistic move mutation
+
 - [ ] `useMoveApplication`: `onMutate` cancels `['board']` queries, snapshots the cache and moves the card locally (same renumbering as the API); `onError` restores the snapshot and shows the toast "Couldn't move {company}. The save to {to} failed, so it's back in {from}." with Retry and Dismiss; `onSettled` invalidates `['board']`.
+- [ ] Tests: optimistic update, rollback on an API error, retry.
+
+### 16.5 Pending and rollback card states
+
 - [ ] Pending card: "Saving…" label and 80% opacity. A rolled-back card gets a red border that fades after 2 s.
+
+### 16.6 Mobile stage picker
+
 - [ ] Mobile: the `Move` button on a card opens a stage picker (a `Dialog` styled as a bottom sheet) and moves the card to the end of the chosen column through the same mutation.
-- [ ] Tests: optimistic update, rollback on an API error, retry, a move inside one column, keyboard moving.
+
+### 16.7 E2E
+
 - [ ] E2E: drag a card to another column and reload, and it stays there; reorder inside a column; move a card with the keyboard; with the `move` request routed to a `500` the card returns to its column and the toast's Retry moves it again; on mobile the `Move` stage picker.
 
 ## 17. Application form
 
 **Branch:** `feature/web-application-form`. `frontend-developer`, then `code-reviewer` + `security-reviewer` (user-supplied links and free text).
 
+### 17.1 Dependencies and shared form
+
 - [ ] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4).
 - [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
+
+### 17.2 Fields and stage
+
 - [ ] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
 - [ ] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
+
+### 17.3 Validation
+
 - [ ] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.
+- [ ] Tests: validation.
+
+### 17.4 Server error mapping
+
 - [ ] Server `400` errors are mapped to fields by their JSON Pointer with `setError`; anything else becomes a form-level alert.
+- [ ] Tests: server error mapping.
+
+### 17.5 Save and navigation
+
 - [ ] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
-- [ ] Tests: validation, server error mapping, create and edit flows.
+- [ ] Tests: create and edit flows.
+
+### 17.6 E2E
+
 - [ ] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page.
 
 ## 18. Application detail
 
 **Branch:** `feature/web-application-detail`. `planner` first (many parts), then `frontend-developer`, `code-reviewer` + `security-reviewer` (links, free text).
 
+### 18.1 Data and not-found page
+
 - [ ] `useQuery(['application', id])` and `useQuery(['application', id, 'history'])`; a "not found" page for `404 application-not-found`.
-- [ ] Header: back link to the board, initials, role, `StatusBadge`, "{company} · Applied {date}" (the date is the first history entry into `applied`; omitted if there is none); a stage `Select` that moves the card to the end of the chosen column (`move`); `Edit`; a More actions `DropdownMenu` with `Delete` and a confirmation dialog.
+
+### 18.2 Header and stage change
+
+- [ ] Header: back link to the board, initials, role, `StatusBadge`, "{company} · Applied {date}" (the date is the first history entry into `applied`; omitted if there is none); a stage `Select` that moves the card to the end of the chosen column (`move`); `Edit`.
+
+### 18.3 More actions and delete
+
+- [ ] A More actions `DropdownMenu` with `Delete` and a confirmation dialog.
+- [ ] Tests: deleting the application, and landing on the board without it.
+
+### 18.4 Next step card and reschedule
+
 - [ ] Next step card: calendar tile, label, date and time, and the tone chip ("In 2 days", "Tomorrow", "Overdue"); no end time and no meeting line. `Reschedule` opens a dialog with quick picks (Tomorrow, next Friday, next Monday) and a date and optional time input; it sends `PATCH` only, with no reason and no history entry. `Mark done` sends `PATCH` with `nextStepAt: null` and `nextStepLabel: null`. Without a next step the card offers "Add next step".
+- [ ] Tests: reschedule.
+
+### 18.5 Vacancy
+
 - [ ] Vacancy: the link and "Saved {created_at}". No source, salary or location.
+
+### 18.6 Notes editing
+
 - [ ] Notes: inline edit with a character counter (limit 10000), Ctrl + Enter saves, Esc cancels.
+- [ ] Tests: notes editing.
+
+### 18.7 Status history
+
 - [ ] Status history: newest first, the current stage with a filled dot and a "Current" tag. Texts are generated from the transition ("Created in Wishlist", "Moved from Screening to Interview"); entries have no notes.
+
+### 18.8 Recruiter contacts
+
 - [ ] Recruiter contacts: list with initials, name and email link; an inline "New contact" form (name, email, phone, profile link, note). No role chips, and email and phone both stay optional; edit and delete.
+- [ ] Tests: adding a contact.
+
+### 18.9 Placeholder card and mobile layout
+
 - [ ] A "Vacancy match · Coming later" placeholder card.
 - [ ] Mobile layout: one column, stage as a native `<select>`.
-- [ ] Tests: each section, reschedule, notes editing, adding a contact, deleting the application.
+
+### 18.10 E2E
+
 - [ ] E2E: reschedule the next step and mark it done; edit notes; add, edit and delete a contact; change the stage and see the new history entry; delete the application and land on the board without it.
 
 ## 19. Contacts page
@@ -192,18 +369,43 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Depends on** a backend endpoint that lists all contacts of the user's applications (to be planned later). Do not start this phase before it is merged.
 
-- [ ] A read-only list of the user's contacts across applications; a person linked to two applications appears twice. No "Last contact" and no "Log contact". Desktop: header "Contacts" with "{n} people across {m} applications", search (name, company, email), a table (Name, Company, Application with a stage dot), and a detail panel (email, phone, a "Profile" link, the linked application, the note). No role filter chips.
+### 19.1 Contacts list and detail panel
+
+- [ ] A read-only list of the user's contacts across applications; a person linked to two applications appears twice. No "Last contact" and no "Log contact". Desktop: header "Contacts" with "{n} people across {m} applications", a table (Name, Company, Application with a stage dot), and a detail panel (email, phone, a "Profile" link, the linked application, the note). No role filter chips.
+- [ ] Tests: selection (a row shows its detail).
+
+### 19.2 Search
+
+- [ ] Search by name, company and email.
+- [ ] Tests: search.
+
+### 19.3 Empty states
+
 - [ ] Empty states: "No contacts match" with "Clear search", and the page empty state.
+- [ ] Tests: empty states.
+
+### 19.4 Mobile list and detail
+
 - [ ] Mobile: a list with search; a row opens the contact detail.
+
+### 19.5 Add contact link
+
 - [ ] `Add contact` leads to the application it belongs to (contacts are created on the detail page).
-- [ ] Tests: search, selection, empty states.
+
+### 19.6 E2E
+
 - [ ] E2E: contacts from two applications are listed; search narrows the list; a row opens its detail with a link to the application.
 
 ## 20. Frontend documentation
 
 **Branch:** `docs/frontend`. Workflow 7: `doc-updater`, following the `readme` skill.
 
+### 20.1 README
+
 - [ ] README: the web app in the stack, quick start and commands (including unit and e2e tests), screenshots of the board in light and dark.
+
+### 20.2 Frontend architecture doc
+
 - [ ] `docs/`: frontend architecture (routes, query keys, the optimistic move flow, the auth refresh flow).
 
 ## Out of scope for the MVP
