@@ -18,7 +18,7 @@ $(error name is required, for example: make migration-generate name=CreateUsers)
 endif
 endif
 
-.PHONY: help up down logs infra dev build lint format test test-e2e \
+.PHONY: help up down logs infra dev build lint typecheck format test test-e2e \
         migrate migration-generate migrate-revert db-reset
 
 help: ## Show this help
@@ -42,19 +42,22 @@ logs: $(ENV_FILE) ## Follow the stack logs (limit to one service: make logs s=ap
 infra: $(ENV_FILE) ## Start only postgres and redis (the api runs on the host)
 	$(COMPOSE) up -d --wait postgres redis
 
-dev: infra ## Start postgres and redis, then run the api on the host with hot reload
-	pnpm dev:api
+dev: infra ## Start postgres and redis, then run the api and the web app on the host with hot reload
+	pnpm dev
 
 build: ## Build all workspaces
 	pnpm build
 
-lint: ## Run the linters
+lint: ## Run the linters (oxlint, and Steiger for the web app)
 	pnpm lint
+
+typecheck: ## Type check all workspaces
+	pnpm typecheck
 
 format: ## Format the code with Prettier
 	pnpm format
 
-test: ## Run the unit tests
+test: ## Run the api and web unit tests
 	pnpm test
 
 test-e2e: infra ## Start postgres and redis, then run the api e2e tests

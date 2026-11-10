@@ -50,38 +50,38 @@ Copy `apps/api/.env.example` to `apps/api/.env`. Four values are empty on purpos
 ### Develop with hot reload
 
 ```sh
-make dev    # starts PostgreSQL and Redis in Docker, then the API on the host
+make dev    # starts PostgreSQL and Redis in Docker, then the API and the web app on the host
 make migrate
 ```
 
 The API runs at `http://localhost:3000`. Swagger UI (OpenAPI) is served at `http://localhost:3000/api/docs` only when `NODE_ENV=development`, so it is not available in the Docker container, which always runs in production mode.
 
-To run the web starter, use `pnpm dev:web` (Vite serves it at `http://localhost:5173`).
+The web app runs at `http://localhost:5173`. Vite proxies `/api` to the API, so the browser sees one origin.
 
 ## Scripts
 
 Run `make help` to list the Makefile targets.
 
-| Command                               | What it does                                             |
-| ------------------------------------- | -------------------------------------------------------- |
-| `make up` / `make down` / `make logs` | Start, stop and follow the Docker stack                  |
-| `make infra`                          | Start only PostgreSQL and Redis                          |
-| `make dev`                            | `make infra`, then the API with hot reload               |
-| `make migrate`                        | Apply pending database migrations                        |
-| `make migrate-revert`                 | Revert the last migration                                |
-| `make migration-generate name=<Name>` | Generate a migration from entity changes                 |
-| `make db-reset`                       | Delete the local database and re-apply migrations (asks) |
-| `pnpm build`                          | Build all workspaces                                     |
-| `pnpm lint`, `pnpm typecheck`         | Lint and type check                                      |
-| `pnpm format`, `pnpm format:check`    | Format with Prettier, or only check                      |
-| `pnpm dev:api`, `pnpm dev:web`        | Run one app on the host                                  |
+| Command                               | What it does                                               |
+| ------------------------------------- | ---------------------------------------------------------- |
+| `make up` / `make down` / `make logs` | Start, stop and follow the Docker stack                    |
+| `make infra`                          | Start only PostgreSQL and Redis                            |
+| `make dev`                            | `make infra`, then the API and the web app with hot reload |
+| `make migrate`                        | Apply pending database migrations                          |
+| `make migrate-revert`                 | Revert the last migration                                  |
+| `make migration-generate name=<Name>` | Generate a migration from entity changes                   |
+| `make db-reset`                       | Delete the local database and re-apply migrations (asks)   |
+| `pnpm build`                          | Build all workspaces                                       |
+| `make lint`, `make typecheck`         | Lint (oxlint, Steiger for the web app) and type check      |
+| `pnpm format`, `pnpm format:check`    | Format with Prettier, or only check                        |
+| `pnpm dev:api`, `pnpm dev:web`        | Run one app on the host                                    |
 
 ## Testing
 
 - `pnpm test` (or `make test`) runs the unit tests of the API and the web app. They need no database.
 - `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
 
-How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app has no tests yet.
+How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app tests use Vitest, Testing Library and MSW.
 
 ## Project structure
 
