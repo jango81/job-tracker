@@ -13,6 +13,10 @@
   list-style: none;
 }
 
+.viewport:focus-visible {
+  outline: var(--focus-ring);
+}
+
 @media (min-width: 768px) {
   .viewport {
     left: auto;

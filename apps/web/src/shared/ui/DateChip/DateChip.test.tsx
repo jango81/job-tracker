@@ -16,4 +16,15 @@ describe('DateChip', () => {
       expect(icon).toHaveAttribute('aria-hidden', 'true');
     },
   );
+
+  it('uses a different icon for every tone, so no tone relies on color only', () => {
+    const icons = TONES.map((tone) => {
+      const { container, unmount } = render(<DateChip tone={tone} label="x" />);
+      const markup = container.querySelector('svg')?.innerHTML;
+      unmount();
+      return markup;
+    });
+
+    expect(new Set(icons).size).toBe(TONES.length);
+  });
 });

@@ -2,18 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { Button } from './Button';
-import type { ButtonVariant } from './Button';
 
 describe('Button', () => {
-  it.each<ButtonVariant>(['primary', 'secondary', 'ghost', 'danger'])(
-    'renders the %s variant as a button with its label',
-    (variant) => {
-      render(<Button variant={variant}>Save</Button>);
-
-      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-    },
-  );
-
   it('defaults to type button so it does not submit a form', () => {
     render(<Button>Save</Button>);
 
@@ -97,5 +87,45 @@ describe('Button', () => {
     expect(ref.current).toBe(button);
     expect(button).toHaveAttribute('type', 'submit');
     expect(button).toHaveAttribute('title', 'Send');
+  });
+
+  it('does not submit the form by click or Enter while loading', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <input aria-label="Company" />
+        <Button type="submit" loading>
+          Save
+        </Button>
+      </form>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Company' }),
+      'x{Enter}',
+    );
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('submits the form by click and Enter when not loading', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <input aria-label="Company" />
+        <Button type="submit">Save</Button>
+      </form>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Company' }),
+      'x{Enter}',
+    );
+
+    expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 });

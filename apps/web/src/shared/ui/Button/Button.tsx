@@ -29,10 +29,17 @@ export function Button({
       type={type}
       disabled={disabled}
       // While loading the button stays focusable (no native `disabled`), so
-      // keyboard focus is not lost; the click is blocked here instead.
+      // keyboard focus is not lost. The click is blocked here instead, and
+      // preventDefault also cancels form submission (including Enter in a field).
       aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
-      onClick={loading ? undefined : onClick}
+      onClick={(e) => {
+        if (loading) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
       data-variant={variant}
       className={className ? `${styles.button} ${className}` : styles.button}
     >

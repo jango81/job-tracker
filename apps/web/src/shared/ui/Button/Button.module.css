@@ -25,7 +25,7 @@
   color: var(--accent-fg);
 }
 
-.button[data-variant='primary']:hover:not(:disabled) {
+.button[data-variant='primary']:hover:not(:disabled, [aria-disabled='true']) {
   filter: brightness(0.92);
 }
 
@@ -35,7 +35,7 @@
   color: var(--text);
 }
 
-.button[data-variant='secondary']:hover:not(:disabled) {
+.button[data-variant='secondary']:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--surface2);
 }
 
@@ -44,7 +44,7 @@
   color: var(--accent);
 }
 
-.button[data-variant='ghost']:hover:not(:disabled) {
+.button[data-variant='ghost']:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--accent-soft);
 }
 
@@ -54,7 +54,7 @@
   color: var(--danger);
 }
 
-.button[data-variant='danger']:hover:not(:disabled) {
+.button[data-variant='danger']:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--danger-soft);
 }
 

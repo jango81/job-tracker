@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { StatusBadge } from './StatusBadge';
 import type { StatusBadgeTone } from './StatusBadge';
 
@@ -12,20 +12,24 @@ const TONES: StatusBadgeTone[] = [
 ];
 
 describe('StatusBadge', () => {
-  it.each(TONES)('renders the label for the %s tone', (tone) => {
-    render(<StatusBadge label="Some stage" tone={tone} />);
+  it('renders the label for every tone', () => {
+    for (const tone of TONES) {
+      const { unmount } = render(
+        <StatusBadge label={`Stage ${tone}`} tone={tone} />,
+      );
 
-    expect(screen.getByText('Some stage')).toBeVisible();
+      expect(screen.getByText(`Stage ${tone}`)).toBeVisible();
+      unmount();
+    }
   });
 
   it('hides the dot from assistive tech so the text carries the meaning', () => {
-    const { container } = render(
-      <StatusBadge label="Interview" tone="violet" />,
-    );
+    render(<StatusBadge label="Interview" tone="violet" />);
 
-    const dot = container.querySelector('[aria-hidden="true"]');
-    expect(dot).toBeInTheDocument();
+    const badge = screen.getByText('Interview');
+    const dot = within(badge).getByText('', {
+      selector: '[aria-hidden="true"]',
+    });
     expect(dot).toBeEmptyDOMElement();
-    expect(screen.getByText('Interview')).toBeInTheDocument();
   });
 });
