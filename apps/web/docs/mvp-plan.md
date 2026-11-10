@@ -132,11 +132,11 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.1 Axios instance and transport
 
-- [ ] Dependency: `axios`.
-- [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory.
-- [ ] A response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (the `errors` array carries validation details; the schema is in 13.2).
-- [ ] Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
-- [ ] Tests: the bearer header is added from memory, a problem response becomes a `ProblemDetails` error, a cancelled signal aborts the request.
+- [x] Dependency: `axios`.
+- [x] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory.
+- [x] A response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (the `errors` array carries validation details; the schema is in 13.2).
+- [x] Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
+- [x] Tests: the bearer header is added from memory, a problem response becomes a `ProblemDetails` error, a cancelled signal aborts the request.
 
 ### 13.2 Response contracts with zod
 
