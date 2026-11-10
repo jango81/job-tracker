@@ -6,7 +6,7 @@ A web app that keeps a job search organized: applications move across a kanban b
 
 A job search quickly gets messy: dozens of vacancies, recruiters and deadlines spread across tabs and notes. Job Tracker keeps every application on one kanban board. Each application stores the company, the vacancy link, notes, recruiter contacts and the date of the next step. It is the first feature of a larger job-search helper.
 
-The REST API is implemented. The web app (`apps/web`) is still the Vite + React starter and has no features yet.
+The REST API is implemented. The web app (`apps/web`) is a skeleton for now: routing with placeholder pages, TanStack Query and a light Feature-Sliced Design structure checked by Steiger. The board and the other features come in the next phases.
 
 ## Features
 
@@ -21,9 +21,9 @@ The REST API is implemented. The web app (`apps/web`) is still the Vite + React 
 ## Tech stack
 
 - **Backend:** Nest.js, TypeScript, PostgreSQL 17, TypeORM, Redis 7 (rate limiting), OpenAPI (Swagger UI)
-- **Frontend:** React, TypeScript, Vite (starter only)
-- **Testing:** Vitest
-- **Tooling:** pnpm workspaces, Turborepo, Docker Compose, GitHub Actions
+- **Frontend:** React, TypeScript, Vite, React Router, TanStack Query
+- **Testing:** Vitest, Testing Library, MSW
+- **Tooling:** pnpm workspaces, Turborepo, oxlint, Steiger (Feature-Sliced Design checks), Docker Compose, GitHub Actions
 
 ## Getting started
 
@@ -87,7 +87,7 @@ How the tests are organized is described in [`apps/api/docs/testing.md`](apps/ap
 
 ```text
 apps/api/   Nest.js REST API (modules, migrations, unit and e2e tests, API docs)
-apps/web/   React + Vite web app (starter)
+apps/web/   React + Vite web app (Feature-Sliced Design layers: app, pages)
 docs/       Project-level documentation
 ```
 
