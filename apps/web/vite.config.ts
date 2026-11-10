@@ -1,9 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-// Date logic in tests must not depend on the time zone of the machine.
-process.env.TZ = 'UTC';
-
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
@@ -25,5 +22,7 @@ export default defineConfig({
     setupFiles: ['./test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    // Date logic in tests must not depend on the time zone of the machine.
+    env: { TZ: 'UTC' },
   },
 });
