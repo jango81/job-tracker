@@ -2,8 +2,10 @@ import { http, HttpResponse, type HttpHandler } from 'msw';
 
 /**
  * Auth handlers and fixtures for MSW. Every response matches the API contract (see
- * `apps/api/src/auth/dto` and `apps/api/src/users/dto`), so a handler fixture fails the same
- * zod schema as a real response would.
+ * `apps/api/src/auth/dto`, `apps/api/src/users/dto` and `apps/api/src/exceptions`), so a handler
+ * fixture fails the same zod schema as a real response would.
+ *
+ * `instance` is the request path without the query, as the API sends it (`/api/v1/...`).
  */
 
 export const REFRESH_URL = '/api/v1/auth/refresh';
@@ -27,39 +29,47 @@ export function buildUser(overrides: Partial<UserFixture> = {}): UserFixture {
   };
 }
 
-/** The API's answer to a missing, invalid or expired token, as Problem Details. */
-export function unauthenticatedResponse(instance: string): Response {
+const PROBLEM_TITLES: Readonly<Record<string, string>> = {
+  unauthenticated: 'Authentication required',
+  'rate-limited': 'Too many requests',
+  'service-unavailable': 'Service unavailable',
+  'internal-error': 'Internal server error',
+};
+
+/**
+ * A Problem Details response as the API sends it: `application/problem+json`, the type URI of
+ * `errorType`, and the title the API uses for that type. `retryAfterSeconds` is set for 429.
+ */
+export function problemResponse(
+  status: number,
+  errorType: string,
+  instance: string,
+  extra: { retryAfterSeconds?: number } = {},
+): Response {
   return new HttpResponse(
     JSON.stringify({
-      type: 'https://job-tracker.example/errors/unauthenticated',
-      title: 'Authentication required',
-      status: 401,
-      detail: 'Authentication is required.',
+      type: `https://job-tracker.example/errors/${errorType}`,
+      title: PROBLEM_TITLES[errorType] ?? errorType,
+      status,
       instance,
       requestId: 'test-request-id',
+      ...extra,
     }),
     {
-      status: 401,
+      status,
       headers: { 'Content-Type': 'application/problem+json' },
     },
   );
 }
 
-/** The API's answer while it cannot serve the request, as Problem Details. */
+/** The API's answer to a missing, invalid or expired token. */
+export function unauthenticatedResponse(instance: string): Response {
+  return problemResponse(401, 'unauthenticated', instance);
+}
+
+/** The API's answer while it cannot serve the request. */
 export function unavailableResponse(instance: string): Response {
-  return new HttpResponse(
-    JSON.stringify({
-      type: 'https://job-tracker.example/errors/service-unavailable',
-      title: 'Service unavailable',
-      status: 503,
-      instance,
-      requestId: 'test-request-id',
-    }),
-    {
-      status: 503,
-      headers: { 'Content-Type': 'application/problem+json' },
-    },
-  );
+  return problemResponse(503, 'service-unavailable', instance);
 }
 
 /** Answers `POST /auth/refresh` with a new access token, as the API does. */

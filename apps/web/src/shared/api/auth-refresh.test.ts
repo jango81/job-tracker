@@ -1,23 +1,57 @@
+import axios, { AxiosError } from 'axios';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from 'vitest';
 import { server } from '../../../test/msw/server';
 import {
   ME_URL,
   REFRESH_URL,
+  problemResponse,
   refreshFails,
   refreshSucceeds,
   unauthenticatedResponse,
+  unavailableResponse,
 } from '../../../test/msw/handlers/auth';
 import { api, refreshAccessToken } from './client';
+import { createAuthRefresh } from './auth-refresh';
 import { ProblemDetailsError } from './problem-details';
 import { onSessionExpired } from './session-events';
 import { getAccessToken, setAccessToken } from './token-store';
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
+const ABORT_URL = '/api/v1/aborted';
 const LOGIN_URL = '/api/v1/auth/login';
+const REGISTER_URL = '/api/v1/auth/register';
+const LOGOUT_URL = '/api/v1/auth/logout';
+const FOREIGN_ORIGIN = 'https://other.example';
+
+/** Milliseconds the default cooldown lasts after a transient refresh failure. */
+const DEFAULT_COOLDOWN_MS = 5_000;
+
+/**
+ * The clock the refresh reads. It only moves forward: a test advances it past a cooldown, and each
+ * test starts later than the previous one, so no cooldown leaks from one test to the next.
+ */
+let clockMs = 1_000_000;
+
+function advanceClock(ms: number): void {
+  clockMs += ms;
+}
 
 const unsubscribers: Array<() => void> = [];
+
+beforeEach(() => {
+  advanceClock(60_000);
+  vi.spyOn(Date, 'now').mockImplementation(() => clockMs);
+});
 
 afterEach(() => {
   setAccessToken(null);
@@ -33,7 +67,7 @@ function listenForSessionExpiry(): Mock {
   return listener;
 }
 
-/** Resolves when `resolve` is called; a test uses it to hold a response until it decides. */
+/** Resolves when `resolve` is called; a test holds a response until it decides. */
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve: () => void = () => {};
   const promise = new Promise<void>((done) => {
@@ -45,6 +79,11 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 /** Resolves a rejected promise to its reason, so a test can assert on the error. */
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   return promise.catch((reason: unknown) => reason);
+}
+
+/** The HTTP status of a Problem Details error, or undefined for any other error. */
+function statusOf(error: unknown): number | undefined {
+  return error instanceof ProblemDetailsError ? error.status : undefined;
 }
 
 describe('auth refresh on 401', () => {
@@ -59,7 +98,7 @@ describe('auth refresh on 401', () => {
         if (authorization === 'Bearer new-token') {
           return HttpResponse.json({ ok: true });
         }
-        return unauthenticatedResponse(PING_PATH);
+        return unauthenticatedResponse(PING_URL);
       }),
       refreshSucceeds('new-token', () => {
         refreshCalls += 1;
@@ -95,7 +134,7 @@ describe('auth refresh on 401', () => {
           bothRejected.resolve();
         }
         await bothRejected.promise;
-        return unauthenticatedResponse(PING_PATH);
+        return unauthenticatedResponse(PING_URL);
       }),
       refreshSucceeds('new-token', () => {
         refreshCalls += 1;
@@ -121,7 +160,7 @@ describe('auth refresh on 401', () => {
     server.use(
       http.get(PING_URL, () => {
         pingRequests += 1;
-        return unauthenticatedResponse(PING_PATH);
+        return unauthenticatedResponse(PING_URL);
       }),
       refreshSucceeds('new-token', () => {
         refreshCalls += 1;
@@ -137,8 +176,10 @@ describe('auth refresh on 401', () => {
   });
 
   it.each([
-    ['GET', ME_URL],
     ['POST', LOGIN_URL],
+    ['POST', REGISTER_URL],
+    ['POST', LOGOUT_URL],
+    ['POST', REFRESH_URL],
   ] as const)(
     'does not refresh or retry a 401 from %s %s',
     async (method, url) => {
@@ -148,7 +189,7 @@ describe('auth refresh on 401', () => {
       server.use(
         http.all(url, () => {
           requests += 1;
-          return unauthenticatedResponse(url.replace('/api/v1', ''));
+          return unauthenticatedResponse(url);
         }),
         refreshSucceeds('new-token', () => {
           refreshCalls += 1;
@@ -166,12 +207,82 @@ describe('auth refresh on 401', () => {
     },
   );
 
+  it.each(['auth/login', '/auth/login?x=1', '/auth/login/'])(
+    'does not refresh a 401 from the login endpoint written as %s',
+    async (url) => {
+      setAccessToken('old-token');
+      let requests = 0;
+      let refreshCalls = 0;
+      server.use(
+        http.post(LOGIN_URL, () => {
+          requests += 1;
+          return unauthenticatedResponse(LOGIN_URL);
+        }),
+        refreshSucceeds('new-token', () => {
+          refreshCalls += 1;
+        }),
+      );
+
+      const error = await rejectionOf(api.post(url, {}));
+
+      expect(statusOf(error)).toBe(401);
+      expect(requests).toBe(1);
+      expect(refreshCalls).toBe(0);
+    },
+  );
+
+  it('refreshes a 401 from a path that only starts like a credential endpoint', async () => {
+    setAccessToken('old-token');
+    let refreshCalls = 0;
+    server.use(
+      http.get('/api/v1/authors', ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        return unauthenticatedResponse('/api/v1/authors');
+      }),
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const response = await api.get('/authors');
+
+    expect(response.data).toEqual({ ok: true });
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('refreshes and retries a 401 from GET /auth/me like any protected resource', async () => {
+    setAccessToken('expired');
+    const meAuthorizations: Array<string | null> = [];
+    let refreshCalls = 0;
+    server.use(
+      http.get(ME_URL, ({ request }) => {
+        const authorization = request.headers.get('authorization');
+        meAuthorizations.push(authorization);
+        if (authorization === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        return unauthenticatedResponse(ME_URL);
+      }),
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const response = await api.get('/auth/me');
+
+    expect(response.data).toEqual({ ok: true });
+    expect(meAuthorizations).toEqual(['Bearer expired', 'Bearer new-token']);
+    expect(refreshCalls).toBe(1);
+  });
+
   it('rejects with the original 401 and ends the session when the refresh is refused', async () => {
     setAccessToken('old-token');
     const sessionExpired = listenForSessionExpiry();
     let refreshCalls = 0;
     server.use(
-      http.get(PING_URL, () => unauthenticatedResponse(PING_PATH)),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
       refreshFails(() => {
         refreshCalls += 1;
       }),
@@ -181,7 +292,7 @@ describe('auth refresh on 401', () => {
 
     expect(error).toBeInstanceOf(ProblemDetailsError);
     expect(error).toMatchObject({
-      problem: { status: 401, instance: PING_PATH },
+      problem: { status: 401, instance: PING_URL },
     });
     expect(refreshCalls).toBe(1);
     expect(getAccessToken()).toBeNull();
@@ -192,22 +303,8 @@ describe('auth refresh on 401', () => {
     setAccessToken('old-token');
     const sessionExpired = listenForSessionExpiry();
     server.use(
-      http.get(PING_URL, () => unauthenticatedResponse(PING_PATH)),
-      http.post(REFRESH_URL, () =>
-        HttpResponse.json(
-          {
-            type: 'https://job-tracker.example/errors/service-unavailable',
-            title: 'Service unavailable',
-            status: 503,
-            instance: REFRESH_URL,
-            requestId: 'test-request-id',
-          },
-          {
-            status: 503,
-            headers: { 'Content-Type': 'application/problem+json' },
-          },
-        ),
-      ),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
+      http.post(REFRESH_URL, () => unavailableResponse(REFRESH_URL)),
     );
 
     const error = await rejectionOf(api.get(PING_PATH));
@@ -222,14 +319,17 @@ describe('auth refresh on 401', () => {
     setAccessToken('old-token');
     const sessionExpired = listenForSessionExpiry();
     server.use(
-      http.get(PING_URL, () => unauthenticatedResponse(PING_PATH)),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
       http.post(REFRESH_URL, () => HttpResponse.error()),
     );
 
     const error = await rejectionOf(api.get(PING_PATH));
 
-    expect(error).not.toBeInstanceOf(ProblemDetailsError);
-    expect(error).toBeDefined();
+    if (!axios.isAxiosError(error)) {
+      throw new Error('expected an AxiosError from the refresh');
+    }
+    expect(error.code).toBe('ERR_NETWORK');
+    expect(error.response).toBeUndefined();
     expect(getAccessToken()).toBe('old-token');
     expect(sessionExpired).not.toHaveBeenCalled();
   });
@@ -241,19 +341,7 @@ describe('auth refresh on 401', () => {
     server.use(
       http.get(PING_URL, () => {
         pingRequests += 1;
-        return HttpResponse.json(
-          {
-            type: 'https://job-tracker.example/errors/internal-error',
-            title: 'Internal error',
-            status: 500,
-            instance: PING_PATH,
-            requestId: 'test-request-id',
-          },
-          {
-            status: 500,
-            headers: { 'Content-Type': 'application/problem+json' },
-          },
-        );
+        return problemResponse(500, 'internal-error', PING_URL);
       }),
       refreshSucceeds('new-token', () => {
         refreshCalls += 1;
@@ -280,7 +368,7 @@ describe('auth refresh on 401', () => {
         }
         // Another request refreshed the token while this one was in flight.
         setAccessToken('new-token');
-        return unauthenticatedResponse(PING_PATH);
+        return unauthenticatedResponse(PING_URL);
       }),
       refreshSucceeds('unused-token', () => {
         refreshCalls += 1;
@@ -296,6 +384,162 @@ describe('auth refresh on 401', () => {
     ]);
     expect(refreshCalls).toBe(0);
     expect(getAccessToken()).toBe('new-token');
+  });
+
+  it('does not refresh for a request that was aborted before its 401 was handled', async () => {
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+      http.get(ABORT_URL, () => HttpResponse.json({ ok: true })),
+    );
+    const controller = new AbortController();
+    const answered = await api.get('/aborted', { signal: controller.signal });
+    controller.abort();
+    // The 401 arrives after the caller gave up: the interceptor must not start a refresh for it.
+    const failure = new AxiosError(
+      'Request failed with status code 401',
+      'ERR_BAD_REQUEST',
+      answered.config,
+      undefined,
+      { ...answered, status: 401 },
+    );
+    const { handleUnauthorized } = createAuthRefresh(api);
+
+    const error = await rejectionOf(handleUnauthorized(failure));
+
+    expect(error).toBe(failure);
+    expect(refreshCalls).toBe(0);
+  });
+
+  it('does not refresh for a 401 from another API base URL', async () => {
+    setAccessToken('old-token');
+    let foreignRequests = 0;
+    let refreshCalls = 0;
+    server.use(
+      http.get(`${FOREIGN_ORIGIN}/*`, () => {
+        foreignRequests += 1;
+        return unauthenticatedResponse('/x');
+      }),
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const error = await rejectionOf(api.get('/x', { baseURL: FOREIGN_ORIGIN }));
+
+    expect(statusOf(error)).toBe(401);
+    expect(foreignRequests).toBe(1);
+    expect(refreshCalls).toBe(0);
+  });
+
+  it('re-sends a retried POST with the same JSON body', async () => {
+    setAccessToken('old-token');
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(PING_URL, async ({ request }) => {
+        bodies.push(await request.json());
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        return unauthenticatedResponse(PING_URL);
+      }),
+      refreshSucceeds('new-token'),
+    );
+
+    const response = await api.post(PING_PATH, { company: 'Acme' });
+
+    expect(response.data).toEqual({ ok: true });
+    expect(bodies).toEqual([{ company: 'Acme' }, { company: 'Acme' }]);
+  });
+});
+
+describe('refresh cooldown after a transient failure', () => {
+  it('sends no refresh during the cooldown after a 503, and refreshes again after it', async () => {
+    setAccessToken('old-token');
+    const bothRejected = deferred();
+    let oldTokenRequests = 0;
+    let refreshCalls = 0;
+    server.use(
+      http.get(PING_URL, async ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        oldTokenRequests += 1;
+        if (oldTokenRequests === 2) {
+          bothRejected.resolve();
+        }
+        await bothRejected.promise;
+        return unauthenticatedResponse(PING_URL);
+      }),
+      http.post(REFRESH_URL, () => {
+        refreshCalls += 1;
+        return unavailableResponse(REFRESH_URL);
+      }),
+    );
+
+    const parallel = await Promise.all([
+      rejectionOf(api.get(PING_PATH)),
+      rejectionOf(api.get(PING_PATH)),
+    ]);
+    expect(parallel.map(statusOf)).toEqual([503, 503]);
+    expect(refreshCalls).toBe(1);
+
+    const during = await rejectionOf(api.get(PING_PATH));
+    expect(statusOf(during)).toBe(401);
+    const direct = await rejectionOf(refreshAccessToken());
+    expect(statusOf(direct)).toBe(503);
+    expect(refreshCalls).toBe(1);
+
+    advanceClock(DEFAULT_COOLDOWN_MS + 1);
+    server.use(
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+    const response = await api.get(PING_PATH);
+
+    expect(response.data).toEqual({ ok: true });
+    expect(refreshCalls).toBe(2);
+  });
+
+  it('waits for the retryAfterSeconds of a 429 refresh before refreshing again', async () => {
+    setAccessToken('old-token');
+    let refreshCalls = 0;
+    server.use(
+      http.get(PING_URL, ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        return unauthenticatedResponse(PING_URL);
+      }),
+      http.post(REFRESH_URL, () => {
+        refreshCalls += 1;
+        return problemResponse(429, 'rate-limited', REFRESH_URL, {
+          retryAfterSeconds: 30,
+        });
+      }),
+    );
+
+    const first = await rejectionOf(api.get(PING_PATH));
+    expect(statusOf(first)).toBe(429);
+
+    advanceClock(DEFAULT_COOLDOWN_MS + 1);
+    const during = await rejectionOf(api.get(PING_PATH));
+    expect(statusOf(during)).toBe(401);
+    expect(refreshCalls).toBe(1);
+
+    advanceClock(25_000);
+    server.use(
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+    const response = await api.get(PING_PATH);
+
+    expect(response.data).toEqual({ ok: true });
+    expect(refreshCalls).toBe(2);
   });
 });
 

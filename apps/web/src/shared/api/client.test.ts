@@ -148,3 +148,20 @@ describe('api client with absolute URLs', () => {
     },
   );
 });
+
+describe('api client with another base URL', () => {
+  it('sends no access token to a request whose base URL is another origin', async () => {
+    const foreignAuthorizations: Array<string | null> = [];
+    server.use(
+      http.get(`${FOREIGN_ORIGIN}/*`, ({ request }) => {
+        foreignAuthorizations.push(request.headers.get('authorization'));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    setAccessToken('access-token-4');
+
+    await api.get('/x', { baseURL: FOREIGN_ORIGIN });
+
+    expect(foreignAuthorizations).toEqual([null]);
+  });
+});

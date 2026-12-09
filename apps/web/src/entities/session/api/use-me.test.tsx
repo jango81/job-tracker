@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { server } from '../../../../test/msw/server';
 import {
   buildUser,
@@ -22,6 +22,17 @@ import {
 } from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { useMe, type SessionState } from './use-me';
+
+/**
+ * The clock the refresh cooldown reads. It moves forward by a minute per test, so a cooldown from
+ * one test never blocks the refresh of the next one.
+ */
+let clockMs = 1_000_000;
+
+beforeEach(() => {
+  clockMs += 60_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => clockMs);
+});
 
 afterEach(() => {
   setAccessToken(null);
@@ -87,8 +98,11 @@ describe('useMe', () => {
   });
 
   it('is anonymous and clears the token when the account is refused after a refresh', async () => {
+    let refreshCalls = 0;
     server.use(
-      refreshSucceeds('new-token'),
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
       http.get(ME_URL, () => unauthenticatedResponse(ME_URL)),
     );
 
@@ -98,6 +112,9 @@ describe('useMe', () => {
       expect(result.current.status).toBe('anonymous');
     });
     expect(getAccessToken()).toBeNull();
+    // A 401 from /auth/me is retried once like any protected request: the bootstrap refresh, then
+    // one more refresh before the final 401 ends the session.
+    expect(refreshCalls).toBe(2);
   });
 
   it('skips the refresh when a token is already in memory', async () => {
@@ -151,6 +168,8 @@ describe('useMe', () => {
       problem: { status: 503 },
     });
 
+    // The failed refresh starts a short cooldown; the user's retry comes after it has passed.
+    clockMs += 5_001;
     await act(async () => {
       errorStateOf(result.current).retry();
     });

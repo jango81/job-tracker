@@ -1,12 +1,8 @@
 import axios from 'axios';
+import { API_BASE_URL, isApiRequest } from './api-base';
 import { createAuthRefresh } from './auth-refresh';
 import { toProblemDetailsError } from './problem-details';
 import { getAccessToken } from './token-store';
-
-const API_BASE_URL = '/api/v1';
-
-/** Matches absolute (`https://host/x`) and protocol-relative (`//host/x`, `/\host/x`) URLs. */
-const ABSOLUTE_URL_PATTERN = /^([a-z][a-z\d+.-]*:)?[/\\]{2}/i;
 
 /**
  * The single HTTP client of the app. Nothing outside `shared/api` imports `axios` or calls `fetch`.
@@ -24,10 +20,8 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   // Read at request time, so a token set after this module loaded is used.
   const token = getAccessToken();
-  // Defense in depth: the token is never attached to a URL that names a host.
-  const isAbsoluteUrl =
-    config.url !== undefined && ABSOLUTE_URL_PATTERN.test(config.url);
-  if (token !== null && !isAbsoluteUrl) {
+  // The token goes only to our API: never to an absolute URL or another base URL.
+  if (token !== null && isApiRequest(config)) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

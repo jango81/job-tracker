@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { logger } from '@/shared/lib';
 import { notifySessionExpired, onSessionExpired } from './session-events';
 
 describe('session events', () => {
@@ -33,6 +34,27 @@ describe('session events', () => {
 
     expect(removed).not.toHaveBeenCalled();
     expect(kept).toHaveBeenCalledTimes(1);
+    unsubscribeKept();
+  });
+
+  it('keeps notifying the other listeners when one of them throws, and logs only the error name', () => {
+    const errorLog = vi.spyOn(logger, 'error');
+    const thrower = vi.fn(() => {
+      throw new Error('listener secret');
+    });
+    const kept = vi.fn();
+    const unsubscribeThrower = onSessionExpired(thrower);
+    const unsubscribeKept = onSessionExpired(kept);
+
+    expect(() => {
+      notifySessionExpired();
+    }).not.toThrow();
+
+    expect(kept).toHaveBeenCalledTimes(1);
+    expect(errorLog).toHaveBeenCalledWith('session expiry listener failed', {
+      errorName: 'Error',
+    });
+    unsubscribeThrower();
     unsubscribeKept();
   });
 });

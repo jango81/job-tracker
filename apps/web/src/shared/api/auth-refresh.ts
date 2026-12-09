@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import { z } from 'zod';
+import { isApiRequest } from './api-base';
 import { parseResponse } from './parse-response';
 import { ProblemDetailsError } from './problem-details';
 import { notifySessionExpired } from './session-events';
@@ -26,19 +27,59 @@ export const accessTokenResponseSchema = z.object({
 
 const REFRESH_PATH = '/auth/refresh';
 
+/** How long refreshes stay off after a transient failure, when the server gives no `Retry-After`. */
+const DEFAULT_COOLDOWN_MS = 5_000;
+
+/**
+ * The credential endpoints. A 401 from one of them is a real answer (wrong password, a refused
+ * refresh, a taken email), not an expired access token, so it never triggers a refresh.
+ * `GET /auth/me` is not listed: it is a bearer-protected resource and refreshes like any other.
+ */
+const CREDENTIAL_PATHS: readonly string[] = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/logout',
+];
+
+export interface AuthRefreshOptions {
+  /** Milliseconds since the epoch. Tests pass a fixed or moving clock; the app uses `Date.now`. */
+  now?: () => number;
+}
+
+interface Cooldown {
+  /** Refreshes are not attempted before this time. */
+  until: number;
+  /** The failure that started the cooldown. Callers during the cooldown receive it again. */
+  error: Error;
+}
+
 /**
  * Builds the token refresh and the 401 retry for one axios instance. A factory, not a module
  * singleton, so `client.ts` can call it and pass its own instance without an import cycle.
  */
-export function createAuthRefresh(client: AxiosInstance): {
+export function createAuthRefresh(
+  client: AxiosInstance,
+  { now = () => Date.now() }: AuthRefreshOptions = {},
+): {
   refreshAccessToken: () => Promise<string>;
   handleUnauthorized: (error: unknown) => Promise<AxiosResponse>;
 } {
   // Shared by every caller that needs a new token while one refresh is running: the refresh
   // token rotates, so a second refresh with the old cookie would fail and end the session.
   let inFlight: Promise<string> | null = null;
+  // Set after a transient refresh failure (network, 429, 503, a contract break). While it is
+  // active no refresh request is sent, so a burst of 401s cannot hammer a failing server.
+  let cooldown: Cooldown | null = null;
 
-  function refreshAccessToken(): Promise<string> {
+  /**
+   * Resolves with a new access token. During a cooldown it rejects with the failure that started
+   * it, without a network call. Callers that need a token again later can retry then.
+   */
+  async function refreshAccessToken(): Promise<string> {
+    if (cooldown !== null && now() < cooldown.until) {
+      throw cooldown.error;
+    }
     inFlight ??= requestNewAccessToken().finally(() => {
       inFlight = null;
     });
@@ -46,24 +87,31 @@ export function createAuthRefresh(client: AxiosInstance): {
   }
 
   async function requestNewAccessToken(): Promise<string> {
-    let response: AxiosResponse;
     try {
       // No AbortSignal: the refresh is shared by several callers, so one caller's cancel must not
       // abort it for the others.
-      response = await client.post(REFRESH_PATH);
+      const response = await client.post(REFRESH_PATH);
+      const { accessToken } = parseResponse(
+        accessTokenResponseSchema,
+        response.data,
+        'POST /auth/refresh',
+      );
+      setAccessToken(accessToken);
+      cooldown = null;
+      return accessToken;
     } catch (error: unknown) {
       if (isRefusedRefresh(error)) {
+        // The session is over: no cooldown, the next call gets the server's answer.
         setAccessToken(null);
+        cooldown = null;
+      } else {
+        cooldown = {
+          until: now() + cooldownMs(error),
+          error: toError(error),
+        };
       }
       throw error;
     }
-    const { accessToken } = parseResponse(
-      accessTokenResponseSchema,
-      response.data,
-      'POST /auth/refresh',
-    );
-    setAccessToken(accessToken);
-    return accessToken;
   }
 
   async function handleUnauthorized(error: unknown): Promise<AxiosResponse> {
@@ -71,12 +119,21 @@ export function createAuthRefresh(client: AxiosInstance): {
       throw error;
     }
     const config = error.config;
+    // The caller has given up on this request: a refresh would be wasted work.
+    if (config.signal?.aborted === true) {
+      throw error;
+    }
     config.authRetried = true;
 
     // Another request already refreshed the token after this one was sent: retry with the new
     // token instead of refreshing again.
     if (currentBearer() !== sentBearer(config)) {
       return retry(config);
+    }
+
+    // A recent transient refresh failure: fail this request as it was, without a refresh.
+    if (isCoolingDown()) {
+      throw error;
     }
 
     try {
@@ -92,6 +149,10 @@ export function createAuthRefresh(client: AxiosInstance): {
     return retry(config);
   }
 
+  function isCoolingDown(): boolean {
+    return cooldown !== null && now() < cooldown.until;
+  }
+
   function retry(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
     // The request interceptor sets the Authorization header again when a token is in memory.
     // Removing the old one keeps a stale bearer from being sent when no token is left.
@@ -103,9 +164,8 @@ export function createAuthRefresh(client: AxiosInstance): {
 }
 
 /**
- * Only a 401 of a real, non-cancelled request that was not retried yet, and that is not an
- * `/auth/*` call, may trigger a refresh. An `/auth/*` 401 is a real answer (wrong password,
- * refresh refused), not an expired token.
+ * Only a 401 of a real, non-cancelled request to our API that was not retried yet, and that is
+ * not a credential endpoint, may trigger a refresh.
  */
 function isRetryableUnauthorized(
   error: unknown,
@@ -116,13 +176,20 @@ function isRetryableUnauthorized(
     error.config !== undefined &&
     error.response?.status === 401 &&
     error.config.authRetried !== true &&
-    !isAuthPath(error.config.url)
+    isApiRequest(error.config) &&
+    !isCredentialPath(error.config.url)
   );
 }
 
-function isAuthPath(url: string | undefined): boolean {
-  const path = (url ?? '').split(/[?#]/, 1)[0] ?? '';
-  return /^\/?auth(\/|$)/.test(path);
+/**
+ * True for the credential endpoints, whatever form the URL has: relative or with a leading
+ * slash, with a query or a hash, with a trailing slash. `/authors` is not one of them.
+ */
+function isCredentialPath(url: string | undefined): boolean {
+  const withoutQuery = (url ?? '').split(/[?#]/)[0] ?? '';
+  const path = withoutQuery.replace(/^\/+/, '/').replace(/\/+$/, '');
+  const withSlash = path.startsWith('/') ? path : `/${path}`;
+  return CREDENTIAL_PATHS.includes(withSlash);
 }
 
 /** The server refused the refresh cookie: the session is over. */
@@ -131,6 +198,25 @@ function isRefusedRefresh(error: unknown): boolean {
     return error.status === 401;
   }
   return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
+/**
+ * How long to stay off refreshes after this failure: the `retryAfterSeconds` of a 429 problem,
+ * otherwise a fixed short cooldown.
+ */
+function cooldownMs(error: unknown): number {
+  if (
+    error instanceof ProblemDetailsError &&
+    error.status === 429 &&
+    error.problem.retryAfterSeconds !== undefined
+  ) {
+    return error.problem.retryAfterSeconds * 1000;
+  }
+  return DEFAULT_COOLDOWN_MS;
+}
+
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error('Token refresh failed.');
 }
 
 function currentBearer(): string | null {
