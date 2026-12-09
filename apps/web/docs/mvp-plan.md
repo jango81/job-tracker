@@ -148,22 +148,29 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.3 Token refresh and session bootstrap
 
-- [ ] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; requests to `/auth/*` are never retried. A failed refresh clears the session and sends the user to `/login`.
-- [ ] Session bootstrap on page load in `entities/session` (`useMe`): `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
-- [ ] Tests: refresh and retry, single flight for parallel requests, no retry on `/auth/*`, a failed refresh clears the session and redirects to `/login`.
+- [x] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; the credential endpoints (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`) are never retried. A refused refresh clears the session and sends the user to `/login`; a transient refresh failure (network, `429`, `5xx`) keeps the session and starts a short cooldown, so the refresh rate limit is not exhausted. The bearer is sent only to the API base.
+- [x] Session bootstrap on page load in `entities/session` (`useMe`): `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
+- [x] Tests: refresh and retry, single flight for parallel requests, no retry on the credential endpoints, a failed refresh clears the session and redirects to `/login`.
 
 ### 13.4 Sign in and sign up page
 
 - [ ] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
 - [ ] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
+- [ ] After sign-in: store the token and write the `['me']` cache through a `startSession(queryClient, user)` in `entities/session` (the query key stays private to the slice), then return to `location.state.from` only when it is a same-app path; otherwise go to the board. Validate the state shape at runtime, use only its `pathname`, `search` and `hash` with `navigate()`, accept a path that starts with a single `/` (not `//` or `/\`), and never return to `/login`.
 - [ ] Tests: the auth page states (tabs, validation hint, each error case).
 
 ### 13.5 Logout, route guard and fallback routes
 
-- [ ] Logout from the sidebar user block (`POST /auth/logout`, clear the query cache).
+- [ ] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
+- [ ] The `errorElement` and any error reporting never serialize an `AxiosError` or its `config` (it carries the bearer): log only status, method and route.
 - [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login`.
 - [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
 - [ ] Tests: the route guard redirects to `/login`, an unknown path shows the not-found page, logout clears the session and the query cache.
+
+### 13.6 Cross-tab refresh lock
+
+- [ ] Serialize `POST /auth/refresh` across tabs with the Web Locks API (`navigator.locks.request`), with a no-lock fallback. Today two tabs refreshing at the same moment race on the rotated cookie and the losing tab is signed out.
+- [ ] Tests: the refresh runs inside the lock; without `navigator.locks` it still refreshes.
 
 ## 14. E2E tests with Playwright
 
