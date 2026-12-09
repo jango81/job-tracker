@@ -29,6 +29,8 @@ export function buildUser(overrides: Partial<UserFixture> = {}): UserFixture {
   };
 }
 
+// The titles and the default details of the API (`apps/api/docs/errors.md`,
+// `ProblemDetailsMapper.ERROR_DETAILS`). A response without its own detail gets these.
 const PROBLEM_TITLES: Readonly<Record<string, string>> = {
   unauthenticated: 'Authentication required',
   'rate-limited': 'Too many requests',
@@ -36,9 +38,17 @@ const PROBLEM_TITLES: Readonly<Record<string, string>> = {
   'internal-error': 'Internal server error',
 };
 
+const PROBLEM_DETAILS: Readonly<Record<string, string>> = {
+  unauthenticated: 'Authentication is required.',
+  'rate-limited': 'Too many requests. Try again later.',
+  'service-unavailable': 'A required service is temporarily unavailable.',
+  'internal-error': 'An unexpected error occurred.',
+};
+
 /**
  * A Problem Details response as the API sends it: `application/problem+json`, the type URI of
- * `errorType`, and the title the API uses for that type. `retryAfterSeconds` is set for 429.
+ * `errorType`, the title and the default detail the API uses for that type. `retryAfterSeconds`
+ * is set for 429.
  */
 export function problemResponse(
   status: number,
@@ -51,6 +61,7 @@ export function problemResponse(
       type: `https://job-tracker.example/errors/${errorType}`,
       title: PROBLEM_TITLES[errorType] ?? errorType,
       status,
+      detail: PROBLEM_DETAILS[errorType],
       instance,
       requestId: 'test-request-id',
       ...extra,

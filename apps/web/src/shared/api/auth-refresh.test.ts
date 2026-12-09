@@ -486,8 +486,9 @@ describe('refresh cooldown after a transient failure', () => {
     expect(parallel.map(statusOf)).toEqual([503, 503]);
     expect(refreshCalls).toBe(1);
 
+    // During the cooldown the request fails with the failure that started it, not with its 401.
     const during = await rejectionOf(api.get(PING_PATH));
-    expect(statusOf(during)).toBe(401);
+    expect(statusOf(during)).toBe(503);
     const direct = await rejectionOf(refreshAccessToken());
     expect(statusOf(direct)).toBe(503);
     expect(refreshCalls).toBe(1);
@@ -526,11 +527,49 @@ describe('refresh cooldown after a transient failure', () => {
     expect(statusOf(first)).toBe(429);
 
     advanceClock(DEFAULT_COOLDOWN_MS + 1);
+    // During the cooldown the request fails with the 429 that started it, not with its 401.
     const during = await rejectionOf(api.get(PING_PATH));
-    expect(statusOf(during)).toBe(401);
+    expect(statusOf(during)).toBe(429);
     expect(refreshCalls).toBe(1);
 
     advanceClock(25_000);
+    server.use(
+      refreshSucceeds('new-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+    const response = await api.get(PING_PATH);
+
+    expect(response.data).toEqual({ ok: true });
+    expect(refreshCalls).toBe(2);
+  });
+
+  it('caps a huge retryAfterSeconds at 60 seconds, so a refresh is allowed again after that', async () => {
+    setAccessToken('old-token');
+    let refreshCalls = 0;
+    server.use(
+      http.get(PING_URL, ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json({ ok: true });
+        }
+        return unauthenticatedResponse(PING_URL);
+      }),
+      http.post(REFRESH_URL, () => {
+        refreshCalls += 1;
+        return problemResponse(429, 'rate-limited', REFRESH_URL, {
+          retryAfterSeconds: 86_400,
+        });
+      }),
+    );
+    const first = await rejectionOf(api.get(PING_PATH));
+    expect(statusOf(first)).toBe(429);
+
+    advanceClock(59_000);
+    const during = await rejectionOf(api.get(PING_PATH));
+    expect(statusOf(during)).toBe(429);
+    expect(refreshCalls).toBe(1);
+
+    advanceClock(1_001);
     server.use(
       refreshSucceeds('new-token', () => {
         refreshCalls += 1;

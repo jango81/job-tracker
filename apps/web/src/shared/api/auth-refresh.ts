@@ -30,6 +30,9 @@ const REFRESH_PATH = '/auth/refresh';
 /** How long refreshes stay off after a transient failure, when the server gives no `Retry-After`. */
 const DEFAULT_COOLDOWN_MS = 5_000;
 
+/** The longest cooldown a server can ask for with `retryAfterSeconds`, in seconds. */
+const MAX_RETRY_AFTER_SECONDS = 60;
+
 /**
  * The credential endpoints. A 401 from one of them is a real answer (wrong password, a refused
  * refresh, a taken email), not an expired access token, so it never triggers a refresh.
@@ -131,12 +134,9 @@ export function createAuthRefresh(
       return retry(config);
     }
 
-    // A recent transient refresh failure: fail this request as it was, without a refresh.
-    if (isCoolingDown()) {
-      throw error;
-    }
-
     try {
+      // During a cooldown this rejects with the failure that started it, without a network call.
+      // It is not a refused refresh, so the request fails with that error, not with its 401.
       await refreshAccessToken();
     } catch (refreshError: unknown) {
       if (isRefusedRefresh(refreshError)) {
@@ -147,10 +147,6 @@ export function createAuthRefresh(
       throw refreshError;
     }
     return retry(config);
-  }
-
-  function isCoolingDown(): boolean {
-    return cooldown !== null && now() < cooldown.until;
   }
 
   function retry(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
@@ -202,7 +198,8 @@ function isRefusedRefresh(error: unknown): boolean {
 
 /**
  * How long to stay off refreshes after this failure: the `retryAfterSeconds` of a 429 problem,
- * otherwise a fixed short cooldown.
+ * capped at `MAX_RETRY_AFTER_SECONDS` so a huge value cannot lock the session, otherwise a fixed
+ * short cooldown.
  */
 function cooldownMs(error: unknown): number {
   if (
@@ -210,7 +207,9 @@ function cooldownMs(error: unknown): number {
     error.status === 429 &&
     error.problem.retryAfterSeconds !== undefined
   ) {
-    return error.problem.retryAfterSeconds * 1000;
+    return (
+      Math.min(error.problem.retryAfterSeconds, MAX_RETRY_AFTER_SECONDS) * 1000
+    );
   }
   return DEFAULT_COOLDOWN_MS;
 }

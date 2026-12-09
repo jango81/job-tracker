@@ -204,4 +204,59 @@ describe('useMe', () => {
       expect.objectContaining({ endpoint: 'GET /auth/me' }),
     );
   });
+
+  it('stays in error with the token kept when a retry hits the refresh cooldown, then recovers after it', async () => {
+    setAccessToken('old-token');
+    let refreshCalls = 0;
+    let meAnswers = 0;
+    server.use(
+      http.get(ME_URL, ({ request }) => {
+        meAnswers += 1;
+        if (request.headers.get('authorization') === 'Bearer new-token') {
+          return HttpResponse.json(buildUser());
+        }
+        return unauthenticatedResponse(ME_URL);
+      }),
+      http.post(REFRESH_URL, () => {
+        refreshCalls += 1;
+        if (refreshCalls === 1) {
+          return unavailableResponse(REFRESH_URL);
+        }
+        return HttpResponse.json({
+          accessToken: 'new-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+
+    const { result } = renderUseMe();
+    await waitFor(() => {
+      expect(result.current.status).toBe('error');
+    });
+    expect(getAccessToken()).toBe('old-token');
+
+    // The retry comes during the cooldown: /auth/me answers 401 for the old token, and the failed
+    // refresh is not repeated, so the page stays in error. It must not turn anonymous.
+    await act(async () => {
+      errorStateOf(result.current).retry();
+    });
+    await waitFor(() => {
+      expect(meAnswers).toBe(2);
+    });
+    await act(async () => {});
+    expect(result.current.status).toBe('error');
+    expect(refreshCalls).toBe(1);
+    expect(getAccessToken()).toBe('old-token');
+
+    clockMs += 5_001;
+    await act(async () => {
+      errorStateOf(result.current).retry();
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('authenticated');
+    });
+    expect(refreshCalls).toBe(2);
+  });
 });
