@@ -1,30 +1,39 @@
 import axios from 'axios';
+import { z } from 'zod';
+import { parseResponse } from './parse-response';
 
-/** One invalid field of a request, as the API lists it in `errors`. */
-export interface FieldProblem {
+/**
+ * One invalid field of a request, as the API lists it in `errors`
+ * (mirrors `apps/api/src/exceptions/interfaces/field-problem.interface.ts`).
+ */
+const fieldProblemSchema = z.object({
   /** JSON Pointer (fragment form) to the field, for example `#/contacts/0/email`. */
-  pointer: string;
+  pointer: z.string(),
   /** What is wrong with the field. Never contains the rejected value. */
-  detail: string;
-}
+  detail: z.string(),
+});
 
 /**
  * An RFC 9457 problem document as the API sends it
  * (mirrors `apps/api/src/exceptions/interfaces/problem-details.interface.ts`).
- * Task 13.2 replaces this hand-written type with `z.infer<typeof problemDetailsSchema>`.
+ * Unknown keys are stripped, so a new server field does not break the client.
  */
-export interface ProblemDetails {
+const problemDetailsSchema = z.object({
   /** Full URI that identifies the error type, for example `https://job-tracker.example/errors/validation-error`. */
-  type: string;
-  title: string;
-  status: number;
-  detail?: string;
-  instance: string;
-  requestId: string;
-  errors?: FieldProblem[];
+  type: z.string(),
+  title: z.string(),
+  status: z.number(),
+  /** Safe to show to the user. */
+  detail: z.string().optional(),
+  instance: z.string(),
+  requestId: z.string(),
+  errors: z.array(fieldProblemSchema).optional(),
   /** Whole seconds until a retry is allowed; mirrors the `Retry-After` header. */
-  retryAfterSeconds?: number;
-}
+  retryAfterSeconds: z.number().nonnegative().optional(),
+});
+
+export type FieldProblem = z.infer<typeof fieldProblemSchema>;
+export type ProblemDetails = z.infer<typeof problemDetailsSchema>;
 
 /**
  * A failed request whose body is a Problem Details document. Components branch on
@@ -61,6 +70,9 @@ const PROBLEM_CONTENT_TYPE = 'application/problem+json';
  * The response interceptor's rejected handler. It turns a Problem Details response into a
  * `ProblemDetailsError` and rethrows everything else unchanged (network errors, cancellations,
  * non-problem bodies). It always throws.
+ *
+ * A problem body that does not match `problemDetailsSchema` is a contract break: it is logged
+ * and thrown as a `ContractError`, not mapped.
  */
 export function toProblemDetailsError(error: unknown): never {
   if (!axios.isAxiosError(error) || axios.isCancel(error) || !error.response) {
@@ -75,63 +87,30 @@ export function toProblemDetailsError(error: unknown): never {
     throw error;
   }
 
-  const body: unknown = error.response.data;
-  if (!isProblemDetailsBody(body)) {
-    throw error;
-  }
+  const problem = parseResponse(
+    problemDetailsSchema,
+    error.response.data,
+    describeEndpoint(error.config),
+  );
   // The HTTP status is the truth; the body's own `status` copy is not trusted.
-  throw new ProblemDetailsError({ ...body, status: error.response.status });
+  throw new ProblemDetailsError({ ...problem, status: error.response.status });
 }
 
 /**
- * Minimal structural check of a problem body. Task 13.2 replaces it with a zod schema.
- * It checks every field the client reads, so a body that fails it is not mapped and the
- * original AxiosError is rethrown instead.
+ * Builds the `endpoint` label for logs: `METHOD path`, with the query and the hash removed so
+ * a search term in the query string never reaches the log. Defaults to GET when the method is
+ * unknown.
+ *
+ * This is the one place that passes a concrete path instead of the route template that
+ * `parseResponse` asks for: an interceptor does not know the template. The path keeps only
+ * opaque resource ids, never the query.
  */
-function isProblemDetailsBody(body: unknown): body is ProblemDetails {
-  if (!isRecord(body)) {
-    return false;
-  }
-  return (
-    isString(body.type) &&
-    isString(body.title) &&
-    isString(body.instance) &&
-    isString(body.requestId) &&
-    typeof body.status === 'number' &&
-    isOptional(body.detail, isString) &&
-    isOptional(body.errors, isFieldProblemList) &&
-    isOptional(body.retryAfterSeconds, isNonNegativeNumber)
-  );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isString(value: unknown): value is string {
-  return typeof value === 'string';
-}
-
-function isNonNegativeNumber(value: unknown): boolean {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-function isFieldProblemList(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item: unknown) =>
-        isRecord(item) && isString(item.pointer) && isString(item.detail),
-    )
-  );
-}
-
-/** A key that may be absent; when it is present, its value must pass `check`. */
-function isOptional(
-  value: unknown,
-  check: (value: unknown) => boolean,
-): boolean {
-  return value === undefined || check(value);
+function describeEndpoint(
+  config: { method?: string; url?: string } | undefined,
+): string {
+  const method = (config?.method ?? 'get').toUpperCase();
+  const path = (config?.url ?? '').split(/[?#]/, 1)[0];
+  return `${method} ${path}`;
 }
 
 /**

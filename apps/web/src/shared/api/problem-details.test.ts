@@ -1,8 +1,10 @@
 import axios, { type AxiosError } from 'axios';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { server } from '../../../test/msw/server';
+import { logger } from '@/shared/lib';
 import { api } from './client';
+import { ContractError } from './contract-error';
 import {
   ProblemDetailsError,
   toProblemDetailsError,
@@ -64,6 +66,10 @@ function assertProblemDetailsError(
 
 function assertAxiosError(error: unknown): asserts error is AxiosError {
   expect(axios.isAxiosError(error)).toBe(true);
+}
+
+function assertContractError(error: unknown): asserts error is ContractError {
+  expect(error).toBeInstanceOf(ContractError);
 }
 
 describe('api client problem details', () => {
@@ -152,17 +158,27 @@ describe('api client problem details', () => {
     },
   );
 
-  it('rejects a problem content type with a string body as the original AxiosError', async () => {
+  it('rejects a problem content type with a string body as a ContractError', async () => {
+    const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
     respondWith(500, JSON.stringify('Something broke'), PROBLEM_CONTENT_TYPE);
 
     const error = await captureRejection(api.get(PROBLEM_PATH));
 
     expect(error).not.toBeInstanceOf(ProblemDetailsError);
-    assertAxiosError(error);
-    expect(error.response?.status).toBe(500);
+    assertContractError(error);
+    expect(error.endpoint).toBe('GET /problem');
+    expect(error.issues).toEqual([
+      {
+        path: [],
+        code: 'invalid_type',
+        message: expect.any(String) as unknown,
+      },
+    ]);
+    expect(logSpy).toHaveBeenCalledOnce();
   });
 
-  it('rejects a problem content type with a body that has no status as the original AxiosError', async () => {
+  it('rejects a problem content type with a body that has no status as a ContractError', async () => {
+    const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
     const withoutStatus: Partial<ProblemDetails> = buildProblem({
       status: 500,
     });
@@ -172,22 +188,48 @@ describe('api client problem details', () => {
     const error = await captureRejection(api.get(PROBLEM_PATH));
 
     expect(error).not.toBeInstanceOf(ProblemDetailsError);
-    assertAxiosError(error);
-    expect(error.response?.status).toBe(500);
+    assertContractError(error);
+    expect(error.endpoint).toBe('GET /problem');
+    expect(error.issues).toEqual([
+      {
+        path: ['status'],
+        code: 'invalid_type',
+        message: expect.any(String) as unknown,
+      },
+    ]);
+    expect(logSpy).toHaveBeenCalledOnce();
   });
 
   it.each([
-    ['errors is not an array', { errors: '#/company: required' }],
+    [
+      'errors is not an array',
+      { errors: '#/company: required' },
+      ['errors'],
+      'invalid_type',
+    ],
     [
       'an errors item has no string pointer',
       { errors: [{ detail: 'Enter the company name.' }] },
+      ['errors', 0, 'pointer'],
+      'invalid_type',
     ],
-    ['detail is not a string', { detail: 42 }],
-    ['requestId is not a string', { requestId: 7 }],
-    ['retryAfterSeconds is negative', { retryAfterSeconds: -1 }],
+    ['detail is not a string', { detail: 42 }, ['detail'], 'invalid_type'],
+    [
+      'requestId is not a string',
+      { requestId: 7 },
+      ['requestId'],
+      'invalid_type',
+    ],
+    [
+      'retryAfterSeconds is negative',
+      { retryAfterSeconds: -1 },
+      ['retryAfterSeconds'],
+      'too_small',
+    ],
   ])(
-    'rejects a problem body whose %s as the original AxiosError',
-    async (_label, overrides) => {
+    'rejects a problem body whose %s as a ContractError',
+    async (_label, overrides, expectedPath, expectedCode) => {
+      const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
       respondWith(
         400,
         JSON.stringify({ ...buildProblem(), ...overrides }),
@@ -197,10 +239,71 @@ describe('api client problem details', () => {
       const error = await captureRejection(api.get(PROBLEM_PATH));
 
       expect(error).not.toBeInstanceOf(ProblemDetailsError);
-      assertAxiosError(error);
-      expect(error.response?.status).toBe(400);
+      assertContractError(error);
+      expect(error.endpoint).toBe('GET /problem');
+      expect(error.issues).toEqual([
+        {
+          path: expectedPath,
+          code: expectedCode,
+          message: expect.any(String) as unknown,
+        },
+      ]);
+      expect(logSpy).toHaveBeenCalledOnce();
     },
   );
+
+  it('strips unknown keys from the top level and from errors[] of a mapped problem', async () => {
+    respondWith(
+      400,
+      JSON.stringify({
+        ...buildProblem({
+          errors: [
+            {
+              pointer: '#/company',
+              detail: 'Enter the company name.',
+            },
+          ],
+        }),
+        extraTopLevel: 'new server field',
+        errors: [
+          {
+            pointer: '#/company',
+            detail: 'Enter the company name.',
+            extraNested: 'new server field',
+          },
+        ],
+      }),
+      PROBLEM_CONTENT_TYPE,
+    );
+
+    const error = await captureRejection(api.get(PROBLEM_PATH));
+
+    assertProblemDetailsError(error);
+    expect(error.problem).not.toHaveProperty('extraTopLevel');
+    expect(error.problem.errors?.[0]).not.toHaveProperty('extraNested');
+    expect(error.fieldErrors).toEqual([
+      { pointer: '#/company', detail: 'Enter the company name.' },
+    ]);
+  });
+
+  it('logs the endpoint without the query string, and never the query value', async () => {
+    const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    respondWith(
+      400,
+      JSON.stringify({ ...buildProblem(), requestId: 7 }),
+      PROBLEM_CONTENT_TYPE,
+    );
+
+    const error = await captureRejection(api.get(`${PROBLEM_PATH}?q=sentinel`));
+
+    assertContractError(error);
+    expect(logSpy).toHaveBeenCalledOnce();
+    expect(logSpy).toHaveBeenCalledWith(
+      'API response does not match its contract',
+      expect.objectContaining({ endpoint: 'GET /problem' }),
+    );
+    expect(JSON.stringify(logSpy.mock.calls)).not.toContain('sentinel');
+  });
 
   it('rethrows a cancellation unchanged, not as a ProblemDetailsError', () => {
     const cancellation = new axios.CanceledError();

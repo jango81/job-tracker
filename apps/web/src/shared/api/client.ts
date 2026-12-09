@@ -37,5 +37,6 @@ api.interceptors.request.use((config) => {
 // 1. Token refresh on 401 (task 13.3). It must run BEFORE the problem mapper,
 //    so a 401 is retried before it is turned into an error.
 // 2. Problem Details mapper: turns `application/problem+json` responses into a
-//    typed `ProblemDetailsError`; every other failure is rethrown unchanged.
+//    typed `ProblemDetailsError`; a problem body that fails its schema is logged and
+//    thrown as a `ContractError`; every other failure is rethrown unchanged.
 api.interceptors.response.use((response) => response, toProblemDetailsError);
