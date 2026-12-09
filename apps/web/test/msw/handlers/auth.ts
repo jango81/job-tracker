@@ -45,6 +45,23 @@ export function unauthenticatedResponse(instance: string): Response {
   );
 }
 
+/** The API's answer while it cannot serve the request, as Problem Details. */
+export function unavailableResponse(instance: string): Response {
+  return new HttpResponse(
+    JSON.stringify({
+      type: 'https://job-tracker.example/errors/service-unavailable',
+      title: 'Service unavailable',
+      status: 503,
+      instance,
+      requestId: 'test-request-id',
+    }),
+    {
+      status: 503,
+      headers: { 'Content-Type': 'application/problem+json' },
+    },
+  );
+}
+
 /** Answers `POST /auth/refresh` with a new access token, as the API does. */
 export function refreshSucceeds(
   token: string,

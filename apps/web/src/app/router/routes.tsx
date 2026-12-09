@@ -1,9 +1,12 @@
 import type { RouteObject } from 'react-router';
+import { RootLayout } from './RootLayout';
 
 /** Route objects of the app; every page is lazy-loaded. */
 export const routes: RouteObject[] = [
   {
-    // Rendered while the first lazy page loads; the full-page loader comes later.
+    // Waits for the session first (one full-page loader), then renders the page.
+    Component: RootLayout,
+    // Rendered while the first lazy page loads; the session loader lives in RootLayout.
     HydrateFallback: () => null,
     children: [
       {

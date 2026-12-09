@@ -1,7 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { server } from '../../../test/msw/server';
+import { refreshFails } from '../../../test/msw/handlers/auth';
 import { routes } from './routes';
+
+beforeEach(() => {
+  // The root layout restores the session first; these tests start signed out.
+  server.use(refreshFails());
+});
 
 function renderRoute(path: string) {
   const queryClient = new QueryClient({

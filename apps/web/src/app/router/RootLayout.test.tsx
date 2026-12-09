@@ -1,0 +1,111 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { server } from '../../../test/msw/server';
+import {
+  buildUser,
+  meReturns,
+  REFRESH_URL,
+  refreshFails,
+  refreshSucceeds,
+  unauthenticatedResponse,
+} from '../../../test/msw/handlers/auth';
+import {
+  api,
+  getAccessToken,
+  ProblemDetailsError,
+  setAccessToken,
+} from '@/shared/api';
+import { routes } from './routes';
+
+const PING_PATH = '/ping';
+const PING_URL = `/api/v1${PING_PATH}`;
+
+afterEach(() => {
+  setAccessToken(null);
+});
+
+/** Resolves when `resolve` is called; a test holds a response until it decides. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function renderApp(path: string): QueryClient {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return queryClient;
+}
+
+describe('RootLayout', () => {
+  it('shows the loader while the session loads, then the page', async () => {
+    // The refresh answers only after the test releases it, so the loader stays on screen.
+    const refreshReleased = deferred();
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        await refreshReleased.promise;
+        return HttpResponse.json({
+          accessToken: 'new-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+      meReturns(buildUser()),
+    );
+
+    renderApp('/');
+
+    expect(
+      await screen.findByRole('status', { name: 'Loading…' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Board' }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      refreshReleased.resolve();
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Board' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'Loading…' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('ends the session and sends the user to /login when a request is refused and the refresh is refused', async () => {
+    server.use(
+      refreshSucceeds('new-token'),
+      meReturns(buildUser()),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_PATH)),
+    );
+    const queryClient = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: 'Board' });
+    queryClient.setQueryData(['board'], { columns: [] });
+    server.use(refreshFails());
+
+    const error: unknown = await api
+      .get(PING_PATH)
+      .catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(ProblemDetailsError);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in' }),
+    ).toBeInTheDocument();
+    expect(queryClient.getQueryData(['board'])).toBeUndefined();
+    expect(getAccessToken()).toBeNull();
+  });
+});
