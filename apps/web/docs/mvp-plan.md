@@ -140,11 +140,11 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.2 Response contracts with zod
 
-- [ ] Dependency: `zod` (v4).
-- [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client.
-- [ ] `ProblemDetails` error bodies are parsed with their own zod schema in the same way.
-- [ ] A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
-- [ ] Tests: a valid response is parsed, unknown keys are stripped, a mismatch raises a contract error and the log has no response body.
+- [x] Dependency: `zod` (v4).
+- [x] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client.
+- [x] `ProblemDetails` error bodies are parsed with their own zod schema in the same way.
+- [x] A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error (`ContractError` from `@/shared/api`; the generic message itself is shown by the root `errorElement` in 13.5).
+- [x] Tests: a valid response is parsed, unknown keys are stripped, a mismatch raises a contract error and the log has no response body.
 
 ### 13.3 Token refresh and session bootstrap
 
