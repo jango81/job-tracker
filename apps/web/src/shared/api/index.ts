@@ -1,4 +1,5 @@
-export { api } from './client';
+export { api, refreshAccessToken } from './client';
+export { onSessionExpired } from './session-events';
 export { getAccessToken, setAccessToken } from './token-store';
 export { ContractError, type ContractIssue } from './contract-error';
 export { parseResponse } from './parse-response';

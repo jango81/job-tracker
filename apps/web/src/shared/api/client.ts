@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { createAuthRefresh } from './auth-refresh';
 import { toProblemDetailsError } from './problem-details';
 import { getAccessToken } from './token-store';
 
@@ -32,11 +33,21 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const authRefresh = createAuthRefresh(api);
+
+/** Refreshes the access token once for all callers; see `auth-refresh.ts`. */
+export const refreshAccessToken = authRefresh.refreshAccessToken;
+
 // Response interceptors are registered in this order, and axios runs them in
 // registration order:
-// 1. Token refresh on 401 (task 13.3). It must run BEFORE the problem mapper,
-//    so a 401 is retried before it is turned into an error.
+// 1. Token refresh and one retry on 401 (task 13.3). It must run BEFORE the problem
+//    mapper, so a 401 is retried before it is turned into an error. A refused refresh
+//    rethrows the original 401, which the mapper then turns into a `ProblemDetailsError`.
 // 2. Problem Details mapper: turns `application/problem+json` responses into a
 //    typed `ProblemDetailsError`; a problem body that fails its schema is logged and
 //    thrown as a `ContractError`; every other failure is rethrown unchanged.
+api.interceptors.response.use(
+  (response) => response,
+  authRefresh.handleUnauthorized,
+);
 api.interceptors.response.use((response) => response, toProblemDetailsError);
