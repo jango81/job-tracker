@@ -36,7 +36,10 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
-function renderApp(path: string): QueryClient {
+function renderApp(path: string): {
+  queryClient: QueryClient;
+  router: ReturnType<typeof createMemoryRouter>;
+} {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -46,7 +49,7 @@ function renderApp(path: string): QueryClient {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return queryClient;
+  return { queryClient, router };
 }
 
 describe('RootLayout', () => {
@@ -90,9 +93,9 @@ describe('RootLayout', () => {
     server.use(
       refreshSucceeds('new-token'),
       meReturns(buildUser()),
-      http.get(PING_URL, () => unauthenticatedResponse(PING_PATH)),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
     );
-    const queryClient = renderApp('/');
+    const { queryClient } = renderApp('/');
     await screen.findByRole('heading', { level: 1, name: 'Board' });
     queryClient.setQueryData(['board'], { columns: [] });
     server.use(refreshFails());
@@ -107,5 +110,24 @@ describe('RootLayout', () => {
     ).toBeInTheDocument();
     expect(queryClient.getQueryData(['board'])).toBeUndefined();
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('passes the page the user was on to /login, so sign-in can return them there', async () => {
+    server.use(
+      refreshSucceeds('new-token'),
+      meReturns(buildUser()),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
+    );
+    const { router } = renderApp('/contacts');
+    await screen.findByRole('heading', { level: 1, name: 'Contacts' });
+    server.use(refreshFails());
+
+    await api.get(PING_PATH).catch(() => undefined);
+
+    await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.state).toEqual({
+      from: expect.objectContaining({ pathname: '/contacts' }),
+    });
   });
 });
