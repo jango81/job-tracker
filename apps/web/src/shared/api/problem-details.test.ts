@@ -7,6 +7,7 @@ import { api } from './client';
 import { ContractError } from './contract-error';
 import {
   ProblemDetailsError,
+  problemDetailsSchema,
   toProblemDetailsError,
   type ProblemDetails,
 } from './problem-details';
@@ -158,9 +159,13 @@ describe('api client problem details', () => {
     },
   );
 
-  it('rejects a problem content type with a string body as a ContractError', async () => {
+  it('rejects a problem body that breaks the schema as a logged ContractError, not a ProblemDetailsError', async () => {
     const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
-    respondWith(500, JSON.stringify('Something broke'), PROBLEM_CONTENT_TYPE);
+    respondWith(
+      400,
+      JSON.stringify({ ...buildProblem(), requestId: 7 }),
+      PROBLEM_CONTENT_TYPE,
+    );
 
     const error = await captureRejection(api.get(PROBLEM_PATH));
 
@@ -169,7 +174,7 @@ describe('api client problem details', () => {
     expect(error.endpoint).toBe('GET /problem');
     expect(error.issues).toEqual([
       {
-        path: [],
+        path: ['requestId'],
         code: 'invalid_type',
         message: expect.any(String) as unknown,
       },
@@ -177,88 +182,7 @@ describe('api client problem details', () => {
     expect(logSpy).toHaveBeenCalledOnce();
   });
 
-  it('rejects a problem content type with a body that has no status as a ContractError', async () => {
-    const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
-    const withoutStatus: Partial<ProblemDetails> = buildProblem({
-      status: 500,
-    });
-    delete withoutStatus.status;
-    respondWith(500, JSON.stringify(withoutStatus), PROBLEM_CONTENT_TYPE);
-
-    const error = await captureRejection(api.get(PROBLEM_PATH));
-
-    expect(error).not.toBeInstanceOf(ProblemDetailsError);
-    assertContractError(error);
-    expect(error.endpoint).toBe('GET /problem');
-    expect(error.issues).toEqual([
-      {
-        path: ['status'],
-        code: 'invalid_type',
-        message: expect.any(String) as unknown,
-      },
-    ]);
-    expect(logSpy).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    [
-      'errors is not an array',
-      { errors: '#/company: required' },
-      ['errors'],
-      'invalid_type',
-    ],
-    [
-      'an errors item has no string pointer',
-      { errors: [{ detail: 'Enter the company name.' }] },
-      ['errors', 0, 'pointer'],
-      'invalid_type',
-    ],
-    ['detail is not a string', { detail: 42 }, ['detail'], 'invalid_type'],
-    [
-      'requestId is not a string',
-      { requestId: 7 },
-      ['requestId'],
-      'invalid_type',
-    ],
-    [
-      'retryAfterSeconds is negative',
-      { retryAfterSeconds: -1 },
-      ['retryAfterSeconds'],
-      'too_small',
-    ],
-    [
-      'retryAfterSeconds is fractional',
-      { retryAfterSeconds: 1.5 },
-      ['retryAfterSeconds'],
-      'invalid_type',
-    ],
-  ])(
-    'rejects a problem body whose %s as a ContractError',
-    async (_label, overrides, expectedPath, expectedCode) => {
-      const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
-      respondWith(
-        400,
-        JSON.stringify({ ...buildProblem(), ...overrides }),
-        PROBLEM_CONTENT_TYPE,
-      );
-
-      const error = await captureRejection(api.get(PROBLEM_PATH));
-
-      expect(error).not.toBeInstanceOf(ProblemDetailsError);
-      assertContractError(error);
-      expect(error.endpoint).toBe('GET /problem');
-      expect(error.issues).toEqual([
-        {
-          path: expectedPath,
-          code: expectedCode,
-          message: expect.any(String) as unknown,
-        },
-      ]);
-      expect(logSpy).toHaveBeenCalledOnce();
-    },
-  );
-
-  it('strips unknown keys from the top level and from errors[] of a mapped problem', async () => {
+  it('maps the parsed problem, so unknown keys never reach the ProblemDetailsError', async () => {
     respondWith(
       400,
       JSON.stringify({
@@ -324,6 +248,106 @@ describe('api client problem details', () => {
 
     expect(thrown).toBe(failure);
   });
+});
+
+/** Parses a body that must fail and returns its issues as path and code pairs. */
+function rejectionIssues(
+  body: unknown,
+): Array<{ path: PropertyKey[]; code: string }> {
+  const result = problemDetailsSchema.safeParse(body);
+  expect(result.success).toBe(false);
+  return (result.error?.issues ?? []).map(({ path, code }) => ({
+    path,
+    code,
+  }));
+}
+
+describe('problemDetailsSchema', () => {
+  it('accepts a full problem with field errors and retryAfterSeconds', () => {
+    const problem = buildProblem({
+      detail: 'Company is required.',
+      errors: [{ pointer: '#/company', detail: 'Enter the company name.' }],
+      retryAfterSeconds: 30,
+    });
+
+    expect(problemDetailsSchema.parse(problem)).toEqual(problem);
+  });
+
+  it('strips unknown keys at the top level and inside errors[]', () => {
+    const parsed = problemDetailsSchema.parse({
+      ...buildProblem(),
+      extraTopLevel: 'new server field',
+      errors: [
+        {
+          pointer: '#/company',
+          detail: 'Enter the company name.',
+          extraNested: 'new server field',
+        },
+      ],
+    });
+
+    expect(parsed).toEqual(
+      buildProblem({
+        errors: [{ pointer: '#/company', detail: 'Enter the company name.' }],
+      }),
+    );
+  });
+
+  it('rejects a body that is not an object at the root', () => {
+    expect(rejectionIssues('Something broke')).toEqual([
+      { path: [], code: 'invalid_type' },
+    ]);
+  });
+
+  it('rejects a body without status', () => {
+    const withoutStatus: Partial<ProblemDetails> = buildProblem();
+    delete withoutStatus.status;
+
+    expect(rejectionIssues(withoutStatus)).toEqual([
+      { path: ['status'], code: 'invalid_type' },
+    ]);
+  });
+
+  it.each([
+    [
+      'errors is not an array',
+      { errors: '#/company: required' },
+      ['errors'],
+      'invalid_type',
+    ],
+    [
+      'an errors item has no string pointer',
+      { errors: [{ detail: 'Enter the company name.' }] },
+      ['errors', 0, 'pointer'],
+      'invalid_type',
+    ],
+    ['detail is not a string', { detail: 42 }, ['detail'], 'invalid_type'],
+    [
+      'requestId is not a string',
+      { requestId: 7 },
+      ['requestId'],
+      'invalid_type',
+    ],
+    [
+      'retryAfterSeconds is negative',
+      { retryAfterSeconds: -1 },
+      ['retryAfterSeconds'],
+      'too_small',
+    ],
+    [
+      'retryAfterSeconds is fractional',
+      { retryAfterSeconds: 1.5 },
+      ['retryAfterSeconds'],
+      'invalid_type',
+    ],
+  ])(
+    'rejects a body whose %s',
+    (_label, overrides, expectedPath, expectedCode) => {
+      expect(rejectionIssues({ ...buildProblem(), ...overrides })).toEqual([
+        { path: expectedPath, code: expectedCode },
+      ]);
+    },
+  );
 });
 
 describe('ProblemDetailsError', () => {

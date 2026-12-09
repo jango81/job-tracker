@@ -18,7 +18,8 @@ const fieldProblemSchema = z.object({
  * (mirrors `apps/api/src/exceptions/interfaces/problem-details.interface.ts`).
  * Unknown keys are stripped, so a new server field does not break the client.
  */
-const problemDetailsSchema = z.object({
+// Exported for its unit tests only; `index.ts` does not re-export it.
+export const problemDetailsSchema = z.object({
   /** Full URI that identifies the error type, for example `https://job-tracker.example/errors/validation-error`. */
   type: z.string(),
   title: z.string(),
