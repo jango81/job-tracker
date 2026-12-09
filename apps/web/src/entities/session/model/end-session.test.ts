@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildUser } from '../../../../test/msw/handlers/auth';
+import { server } from '../../../../test/msw/server';
+import { ME_URL, buildUser } from '../../../../test/msw/handlers/auth';
 import { getAccessToken, setAccessToken } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
@@ -77,4 +79,53 @@ describe('endSession', () => {
       expect(result.current.status).toBe('anonymous');
     });
   });
+
+  it('stays anonymous when an /auth/me still in flight answers after the session ended', async () => {
+    setAccessToken('token-in-memory');
+    const requestStarted = deferredSignal();
+    const releaseResponse = deferredSignal();
+    let answered = false;
+    server.use(
+      http.get(ME_URL, async () => {
+        requestStarted.resolve();
+        await releaseResponse.promise;
+        answered = true;
+        return HttpResponse.json(buildUser());
+      }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    function wrapper({ children }: { children: ReactNode }) {
+      return createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        children,
+      );
+    }
+    const { result } = renderHook(() => useMe(), { wrapper });
+    await requestStarted.promise;
+    expect(result.current.status).toBe('pending');
+
+    act(() => {
+      endSession(queryClient);
+    });
+    releaseResponse.resolve();
+    await waitFor(() => {
+      expect(answered).toBe(true);
+    });
+    await act(async () => {});
+
+    expect(queryClient.getQueryData(sessionKeys.me())).toBeNull();
+    expect(result.current.status).toBe('anonymous');
+  });
 });
+
+/** Resolves when `resolve` is called; a test waits on it to order the steps of a request. */
+function deferredSignal(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}

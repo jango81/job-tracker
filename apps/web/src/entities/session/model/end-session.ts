@@ -11,6 +11,8 @@ import { sessionKeys } from '../api/session.keys';
  */
 export function endSession(queryClient: QueryClient): void {
   setAccessToken(null);
+  // An `/auth/me` still in flight must not land on the kept query after the null below.
+  void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
   queryClient.setQueryData(sessionKeys.me(), null);
   const sessionQueryHash = hashKey(sessionKeys.me());
   queryClient.removeQueries({
