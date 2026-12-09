@@ -226,6 +226,12 @@ describe('api client problem details', () => {
       ['retryAfterSeconds'],
       'too_small',
     ],
+    [
+      'retryAfterSeconds is fractional',
+      { retryAfterSeconds: 1.5 },
+      ['retryAfterSeconds'],
+      'invalid_type',
+    ],
   ])(
     'rejects a problem body whose %s as a ContractError',
     async (_label, overrides, expectedPath, expectedCode) => {
@@ -256,14 +262,7 @@ describe('api client problem details', () => {
     respondWith(
       400,
       JSON.stringify({
-        ...buildProblem({
-          errors: [
-            {
-              pointer: '#/company',
-              detail: 'Enter the company name.',
-            },
-          ],
-        }),
+        ...buildProblem(),
         extraTopLevel: 'new server field',
         errors: [
           {
@@ -286,7 +285,7 @@ describe('api client problem details', () => {
     ]);
   });
 
-  it('logs the endpoint without the query string, and never the query value', async () => {
+  it('logs the endpoint without the query string, the HTTP status and never the query value', async () => {
     const logSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
     respondWith(
       400,
@@ -300,7 +299,7 @@ describe('api client problem details', () => {
     expect(logSpy).toHaveBeenCalledOnce();
     expect(logSpy).toHaveBeenCalledWith(
       'API response does not match its contract',
-      expect.objectContaining({ endpoint: 'GET /problem' }),
+      expect.objectContaining({ endpoint: 'GET /problem', status: 400 }),
     );
     expect(JSON.stringify(logSpy.mock.calls)).not.toContain('sentinel');
   });

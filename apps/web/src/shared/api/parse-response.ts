@@ -15,6 +15,12 @@ import { ContractError, type ContractIssue } from './contract-error';
  *   Never pass a concrete URL: it can contain ids, query strings or tokens.
  * - A custom `error` message must never interpolate `issue.input`.
  * - Do not use `reportInput`, which would put the rejected value into the issues.
+ * - Do not use `z.record`, `z.strictObject`, `.strict()` or `.catchall` on objects whose keys
+ *   come from user data. Zod puts those keys into `issue.path` or `issue.message`, and the
+ *   issues are logged.
+ *
+ * `logContext` adds identifiers or status codes to the log line, for example the HTTP status.
+ * It must never contain response data, and it cannot overwrite `endpoint` or `issues`.
  *
  * The `ContractError` is already logged, so global error handlers must not log it again, and it
  * must not be retried: a contract break does not heal by itself.
@@ -23,6 +29,7 @@ export function parseResponse<S extends z.ZodType>(
   schema: S,
   data: unknown,
   endpoint: string,
+  logContext: Readonly<Record<string, unknown>> = {},
 ): z.output<S> {
   const result = schema.safeParse(data);
   if (result.success) {
@@ -31,6 +38,7 @@ export function parseResponse<S extends z.ZodType>(
 
   const issues = toContractIssues(result.error);
   logger.error('API response does not match its contract', {
+    ...logContext,
     endpoint,
     issues,
   });

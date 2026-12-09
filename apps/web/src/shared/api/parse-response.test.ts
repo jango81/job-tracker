@@ -21,6 +21,20 @@ function buildItem(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
+/** Returns the value an action throws, and fails the test if it returns. */
+function captureThrow(action: () => unknown): unknown {
+  try {
+    action();
+  } catch (reason: unknown) {
+    return reason;
+  }
+  throw new Error('expected the call to throw');
+}
+
+function assertContractError(error: unknown): asserts error is ContractError {
+  expect(error).toBeInstanceOf(ContractError);
+}
+
 describe('parseResponse', () => {
   it('returns the parsed data when the body matches the schema', () => {
     const data = parseResponse(itemSchema, buildItem(), ENDPOINT);
@@ -50,20 +64,15 @@ describe('parseResponse', () => {
   });
 
   it('throws a ContractError with the endpoint and the issue path when a field does not match', () => {
-    const body = buildItem({ name: 42 });
-
-    let thrown: unknown;
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      parseResponse(itemSchema, body, ENDPOINT);
-    } catch (error) {
-      thrown = error;
-    }
 
-    expect(thrown).toBeInstanceOf(ContractError);
-    const error = thrown as ContractError;
-    expect(error.endpoint).toBe(ENDPOINT);
-    expect(error.issues).toEqual([
+    const thrown = captureThrow(() =>
+      parseResponse(itemSchema, buildItem({ name: 42 }), ENDPOINT),
+    );
+
+    assertContractError(thrown);
+    expect(thrown.endpoint).toBe(ENDPOINT);
+    expect(thrown.issues).toEqual([
       {
         path: ['name'],
         code: 'invalid_type',
@@ -75,10 +84,11 @@ describe('parseResponse', () => {
   it('logs once at error level with a constant message, the endpoint and the issues', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(() =>
+    const thrown = captureThrow(() =>
       parseResponse(itemSchema, buildItem({ name: 42 }), ENDPOINT),
-    ).toThrow(ContractError);
+    );
 
+    assertContractError(thrown);
     expect(spy).toHaveBeenCalledOnce();
     expect(spy).toHaveBeenCalledWith(
       'API response does not match its contract',
@@ -95,26 +105,41 @@ describe('parseResponse', () => {
     );
   });
 
+  it('adds the log context to the log line without replacing the endpoint or the issues', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const thrown = captureThrow(() =>
+      parseResponse(itemSchema, buildItem({ name: 42 }), ENDPOINT, {
+        status: 400,
+        endpoint: 'overwritten',
+      }),
+    );
+
+    assertContractError(thrown);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy).toHaveBeenCalledWith(
+      'API response does not match its contract',
+      expect.objectContaining({ status: 400, endpoint: ENDPOINT }),
+    );
+  });
+
   it('keeps response values out of the log and the error', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     // The mismatched field holds the sentinel, and so does a valid sibling.
     const body = buildItem({ id: SENTINEL, name: { secret: SENTINEL } });
 
-    let thrown: unknown;
-    try {
-      parseResponse(itemSchema, body, ENDPOINT);
-    } catch (error) {
-      thrown = error;
-    }
+    const thrown = captureThrow(() =>
+      parseResponse(itemSchema, body, ENDPOINT),
+    );
 
-    const error = thrown as ContractError;
+    assertContractError(thrown);
     expect(JSON.stringify(spy.mock.calls)).not.toContain(SENTINEL);
     expect(
       JSON.stringify({
-        name: error.name,
-        message: error.message,
-        endpoint: error.endpoint,
-        issues: error.issues,
+        name: thrown.name,
+        message: thrown.message,
+        endpoint: thrown.endpoint,
+        issues: thrown.issues,
       }),
     ).not.toContain(SENTINEL);
   });
@@ -123,15 +148,12 @@ describe('parseResponse', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const html = '<html><body>Gateway timeout</body></html>';
 
-    let thrown: unknown;
-    try {
-      parseResponse(itemSchema, html, ENDPOINT);
-    } catch (error) {
-      thrown = error;
-    }
+    const thrown = captureThrow(() =>
+      parseResponse(itemSchema, html, ENDPOINT),
+    );
 
-    expect(thrown).toBeInstanceOf(ContractError);
-    expect((thrown as ContractError).issues).toEqual([
+    assertContractError(thrown);
+    expect(thrown.issues).toEqual([
       {
         path: [],
         code: 'invalid_type',

@@ -28,8 +28,11 @@ const problemDetailsSchema = z.object({
   instance: z.string(),
   requestId: z.string(),
   errors: z.array(fieldProblemSchema).optional(),
-  /** Whole seconds until a retry is allowed; mirrors the `Retry-After` header. */
-  retryAfterSeconds: z.number().nonnegative().optional(),
+  /**
+   * Whole seconds until a retry is allowed; mirrors the `Retry-After` header. The API rounds up
+   * and sends at least 1, so a fraction is a contract break.
+   */
+  retryAfterSeconds: z.number().int().nonnegative().optional(),
 });
 
 export type FieldProblem = z.infer<typeof fieldProblemSchema>;
@@ -87,13 +90,15 @@ export function toProblemDetailsError(error: unknown): never {
     throw error;
   }
 
+  const status = error.response.status;
   const problem = parseResponse(
     problemDetailsSchema,
     error.response.data,
     describeEndpoint(error.config),
+    { status },
   );
   // The HTTP status is the truth; the body's own `status` copy is not trusted.
-  throw new ProblemDetailsError({ ...problem, status: error.response.status });
+  throw new ProblemDetailsError({ ...problem, status });
 }
 
 /**
