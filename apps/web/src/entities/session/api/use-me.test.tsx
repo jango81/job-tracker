@@ -22,6 +22,10 @@ import {
 } from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { useMe, type SessionState } from './use-me';
+import { buildAccessToken } from '../../../../test/access-token';
+
+const NEW_TOKEN = buildAccessToken('new-token');
+const UNUSED_TOKEN = buildAccessToken('unused-token');
 
 /**
  * The clock the refresh cooldown reads. It moves forward by a minute per test, so a cooldown from
@@ -62,7 +66,7 @@ function errorStateOf(
 
 describe('useMe', () => {
   it('is pending while the session loads, then authenticated with the account', async () => {
-    server.use(refreshSucceeds('new-token'), meReturns(buildUser()));
+    server.use(refreshSucceeds(NEW_TOKEN), meReturns(buildUser()));
 
     const { result } = renderUseMe();
 
@@ -100,7 +104,7 @@ describe('useMe', () => {
   it('is anonymous and clears the token when the account is refused after a refresh', async () => {
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
       http.get(ME_URL, () => unauthenticatedResponse(ME_URL)),
@@ -122,7 +126,7 @@ describe('useMe', () => {
     let refreshCalls = 0;
     const authorizations: Array<string | null> = [];
     server.use(
-      refreshSucceeds('unused-token', () => {
+      refreshSucceeds(UNUSED_TOKEN, () => {
         refreshCalls += 1;
       }),
       meReturns(buildUser(), (request) => {
@@ -148,7 +152,7 @@ describe('useMe', () => {
           return unavailableResponse(REFRESH_URL);
         }
         return HttpResponse.json({
-          accessToken: 'new-token',
+          accessToken: NEW_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -210,7 +214,7 @@ describe('useMe', () => {
     let refreshCalls = 0;
     server.use(
       http.get(ME_URL, ({ request }) => {
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json(buildUser());
         }
         return unauthenticatedResponse(ME_URL);
@@ -221,7 +225,7 @@ describe('useMe', () => {
           return unavailableResponse(REFRESH_URL);
         }
         return HttpResponse.json({
-          accessToken: 'new-token',
+          accessToken: NEW_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -243,6 +247,6 @@ describe('useMe', () => {
       expect(result.current.status).toBe('authenticated');
     });
     expect(refreshCalls).toBe(2);
-    expect(getAccessToken()).toBe('new-token');
+    expect(getAccessToken()).toBe(NEW_TOKEN);
   });
 });

@@ -15,6 +15,9 @@ import {
 import { server } from '../../../test/msw/server';
 import { guardedRoutes } from '../../../test/guarded-routes';
 import { setAccessToken } from '@/shared/api';
+import { buildAccessToken } from '../../../test/access-token';
+
+const ACCESS_TOKEN = buildAccessToken('access-token');
 
 const USER = buildUser();
 
@@ -56,7 +59,7 @@ describe('RequireSession', () => {
           return unavailableResponse(REFRESH_URL);
         }
         return HttpResponse.json({
-          accessToken: 'access-token',
+          accessToken: ACCESS_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -104,7 +107,7 @@ describe('RequireSession', () => {
           });
         }
         return HttpResponse.json({
-          accessToken: 'access-token',
+          accessToken: ACCESS_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -139,7 +142,7 @@ describe('RequireSession', () => {
   });
 
   it('renders the protected page for a signed-in user', async () => {
-    server.use(refreshSucceeds('access-token'), meReturns(USER));
+    server.use(refreshSucceeds(ACCESS_TOKEN), meReturns(USER));
 
     const { router } = renderRoutes(guardedRoutes, {
       initialEntries: ['/contacts'],
@@ -169,7 +172,7 @@ describe('RequireSession rate limits', () => {
           });
         }
         return HttpResponse.json({
-          accessToken: 'access-token',
+          accessToken: ACCESS_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -214,7 +217,7 @@ describe('RequireSession rate limits', () => {
         refreshRequests += 1;
         if (refreshRequests === 3) {
           return HttpResponse.json({
-            accessToken: 'access-token',
+            accessToken: ACCESS_TOKEN,
             tokenType: 'Bearer',
             expiresIn: 900,
           });

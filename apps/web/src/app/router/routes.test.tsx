@@ -12,6 +12,9 @@ import {
 } from '../../../test/msw/handlers/auth';
 import { preloadPages } from '../../../test/preload-pages';
 import { routes } from './routes';
+import { buildAccessToken } from '../../../test/access-token';
+
+const ACCESS_TOKEN = buildAccessToken('access-token');
 
 beforeAll(async () => {
   // The first lazy page of a run pays its cold transform; this keeps it out of the findBy timeout.
@@ -45,7 +48,7 @@ function renderRoute(path: string) {
 
 /** Makes the session restore as a signed-in user, so the guard lets the page through. */
 function signIn() {
-  server.use(refreshSucceeds('access-token'), meReturns(buildUser()));
+  server.use(refreshSucceeds(ACCESS_TOKEN), meReturns(buildUser()));
 }
 
 describe('routes', () => {

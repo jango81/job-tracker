@@ -21,6 +21,9 @@ import {
   setAccessToken,
 } from '@/shared/api';
 import { routes } from './routes';
+import { buildAccessToken } from '../../../test/access-token';
+
+const NEW_TOKEN = buildAccessToken('new-token');
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
@@ -69,7 +72,7 @@ describe('RootLayout', () => {
       http.post(REFRESH_URL, async () => {
         await refreshReleased.promise;
         return HttpResponse.json({
-          accessToken: 'new-token',
+          accessToken: NEW_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -100,7 +103,7 @@ describe('RootLayout', () => {
 
   it('ends the session and sends the user to /login when a request is refused and the refresh is refused', async () => {
     server.use(
-      refreshSucceeds('new-token'),
+      refreshSucceeds(NEW_TOKEN),
       meReturns(buildUser()),
       http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
     );
@@ -123,7 +126,7 @@ describe('RootLayout', () => {
 
   it('passes the page the user was on to /login, so sign-in can return them there', async () => {
     server.use(
-      refreshSucceeds('new-token'),
+      refreshSucceeds(NEW_TOKEN),
       meReturns(buildUser()),
       http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
     );

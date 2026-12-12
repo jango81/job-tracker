@@ -6,6 +6,9 @@ import {
   setAccessToken,
   startTokenSession,
 } from './token-store';
+import { buildAccessToken } from '../../../test/access-token';
+
+const SIGNED_IN_TOKEN = buildAccessToken('signed-in-token');
 
 afterEach(() => {
   setAccessToken(null);
@@ -59,9 +62,9 @@ describe('startTokenSession', () => {
   it('stores the token of a sign-in and starts a new token session', () => {
     const before = getSessionEpoch();
 
-    startTokenSession('signed-in-token');
+    startTokenSession(SIGNED_IN_TOKEN);
 
-    expect(getAccessToken()).toBe('signed-in-token');
+    expect(getAccessToken()).toBe(SIGNED_IN_TOKEN);
     expect(getSessionEpoch()).not.toBe(before);
   });
 });

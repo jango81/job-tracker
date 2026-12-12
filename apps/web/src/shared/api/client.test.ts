@@ -11,6 +11,10 @@ import { toErrorLogContext } from './error-log-context';
 import { isNetworkFailure } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { endTokenSession, setAccessToken } from './token-store';
+import { buildAccessToken } from '../../../test/access-token';
+
+const FRESH_TOKEN = buildAccessToken('fresh-token');
+const TOKEN = buildAccessToken('token');
 
 const PING_URL = '/api/v1/ping';
 
@@ -204,7 +208,7 @@ describe('answers of an ended token session', () => {
         }
         return HttpResponse.json({ ok: true });
       }),
-      refreshSucceeds('fresh-token', () => {
+      refreshSucceeds(FRESH_TOKEN, () => {
         refreshRequests += 1;
       }),
     );
@@ -380,7 +384,7 @@ describe('cookies', () => {
   it('sends requests with same-origin credentials, so the refresh cookie goes along', async () => {
     let credentials: RequestCredentials | undefined;
     server.use(
-      refreshSucceeds('token', (request) => {
+      refreshSucceeds(TOKEN, (request) => {
         credentials = request.credentials;
       }),
     );

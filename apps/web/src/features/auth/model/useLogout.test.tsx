@@ -30,9 +30,12 @@ import {
   SessionEndedError,
   setAccessToken,
 } from '@/shared/api';
+import { buildAccessToken } from '../../../../test/access-token';
+
+const ROTATED_TOKEN = buildAccessToken('rotated-token');
 
 const USER = buildUser();
-const TOKEN = 'access-token';
+const TOKEN = buildAccessToken('access-token');
 const PING_URL = '/api/v1/ping';
 /** The lock name `shared/api` uses for refreshes and logouts. */
 const REFRESH_LOCK = 'job-tracker:auth-refresh';
@@ -205,7 +208,7 @@ describe('useLogout', () => {
         await releaseRefresh.promise;
         events.push('refresh answered');
         return HttpResponse.json({
-          accessToken: 'rotated-token',
+          accessToken: ROTATED_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });

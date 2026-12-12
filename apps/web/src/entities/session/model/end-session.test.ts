@@ -18,6 +18,9 @@ import {
 import { sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
 import { endSession } from './end-session';
+import { buildAccessToken } from '../../../../test/access-token';
+
+const RESTORED_TOKEN = buildAccessToken('restored-token');
 
 afterEach(() => {
   setAccessToken(null);
@@ -138,7 +141,7 @@ describe('endSession', () => {
         requestStarted.resolve();
         await releaseResponse.promise;
         return HttpResponse.json({
-          accessToken: 'restored-token',
+          accessToken: RESTORED_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });

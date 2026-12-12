@@ -19,10 +19,11 @@ import { server } from '../../../../test/msw/server';
 import { endSession, useMe } from '@/entities/session';
 import { getAccessToken, setAccessToken } from '@/shared/api';
 import { LoginPage } from './LoginPage';
+import { buildAccessToken } from '../../../../test/access-token';
 
 const EMAIL = 'jane.doe@example.com';
 const PASSWORD = 'password1';
-const TOKEN = 'access-token-from-login';
+const TOKEN = buildAccessToken('access-token-from-login');
 const SIGN_IN_ERROR = 'Email or password is incorrect.';
 
 /** The board stand-in: it shows the signed-in account, so a test can see who is in. */

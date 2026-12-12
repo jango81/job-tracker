@@ -37,6 +37,20 @@ import {
   getAccessToken,
   setAccessToken,
 } from './token-store';
+import { buildAccessToken } from '../../../test/access-token';
+
+const NEW_TOKEN = buildAccessToken('new-token');
+const UNUSED_TOKEN = buildAccessToken('unused-token');
+const FRESH_TOKEN = buildAccessToken('fresh-token');
+const TOKEN_1 = buildAccessToken('token-1');
+const TOKEN_2 = buildAccessToken('token-2');
+const LATE_TOKEN = buildAccessToken('late-token');
+const NEW_SESSION_TOKEN = buildAccessToken('new-session-token');
+const LOCKED_TOKEN = buildAccessToken('locked-token');
+const AFTER_WAIT_TOKEN = buildAccessToken('after-wait-token');
+const UNWANTED_TOKEN = buildAccessToken('unwanted-token');
+const UNLOCKED_TOKEN = buildAccessToken('unlocked-token');
+const FALLBACK_TOKEN = buildAccessToken('fallback-token');
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
@@ -108,12 +122,12 @@ describe('auth refresh on 401', () => {
       http.get(PING_URL, ({ request }) => {
         const authorization = request.headers.get('authorization');
         pingAuthorizations.push(authorization);
-        if (authorization === 'Bearer new-token') {
+        if (authorization === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse(PING_URL);
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -124,9 +138,9 @@ describe('auth refresh on 401', () => {
     expect(refreshCalls).toBe(1);
     expect(pingAuthorizations).toEqual([
       'Bearer old-token',
-      'Bearer new-token',
+      `Bearer ${NEW_TOKEN}`,
     ]);
-    expect(getAccessToken()).toBe('new-token');
+    expect(getAccessToken()).toBe(NEW_TOKEN);
   });
 
   it('shares one refresh between two requests that fail together', async () => {
@@ -139,7 +153,7 @@ describe('auth refresh on 401', () => {
     server.use(
       http.get(PING_URL, async ({ request }) => {
         const authorization = request.headers.get('authorization');
-        if (authorization === 'Bearer new-token') {
+        if (authorization === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         oldTokenRequests += 1;
@@ -149,7 +163,7 @@ describe('auth refresh on 401', () => {
         await bothRejected.promise;
         return unauthenticatedResponse(PING_URL);
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -175,7 +189,7 @@ describe('auth refresh on 401', () => {
         pingRequests += 1;
         return unauthenticatedResponse(PING_URL);
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -204,7 +218,7 @@ describe('auth refresh on 401', () => {
           requests += 1;
           return unauthenticatedResponse(url);
         }),
-        refreshSucceeds('new-token', () => {
+        refreshSucceeds(NEW_TOKEN, () => {
           refreshCalls += 1;
         }),
       );
@@ -231,7 +245,7 @@ describe('auth refresh on 401', () => {
           requests += 1;
           return unauthenticatedResponse(LOGIN_URL);
         }),
-        refreshSucceeds('new-token', () => {
+        refreshSucceeds(NEW_TOKEN, () => {
           refreshCalls += 1;
         }),
       );
@@ -249,12 +263,12 @@ describe('auth refresh on 401', () => {
     let refreshCalls = 0;
     server.use(
       http.get('/api/v1/authors', ({ request }) => {
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse('/api/v1/authors');
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -273,12 +287,12 @@ describe('auth refresh on 401', () => {
       http.get(ME_URL, ({ request }) => {
         const authorization = request.headers.get('authorization');
         meAuthorizations.push(authorization);
-        if (authorization === 'Bearer new-token') {
+        if (authorization === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse(ME_URL);
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -286,7 +300,7 @@ describe('auth refresh on 401', () => {
     const response = await api.get('/auth/me');
 
     expect(response.data).toEqual({ ok: true });
-    expect(meAuthorizations).toEqual(['Bearer expired', 'Bearer new-token']);
+    expect(meAuthorizations).toEqual(['Bearer expired', `Bearer ${NEW_TOKEN}`]);
     expect(refreshCalls).toBe(1);
   });
 
@@ -356,7 +370,7 @@ describe('auth refresh on 401', () => {
         pingRequests += 1;
         return problemResponse(500, 'internal-error', PING_URL);
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -376,14 +390,14 @@ describe('auth refresh on 401', () => {
       http.get(PING_URL, ({ request }) => {
         const authorization = request.headers.get('authorization');
         pingAuthorizations.push(authorization);
-        if (authorization === 'Bearer new-token') {
+        if (authorization === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         // Another request refreshed the token while this one was in flight.
-        setAccessToken('new-token');
+        setAccessToken(NEW_TOKEN);
         return unauthenticatedResponse(PING_URL);
       }),
-      refreshSucceeds('unused-token', () => {
+      refreshSucceeds(UNUSED_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -393,16 +407,16 @@ describe('auth refresh on 401', () => {
     expect(response.data).toEqual({ ok: true });
     expect(pingAuthorizations).toEqual([
       'Bearer old-token',
-      'Bearer new-token',
+      `Bearer ${NEW_TOKEN}`,
     ]);
     expect(refreshCalls).toBe(0);
-    expect(getAccessToken()).toBe('new-token');
+    expect(getAccessToken()).toBe(NEW_TOKEN);
   });
 
   it('does not refresh for a request that was aborted before its 401 was handled', async () => {
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
       http.get(ABORT_URL, () => HttpResponse.json({ ok: true })),
@@ -435,7 +449,7 @@ describe('auth refresh on 401', () => {
         foreignRequests += 1;
         return unauthenticatedResponse('/x');
       }),
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -453,12 +467,12 @@ describe('auth refresh on 401', () => {
     server.use(
       http.post(PING_URL, async ({ request }) => {
         bodies.push(await request.json());
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse(PING_URL);
       }),
-      refreshSucceeds('new-token'),
+      refreshSucceeds(NEW_TOKEN),
     );
 
     const response = await api.post(PING_PATH, { company: 'Acme' });
@@ -476,7 +490,7 @@ describe('refresh cooldown after a transient failure', () => {
     let refreshCalls = 0;
     server.use(
       http.get(PING_URL, async ({ request }) => {
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         oldTokenRequests += 1;
@@ -508,7 +522,7 @@ describe('refresh cooldown after a transient failure', () => {
 
     advanceClock(DEFAULT_COOLDOWN_MS + 1);
     server.use(
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -523,7 +537,7 @@ describe('refresh cooldown after a transient failure', () => {
     let refreshCalls = 0;
     server.use(
       http.get(PING_URL, ({ request }) => {
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse(PING_URL);
@@ -547,7 +561,7 @@ describe('refresh cooldown after a transient failure', () => {
 
     advanceClock(25_000);
     server.use(
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -562,7 +576,7 @@ describe('refresh cooldown after a transient failure', () => {
     let refreshCalls = 0;
     server.use(
       http.get(PING_URL, ({ request }) => {
-        if (request.headers.get('authorization') === 'Bearer new-token') {
+        if (request.headers.get('authorization') === `Bearer ${NEW_TOKEN}`) {
           return HttpResponse.json({ ok: true });
         }
         return unauthenticatedResponse(PING_URL);
@@ -584,7 +598,7 @@ describe('refresh cooldown after a transient failure', () => {
 
     advanceClock(1_001);
     server.use(
-      refreshSucceeds('new-token', () => {
+      refreshSucceeds(NEW_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -599,22 +613,22 @@ describe('refreshAccessToken', () => {
   it('stores the new access token in memory', async () => {
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('fresh-token', () => {
+      refreshSucceeds(FRESH_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
 
     const token = await refreshAccessToken();
 
-    expect(token).toBe('fresh-token');
-    expect(getAccessToken()).toBe('fresh-token');
+    expect(token).toBe(FRESH_TOKEN);
+    expect(getAccessToken()).toBe(FRESH_TOKEN);
     expect(refreshCalls).toBe(1);
   });
 
   it('shares one refresh between two concurrent calls', async () => {
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('fresh-token', () => {
+      refreshSucceeds(FRESH_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -624,7 +638,7 @@ describe('refreshAccessToken', () => {
       refreshAccessToken(),
     ]);
 
-    expect(tokens).toEqual(['fresh-token', 'fresh-token']);
+    expect(tokens).toEqual([FRESH_TOKEN, FRESH_TOKEN]);
     expect(refreshCalls).toBe(1);
   });
 
@@ -633,14 +647,14 @@ describe('refreshAccessToken', () => {
     const countRefresh = (): void => {
       refreshCalls += 1;
     };
-    server.use(refreshSucceeds('token-1', countRefresh));
+    server.use(refreshSucceeds(TOKEN_1, countRefresh));
     await refreshAccessToken();
 
-    server.use(refreshSucceeds('token-2', countRefresh));
+    server.use(refreshSucceeds(TOKEN_2, countRefresh));
     const token = await refreshAccessToken();
 
-    expect(token).toBe('token-2');
-    expect(getAccessToken()).toBe('token-2');
+    expect(token).toBe(TOKEN_2);
+    expect(getAccessToken()).toBe(TOKEN_2);
     expect(refreshCalls).toBe(2);
   });
 });
@@ -652,7 +666,7 @@ describe('refresh while the token session ends', () => {
       http.post(REFRESH_URL, async () => {
         await release.promise;
         return HttpResponse.json({
-          accessToken: 'late-token',
+          accessToken: LATE_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -705,7 +719,7 @@ describe('refresh while the token session ends', () => {
         refreshStarted.resolve();
         await release.promise;
         return HttpResponse.json({
-          accessToken: 'late-token',
+          accessToken: LATE_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -733,7 +747,7 @@ describe('refresh while the token session ends', () => {
           return unavailableResponse(REFRESH_URL);
         }
         return HttpResponse.json({
-          accessToken: 'fresh-token',
+          accessToken: FRESH_TOKEN,
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -747,7 +761,7 @@ describe('refresh while the token session ends', () => {
 
     const token = await refreshAccessToken();
 
-    expect(token).toBe('fresh-token');
+    expect(token).toBe(FRESH_TOKEN);
     expect(refreshCalls).toBe(2);
   });
 
@@ -762,7 +776,7 @@ describe('refresh while the token session ends', () => {
           await release.promise;
         }
         return HttpResponse.json({
-          accessToken: `token-${call}`,
+          accessToken: buildAccessToken(`token-${call}`),
           tokenType: 'Bearer',
           expiresIn: 900,
         });
@@ -774,9 +788,9 @@ describe('refresh while the token session ends', () => {
     const newSession = await refreshAccessToken();
     release.resolve();
 
-    expect(newSession).toBe('token-2');
+    expect(newSession).toBe(TOKEN_2);
     expect(await oldSession).toBeInstanceOf(SessionEndedError);
-    expect(getAccessToken()).toBe('token-2');
+    expect(getAccessToken()).toBe(TOKEN_2);
     expect(refreshCalls).toBe(2);
   });
 });
@@ -823,13 +837,13 @@ describe('refresh cooldown after a token session ends', () => {
 
     endTokenSession();
     server.use(
-      refreshSucceeds('new-session-token', () => {
+      refreshSucceeds(NEW_SESSION_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
     const token = await refreshAccessToken();
 
-    expect(token).toBe('new-session-token');
+    expect(token).toBe(NEW_SESSION_TOKEN);
     expect(refreshCalls).toBe(2);
   });
 });
@@ -887,7 +901,7 @@ describe('retry of a request from an ended token session', () => {
     );
     const { config } = await api.get(PING_PATH);
     // The session ends and a new token is in memory: a retry would carry the new token.
-    setAccessToken('new-token');
+    setAccessToken(NEW_TOKEN);
     endTokenSession();
     const failure = new AxiosError(
       'Request failed with status code 401',
@@ -1052,14 +1066,14 @@ describe('cross-tab refresh lock', () => {
     installLockManager(locks);
     const heldDuringRequest: boolean[] = [];
     server.use(
-      refreshSucceeds('locked-token', () => {
+      refreshSucceeds(LOCKED_TOKEN, () => {
         heldDuringRequest.push(locks.isHeld(REFRESH_LOCK_NAME));
       }),
     );
 
     const token = await refreshAccessToken();
 
-    expect(token).toBe('locked-token');
+    expect(token).toBe(LOCKED_TOKEN);
     expect(locks.requestedNames).toEqual([REFRESH_LOCK_NAME]);
     expect(heldDuringRequest).toEqual([true]);
     expect(locks.isHeld(REFRESH_LOCK_NAME)).toBe(false);
@@ -1071,7 +1085,7 @@ describe('cross-tab refresh lock', () => {
     const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('after-wait-token', () => {
+      refreshSucceeds(AFTER_WAIT_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -1079,7 +1093,7 @@ describe('cross-tab refresh lock', () => {
     const pending = Promise.all([refreshAccessToken(), refreshAccessToken()]);
     releaseOtherTab();
 
-    expect(await pending).toEqual(['after-wait-token', 'after-wait-token']);
+    expect(await pending).toEqual([AFTER_WAIT_TOKEN, AFTER_WAIT_TOKEN]);
     // The first entry is the other tab's.
     expect(locks.requestedNames).toEqual([
       REFRESH_LOCK_NAME,
@@ -1094,7 +1108,7 @@ describe('cross-tab refresh lock', () => {
     const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('unwanted-token', () => {
+      refreshSucceeds(UNWANTED_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -1114,7 +1128,7 @@ describe('cross-tab refresh lock', () => {
     const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('unwanted-token', () => {
+      refreshSucceeds(UNWANTED_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
@@ -1133,14 +1147,14 @@ describe('cross-tab refresh lock', () => {
     expect('locks' in navigator).toBe(false);
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('unlocked-token', () => {
+      refreshSucceeds(UNLOCKED_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
 
     const token = await refreshAccessToken();
 
-    expect(token).toBe('unlocked-token');
+    expect(token).toBe(UNLOCKED_TOKEN);
     expect(refreshCalls).toBe(1);
   });
 
@@ -1152,14 +1166,14 @@ describe('cross-tab refresh lock', () => {
     });
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('fallback-token', () => {
+      refreshSucceeds(FALLBACK_TOKEN, () => {
         refreshCalls += 1;
       }),
     );
 
     const token = await refreshAccessToken();
 
-    expect(token).toBe('fallback-token');
+    expect(token).toBe(FALLBACK_TOKEN);
     expect(refreshCalls).toBe(1);
     expect(warn).toHaveBeenCalledWith(
       'cross-tab lock unavailable, running without it',
@@ -1174,7 +1188,7 @@ describe('cross-tab refresh lock', () => {
     });
     let refreshCalls = 0;
     server.use(
-      refreshSucceeds('unwanted-token', () => {
+      refreshSucceeds(UNWANTED_TOKEN, () => {
         refreshCalls += 1;
       }),
     );

@@ -14,10 +14,13 @@ import {
 import { server } from '../../../test/msw/server';
 import { guardedRoutes } from '../../../test/guarded-routes';
 import { getAccessToken, setAccessToken } from '@/shared/api';
+import { buildAccessToken } from '../../../test/access-token';
+
+const ACCESS_TOKEN = buildAccessToken('access-token');
 
 const EMAIL = 'jane.doe@example.com';
 const PASSWORD = 'password1';
-const TOKEN = 'access-token-from-login';
+const TOKEN = buildAccessToken('access-token-from-login');
 
 function renderGuardedApp(initialEntries: InitialEntry[] = ['/login']) {
   return renderRoutes(guardedRoutes, { initialEntries });
@@ -122,7 +125,7 @@ describe('RedirectIfSignedIn', () => {
         authRequests += 1;
       };
       server.use(
-        refreshSucceeds('access-token', countAuthRequest),
+        refreshSucceeds(ACCESS_TOKEN, countAuthRequest),
         meReturns(buildUser({ email: EMAIL })),
         loginSucceeds(TOKEN, countAuthRequest),
         logoutSucceeds(countAuthRequest),
@@ -149,7 +152,7 @@ describe('RedirectIfSignedIn', () => {
 
     it('goes to the board when the sign-in page is opened without a return path', async () => {
       server.use(
-        refreshSucceeds('access-token'),
+        refreshSucceeds(ACCESS_TOKEN),
         meReturns(buildUser({ email: EMAIL })),
       );
       const { router } = renderGuardedApp(['/']);

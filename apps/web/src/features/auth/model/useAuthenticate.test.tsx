@@ -28,9 +28,10 @@ import {
 import { AccountLoadError } from './auth-errors';
 import { endSession, useMe } from '@/entities/session';
 import { useAuthenticate } from './useAuthenticate';
+import { buildAccessToken } from '../../../../test/access-token';
 
 const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
-const TOKEN = 'access-token-from-login';
+const TOKEN = buildAccessToken('access-token-from-login');
 
 afterEach(() => {
   vi.useRealTimers();
