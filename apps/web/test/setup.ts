@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { installMatchMedia } from './match-media';
 import { FakeBroadcastChannel } from './fake-broadcast-channel';
 import { server } from './msw/server';
+import { endTokenSession } from '../src/shared/api/token-store';
 
 // The app root listens for session changes of other tabs. Every test gets the in-memory channel,
 // so no test opens a real channel that could reach another test file in the same worker.
@@ -47,6 +48,9 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   FakeBroadcastChannel.reset();
+  // The token store is module state: the token, the session subject, the epoch and the logout gate
+  // must not carry over from one test to the next.
+  endTokenSession();
 });
 
 afterAll(() => {
