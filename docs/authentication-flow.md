@@ -44,9 +44,9 @@ Login, register, refresh and logout have their own strict rate limits per client
 
 How `apps/web` keeps the session. Entry points:
 
-- `apps/web/src/shared/api/token-store.ts`: access token, session epoch, logout gate
+- `apps/web/src/shared/api/token-store.ts`: access token, session epoch, session subject, logout gate
 - `apps/web/src/shared/api/client.ts` (`api`) and `apps/web/src/shared/api/auth-refresh.ts` (`createAuthRefresh`): bearer header, 401 refresh and retry
-- `apps/web/src/entities/session` (`useMe`, `startSession`, `endSession`): the session query
+- `apps/web/src/entities/session` (`useMe`, `startSession`, `endSession`, `watchSessionChangesElsewhere`): the session query and session changes across tabs
 - `apps/web/src/features/auth` (`useAuthenticate`, `useLogout` behind `SignOutButton`): sign in, sign up, sign out
 - `apps/web/src/app/router` (`RootLayout`, `RequireSession`, `RedirectIfSignedIn`, `return-path.ts`): loader and route guards
 
@@ -59,6 +59,7 @@ How `apps/web` keeps the session. Entry points:
                                                                                 2. 401 -> refresh + one retry
  onSessionExpired <-------------------------------------------------            3. Problem Details mapper
    -> endSession                                                                4. scrub secrets
+ watchSessionChangesElsewhere <--- BroadcastChannel 'job-tracker:session' <--- other tabs
 ```
 
 ### Request timeouts
@@ -101,13 +102,37 @@ How `apps/web` keeps the session. Entry points:
 Single-flight works within one tab only. The refresh cookie is shared by every tab and rotates on each refresh, so two tabs that send it at once race, and the server refuses the losing tab. `requestNewAccessToken` therefore sends `POST /auth/refresh` inside the exclusive Web Lock `job-tracker:auth-refresh` (`withCrossTabLock` in `shared/api/cross-tab-lock.ts`). A tab that waited sends the cookie the other tab just got, because the browser reads the cookie when the request is sent.
 
 - After it gets the lock, the refresh checks again that its epoch is current and no logout is running. If either check fails, it rejects with `SessionEndedError`: no request is sent and no cooldown starts.
-- `POST /auth/logout` takes the same lock (`withRefreshLock` in `useLogout`). The logout gate covers one tab only; the lock stops other tabs from rotating the cookie while the logout runs, so the logout always sends the newest cookie. A tab that refreshes after it sends no cookie, gets `401` and ends its session.
+- `POST /auth/logout` takes the same lock (`withLogoutLock` in `useLogout`). The logout gate covers one tab only; the lock stops other tabs from rotating the cookie while the logout runs, so the logout always sends the newest cookie. A tab that refreshes after it sends no cookie, gets `401` and ends its session. Once it holds the lock, the logout checks that the gate is still raised: if the session ended meanwhile (another tab signed in as someone else), the cookie may belong to another user, so nothing is sent and it rejects with `SessionEndedError`.
+- `POST /auth/login` and `POST /auth/register` take the same lock (`withRefreshLock` in `features/auth/api`): their answer replaces the refresh cookie, which must not happen while another tab's refresh or logout is on its way with the cookie it read.
 - Without `navigator.locks` (an old browser, a non-secure context, jsdom), or when the lock manager refuses the request before running it, the refresh is sent without a lock and `cross-tab lock unavailable, running without it` is logged as a warning. An aborted lock wait (`AbortError`) is rethrown and sends nothing. A failure of the refresh itself is never sent a second time.
 - The lock is held until the request settles, which the request timeout caps at 15 s. A refresh waiting for the lock has no timeout of its own: each holder in front of it is capped.
 
+### Session changes across tabs
+
+The refresh cookie is shared by every tab, but the access token, the session epoch and the cached data are per tab. Two mechanisms keep a tab from showing one user's data with another user's token.
+
+**Refresh guard (always on).** Each token session remembers its user, the session subject: the `sub` claim of its access token (`tokenSubject` in `shared/api/token-subject.ts`; the API puts the user id there). A sign-in sets it in `startTokenSession`; a session restored on page load adopts it from its first refresh. A refreshed token for anyone else is not stored: the token is dropped, a warning without ids is logged, `notifySessionExpired` ends the session and the refresh rejects with `SessionEndedError`, so the request that triggered it is not retried. The signature is not checked: the claim is only compared, and a mismatch can only end the session. A token that is not a JWT with a uuid `sub` is a contract break (`ContractError`, nothing stored; after a refresh, the transient cooldown).
+
+**Session channel (`BroadcastChannel` `job-tracker:session`).** `entities/session/model/session-broadcast.ts` sends `{ v: 1, type: 'signed-in' | 'signed-out', userId }`, checked with zod; a message that does not match is ignored with a warning that carries no message data. Never a token or an email.
+
+- `startSession` (sign-in) announces `signed-in`. `endSession` announces `signed-out` only with `reason: 'signed-out'`, a sign-out in this tab. An expiry is not announced (a refused refresh can be local to one tab), and a session that ended because of another tab is not announced again.
+- A channel never receives its own messages, and publishing reuses the tab's listening channel, so a tab does not react to its own sign-in or sign-out.
+- `watchSessionChangesElsewhere`, subscribed by `RootLayout`, decides with `decideSessionChange`:
+
+| This tab            | `signed-in` of another user | `signed-in` of the same user | `signed-out` of this user | `signed-out` of another user |
+| ------------------- | --------------------------- | ---------------------------- | ------------------------- | ---------------------------- |
+| Signed in           | end                         | ignore                       | end                       | ignore                       |
+| Loading (`pending`) | restart                     | restart                      | restart                   | restart                      |
+| Load failed         | forget token                | forget token                 | forget token              | forget token                 |
+| Anonymous           | ignore                      | ignore                       | ignore                    | ignore                       |
+
+- **End** is `endSession(queryClient, { reason: 'ended-elsewhere' })`: the token, the epoch and every other cached query go, the signed-out flag is set, and the guard sends the user to `/login` without a return path. It never sends `POST /auth/logout`, which would end the other tab's new session. A logout of this tab that was running then fails with `SessionEndedError`, which `useLogout` does not report.
+- **Restart** is `endTokenSession()` and `resetQueries(['me'])`: every answer of the load in progress is refused, and the session loads again with the cookie as it is now.
+- **Forget token** is `setAccessToken(null)`, for a tab whose load failed: no user data is shown, but the refresh may have worked before `/auth/me` failed, so the token in memory can be the earlier user's. Without it, "Try again" goes through the refresh, which refuses a token of another user. The token session is kept, not restarted: a restart would drop a rate-limit wait together with the old epoch.
+
 ### Session epoch
 
-`token-store.ts` counts token sessions. `endTokenSession` (used by `endSession`) clears the token and moves the epoch on; `startTokenSession` (used by sign-in) stores the new token and moves the epoch on too, so requests of the previous anonymous or other-user session cannot leak into the new one.
+`token-store.ts` counts token sessions. `endTokenSession` (used by `endSession`) clears the token and the session subject and moves the epoch on; `startTokenSession` (used by sign-in) stores the new token and its subject and moves the epoch on too, so requests of the previous anonymous or other-user session cannot leak into the new one.
 
 - Every request keeps the epoch it was first sent in (`config.sessionEpoch`), also on its retry.
 - The first response interceptor throws `SessionEndedError` for an answer from an ended epoch; a retry of such a request is not sent; a refresh that settles after its epoch ended stores nothing, starts no cooldown and rejects with `SessionEndedError`.
@@ -151,7 +176,7 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 
 1. `beginLogout` raises the logout gate: `refreshAccessToken` now fails with `SessionEndedError` without a request, so the refresh cookie cannot rotate.
 2. `whenRefreshSettled` waits for every refresh already in flight, including those of an ended epoch.
-3. `POST /auth/logout`, inside the cross-tab refresh lock.
+3. `POST /auth/logout`, inside the cross-tab refresh lock; not sent if the session ended while it waited (see "Cross-tab refresh lock").
 4. On success, `endSession(queryClient, { signedOut: true })`: ends the token session (which lowers the gate), clears every other cached query and mutation and sets `['me']` to `null`. The guard then redirects without a return path.
 5. On failure, `endLogout` lowers the gate, the session is kept, the failure is logged and a toast shows `signOutFailureMessage`.
 
@@ -163,7 +188,12 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 ### Known limits
 
 - **Cross-tab refresh race without Web Locks:** in a browser without `navigator.locks`, two tabs refreshing at once can still race on the rotated cookie, and the losing tab is signed out.
-- **Account switch in another tab:** the session epoch is per tab. If tab A signs out and signs in as another user, tab B's next refresh sends the new user's cookie and stores that user's token while B still shows the first user's data. Planned: task 13.8 in [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md).
+- **Account switch without `BroadcastChannel`:** only the refresh guard is left. A tab keeps showing the earlier user's data until its access token expires (at most `JWT_ACCESS_TTL_SECONDS`, 15 minutes by default); the next refresh then ends the session. The API does not check the session id of an access token, so that token stays valid until it expires.
+- **Delayed session messages:** a frozen or throttled tab gets the channel's messages late. The refresh guard still refuses another user's token.
+- **The client reads the JWT format:** the refresh guard depends on the access token being a JWT with the user id in `sub` (`access-token-payload.interface.ts`). If that changes, the refresh fails as a contract break; returning the user id in the refresh answer would remove the dependency.
+- **A signed-out tab does not follow a sign-in elsewhere:** it stays on `/login` until reloaded.
+- **A tab without a session user adopts the next refreshed token:** the session subject is unknown on page load and again after every `endSession`. A request that was already on its way when the session ended (before the guard redirected) can trigger a refresh that stores the current cookie owner's token in the now anonymous tab. Requests and retries of the ended epoch are still refused, so no earlier data meets that token, and the next sign-in replaces it.
+- **Repeated session messages while loading:** every `signed-in` or `signed-out` message restarts a load in progress, which drops a refresh cooldown of the old epoch. A script on the same origin could use this to skip the client's backoff; the server's rate limit still applies.
 - **Refresh timeout after rotation:** if the server rotates the refresh cookie but the answer arrives after the 15 s timeout, the browser never stores the new cookie. The next refresh sends the old one, gets `401` and ends the session. This fails closed (no session survives that should not), but signs the user out unexpectedly. A server-side grace window for the previous token would remove it.
 - **Best-effort logout timeout:** when the logout after a failed account load gives up after 3 s, the server session may stay alive until the refresh cookie expires, and a later page load can restore it.
 - **Refresh cooldown per tab:** a `429` cooldown in one tab does not stop other tabs from refreshing; the lock only makes them take turns.
@@ -174,5 +204,5 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 
 - [apps/api/docs/authentication.md](../apps/api/docs/authentication.md): the full reference
 - [Data model](./data-model.md): `users` and `sessions`
-- [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md): frontend tasks 13.1 to 13.7
+- [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md): frontend tasks 13.1 to 13.8
 - [apps/api/docs/errors.md](../apps/api/docs/errors.md)

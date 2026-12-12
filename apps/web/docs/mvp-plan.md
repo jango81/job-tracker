@@ -180,8 +180,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.8 Session changes across tabs
 
-- [ ] The session epoch is per tab: after tab A signs out and signs in as another user, tab B's next refresh stores the new user's token while B still shows the first user's data. Publish sign-in and sign-out (with the user id) to other tabs over a `BroadcastChannel` and end the session in a tab whose user no longer matches. Without `BroadcastChannel`, compare the `/auth/me` id after a refresh instead.
-- [ ] Tests: a sign-out or a sign-in as another user in one tab ends the session in another tab; a refresh is never stored for a different user.
+- [x] The session epoch is per tab: after tab A signed out and signed in as another user, tab B's next refresh stored the new user's token while B still showed the first user's data. Publish sign-in and sign-out (with the user id) to other tabs over a `BroadcastChannel` and end the session in a tab whose user no longer matches. On every refresh (with or without `BroadcastChannel`), compare the `sub` of the new access token with the user of the tab's token session and refuse a token of another user; this replaces the `/auth/me` round trip first planned.
+- [x] Tests: a sign-out or a sign-in as another user in one tab ends the session in another tab; a refresh is never stored for a different user.
 
 ## 14. E2E tests with Playwright
 
@@ -209,7 +209,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.5 Auth specs
 
-- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there.
+- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there; a sign-out in one page of a browser context sends the other page to `/login` (13.8).
 
 ### 14.6 Commands
 
