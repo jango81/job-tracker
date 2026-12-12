@@ -1,4 +1,9 @@
-import { accessTokenResponseSchema, api, parseResponse } from '@/shared/api';
+import {
+  accessTokenResponseSchema,
+  api,
+  parseResponse,
+  withRefreshLock,
+} from '@/shared/api';
 
 /** The sign-in or sign-up form values. They are sent as the request body and never logged. */
 export interface Credentials {
@@ -11,7 +16,8 @@ export interface Credentials {
  * next refresh needs no further call.
  */
 export async function login(credentials: Credentials): Promise<string> {
-  const res = await api.post('/auth/login', credentials);
+  // The answer sets the refresh cookie: not while another tab's refresh or logout is on its way.
+  const res = await withRefreshLock(() => api.post('/auth/login', credentials));
   const { accessToken } = parseResponse(
     accessTokenResponseSchema,
     res.data,
@@ -22,7 +28,9 @@ export async function login(credentials: Credentials): Promise<string> {
 
 /** Creates the account and returns the access token, as `login` does. */
 export async function register(credentials: Credentials): Promise<string> {
-  const res = await api.post('/auth/register', credentials);
+  const res = await withRefreshLock(() =>
+    api.post('/auth/register', credentials),
+  );
   const { accessToken } = parseResponse(
     accessTokenResponseSchema,
     res.data,

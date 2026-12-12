@@ -1,4 +1,4 @@
-export { endSession, type EndSessionReason } from './model/end-session';
+export { endSession } from './model/end-session';
 export { startSession } from './model/start-session';
 export { watchSessionChangesElsewhere } from './model/watch-session-changes';
 export { useMe, type SessionState } from './api/use-me';

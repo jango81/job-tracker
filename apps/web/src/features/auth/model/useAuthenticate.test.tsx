@@ -19,6 +19,11 @@ import {
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
 import {
+  FakeLockManager,
+  installLockManager,
+  uninstallLockManager,
+} from '../../../../test/fake-lock-manager';
+import {
   api,
   ContractError,
   getAccessToken,
@@ -35,6 +40,7 @@ const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
 const TOKEN = buildAccessToken('access-token-from-login');
 
 afterEach(() => {
+  uninstallLockManager();
   vi.useRealTimers();
   setAccessToken(null);
 });
@@ -181,13 +187,17 @@ describe('useAuthenticate', () => {
     });
   });
 
-  it('fails with a contract error and keeps no token when the sign-in token is not a JWT with a user id', async () => {
+  it('fails with a contract error, keeps no token and ends the server session when the sign-in token is not a JWT with a user id', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let meRequests = 0;
+    let logoutRequests = 0;
     server.use(
       loginSucceeds('opaque-token'),
       meReturns(buildUser(), () => {
         meRequests += 1;
+      }),
+      logoutSucceeds(() => {
+        logoutRequests += 1;
       }),
     );
     const { result } = renderAuthenticate('sign-in');
@@ -202,7 +212,36 @@ describe('useAuthenticate', () => {
     expect(result.current.error).toBeInstanceOf(ContractError);
     expect(getAccessToken()).toBeNull();
     expect(meRequests).toBe(0);
+    expect(logoutRequests).toBe(1);
   });
+
+  it.each(['sign-in', 'sign-up'] as const)(
+    'sends the %s request while holding the cross-tab refresh lock, which its cookie must not race',
+    async (mode) => {
+      const locks = new FakeLockManager();
+      installLockManager(locks);
+      const heldDuringRequest: boolean[] = [];
+      const record = (): void => {
+        heldDuringRequest.push(locks.isHeld('job-tracker:auth-refresh'));
+      };
+      server.use(
+        mode === 'sign-in'
+          ? loginSucceeds(TOKEN, record)
+          : registerSucceeds(TOKEN, record),
+        meReturns(buildUser()),
+      );
+      const { result } = renderAuthenticate(mode);
+
+      act(() => {
+        result.current.mutate(CREDENTIALS);
+      });
+
+      await waitFor(() => {
+        expect(result.current.isSuccess).toBe(true);
+      });
+      expect(heldDuringRequest).toEqual([true]);
+    },
+  );
 
   it('logs an unexpected failure once, with the mode and the error name only', async () => {
     const consoleError = vi

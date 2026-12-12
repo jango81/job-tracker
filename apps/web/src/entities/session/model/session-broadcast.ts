@@ -17,10 +17,8 @@ const sessionMessageSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-export interface SessionChange {
-  type: 'signed-in' | 'signed-out';
-  userId: string;
-}
+/** A session change as this tab sees it: the message without its version. */
+export type SessionChange = Omit<z.infer<typeof sessionMessageSchema>, 'v'>;
 
 /** The session of this tab, as far as a session change from another tab is concerned. */
 export type LocalSession =
@@ -28,7 +26,7 @@ export type LocalSession =
   | { status: 'anonymous' | 'pending' | 'error' };
 
 /** What this tab does about a session change in another tab. */
-export type SessionChangeAction = 'end' | 'restart' | 'ignore';
+export type SessionChangeAction = 'end' | 'restart' | 'forget-token' | 'ignore';
 
 /**
  * Decides what a session change in another tab means for this tab:
@@ -38,8 +36,10 @@ export type SessionChangeAction = 'end' | 'restart' | 'ignore';
  * - Anonymous: nothing to end. Following a sign-in made elsewhere is out of scope.
  * - Still loading: the load may have refreshed with the cookie that just changed hands, so it is
  *   restarted and loads whoever the cookie belongs to now.
- * - Load failed: no user data is shown, and the next "Try again" loads the current user. It is not
- *   restarted: a restart would drop a rate-limit wait together with the old token session.
+ * - Load failed: no user data is shown. The token in memory may still be the earlier user's (the
+ *   refresh worked, `/auth/me` did not), so it is forgotten: "Try again" then refreshes, and the
+ *   refresh refuses a token of another user. The token session itself is kept, because ending it
+ *   would drop a rate-limit wait.
  */
 export function decideSessionChange(
   local: LocalSession,
@@ -53,8 +53,9 @@ export function decideSessionChange(
     }
     case 'pending':
       return 'restart';
-    case 'anonymous':
     case 'error':
+      return 'forget-token';
+    case 'anonymous':
       return 'ignore';
   }
 }

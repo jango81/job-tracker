@@ -50,7 +50,15 @@ export function useAuthenticate(
     mutationKey: authenticateMutationKey,
     mutationFn: async (credentials: Credentials): Promise<User> => {
       const request = mode === 'sign-in' ? login : register;
-      startTokenSession(await request(credentials));
+      const token = await request(credentials);
+      try {
+        // Throws a ContractError for a token that is not a JWT with a user id.
+        startTokenSession(token);
+      } catch (error: unknown) {
+        // The server session that the sign-in opened must not be left behind.
+        await endServerSessionQuietly();
+        throw error;
+      }
       try {
         return await fetchMe();
       } catch (error: unknown) {

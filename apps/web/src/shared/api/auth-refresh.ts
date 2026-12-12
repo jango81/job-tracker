@@ -42,11 +42,29 @@ const REFRESH_PATH = '/auth/refresh';
 export const REFRESH_LOCK_NAME = 'job-tracker:auth-refresh';
 
 /**
- * Runs `task` under the cross-tab refresh lock. Logout sends its request this way, so no other
- * tab can rotate the refresh cookie while it runs, and the logout always sends the newest cookie.
+ * Runs `task` under the cross-tab refresh lock. Sign-in and sign-up send their request this way:
+ * the answer replaces the refresh cookie, which must not happen while another tab's refresh or
+ * logout is on its way with the cookie it read.
  */
 export function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
   return withCrossTabLock(REFRESH_LOCK_NAME, task);
+}
+
+/**
+ * Runs the logout request under the cross-tab refresh lock, so no other tab can rotate the refresh
+ * cookie while it runs and the logout sends the newest cookie. Call it after `beginLogout`.
+ *
+ * The wait for the lock can be long. If the logout gate was lowered meanwhile, the session already
+ * ended (for example another tab signed in as someone else): the cookie may now belong to another
+ * user, so nothing is sent and it rejects with `SessionEndedError`.
+ */
+export function withLogoutLock<T>(task: () => Promise<T>): Promise<T> {
+  return withCrossTabLock(REFRESH_LOCK_NAME, async () => {
+    if (!isLogoutInProgress()) {
+      throw new SessionEndedError();
+    }
+    return task();
+  });
 }
 
 /** How long refreshes stay off after a transient failure, when the server gives no `Retry-After`. */

@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -23,10 +24,7 @@ import {
   installLockManager,
   uninstallLockManager,
 } from '../../../../test/fake-lock-manager';
-import {
-  FakeBroadcastChannel,
-  flushChannelMessages,
-} from '../../../../test/fake-broadcast-channel';
+import { FakeBroadcastChannel } from '../../../../test/fake-broadcast-channel';
 import {
   api,
   getAccessToken,
@@ -60,6 +58,34 @@ async function renderSignedIn(path = '/') {
     await screen.findByText(`Signed in as ${USER.email}`),
   ).toBeInTheDocument();
   return rendered;
+}
+
+/** Another tab signs in as a different user and announces it on the session channel. */
+function postSignInOfAnotherUser(): void {
+  new FakeBroadcastChannel('job-tracker:session').postMessage({
+    v: 1,
+    type: 'signed-in',
+    userId: '2d8e5b7a-9c41-4f3e-8a26-7b1d0c9e4f52',
+  });
+}
+
+/**
+ * Collects the errors the logout mutation settles with. The mutation cache reports them even after
+ * `endSession` removed the mutation, so a test can wait for the logout to settle before it checks
+ * that no failure was shown.
+ */
+function recordLogoutErrors(queryClient: QueryClient): unknown[] {
+  const errors: unknown[] = [];
+  queryClient.getMutationCache().subscribe((event) => {
+    if (
+      event.type === 'updated' &&
+      event.action.type === 'error' &&
+      event.mutation.options.mutationKey?.[1] === 'logout'
+    ) {
+      errors.push(event.action.error);
+    }
+  });
+  return errors;
 }
 
 let consoleError: MockInstance<typeof console.error>;
@@ -294,7 +320,7 @@ describe('useLogout', () => {
     });
   });
 
-  it('reports no failure when another tab ends the session while the logout runs', async () => {
+  it('reports no failure when another tab ends the session while the logout request runs', async () => {
     const user = userEvent.setup();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const logoutStarted = deferred();
@@ -307,32 +333,53 @@ describe('useLogout', () => {
         await releaseLogout.promise;
       }),
     );
-    const { router } = await renderSignedIn();
-    const otherTab = new FakeBroadcastChannel('job-tracker:session');
+    const { queryClient } = await renderSignedIn();
+    const logoutErrors = recordLogoutErrors(queryClient);
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await logoutStarted.promise;
-    otherTab.postMessage({
-      v: 1,
-      type: 'signed-in',
-      userId: '2d8e5b7a-9c41-4f3e-8a26-7b1d0c9e4f52',
-    });
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/login');
-    });
+    postSignInOfAnotherUser();
+    await screen.findByRole('heading', { level: 1, name: 'Welcome back' });
     releaseLogout.resolve();
-    await act(flushChannelMessages);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { level: 1, name: 'Welcome back' }),
-      ).toBeInTheDocument();
+      expect(logoutErrors).toHaveLength(1);
     });
+    expect(logoutErrors[0]).toBeInstanceOf(SessionEndedError);
     expect(screen.queryByText(/Could not sign out/)).not.toBeInTheDocument();
     expect(errors).not.toHaveBeenCalledWith(
       'sign-out failed',
       expect.anything(),
     );
+  });
+
+  it('sends no logout when another tab ends the session while the logout waits for the lock', async () => {
+    const user = userEvent.setup();
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    let logoutRequests = 0;
+    server.use(
+      refreshSucceeds(TOKEN),
+      meReturns(USER),
+      logoutSucceeds(() => {
+        logoutRequests += 1;
+      }),
+    );
+    const { queryClient } = await renderSignedIn();
+    const logoutErrors = recordLogoutErrors(queryClient);
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK);
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    postSignInOfAnotherUser();
+    await screen.findByRole('heading', { level: 1, name: 'Welcome back' });
+    releaseOtherTab();
+
+    await waitFor(() => {
+      expect(logoutErrors).toHaveLength(1);
+    });
+    expect(logoutErrors[0]).toBeInstanceOf(SessionEndedError);
+    expect(logoutRequests).toBe(0);
+    expect(screen.queryByText(/Could not sign out/)).not.toBeInTheDocument();
   });
 
   describe('when the sign-out request fails', () => {

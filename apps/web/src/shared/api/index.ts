@@ -5,7 +5,11 @@ export {
   refreshCooldown,
   clearTransientCooldown,
 } from './client';
-export { accessTokenResponseSchema, withRefreshLock } from './auth-refresh';
+export {
+  accessTokenResponseSchema,
+  withLogoutLock,
+  withRefreshLock,
+} from './auth-refresh';
 export { SessionEndedError } from './session-ended-error';
 export { onSessionExpired } from './session-events';
 export {

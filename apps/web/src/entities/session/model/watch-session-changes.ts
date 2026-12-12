@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { endTokenSession } from '@/shared/api';
+import { endTokenSession, setAccessToken } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import type { User } from '../api/session.schema';
 import { endSession } from './end-session';
@@ -27,6 +27,8 @@ export function watchSessionChangesElsewhere(
       // Refuses every answer of the load in progress, then loads again with the current cookie.
       endTokenSession();
       void queryClient.resetQueries({ queryKey: sessionKeys.me() });
+    } else if (action === 'forget-token') {
+      setAccessToken(null);
     }
   });
 }

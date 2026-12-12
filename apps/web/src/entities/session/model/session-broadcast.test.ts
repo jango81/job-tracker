@@ -73,13 +73,13 @@ describe('decideSessionChange', () => {
       'load failed, a sign-in elsewhere',
       { status: 'error' },
       { type: 'signed-in', userId: USER_Y },
-      'ignore',
+      'forget-token',
     ],
     [
       'load failed, a sign-out elsewhere',
       { status: 'error' },
       { type: 'signed-out', userId: USER_X },
-      'ignore',
+      'forget-token',
     ],
   ])('%s: %#', (_label, local, change, expected) => {
     expect(decideSessionChange(local, change)).toBe(expected);

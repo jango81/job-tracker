@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/shared/ui';
 import { act, render, screen } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '../../../test/msw/server';
 import { preloadPages } from '../../../test/preload-pages';
@@ -15,6 +15,7 @@ import {
   refreshFails,
   refreshSucceeds,
   unauthenticatedResponse,
+  unavailableResponse,
 } from '../../../test/msw/handlers/auth';
 import {
   api,
@@ -274,6 +275,34 @@ describe('session changes in other tabs', () => {
     expect(screen.getByText(USER_Y.email)).toBeInTheDocument();
     expect(screen.queryByText(USER_X.email)).not.toBeInTheDocument();
     expect(getAccessToken()).toBe(USER_Y_TOKEN);
+  });
+
+  it('forgets the token when the load failed, so Try again refuses the token of the user who signed in elsewhere', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    server.use(
+      refreshSucceeds(NEW_TOKEN),
+      http.get(ME_URL, () => unavailableResponse(ME_URL)),
+    );
+    renderApp('/');
+    await screen.findByRole('heading', {
+      level: 1,
+      name: 'We could not load your account',
+    });
+    const postFromOtherTab = otherTab();
+
+    postFromOtherTab({ v: 1, type: 'signed-in', userId: USER_Y.id });
+    await act(flushChannelMessages);
+    expect(getAccessToken()).toBeNull();
+    server.use(refreshSucceeds(USER_Y_TOKEN), meByToken());
+    await act(async () => {
+      screen.getByRole('button', { name: 'Try again' }).click();
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(USER_Y.email)).not.toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
   });
 
   it('ignores session changes while signed out', async () => {
