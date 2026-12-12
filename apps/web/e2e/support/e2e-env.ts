@@ -78,6 +78,39 @@ export const connection: Readonly<Record<ConnectionName, string>> = {
   REDIS_PASSWORD: resolveConnection('REDIS_PASSWORD'),
 };
 
+/** Hosts the e2e run may use without an explicit opt-out: this machine only. */
+const LOCAL_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+]);
+
+/**
+ * Refuses to run against PostgreSQL or Redis on another host. The suite creates
+ * databases, runs migrations and flushes a Redis index, so it must not point at a shared
+ * or remote server by accident. CI (`CI` set) is exempt: its service containers are
+ * reached through `localhost`, and CI sets the variable. Anywhere else, a remote host
+ * needs `E2E_ALLOW_REMOTE_INFRA=1` on purpose.
+ */
+export function assertLocalInfra(): void {
+  if (process.env.CI || process.env.E2E_ALLOW_REMOTE_INFRA === '1') {
+    return;
+  }
+  const remote = (['POSTGRES_HOST', 'REDIS_HOST'] as const).filter(
+    (name) => !LOCAL_HOSTS.has(connection[name]),
+  );
+  if (remote.length > 0) {
+    const details = remote
+      .map((name) => `${name}=${connection[name]}`)
+      .join(', ');
+    throw new Error(
+      `Refusing to run the e2e suite against a remote server (${details}). ` +
+        'It creates databases, runs migrations and flushes Redis. Use localhost, ' +
+        'or set E2E_ALLOW_REMOTE_INFRA=1 if this is a disposable server you mean to use.',
+    );
+  }
+}
+
 /** The current process environment without unset entries, for child processes that need PATH and friends. */
 export function inheritedEnv(): Record<string, string> {
   return Object.fromEntries(

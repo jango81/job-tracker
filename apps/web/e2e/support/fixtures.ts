@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect as baseExpect, test as base } from '@playwright/test';
 import { Redis } from 'ioredis';
-import { connection, E2E_REDIS_DB } from './e2e-env.ts';
+import { assertLocalInfra, connection, E2E_REDIS_DB } from './e2e-env.ts';
 
 // Specs import `test` and `expect` from this file only. Each test gets its own user and
 // its own data; nothing is shared between tests except the e2e infrastructure.
@@ -36,10 +36,16 @@ type TestFixtures = {
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   redis: [
     async ({}, use) => {
+      assertLocalInfra();
+      // Compares with the literal 2, not only with the constant, so changing E2E_REDIS_DB
+      // alone cannot move the flush to another index. Database 0 holds development data;
+      // database 1 belongs to the api e2e suite.
       const db: number = E2E_REDIS_DB;
-      // Flushing database 0 would wipe development data on the same Redis server.
-      if (db === 0) {
-        throw new Error('The e2e suite must not use Redis database 0');
+      if (db !== 2) {
+        throw new Error(
+          `The e2e suite flushes Redis database 2 only, but E2E_REDIS_DB is ${db}. ` +
+            'Database 0 is development data and database 1 is the api e2e suite.',
+        );
       }
       const client = new Redis({
         host: connection.REDIS_HOST,

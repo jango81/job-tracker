@@ -1,5 +1,5 @@
-import { expect, test } from '../support/fixtures';
-import { fillAuthForm } from '../support/auth-form';
+import { expect, test } from '../support/fixtures.ts';
+import { fillAuthForm } from '../support/auth-form.ts';
 
 const WRONG_PASSWORD = 'wrong-password-value';
 

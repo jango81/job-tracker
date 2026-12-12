@@ -1,14 +1,18 @@
 {
+  // e2e code drives the app through the browser and the public api only. It must not
+  // import from src/: a spec that reaches into the app's modules tests the code, not the
+  // user's path through it.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.e2e.tsbuildinfo",
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
-    "module": "esnext",
+    /* Node type stripping: the files run as-is, so relative imports need explicit .ts */
+    "module": "nodenext",
     "types": ["node"],
     "skipLibCheck": true,
 
-    /* Bundler mode */
-    "moduleResolution": "bundler",
+    /* Node mode, like tsconfig.node.json */
+    "moduleResolution": "nodenext",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

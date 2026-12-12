@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { connection, E2E_POSTGRES_DB } from './e2e-env.ts';
+import { assertLocalInfra, connection, E2E_POSTGRES_DB } from './e2e-env.ts';
 
 // Started by the api webServer of playwright.config.ts before the migrations run. The
 // TypeORM CLI cannot create a database, so this script creates the e2e database when it
@@ -45,6 +45,7 @@ async function main(): Promise<void> {
       `Run pnpm build first: ${fileURLToPath(API_ENTRY_POINT)} is missing`,
     );
   }
+  assertLocalInfra();
   if (!SAFE_DATABASE_NAME.test(E2E_POSTGRES_DB)) {
     throw new Error(
       `Refusing to create database "${E2E_POSTGRES_DB}": the name is not a plain identifier`,

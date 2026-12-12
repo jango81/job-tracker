@@ -1,5 +1,5 @@
-import { expect, test } from '../support/fixtures';
-import { fillAuthForm } from '../support/auth-form';
+import { expect, test } from '../support/fixtures.ts';
+import { fillAuthForm } from '../support/auth-form.ts';
 
 // The api allows 5 login requests per minute per IP. The fixture flushes the rate-limit
 // counters before this test, so its five failed attempts start from zero, and the sixth
