@@ -1,2 +1,6 @@
 export { endSession } from './model/end-session';
+export { startSession } from './model/start-session';
 export { useMe, type SessionState } from './api/use-me';
+export { fetchMe } from './api/session.requests';
+export type { User } from './api/session.schema';
+export { CREDENTIAL_LIMITS } from './config/credential-limits';

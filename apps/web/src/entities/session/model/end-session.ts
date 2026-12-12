@@ -1,6 +1,7 @@
-import { hashKey, type QueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { setAccessToken } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
+import { clearOtherUserData } from './session-cache';
 
 /**
  * Ends the session in this tab: drops the token, removes every other cached query and mutation so
@@ -14,9 +15,5 @@ export function endSession(queryClient: QueryClient): void {
   // An `/auth/me` still in flight must not land on the kept query after the null below.
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
   queryClient.setQueryData(sessionKeys.me(), null);
-  const sessionQueryHash = hashKey(sessionKeys.me());
-  queryClient.removeQueries({
-    predicate: (query) => query.queryHash !== sessionQueryHash,
-  });
-  queryClient.getMutationCache().clear();
+  clearOtherUserData(queryClient);
 }
