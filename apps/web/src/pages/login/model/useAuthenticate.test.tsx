@@ -23,6 +23,7 @@ import {
   ProblemDetailsError,
   setAccessToken,
 } from '@/shared/api';
+import { AccountLoadError } from './auth-errors';
 import { useAuthenticate } from './useAuthenticate';
 
 const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
@@ -149,7 +150,8 @@ describe('useAuthenticate', () => {
     await waitFor(() => {
       expect(result.current.isError).toBe(true);
     });
-    expect(result.current.error).toMatchObject({ status: 503 });
+    expect(result.current.error).toBeInstanceOf(AccountLoadError);
+    expect(result.current.error).toMatchObject({ cause: { status: 503 } });
     expect(getAccessToken()).toBeNull();
     expect(queryClient.getQueryData(['me'])).toBeUndefined();
   });
@@ -171,12 +173,45 @@ describe('useAuthenticate', () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledWith('authentication request failed', {
       mode: 'sign-in',
-      errorName: result.current.error?.name,
+      errorName: 'AxiosError',
     });
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain(
       CREDENTIALS.password,
     );
     consoleError.mockRestore();
+  });
+
+  it('warns once, with the count of unmatched pointers only, when a 400 has pointers no field takes', async () => {
+    const consoleWarn = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    server.use(
+      authFails(LOGIN_URL, 400, 'validation-error', {
+        errors: [
+          { pointer: '#/company', detail: 'Unknown field.' },
+          { pointer: '#/email', detail: 'This address is not accepted.' },
+        ],
+      }),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+    expect(consoleWarn).toHaveBeenCalledWith(
+      'auth validation pointer not mapped',
+      {
+        mode: 'sign-in',
+        unmatchedCount: 1,
+      },
+    );
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain('#/company');
+    consoleWarn.mockRestore();
   });
 
   it('still logs the failure once when the component that started the request has unmounted', async () => {
@@ -197,7 +232,7 @@ describe('useAuthenticate', () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalledWith('authentication request failed', {
       mode: 'sign-up',
-      errorName: expect.any(String),
+      errorName: 'AxiosError',
     });
     consoleError.mockRestore();
   });
@@ -228,6 +263,9 @@ describe('useAuthenticate', () => {
   });
 
   it('reports the account error, not the logout error, when the logout answers 500', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     server.use(
       loginSucceeds(TOKEN),
       http.get(ME_URL, () => unavailableResponse(ME_URL)),
@@ -242,12 +280,18 @@ describe('useAuthenticate', () => {
     await waitFor(() => {
       expect(result.current.isError).toBe(true);
     });
-    expect(result.current.error).toBeInstanceOf(ProblemDetailsError);
-    expect(result.current.error).toMatchObject({ status: 503 });
+    expect(result.current.error).toBeInstanceOf(AccountLoadError);
+    expect(result.current.error).toMatchObject({
+      cause: { status: 503 },
+    });
     expect(getAccessToken()).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it('reports the account error when the logout request cannot reach the server', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     server.use(
       loginSucceeds(TOKEN),
       http.get(ME_URL, () => unavailableResponse(ME_URL)),
@@ -262,7 +306,11 @@ describe('useAuthenticate', () => {
     await waitFor(() => {
       expect(result.current.isError).toBe(true);
     });
-    expect(result.current.error).toMatchObject({ status: 503 });
+    expect(result.current.error).toBeInstanceOf(AccountLoadError);
+    expect(result.current.error).toMatchObject({
+      cause: { status: 503 },
+    });
     expect(getAccessToken()).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 });

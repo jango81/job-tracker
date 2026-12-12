@@ -99,6 +99,28 @@ describe('startSession', () => {
     expect(queryClient.getQueryData(sessionKeys.me())).toEqual(newUser);
   });
 
+  it('removes a sign-in that already failed and keeps the one that is still running', async () => {
+    const queryClient = new QueryClient();
+    const cache = queryClient.getMutationCache();
+    const failedSignIn = cache.build(queryClient, {
+      mutationKey: authenticateMutationKey,
+      mutationFn: () => Promise.reject(new Error('Invalid credentials')),
+    });
+    const pendingSignIn = cache.build(queryClient, {
+      mutationKey: authenticateMutationKey,
+      mutationFn: () => new Promise<string>(() => {}),
+    });
+    await failedSignIn.execute(undefined).catch(() => undefined);
+    void pendingSignIn.execute(undefined);
+    expect(failedSignIn.state.status).toBe('error');
+    expect(pendingSignIn.state.status).toBe('pending');
+
+    startSession(queryClient, buildUser());
+
+    expect(cache.getAll()).toHaveLength(1);
+    expect(cache.getAll()[0]).toBe(pendingSignIn);
+  });
+
   it('keeps the sign-in that is still running and removes other pending mutations', () => {
     const queryClient = new QueryClient();
     const cache = queryClient.getMutationCache();

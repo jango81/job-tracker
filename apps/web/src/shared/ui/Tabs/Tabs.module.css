@@ -29,7 +29,7 @@
     box-shadow var(--duration);
 }
 
-.trigger:hover {
+.trigger:hover:not(:disabled) {
   background: var(--border);
 }
 

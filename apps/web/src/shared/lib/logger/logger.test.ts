@@ -18,6 +18,23 @@ describe('logger', () => {
     );
   });
 
+  it('forwards warnings to console.warn, not to console.error', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    logger.warn('auth validation pointer not mapped', {
+      mode: 'sign-in',
+      unmatchedCount: 1,
+    });
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith('auth validation pointer not mapped', {
+      mode: 'sign-in',
+      unmatchedCount: 1,
+    });
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('does not throw when console.error throws', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {
       throw new Error('console is broken');

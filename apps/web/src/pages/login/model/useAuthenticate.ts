@@ -16,7 +16,11 @@ import {
   register,
   type Credentials,
 } from '../api/auth.requests';
-import { logUnexpectedAuthFailure } from './auth-errors';
+import {
+  AccountLoadError,
+  logUnexpectedAuthFailure,
+  logUnmappedAuthPointers,
+} from './auth-errors';
 
 export type AuthMode = 'sign-in' | 'sign-up';
 
@@ -45,7 +49,7 @@ export function useAuthenticate(
       } catch (error: unknown) {
         setAccessToken(null);
         await endServerSessionQuietly();
-        throw error;
+        throw new AccountLoadError(error);
       }
     },
     onSuccess: (user) => {
@@ -53,6 +57,7 @@ export function useAuthenticate(
     },
     onError: (error) => {
       logUnexpectedAuthFailure(error, mode);
+      logUnmappedAuthPointers(error, mode);
     },
   });
 }

@@ -1,4 +1,5 @@
 export interface Logger {
+  warn(message: string, context: Readonly<Record<string, unknown>>): void;
   error(message: string, context: Readonly<Record<string, unknown>>): void;
 }
 
@@ -9,6 +10,13 @@ export interface Logger {
  * break the feature that logs.
  */
 export const logger: Logger = {
+  warn(message, context) {
+    try {
+      console.warn(message, context);
+    } catch {
+      // A broken console must not change the behavior of the caller.
+    }
+  },
   error(message, context) {
     try {
       console.error(message, context);

@@ -9,8 +9,12 @@ import {
   buildUser,
   LOGIN_URL,
   loginSucceeds,
+  logoutSucceeds,
+  ME_URL,
   meReturns,
+  refreshFails,
   REGISTER_URL,
+  unauthenticatedResponse,
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
 import { useMe } from '@/entities/session';
@@ -257,11 +261,60 @@ describe('LoginPage', () => {
       // The field error is an alert too, so the form alert is found among all of them.
       expect(
         screen.getAllByRole('alert').map((node) => node.textContent),
-      ).toContain('Something went wrong. Check your connection and try again.');
+      ).toContain(
+        'Some details could not be accepted. Check the highlighted fields and try again.',
+      );
       expect(screen.getByLabelText('Email')).toHaveAttribute(
         'aria-invalid',
         'true',
       );
+    });
+
+    it('shows the unexpected message, and no field error, for a 400 that names no field of the form', async () => {
+      const user = userEvent.setup();
+      server.use(
+        authFails(LOGIN_URL, 400, 'validation-error', {
+          errors: [{ pointer: '#/company', detail: 'Unknown field.' }],
+        }),
+      );
+      renderLoginPage();
+
+      await submitForm(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'We could not complete the request. Try again in a moment.',
+      );
+      expect(screen.getByLabelText('Email')).not.toHaveAttribute(
+        'aria-invalid',
+        'true',
+      );
+    });
+
+    it('does not blame the password when the account load is refused right after a good sign-in', async () => {
+      const user = userEvent.setup();
+      let refreshRequests = 0;
+      let logoutRequests = 0;
+      server.use(
+        loginSucceeds(TOKEN),
+        http.get(ME_URL, () => unauthenticatedResponse(ME_URL)),
+        refreshFails(() => {
+          refreshRequests += 1;
+        }),
+        logoutSucceeds(() => {
+          logoutRequests += 1;
+        }),
+      );
+      renderLoginPage();
+
+      await submitForm(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'We could not complete the request. Try again in a moment.',
+      );
+      expect(screen.queryByText(SIGN_IN_ERROR)).not.toBeInTheDocument();
+      expect(refreshRequests).toBe(1);
+      expect(logoutRequests).toBe(1);
+      expect(getAccessToken()).toBeNull();
     });
 
     it('shows the unavailable message on 503', async () => {
