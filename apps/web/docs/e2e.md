@@ -35,7 +35,7 @@ Local connection settings come from `apps/api/.env` (created with `cp apps/api/.
 ## Architecture
 
 ```text
-Playwright (2 workers, Chromium)
+Playwright (2 workers, Chromium; the `rate-limit` project runs on 1)
    |  baseURL http://localhost:4173
    v
 vite preview :4173  -- /api proxy (API_PROXY_TARGET) -->  api (node dist/main.js) :3100
@@ -58,7 +58,9 @@ Both servers are started by the `webServer` entries of [`playwright.config.ts`](
 - The ports differ from development (api 3000, web 5173), so the suite can run while `make dev` is up.
 - `vite preview` serves the production build and reuses `server.proxy` from [`vite.config.ts`](../vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
 - Every URL uses `localhost`, never `127.0.0.1`. The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
-- The api env is built by `apiEnv()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts). It sets everything explicitly (`NODE_ENV=test`, which makes the api ignore `.env`, a test-only JWT secret, `LOG_LEVEL=warn`), so runs behave the same on every machine. Connection settings resolve from the process environment, then `apps/api/.env`, then CI fallbacks.
+- The api env is built by `apiEnv()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and sets every value the run depends on: the connection settings, the e2e database and Redis index, a test-only JWT secret and `LOG_LEVEL=warn`. The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
+- The migration step is different. The TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) calls `process.loadEnvFile('.env')` when `apps/api/.env` exists. That call does not override variables that are already set, and `apiEnv()` sets the connection variables, so the values from `apiEnv()` still win. The file only fills in variables that `apiEnv()` leaves unset.
+- Connection settings resolve from the process environment, then `apps/api/.env`, then the CI fallbacks.
 
 ## Database and Redis
 
@@ -67,7 +69,18 @@ Both servers are started by the `webServer` entries of [`playwright.config.ts`](
 | PostgreSQL | `job_tracker_web_e2e` | `job_tracker_e2e` | from `.env` |
 | Redis DB   | `2`                   | `1`               | `0`         |
 
-The web suite does not share the api e2e database or Redis index: the api e2e suite truncates `job_tracker_e2e` and the web fixtures flush their Redis index, so running both on one machine would break each other. The `redis` fixture refuses Redis DB 0, which holds development data.
+The web suite does not share the api e2e database or Redis index: the api e2e suite truncates `job_tracker_e2e` and the web fixtures flush their Redis index, so running both on one machine would break each other.
+
+The `redis` fixture flushes only index 2. It compares `E2E_REDIS_DB` with the literal `2` and throws for any other value, with a message that names database 0 (development data) and database 1 (the api e2e suite). The literal is deliberate: changing the constant alone cannot move the flush to another index.
+
+### Host guard
+
+The suite creates a database, runs migrations and flushes a Redis index, so it must not point at a shared or remote server by accident. `assertLocalInfra()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) refuses to run when the resolved `POSTGRES_HOST` or `REDIS_HOST` is not `localhost`, `127.0.0.1` or `::1`. It runs in two places: in [`create-database.ts`](../e2e/support/create-database.ts) before anything connects, and in the `redis` fixture before the Redis client is created. The error names the host values.
+
+- Outside CI the guard is on. To use a remote server on purpose (a disposable one), set `E2E_ALLOW_REMOTE_INFRA=1`.
+- When `CI` is set, the guard does not run. The CI job reaches its service containers through `localhost` and sets `CI` itself.
+
+A quick check: `POSTGRES_HOST=db.example.invalid node e2e/support/create-database.ts` (from `apps/web`) exits with the refusal and never opens a connection.
 
 ### Creating and migrating the database
 
@@ -85,7 +98,7 @@ Specs import `test` and `expect` only from [`e2e/support/fixtures.ts`](../e2e/su
 
 | Fixture           | Scope      | What it does                                                                                                                                           |
 | ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `redis`           | worker     | ioredis client for Redis DB 2; throws for DB 0                                                                                                         |
+| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2; runs the host guard first                                                         |
 | `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                   |
 | `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                        |
 | `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context |
@@ -102,28 +115,46 @@ Because the fixture flushes Redis before each test, a counter holds only the cal
 W x max-calls-per-test(route) <= limit(route)
 ```
 
-| Route    | Limit | Max calls per test | With `W = 2` |
-| -------- | ----- | ------------------ | ------------ |
-| refresh  | 10    | 3                  | 6            |
-| login    | 5     | 2                  | 4            |
-| register | 5     | 1                  | 2            |
-| logout   | 10    | 1                  | 2            |
+The budget uses the largest number of calls per test that the specs make (measured with one worker on desktop and mobile). The refresh row uses 3, the ceiling that [`multi-page.spec.ts`](../e2e/auth/multi-page.spec.ts) asserts, so a spec that adds a page load still fits.
+
+| Route    | Limit | Max calls per test (measured)  | Budget used | With `W = 2` |
+| -------- | ----- | ------------------------------ | ----------- | ------------ |
+| refresh  | 10    | 2 (session reload, multi-page) | 3           | 6            |
+| login    | 5     | 1 (`desktop`, `mobile`)        | 1           | 2            |
+| register | 5     | 1                              | 1           | 2            |
+| logout   | 10    | 1                              | 1           | 2            |
+
+The `rate-limit` test is the exception: it sends 6 login requests on purpose (5 failed ones through `page.request`, then the form submit, which the api refuses with `429`). It is not covered by the `W` formula; it runs alone, as described below.
 
 Rules that follow:
 
-- `workers: 2` is fixed in the config. Raising it, or writing a test with more calls, means re-checking this table and the comment in `playwright.config.ts`.
-- At most 3 page loads per test. Every load of a protected page calls refresh, so page loads (`goto`, `reload`, new pages in the same context) count against the refresh budget. [`multi-page.spec.ts`](../e2e/auth/multi-page.spec.ts) asserts `<= 3` refresh calls.
-- [`rate-limit.spec.ts`](../e2e/auth/rate-limit.spec.ts) deliberately exhausts the login limit (5 failed logins through `page.request`, then the form shows the `429` alert). It runs in its own `rate-limit` project, which the `desktop` and `mobile` projects ignore; `dependencies: ['desktop', 'mobile']` makes it run last, so it has the window to itself.
+- `workers: 2` is set at the top level of the config. Raising it, or writing a test with more calls, means re-checking this table and the comment in `playwright.config.ts`.
+- The `rate-limit` project has `workers: 1`. With `--repeat-each`, two copies of its test on two workers would share one login counter, and the second copy would hit the limit early. This was reproduced before the fix: 2 of 3 runs failed with `Expected 401, Received 429`.
+- Every load of a protected page calls refresh, so page loads (`goto`, `reload`, new pages in the same context) count against the refresh budget. Keep each test at 3 page loads or fewer.
+- [`rate-limit.spec.ts`](../e2e/auth/rate-limit.spec.ts) deliberately exhausts the login limit (5 failed logins through `page.request`, then the form shows the `429` alert). It runs in its own `rate-limit` project, which the `desktop` and `mobile` projects ignore. `dependencies: ['desktop', 'mobile']` makes it run after them, so the counters are not shared with their tests.
 
 ## Projects
 
-| Project      | Device                             | Specs                        |
-| ------------ | ---------------------------------- | ---------------------------- |
-| `desktop`    | Desktop Chrome, 1440x960           | all but `rate-limit.spec.ts` |
-| `mobile`     | Pixel 7 (Chromium, touch), 390x844 | all but `rate-limit.spec.ts` |
-| `rate-limit` | Desktop Chrome, 1440x960           | `rate-limit.spec.ts` only    |
+| Project      | Device                             | Workers | Specs                        |
+| ------------ | ---------------------------------- | ------- | ---------------------------- |
+| `desktop`    | Desktop Chrome, 1440x960           | 2       | all but `rate-limit.spec.ts` |
+| `mobile`     | Pixel 7 (Chromium, touch), 390x844 | 2       | all but `rate-limit.spec.ts` |
+| `rate-limit` | Desktop Chrome, 1440x960           | 1       | `rate-limit.spec.ts` only    |
 
 Firefox and WebKit are not part of the suite.
+
+### Checking for flakiness
+
+Run these from `apps/web`, once after a change that touches the auth flow or the fixtures:
+
+```sh
+pnpm exec playwright test --project=desktop --project=mobile --repeat-each=3
+pnpm exec playwright test --project=rate-limit --no-deps --repeat-each=3
+```
+
+Why two commands: `--repeat-each` is not applied to dependency projects. `desktop` and `mobile` are dependencies of `rate-limit`, so a plain `pnpm exec playwright test --repeat-each=3` repeats only the rate-limit tests (17 tests in total, not 45). The first command repeats the `desktop` and `mobile` tests. The second repeats the rate-limit test on its own; `--no-deps` stops Playwright from running `desktop` and `mobile` first.
+
+A failing `desktop` or `mobile` test stops `rate-limit` from running. Playwright then reports the rate-limit test as "did not run" in the summary, not as skipped and not as passed, and the run exits non-zero. Read the summary line; a green run has no "did not run" count.
 
 ## Selectors and waiting
 
