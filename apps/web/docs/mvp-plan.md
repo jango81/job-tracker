@@ -169,13 +169,19 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.6 Cross-tab refresh lock
 
-- [ ] Serialize `POST /auth/refresh` across tabs with the Web Locks API (`navigator.locks.request`), with a no-lock fallback. Today two tabs refreshing at the same moment race on the rotated cookie and the losing tab is signed out.
-- [ ] Tests: the refresh runs inside the lock; without `navigator.locks` it still refreshes.
+- [x] Serialize `POST /auth/refresh` across tabs with the Web Locks API (`navigator.locks.request`), with a no-lock fallback. Before this, two tabs refreshing at the same moment raced on the rotated cookie and the losing tab was signed out.
+- [x] Tests: the refresh runs inside the lock; without `navigator.locks` it still refreshes.
+- [x] `POST /auth/logout` runs inside the same lock, so no other tab rotates the cookie during a logout. An aborted lock wait sends nothing; any other refusal of the lock falls back to no lock with a warning.
 
 ### 13.7 Request timeouts
 
 - [ ] The axios instance has no timeout, so a hanging request keeps a form busy forever (e.g. the best-effort `POST /auth/logout` after a failed account load keeps the sign-in button and tabs locked). Add a default request timeout and a shorter one for the best-effort logout; a timeout surfaces as the generic connection error.
 - [ ] Tests: a request that never answers fails with the connection error after the timeout (fake timers).
+
+### 13.8 Session changes across tabs
+
+- [ ] The session epoch is per tab: after tab A signs out and signs in as another user, tab B's next refresh stores the new user's token while B still shows the first user's data. Publish sign-in and sign-out (with the user id) to other tabs over a `BroadcastChannel` and end the session in a tab whose user no longer matches. Without `BroadcastChannel`, compare the `/auth/me` id after a refresh instead.
+- [ ] Tests: a sign-out or a sign-in as another user in one tab ends the session in another tab; a refresh is never stored for a different user.
 
 ## 14. E2E tests with Playwright
 
