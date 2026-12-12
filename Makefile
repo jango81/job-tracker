@@ -5,6 +5,7 @@
 
 COMPOSE := docker compose --env-file apps/api/.env
 API     := pnpm --filter @job-tracker/api
+WEB     := pnpm --filter @job-tracker/web
 ENV_FILE := apps/api/.env
 # Named volume of the postgres service ("name: job-tracker" in docker-compose.yml).
 POSTGRES_VOLUME := job-tracker_postgres-data
@@ -19,7 +20,7 @@ endif
 endif
 
 .PHONY: help up down logs infra dev build lint typecheck format test test-e2e \
-        migrate migration-generate migrate-revert db-reset
+        e2e e2e-ui migrate migration-generate migrate-revert db-reset
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -62,6 +63,14 @@ test: ## Run the api and web unit tests
 
 test-e2e: infra ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
+
+# Turbo builds the api and the web app first (see "@job-tracker/web#test:e2e" in turbo.json).
+e2e: infra ## Start postgres and redis, build, then run the web e2e tests (Playwright)
+	pnpm exec turbo run test:e2e --filter=@job-tracker/web
+
+e2e-ui: infra ## Start postgres and redis, build, then open the web e2e tests in the Playwright UI
+	pnpm exec turbo run build --filter=@job-tracker/web --filter=@job-tracker/api
+	$(WEB) test:e2e:ui
 
 migrate: infra ## Apply pending migrations
 	$(API) migration:run

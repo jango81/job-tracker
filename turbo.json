@@ -15,6 +15,33 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "POSTGRES_HOST",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+        "REDIS_HOST",
+        "REDIS_PORT",
+        "REDIS_PASSWORD"
+      ]
+    },
+    "@job-tracker/web#test:e2e": {
+      "dependsOn": ["build", "@job-tracker/api#build"],
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "POSTGRES_HOST",
+        "POSTGRES_PORT",
+        "POSTGRES_USER",
+        "POSTGRES_PASSWORD",
+        "REDIS_HOST",
+        "REDIS_PORT",
+        "REDIS_PASSWORD"
+      ]
+    },
     "dev": {
       "cache": false,
       "persistent": true
