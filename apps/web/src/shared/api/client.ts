@@ -32,6 +32,9 @@ const authRefresh = createAuthRefresh(api);
 /** Refreshes the access token once for all callers; see `auth-refresh.ts`. */
 export const refreshAccessToken = authRefresh.refreshAccessToken;
 
+/** Resolves when the refresh running now has settled. Logout waits on it; see `auth-refresh.ts`. */
+export const whenRefreshSettled = authRefresh.whenRefreshSettled;
+
 // Response interceptors are registered in this order, and axios runs them in
 // registration order:
 // 1. Token refresh and one retry on 401 (task 13.3). It must run BEFORE the problem

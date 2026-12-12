@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getAccessToken, setAccessToken } from './token-store';
+import {
+  endTokenSession,
+  getAccessToken,
+  getSessionEpoch,
+  setAccessToken,
+} from './token-store';
 
 afterEach(() => {
   setAccessToken(null);
@@ -30,5 +35,21 @@ describe('token store', () => {
     setAccessToken(null);
 
     expect(getAccessToken()).toBeNull();
+  });
+
+  it('clears the token when the token session ends', () => {
+    setAccessToken('access-token-1');
+
+    endTokenSession();
+
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('starts a new token session when the old one ends', () => {
+    const before = getSessionEpoch();
+
+    endTokenSession();
+
+    expect(getSessionEpoch()).not.toBe(before);
   });
 });

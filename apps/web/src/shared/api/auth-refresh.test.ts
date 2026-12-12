@@ -19,11 +19,12 @@ import {
   unauthenticatedResponse,
   unavailableResponse,
 } from '../../../test/msw/handlers/auth';
-import { api, refreshAccessToken } from './client';
+import { api, refreshAccessToken, whenRefreshSettled } from './client';
 import { createAuthRefresh } from './auth-refresh';
 import { ProblemDetailsError } from './problem-details';
+import { SessionEndedError } from './session-ended-error';
 import { onSessionExpired } from './session-events';
-import { getAccessToken, setAccessToken } from './token-store';
+import { endTokenSession, getAccessToken, setAccessToken } from './token-store';
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
@@ -629,5 +630,169 @@ describe('refreshAccessToken', () => {
     expect(token).toBe('token-2');
     expect(getAccessToken()).toBe('token-2');
     expect(refreshCalls).toBe(2);
+  });
+});
+
+describe('refresh while the token session ends', () => {
+  it('does not store the token of a refresh that succeeds after the session ended', async () => {
+    const release = deferred();
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        await release.promise;
+        return HttpResponse.json({
+          accessToken: 'late-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+
+    const pending = rejectionOf(refreshAccessToken());
+    endTokenSession();
+    release.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('keeps a token set for a new session when the refresh of the old one is refused', async () => {
+    const release = deferred();
+    const refreshStarted = deferred();
+    const sessionExpired = listenForSessionExpiry();
+    server.use(
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
+      http.post(REFRESH_URL, async () => {
+        refreshStarted.resolve();
+        await release.promise;
+        return unauthenticatedResponse(REFRESH_URL);
+      }),
+    );
+
+    const pending = rejectionOf(api.get(PING_PATH));
+    await refreshStarted.promise;
+    endTokenSession();
+    setAccessToken('next-user-token');
+    release.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBe('next-user-token');
+    expect(sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('fails a 401 retry that waited on a refresh from an ended session, without retrying it', async () => {
+    setAccessToken('old-token');
+    const release = deferred();
+    const refreshStarted = deferred();
+    let pingRequests = 0;
+    server.use(
+      http.get(PING_URL, () => {
+        pingRequests += 1;
+        return unauthenticatedResponse(PING_URL);
+      }),
+      http.post(REFRESH_URL, async () => {
+        refreshStarted.resolve();
+        await release.promise;
+        return HttpResponse.json({
+          accessToken: 'late-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+
+    const pending = rejectionOf(api.get(PING_PATH));
+    await refreshStarted.promise;
+    endTokenSession();
+    release.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(pingRequests).toBe(1);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('starts no cooldown from a transient failure of an ended session', async () => {
+    const release = deferred();
+    let refreshCalls = 0;
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        refreshCalls += 1;
+        if (refreshCalls === 1) {
+          await release.promise;
+          return unavailableResponse(REFRESH_URL);
+        }
+        return HttpResponse.json({
+          accessToken: 'fresh-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+
+    const pending = rejectionOf(refreshAccessToken());
+    endTokenSession();
+    release.resolve();
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('fresh-token');
+    expect(refreshCalls).toBe(2);
+  });
+
+  it('does not share a refresh that started before the session ended with a newer session', async () => {
+    const release = deferred();
+    let refreshCalls = 0;
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        refreshCalls += 1;
+        const call = refreshCalls;
+        if (call === 1) {
+          await release.promise;
+        }
+        return HttpResponse.json({
+          accessToken: `token-${call}`,
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+
+    const oldSession = rejectionOf(refreshAccessToken());
+    endTokenSession();
+    const newSession = await refreshAccessToken();
+    release.resolve();
+
+    expect(newSession).toBe('token-2');
+    expect(await oldSession).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBe('token-2');
+    expect(refreshCalls).toBe(2);
+  });
+});
+
+describe('whenRefreshSettled', () => {
+  it('resolves once the refresh in flight has failed', async () => {
+    const release = deferred();
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        await release.promise;
+        return unavailableResponse(REFRESH_URL);
+      }),
+    );
+    const failed = rejectionOf(refreshAccessToken());
+    let settled = false;
+    const waiting = whenRefreshSettled().then(() => {
+      settled = true;
+    });
+
+    expect(settled).toBe(false);
+    release.resolve();
+    await waiting;
+
+    expect(settled).toBe(true);
+    expect(statusOf(await failed)).toBe(503);
+  });
+
+  it('resolves at once when no refresh is in flight', async () => {
+    await expect(whenRefreshSettled()).resolves.toBeUndefined();
   });
 });

@@ -8,8 +8,9 @@ import { z } from 'zod';
 import { isApiRequest } from './api-base';
 import { parseResponse } from './parse-response';
 import { ProblemDetailsError } from './problem-details';
+import { SessionEndedError } from './session-ended-error';
 import { notifySessionExpired } from './session-events';
-import { getAccessToken, setAccessToken } from './token-store';
+import { getAccessToken, getSessionEpoch, setAccessToken } from './token-store';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -67,10 +68,15 @@ export function createAuthRefresh(
 ): {
   refreshAccessToken: () => Promise<string>;
   handleUnauthorized: (error: unknown) => Promise<AxiosResponse>;
+  whenRefreshSettled: () => Promise<void>;
 } {
-  // Shared by every caller that needs a new token while one refresh is running: the refresh
-  // token rotates, so a second refresh with the old cookie would fail and end the session.
-  let inFlight: Promise<string> | null = null;
+  // Shared by every caller of the same token session that needs a new token while one refresh is
+  // running: the refresh token rotates, so a second refresh with the old cookie would fail and end
+  // the session. A refresh from an ended session is never shared with a newer one.
+  let inFlight: { epoch: number; promise: Promise<string> } | null = null;
+  // Every refresh that has not settled yet, including one whose session already ended: its request
+  // may still rotate the refresh cookie, so logout waits for all of them.
+  const pendingRefreshes = new Set<Promise<string>>();
   // Set after a transient refresh failure (network, 429, 503, a contract break). While it is
   // active no refresh request is sent, so a burst of 401s cannot hammer a failing server.
   let cooldown: Cooldown | null = null;
@@ -83,26 +89,52 @@ export function createAuthRefresh(
     if (cooldown !== null && now() < cooldown.until) {
       throw cooldown.error;
     }
-    inFlight ??= requestNewAccessToken().finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    if (inFlight !== null && inFlight.epoch === getSessionEpoch()) {
+      return inFlight.promise;
+    }
+    const epoch = getSessionEpoch();
+    const promise = requestNewAccessToken(epoch);
+    const current = { epoch, promise };
+    inFlight = current;
+    pendingRefreshes.add(promise);
+    const settle = (): void => {
+      pendingRefreshes.delete(promise);
+      if (inFlight === current) {
+        inFlight = null;
+      }
+    };
+    promise.then(settle, settle);
+    return promise;
   }
 
-  async function requestNewAccessToken(): Promise<string> {
+  /**
+   * Resolves once every refresh that is running now has settled, whether it succeeded or failed.
+   * Never rejects. Resolves at once when none is running.
+   */
+  async function whenRefreshSettled(): Promise<void> {
+    await Promise.allSettled([...pendingRefreshes]);
+  }
+
+  /**
+   * `epoch` is the token session the request was made for. If the session ended before the answer
+   * arrived, the answer is discarded: it must not store a token, end a session that is already
+   * over, or start a cooldown.
+   */
+  async function requestNewAccessToken(epoch: number): Promise<string> {
+    let newToken: string;
     try {
       // No AbortSignal: the refresh is shared by several callers, so one caller's cancel must not
       // abort it for the others.
       const response = await client.post(REFRESH_PATH);
-      const { accessToken } = parseResponse(
+      newToken = parseResponse(
         accessTokenResponseSchema,
         response.data,
         'POST /auth/refresh',
-      );
-      setAccessToken(accessToken);
-      cooldown = null;
-      return accessToken;
+      ).accessToken;
     } catch (error: unknown) {
+      if (sessionEndedSince(epoch)) {
+        throw new SessionEndedError();
+      }
       if (isRefusedRefresh(error)) {
         // The session is over: no cooldown, the next call gets the server's answer.
         setAccessToken(null);
@@ -115,6 +147,12 @@ export function createAuthRefresh(
       }
       throw error;
     }
+    if (sessionEndedSince(epoch)) {
+      throw new SessionEndedError();
+    }
+    setAccessToken(newToken);
+    cooldown = null;
+    return newToken;
   }
 
   async function handleUnauthorized(error: unknown): Promise<AxiosResponse> {
@@ -156,7 +194,12 @@ export function createAuthRefresh(
     return client(config);
   }
 
-  return { refreshAccessToken, handleUnauthorized };
+  return { refreshAccessToken, handleUnauthorized, whenRefreshSettled };
+}
+
+/** True once the token session that a refresh was started for has ended. */
+function sessionEndedSince(epoch: number): boolean {
+  return getSessionEpoch() !== epoch;
 }
 
 /**

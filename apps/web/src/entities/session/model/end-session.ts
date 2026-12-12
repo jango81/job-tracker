@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { setAccessToken } from '@/shared/api';
+import { endTokenSession } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import { clearOtherUserData } from './session-cache';
 
@@ -11,7 +11,7 @@ import { clearOtherUserData } from './session-cache';
  * anonymous in place without a re-render trigger.
  */
 export function endSession(queryClient: QueryClient): void {
-  setAccessToken(null);
+  endTokenSession();
   // An `/auth/me` still in flight must not land on the kept query after the null below.
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
   queryClient.setQueryData(sessionKeys.me(), null);

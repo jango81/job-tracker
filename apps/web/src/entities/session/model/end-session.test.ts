@@ -4,8 +4,17 @@ import { http, HttpResponse } from 'msw';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { server } from '../../../../test/msw/server';
-import { ME_URL, buildUser } from '../../../../test/msw/handlers/auth';
-import { getAccessToken, setAccessToken } from '@/shared/api';
+import {
+  ME_URL,
+  REFRESH_URL,
+  buildUser,
+} from '../../../../test/msw/handlers/auth';
+import {
+  SessionEndedError,
+  getAccessToken,
+  refreshAccessToken,
+  setAccessToken,
+} from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
 import { endSession } from './end-session';
@@ -118,6 +127,31 @@ describe('endSession', () => {
 
     expect(queryClient.getQueryData(sessionKeys.me())).toBeNull();
     expect(result.current.status).toBe('anonymous');
+  });
+
+  it('does not restore the token when a refresh in flight answers after the session ended', async () => {
+    setAccessToken('token-in-memory');
+    const requestStarted = deferredSignal();
+    const releaseResponse = deferredSignal();
+    server.use(
+      http.post(REFRESH_URL, async () => {
+        requestStarted.resolve();
+        await releaseResponse.promise;
+        return HttpResponse.json({
+          accessToken: 'restored-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+    );
+    const pending = refreshAccessToken().catch((error: unknown) => error);
+    await requestStarted.promise;
+
+    endSession(new QueryClient());
+    releaseResponse.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBeNull();
   });
 });
 
