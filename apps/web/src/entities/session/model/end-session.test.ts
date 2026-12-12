@@ -19,6 +19,11 @@ import { sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
 import { endSession } from './end-session';
 import { buildAccessToken } from '../../../../test/access-token';
+import {
+  FakeBroadcastChannel,
+  flushChannelMessages,
+} from '../../../../test/fake-broadcast-channel';
+import { SESSION_CHANNEL_NAME } from './session-broadcast';
 
 const RESTORED_TOKEN = buildAccessToken('restored-token');
 
@@ -195,5 +200,55 @@ describe('the signed-out flag', () => {
     endSession(queryClient, { reason: 'ended-elsewhere' });
 
     expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
+  });
+});
+
+describe('announcing the end to other tabs', () => {
+  /** Another tab listening on the session channel. */
+  function otherTab(): unknown[] {
+    const channel = new FakeBroadcastChannel(SESSION_CHANNEL_NAME);
+    const received: unknown[] = [];
+    channel.onmessage = (event) => {
+      received.push(event.data);
+    };
+    return received;
+  }
+
+  function signedInClient(): QueryClient {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(sessionKeys.me(), buildUser());
+    return queryClient;
+  }
+
+  it('tells other tabs which user signed out', async () => {
+    const received = otherTab();
+
+    endSession(signedInClient(), { reason: 'signed-out' });
+    await flushChannelMessages();
+
+    expect(received).toEqual([
+      { v: 1, type: 'signed-out', userId: buildUser().id },
+    ]);
+  });
+
+  it.each(['expired', 'ended-elsewhere'] as const)(
+    'announces nothing when the session %s',
+    async (reason) => {
+      const received = otherTab();
+
+      endSession(signedInClient(), { reason });
+      await flushChannelMessages();
+
+      expect(received).toEqual([]);
+    },
+  );
+
+  it('announces nothing for a sign-out when no user was loaded', async () => {
+    const received = otherTab();
+
+    endSession(new QueryClient(), { reason: 'signed-out' });
+    await flushChannelMessages();
+
+    expect(received).toEqual([]);
   });
 });

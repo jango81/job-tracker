@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { installMatchMedia } from './match-media';
+import { FakeBroadcastChannel } from './fake-broadcast-channel';
 import { server } from './msw/server';
+
+// The app root listens for session changes of other tabs. Every test gets the in-memory channel,
+// so no test opens a real channel that could reach another test file in the same worker.
+globalThis.BroadcastChannel =
+  FakeBroadcastChannel as unknown as typeof BroadcastChannel;
 
 // The app's axios client uses the fetch adapter. A browser resolves a relative URL such as
 // `/api/v1/auth/me` against the page; Node's `Request` (which jsdom does not replace) rejects it.
@@ -40,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   server.resetHandlers();
+  FakeBroadcastChannel.reset();
 });
 
 afterAll(() => {

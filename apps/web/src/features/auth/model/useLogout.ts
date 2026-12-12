@@ -7,6 +7,7 @@ import { endSession } from '@/entities/session';
 import {
   beginLogout,
   endLogout,
+  SessionEndedError,
   toErrorLogContext,
   whenRefreshSettled,
   withRefreshLock,
@@ -44,6 +45,11 @@ export function useLogout(): UseMutationResult<void, Error, void> {
     },
     onError: (error) => {
       endLogout();
+      // The session already ended while the logout ran (another tab signed out or signed in as
+      // someone else): the user is signed out, so there is no failure to report.
+      if (error instanceof SessionEndedError) {
+        return;
+      }
       logger.error('sign-out failed', toErrorLogContext(error));
       toast.show({ title: signOutFailureMessage(error), tone: 'error' });
     },

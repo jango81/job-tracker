@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { sessionKeys } from '../api/session.keys';
 import type { User } from '../api/session.schema';
+import { publishSessionChange } from './session-broadcast';
 import { clearOtherUserData } from './session-cache';
 
 /**
@@ -13,4 +14,7 @@ export function startSession(queryClient: QueryClient, user: User): void {
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
   queryClient.setQueryData(sessionKeys.me(), user);
   clearOtherUserData(queryClient, { keepRunningSignIn: true });
+  // The refresh cookie now belongs to this user in every tab: a tab signed in as someone else
+  // ends its session.
+  publishSessionChange({ type: 'signed-in', userId: user.id });
 }

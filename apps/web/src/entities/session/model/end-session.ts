@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { endTokenSession } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
+import type { User } from '../api/session.schema';
+import { publishSessionChange } from './session-broadcast';
 import { clearOtherUserData } from './session-cache';
 
 /**
@@ -25,11 +27,16 @@ export interface EndSessionOptions {
  *
  * The session query itself is kept, not removed: a mounted `useMe` observes it, so it turns
  * anonymous in place without a re-render trigger.
+ *
+ * Only a sign-out in this tab is announced to the other tabs. An expiry is not: a refused refresh
+ * can be local to this tab. A session that ended because of another tab is not announced again.
  */
 export function endSession(
   queryClient: QueryClient,
   { reason = 'expired' }: EndSessionOptions = {},
 ): void {
+  // Read before the cache is cleared: the other tabs need to know whose session ended.
+  const user = queryClient.getQueryData<User | null>(sessionKeys.me());
   endTokenSession();
   // An `/auth/me` still in flight must not land on the kept query after the null below.
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
@@ -42,4 +49,7 @@ export function endSession(
     queryClient.setQueryData(sessionKeys.signedOut(), true);
   }
   queryClient.setQueryData(sessionKeys.me(), null);
+  if (reason === 'signed-out' && user) {
+    publishSessionChange({ type: 'signed-out', userId: user.id });
+  }
 }

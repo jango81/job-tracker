@@ -13,6 +13,11 @@ import { authenticateMutationKey, sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
 import { endSession } from './end-session';
 import { startSession } from './start-session';
+import {
+  FakeBroadcastChannel,
+  flushChannelMessages,
+} from '../../../../test/fake-broadcast-channel';
+import { SESSION_CHANNEL_NAME } from './session-broadcast';
 
 function renderSession(queryClient: QueryClient) {
   function wrapper({ children }: { children: ReactNode }) {
@@ -153,5 +158,21 @@ describe('startSession and the signed-out flag', () => {
     startSession(queryClient, buildUser());
 
     expect(queryClient.getQueryData(sessionKeys.signedOut())).toBeUndefined();
+  });
+});
+
+describe('announcing the sign-in to other tabs', () => {
+  it('tells other tabs which user signed in', async () => {
+    const channel = new FakeBroadcastChannel(SESSION_CHANNEL_NAME);
+    const received: unknown[] = [];
+    channel.onmessage = (event) => {
+      received.push(event.data);
+    };
+    const user = buildUser();
+
+    startSession(new QueryClient(), user);
+    await flushChannelMessages();
+
+    expect(received).toEqual([{ v: 1, type: 'signed-in', userId: user.id }]);
   });
 });

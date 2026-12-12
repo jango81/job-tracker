@@ -24,6 +24,10 @@ import {
   uninstallLockManager,
 } from '../../../../test/fake-lock-manager';
 import {
+  FakeBroadcastChannel,
+  flushChannelMessages,
+} from '../../../../test/fake-broadcast-channel';
+import {
   api,
   getAccessToken,
   refreshAccessToken,
@@ -288,6 +292,47 @@ describe('useLogout', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });
+  });
+
+  it('reports no failure when another tab ends the session while the logout runs', async () => {
+    const user = userEvent.setup();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logoutStarted = deferred();
+    const releaseLogout = deferred();
+    server.use(
+      refreshSucceeds(TOKEN),
+      meReturns(USER),
+      logoutSucceeds(async () => {
+        logoutStarted.resolve();
+        await releaseLogout.promise;
+      }),
+    );
+    const { router } = await renderSignedIn();
+    const otherTab = new FakeBroadcastChannel('job-tracker:session');
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await logoutStarted.promise;
+    otherTab.postMessage({
+      v: 1,
+      type: 'signed-in',
+      userId: '2d8e5b7a-9c41-4f3e-8a26-7b1d0c9e4f52',
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    releaseLogout.resolve();
+    await act(flushChannelMessages);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Welcome back' }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Could not sign out/)).not.toBeInTheDocument();
+    expect(errors).not.toHaveBeenCalledWith(
+      'sign-out failed',
+      expect.anything(),
+    );
   });
 
   describe('when the sign-out request fails', () => {
