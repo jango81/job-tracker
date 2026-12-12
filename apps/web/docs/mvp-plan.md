@@ -175,8 +175,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.7 Request timeouts
 
-- [ ] The axios instance has no timeout, so a hanging request keeps a form busy forever (e.g. the best-effort `POST /auth/logout` after a failed account load keeps the sign-in button and tabs locked). Add a default request timeout and a shorter one for the best-effort logout; a timeout surfaces as the generic connection error.
-- [ ] Tests: a request that never answers fails with the connection error after the timeout (fake timers).
+- [x] The axios instance had no timeout, so a hanging request kept a form busy forever (e.g. the best-effort `POST /auth/logout` after a failed account load kept the sign-in button and tabs locked). Add a default request timeout (15 s) and a shorter one (3 s) for the best-effort logout; a timeout surfaces as the generic connection error. The client uses axios's `fetch` adapter, whose timeout runs on its own timer, so tests can drive it with fake timers.
+- [x] Tests: a request that never answers fails with the connection error after the timeout (fake timers).
 
 ### 13.8 Session changes across tabs
 
@@ -209,7 +209,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.5 Auth specs
 
-- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload; logout returns to `/login`, and protected routes redirect there.
+- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there.
 
 ### 14.6 Commands
 
