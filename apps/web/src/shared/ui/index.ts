@@ -1,6 +1,8 @@
 export { Button } from './Button';
 export type { ButtonProps, ButtonVariant } from './Button';
 export { FormField } from './FormField';
+export { FullPageMessage } from './FullPageMessage/FullPageMessage';
+export type { FullPageMessageProps } from './FullPageMessage/FullPageMessage';
 export type { FormFieldControlProps, FormFieldProps } from './FormField';
 export { StatusBadge } from './StatusBadge';
 export type { StatusBadgeProps, StatusBadgeTone } from './StatusBadge';

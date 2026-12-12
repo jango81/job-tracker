@@ -56,7 +56,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 11.2 Dependencies
 
-- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
+- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `react-hook-form` and `@hookform/resolvers` (task 13.4, the first form), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16).
 
 ### 11.3 Dev proxy
 
@@ -132,38 +132,56 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.1 Axios instance and transport
 
-- [ ] Dependency: `axios`.
-- [ ] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory.
-- [ ] A response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (the `errors` array carries validation details; the schema is in 13.2).
-- [ ] Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
-- [ ] Tests: the bearer header is added from memory, a problem response becomes a `ProblemDetails` error, a cancelled signal aborts the request.
+- [x] Dependency: `axios`.
+- [x] One axios instance in `@/shared/api` with `baseURL: '/api/v1'`. A request interceptor adds `Authorization: Bearer` from memory.
+- [x] A response interceptor turns `application/problem+json` errors into a typed `ProblemDetails` error (the `errors` array carries validation details; the schema is in 13.2).
+- [x] Query functions pass TanStack Query's `signal` to axios, so cancelled queries abort their requests.
+- [x] Tests: the bearer header is added from memory, a problem response becomes a `ProblemDetails` error, a cancelled signal aborts the request.
 
 ### 13.2 Response contracts with zod
 
-- [ ] Dependency: `zod` (v4).
-- [ ] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client.
-- [ ] `ProblemDetails` error bodies are parsed with their own zod schema in the same way.
-- [ ] A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error.
-- [ ] Tests: a valid response is parsed, unknown keys are stripped, a mismatch raises a contract error and the log has no response body.
+- [x] Dependency: `zod` (v4).
+- [x] Every response is parsed with a zod schema before it reaches the cache; TypeScript types are inferred with `z.infer`, not written by hand. Schemas live in the `api` segment of the owning entity (`ProblemDetails` in `@/shared/api`) and strip unknown keys, so an additive API change does not break the client.
+- [x] `ProblemDetails` error bodies are parsed with their own zod schema in the same way.
+- [x] A response that does not match is a contract error: it is logged with the endpoint and the zod issues (no response data) and shown as a generic error (`ContractError` from `@/shared/api`; the generic message itself is shown by the root `errorElement` in 13.5).
+- [x] Tests: a valid response is parsed, unknown keys are stripped, a mismatch raises a contract error and the log has no response body.
 
 ### 13.3 Token refresh and session bootstrap
 
-- [ ] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; requests to `/auth/*` are never retried. A failed refresh clears the session and sends the user to `/login`.
-- [ ] Session bootstrap on page load in `entities/session` (`useMe`): `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
-- [ ] Tests: refresh and retry, single flight for parallel requests, no retry on `/auth/*`, a failed refresh clears the session and redirects to `/login`.
+- [x] On a `401` the response interceptor calls `POST /auth/refresh` once (single flight: parallel requests wait for the same refresh) and retries the original request once; the credential endpoints (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`) are never retried. A refused refresh clears the session and sends the user to `/login`; a transient refresh failure (network, `429`, `5xx`) keeps the session and starts a short cooldown, so the refresh rate limit is not exhausted. The bearer is sent only to the API base.
+- [x] Session bootstrap on page load in `entities/session` (`useMe`): `POST /auth/refresh`, then `GET /auth/me`; a loading state until it settles.
+- [x] Tests: refresh and retry, single flight for parallel requests, no retry on the credential endpoints, a failed refresh clears the session and redirects to `/login`.
 
 ### 13.4 Sign in and sign up page
 
-- [ ] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
-- [ ] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
-- [ ] Tests: the auth page states (tabs, validation hint, each error case).
+- [x] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
+- [x] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
+- [x] After sign-in: store the token and write the `['me']` cache through a `startSession(queryClient, user)` in `entities/session` (the query key stays private to the slice), then return to `location.state.from` only when it is a same-app path; otherwise go to the board. Validate the state shape at runtime, use only its `pathname`, `search` and `hash` with `navigate()`, accept a path that starts with a single `/` (not `//` or `/\`), and never return to `/login`.
+- [x] Tests: the auth page states (tabs, validation hint, each error case).
 
 ### 13.5 Logout, route guard and fallback routes
 
-- [ ] Logout from the sidebar user block (`POST /auth/logout`, clear the query cache).
-- [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login`.
-- [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
-- [ ] Tests: the route guard redirects to `/login`, an unknown path shows the not-found page, logout clears the session and the query cache.
+- [x] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). The `login`, `register` and `logout` requests now live in `pages/login/api` (one consumer in 13.4); move them down into `features/auth/api` instead of copying them, so the page and the sidebar share one copy. A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
+- [x] The `errorElement` and any error reporting never serialize an `AxiosError` or its `config` (it carries the bearer): log only status, method and route.
+- [x] Route guard: every route except `/login` requires a session; without one the user is sent to `/login` with the current location in `state.from`. A signed-in user who opens `/login` is sent to the same validated return target as after sign-in (`getReturnTarget`, else the board), without touching the session or the refresh cookie.
+- [x] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
+- [x] Tests: the route guard redirects to `/login`, a signed-in user on `/login` is redirected away with no auth request, an unknown path shows the not-found page, logout clears the session and the query cache.
+
+### 13.6 Cross-tab refresh lock
+
+- [x] Serialize `POST /auth/refresh` across tabs with the Web Locks API (`navigator.locks.request`), with a no-lock fallback. Before this, two tabs refreshing at the same moment raced on the rotated cookie and the losing tab was signed out.
+- [x] Tests: the refresh runs inside the lock; without `navigator.locks` it still refreshes.
+- [x] `POST /auth/logout` runs inside the same lock, so no other tab rotates the cookie during a logout. An aborted lock wait sends nothing; any other refusal of the lock falls back to no lock with a warning.
+
+### 13.7 Request timeouts
+
+- [x] The axios instance had no timeout, so a hanging request kept a form busy forever (e.g. the best-effort `POST /auth/logout` after a failed account load kept the sign-in button and tabs locked). Add a default request timeout (15 s) and a shorter one (3 s) for the best-effort logout; a timeout surfaces as the generic connection error. The client uses axios's `fetch` adapter, whose timeout runs on its own timer, so tests can drive it with fake timers.
+- [x] Tests: a request that never answers fails with the connection error after the timeout (fake timers).
+
+### 13.8 Session changes across tabs
+
+- [x] The session epoch is per tab: after tab A signed out and signed in as another user, tab B's next refresh stored the new user's token while B still showed the first user's data. Publish sign-in and sign-out (with the user id) to other tabs over a `BroadcastChannel` and end the session in a tab whose user no longer matches. On every refresh (with or without `BroadcastChannel`), compare the `sub` of the new access token with the user of the tab's token session and refuse a token of another user; this replaces the `/auth/me` round trip first planned.
+- [x] Tests: a sign-out or a sign-in as another user in one tab ends the session in another tab; a refresh is never stored for a different user.
 
 ## 14. E2E tests with Playwright
 
@@ -191,7 +209,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.5 Auth specs
 
-- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload; logout returns to `/login`, and protected routes redirect there.
+- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there; a sign-out in one page of a browser context sends the other page to `/login` (13.8).
 
 ### 14.6 Commands
 
@@ -207,7 +225,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.1 App shell
 
-- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile.
+- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
 
 ### 15.2 Board data and header
 
@@ -287,7 +305,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.1 Dependencies and shared form
 
-- [ ] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4).
+- [x] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4). Added in task 13.4.
 - [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
 
 ### 17.2 Fields and stage

@@ -297,6 +297,15 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 - [ ] Optional: scan the built Docker image for vulnerabilities (Trivy or Grype) in CI.
 
+## 11. Logout by session
+
+**Branch:** `fix/api-logout-by-session`. Found in the frontend security review of task 13.5. Workflow 1 (`backend-developer`, then `code-reviewer` + `security-reviewer`).
+
+### 11.1 Logout survives a rotated refresh token
+
+- [ ] `AuthService.logout` deletes the session by the current refresh-token hash, and `refresh()` rotates that hash on the same row. A refresh that the server handles just before the logout makes the logout delete nothing, and the browser can keep the rotated cookie. The web client already blocks new refreshes during a logout (logout gate), but the server should end the session regardless: put the session id in the refresh token (`<sessionId>.<secret>`) and delete by id after a constant-time hash check, or keep the previous hash and match either one in `logout`.
+- [ ] Tests: logout with a token that was rotated a moment before still deletes the session; a later refresh with either cookie is refused.
+
 ## Out of scope for the MVP
 
 - User-defined columns, server-side search and filters, archive.

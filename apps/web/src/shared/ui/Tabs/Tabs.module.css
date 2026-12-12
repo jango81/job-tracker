@@ -29,8 +29,13 @@
     box-shadow var(--duration);
 }
 
-.trigger:hover {
+.trigger:hover:not(:disabled) {
   background: var(--border);
+}
+
+.trigger:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .trigger[data-state='active'] {
