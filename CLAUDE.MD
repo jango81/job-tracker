@@ -28,5 +28,6 @@ Web app for organizing a job search: applications move across a kanban board thr
 - [docs/web-ui-kit.md](docs/web-ui-kit.md): frontend UI kit
 - [apps/api/docs/mvp-plan.md](apps/api/docs/mvp-plan.md): backend MVP plan (phases 0–10)
 - [apps/web/docs/mvp-plan.md](apps/web/docs/mvp-plan.md): frontend MVP plan (phases 11–20)
+- [apps/web/docs/e2e.md](apps/web/docs/e2e.md): web e2e suite (Playwright stack, fixtures, rate-limit budget)
 - [README.md](README.md): setup, running, testing
 - `.claude/agents/`: agent definitions; `.claude/skills/`: backend/frontend patterns, testing, security, logging, readme rules

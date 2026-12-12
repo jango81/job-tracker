@@ -10,8 +10,8 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | --- | ----------------------------------- | -------------------------------- | ---- |
 | 11  | Web skeleton and CI                 | `chore/web-setup`                | ✅   |
 | 12  | Theme tokens and UI kit             | `feature/web-ui-kit`             | ✅   |
-| 13  | API client and authentication       | `feature/web-auth`               | ⬜   |
-| 14  | E2E tests with Playwright           | `test/web-e2e`                   | ⬜   |
+| 13  | API client and authentication       | `feature/web-auth`               | ✅   |
+| 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
 | 15  | Board view                          | `feature/web-board`              | ⬜   |
 | 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ⬜   |
 | 17  | Application form                    | `feature/web-application-form`   | ⬜   |
@@ -191,33 +191,33 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.1 Playwright setup
 
-- [ ] `@playwright/test` (pinned) in `apps/web`; specs in `apps/web/e2e/` (outside `src/`, so the FSD rules and Vitest do not apply). Two projects: `desktop` (Chromium, 1440×960) and `mobile` (Chromium, 390×844, touch). Firefox and WebKit are out of scope for the MVP.
+- [x] `@playwright/test` (pinned) in `apps/web`; specs in `apps/web/e2e/` (outside `src/`, so the FSD rules and Vitest do not apply). Two projects: `desktop` (Chromium, 1440×960) and `mobile` (Chromium, 390×844, touch). Firefox and WebKit are out of scope for the MVP.
 
 ### 14.2 Test stack and global setup
 
-- [ ] The stack under test uses its own database (`job_tracker_e2e`) and Redis, separate from dev data. Global setup runs the migrations; `webServer` starts the built api and `vite preview` (with the same `/api` proxy) on fixed ports.
+- [x] The stack under test uses its own database (`job_tracker_web_e2e`, not the api e2e suite's `job_tracker_e2e`, which that suite truncates) and Redis DB 2 (dev uses 0, the api e2e suite 1). `webServer` starts the built api on port 3100 and `vite preview` (with the same `/api` proxy, pointed at the api by `API_PROXY_TARGET`) on port 4173, both on `localhost`. The api `webServer` command creates the database if it is missing and runs the migrations before it starts the api; a global setup cannot do this, because Playwright starts `webServer` before `globalSetup`. Details: [e2e.md](e2e.md).
 
 ### 14.3 Isolation and rate limits
 
-- [ ] Isolation: every test gets its own user from a fixture that registers through `page.request`. It shares the browser context's cookies, so the app restores the session from the refresh cookie on the first page load. Test data is created through the API with helpers, not through the UI, unless the UI is what the test checks. Tests do not depend on each other and run in parallel.
-- [ ] Rate limits: register and login allow 5 requests per minute per IP, which a suite with one user per test exceeds. The fixture clears the e2e Redis (today it holds only throttler counters) before each test; a test that checks the `429` message makes its own attempts after the reset. The API's limits are not changed for tests.
+- [x] Isolation: every test gets its own user from a fixture that registers through `page.request`. It shares the browser context's cookies, so the app restores the session from the refresh cookie on the first page load. Test data is created through the API with helpers, not through the UI, unless the UI is what the test checks. Tests do not depend on each other and run in parallel.
+- [x] Rate limits: register and login allow 5 requests per minute per IP, which a suite with one user per test exceeds. The fixture clears the e2e Redis (today it holds only throttler counters) before each test; a test that checks the `429` message makes its own attempts after the reset. The API's limits are not changed for tests. `workers: 2` is fixed so that workers × the most calls of a route in one test stays within its limit (at most 3 page loads, so 3 refresh calls, per test). The `429` spec runs in its own `rate-limit` project, which depends on `desktop` and `mobile` and so runs last.
 
 ### 14.4 Conventions and failure artifacts
 
-- [ ] Selectors by role, label and text (`getByRole`, `getByLabel`, `getByText`); a `data-testid` only where an element has no accessible name. No fixed waits (`waitForTimeout`); rely on auto-waiting assertions.
-- [ ] Failure artifacts: trace on the first retry, screenshot and video on failure. `retries: 2` in CI, `0` locally. `playwright-report/` and `test-results/` are git-ignored.
+- [x] Selectors by role, label and text (`getByRole`, `getByLabel`, `getByText`); a `data-testid` only where an element has no accessible name. No fixed waits (`waitForTimeout`); rely on auto-waiting assertions.
+- [x] Failure artifacts: trace on the first retry, screenshot and video on failure. `retries: 2` in CI, `0` locally. `playwright-report/` and `test-results/` are git-ignored.
 
 ### 14.5 Auth specs
 
-- [ ] First specs (auth): sign up lands on the empty board; sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there; a sign-out in one page of a browser context sends the other page to `/login` (13.8).
+- [x] First specs (auth): sign up lands on the board (phase 15 checks the empty state); sign in; a wrong password shows the alert; the session survives a reload (the refresh cookie round trip through the `fetch` adapter, see 13.7); logout returns to `/login` and the next reload stays signed out; protected routes redirect there; a sign-out in one page of a browser context sends the other page to `/login` (13.8).
 
 ### 14.6 Commands
 
-- [ ] Commands: `make e2e` (starts infra, runs the suite) and `make e2e-ui` (Playwright UI mode); a turbo `test:e2e` task for the web app.
+- [x] Commands: `make e2e` (starts infra, runs the suite) and `make e2e-ui` (Playwright UI mode); a turbo `test:e2e` task for the web app.
 
 ### 14.7 CI job
 
-- [ ] CI: a `web-e2e` job with PostgreSQL and Redis containers set up like the api e2e job, Playwright's Chromium installed with system dependencies (browser cache keyed by the Playwright version), the api and web builds, the suite, and the HTML report uploaded as an artifact on failure.
+- [x] CI: a `web-e2e` job with PostgreSQL and Redis containers set up like the api e2e job, Playwright's Chromium installed with system dependencies (browser cache keyed by the Playwright version), the api and web builds, the suite, and the HTML report uploaded as an artifact on failure.
 
 ## 15. Board view
 
