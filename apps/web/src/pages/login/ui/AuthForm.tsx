@@ -5,10 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { type AuthMode, useAuthenticate } from '../model/useAuthenticate';
 import { Button, FormField } from '@/shared/ui';
 import { getReturnTarget } from '../lib/return-path';
-import {
-  describeAuthFailure,
-  logUnexpectedAuthFailure,
-} from '../model/auth-errors';
+import { describeAuthFailure } from '../model/auth-errors';
 import {
   createAuthFormSchema,
   type AuthFormValues,
@@ -49,7 +46,6 @@ export function AuthForm({ mode }: AuthFormProps) {
         void navigate(getReturnTarget(location.state), { replace: true });
       },
       onError: (error) => {
-        logUnexpectedAuthFailure(error, mode);
         const failure = describeAuthFailure(error, mode);
         if (failure.kind === 'fields') {
           for (const field of failure.fields) {
@@ -71,12 +67,11 @@ export function AuthForm({ mode }: AuthFormProps) {
   const failure = authenticate.isError
     ? describeAuthFailure(authenticate.error, mode)
     : null;
+  const alert = failure?.kind === 'alert' ? failure : failure?.alert;
 
   return (
     <>
-      {failure?.kind === 'alert' ? (
-        <AuthAlert title={failure.title} text={failure.text} />
-      ) : null}
+      {alert ? <AuthAlert title={alert.title} text={alert.text} /> : null}
       <form className={styles.form} noValidate onSubmit={submit}>
         <FormField label="Email" error={errors.email?.message}>
           {(props) => (

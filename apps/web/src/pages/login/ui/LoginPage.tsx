@@ -1,5 +1,7 @@
+import { useIsMutating } from '@tanstack/react-query';
 import { CalendarClock, Columns3, UsersRound } from 'lucide-react';
 import { useState } from 'react';
+import { authenticateMutationKey } from '@/entities/session';
 import type { AuthMode } from '../model/useAuthenticate';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui';
 import { AuthForm } from './AuthForm';
@@ -41,6 +43,10 @@ const POINTS = [
 export function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('sign-in');
   const copy = COPY[mode];
+  // A request in flight belongs to the form it started in. Switching the tab would unmount that form
+  // and lose its navigation, so the tabs stay locked until the request settles.
+  const requestPending =
+    useIsMutating({ mutationKey: authenticateMutationKey }) > 0;
 
   return (
     <div className={styles.page}>
@@ -83,8 +89,12 @@ export function LoginPage() {
             }
           >
             <TabsList aria-label="Account">
-              <TabsTrigger value="sign-in">Sign in</TabsTrigger>
-              <TabsTrigger value="sign-up">Create account</TabsTrigger>
+              <TabsTrigger value="sign-in" disabled={requestPending}>
+                Sign in
+              </TabsTrigger>
+              <TabsTrigger value="sign-up" disabled={requestPending}>
+                Create account
+              </TabsTrigger>
             </TabsList>
             <TabsContent value={mode}>
               <AuthForm key={mode} mode={mode} />

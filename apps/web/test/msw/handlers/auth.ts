@@ -15,7 +15,7 @@ export const REFRESH_URL = '/api/v1/auth/refresh';
 export const ME_URL = '/api/v1/auth/me';
 
 /** Called with every request a handler answers, so a test can count calls and read headers. */
-export type RequestObserver = (request: Request) => void;
+export type RequestObserver = (request: Request) => void | Promise<void>;
 
 export interface UserFixture {
   id: string;
@@ -105,8 +105,8 @@ export function refreshSucceeds(
   token: string,
   onRequest?: RequestObserver,
 ): HttpHandler {
-  return http.post(REFRESH_URL, ({ request }) => {
-    onRequest?.(request);
+  return http.post(REFRESH_URL, async ({ request }) => {
+    await onRequest?.(request);
     return HttpResponse.json({
       accessToken: token,
       tokenType: 'Bearer',
@@ -117,8 +117,8 @@ export function refreshSucceeds(
 
 /** Answers `POST /auth/refresh` as the API does for a missing, invalid or expired refresh cookie. */
 export function refreshFails(onRequest?: RequestObserver): HttpHandler {
-  return http.post(REFRESH_URL, ({ request }) => {
-    onRequest?.(request);
+  return http.post(REFRESH_URL, async ({ request }) => {
+    await onRequest?.(request);
     return unauthenticatedResponse(REFRESH_URL);
   });
 }
@@ -128,8 +128,8 @@ export function meReturns(
   user: UserFixture,
   onRequest?: RequestObserver,
 ): HttpHandler {
-  return http.get(ME_URL, ({ request }) => {
-    onRequest?.(request);
+  return http.get(ME_URL, async ({ request }) => {
+    await onRequest?.(request);
     return HttpResponse.json(user);
   });
 }
@@ -139,8 +139,8 @@ export function loginSucceeds(
   token: string,
   onRequest?: RequestObserver,
 ): HttpHandler {
-  return http.post(LOGIN_URL, ({ request }) => {
-    onRequest?.(request);
+  return http.post(LOGIN_URL, async ({ request }) => {
+    await onRequest?.(request);
     return HttpResponse.json({
       accessToken: token,
       tokenType: 'Bearer',
@@ -154,8 +154,8 @@ export function registerSucceeds(
   token: string,
   onRequest?: RequestObserver,
 ): HttpHandler {
-  return http.post(REGISTER_URL, ({ request }) => {
-    onRequest?.(request);
+  return http.post(REGISTER_URL, async ({ request }) => {
+    await onRequest?.(request);
     return HttpResponse.json(
       { accessToken: token, tokenType: 'Bearer', expiresIn: 900 },
       { status: 201 },
@@ -171,4 +171,22 @@ export function authFails(
   extra?: ProblemExtra,
 ): HttpHandler {
   return http.post(url, () => problemResponse(status, errorType, url, extra));
+}
+
+export const LOGOUT_URL = '/api/v1/auth/logout';
+
+/** Answers `POST /auth/logout` with 204, as the API does whether or not a session was found. */
+export function logoutSucceeds(onRequest?: RequestObserver): HttpHandler {
+  return http.post(LOGOUT_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return new HttpResponse(null, { status: 204 });
+  });
+}
+
+/** Answers `POST /auth/logout` with an internal error, as the API does when it cannot serve it. */
+export function logoutFails(onRequest?: RequestObserver): HttpHandler {
+  return http.post(LOGOUT_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(500, 'internal-error', LOGOUT_URL);
+  });
 }

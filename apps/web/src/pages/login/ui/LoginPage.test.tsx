@@ -237,6 +237,33 @@ describe('LoginPage', () => {
       expect(screen.getByLabelText('Email')).toHaveValue(EMAIL);
     });
 
+    it('shows the field error and a form alert when the 400 also names a field the form does not have', async () => {
+      const user = userEvent.setup();
+      server.use(
+        authFails(LOGIN_URL, 400, 'validation-error', {
+          errors: [
+            { pointer: '#/email', detail: 'This address is not accepted.' },
+            { pointer: '#/company', detail: 'Unknown field.' },
+          ],
+        }),
+      );
+      renderLoginPage();
+
+      await submitForm(user);
+
+      expect(
+        await screen.findByText('This address is not accepted.'),
+      ).toBeInTheDocument();
+      // The field error is an alert too, so the form alert is found among all of them.
+      expect(
+        screen.getAllByRole('alert').map((node) => node.textContent),
+      ).toContain('Something went wrong. Check your connection and try again.');
+      expect(screen.getByLabelText('Email')).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      );
+    });
+
     it('shows the unavailable message on 503', async () => {
       const user = userEvent.setup();
       server.use(authFails(LOGIN_URL, 503, 'service-unavailable'));
@@ -299,6 +326,55 @@ describe('LoginPage', () => {
       expect(
         await screen.findByText(`Signed in as ${EMAIL}`),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('tabs during a request', () => {
+    it('locks the tabs while the sign-in is pending and still lands on the board', async () => {
+      const user = userEvent.setup();
+      let releaseLogin: () => void = () => {};
+      const loginAnswered = new Promise<void>((resolve) => {
+        releaseLogin = resolve;
+      });
+      server.use(
+        http.post(LOGIN_URL, async () => {
+          await loginAnswered;
+          return HttpResponse.json({
+            accessToken: TOKEN,
+            tokenType: 'Bearer',
+            expiresIn: 900,
+          });
+        }),
+        meReturns(buildUser({ email: EMAIL })),
+      );
+      const { router } = renderLoginPage();
+
+      await submitForm(user);
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute(
+          'aria-busy',
+          'true',
+        );
+      });
+      const createTab = screen.getByRole('tab', { name: 'Create account' });
+      expect(createTab).toBeDisabled();
+      await user.click(createTab);
+
+      expect(screen.getByRole('tab', { name: 'Sign in' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Welcome back' }),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        releaseLogin();
+      });
+      expect(
+        await screen.findByText(`Signed in as ${EMAIL}`),
+      ).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/');
     });
   });
 

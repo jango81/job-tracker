@@ -2,15 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createElement, type ReactNode } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   authFails,
   buildUser,
   LOGIN_URL,
   loginSucceeds,
+  LOGOUT_URL,
+  logoutFails,
+  logoutSucceeds,
   ME_URL,
   meReturns,
   REGISTER_URL,
+  registerSucceeds,
   unavailableResponse,
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
@@ -81,12 +85,8 @@ describe('useAuthenticate', () => {
     let registerBody: unknown;
     let loginCalled = false;
     server.use(
-      http.post(REGISTER_URL, async ({ request }) => {
+      registerSucceeds(TOKEN, async (request) => {
         registerBody = await request.json();
-        return HttpResponse.json(
-          { accessToken: TOKEN, tokenType: 'Bearer', expiresIn: 900 },
-          { status: 201 },
-        );
       }),
       loginSucceeds(TOKEN, () => {
         loginCalled = true;
@@ -137,6 +137,8 @@ describe('useAuthenticate', () => {
     server.use(
       loginSucceeds(TOKEN),
       http.get(ME_URL, () => unavailableResponse(ME_URL)),
+      // A failed account load now also ends the server session, so the logout is answered too.
+      logoutSucceeds(),
     );
     const { result, queryClient } = renderAuthenticate('sign-in');
 
@@ -150,5 +152,117 @@ describe('useAuthenticate', () => {
     expect(result.current.error).toMatchObject({ status: 503 });
     expect(getAccessToken()).toBeNull();
     expect(queryClient.getQueryData(['me'])).toBeUndefined();
+  });
+
+  it('logs an unexpected failure once, with the mode and the error name only', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    server.use(http.post(LOGIN_URL, () => HttpResponse.error()));
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith('authentication request failed', {
+      mode: 'sign-in',
+      errorName: result.current.error?.name,
+    });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(
+      CREDENTIALS.password,
+    );
+    consoleError.mockRestore();
+  });
+
+  it('still logs the failure once when the component that started the request has unmounted', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    server.use(http.post(REGISTER_URL, () => HttpResponse.error()));
+    const { result, unmount } = renderAuthenticate('sign-up');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+    unmount();
+
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalled();
+    });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith('authentication request failed', {
+      mode: 'sign-up',
+      errorName: expect.any(String),
+    });
+    consoleError.mockRestore();
+  });
+
+  it('ends the server session without the token when the account load fails', async () => {
+    let logoutRequests = 0;
+    let logoutAuthorization: string | null = 'not called';
+    server.use(
+      loginSucceeds(TOKEN),
+      http.get(ME_URL, () => unavailableResponse(ME_URL)),
+      logoutSucceeds((request) => {
+        logoutRequests += 1;
+        logoutAuthorization = request.headers.get('Authorization');
+      }),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(logoutRequests).toBe(1);
+    expect(logoutAuthorization).toBeNull();
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('reports the account error, not the logout error, when the logout answers 500', async () => {
+    server.use(
+      loginSucceeds(TOKEN),
+      http.get(ME_URL, () => unavailableResponse(ME_URL)),
+      logoutFails(),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(result.current.error).toBeInstanceOf(ProblemDetailsError);
+    expect(result.current.error).toMatchObject({ status: 503 });
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('reports the account error when the logout request cannot reach the server', async () => {
+    server.use(
+      loginSucceeds(TOKEN),
+      http.get(ME_URL, () => unavailableResponse(ME_URL)),
+      http.post(LOGOUT_URL, () => HttpResponse.error()),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(result.current.error).toMatchObject({ status: 503 });
+    expect(getAccessToken()).toBeNull();
   });
 });

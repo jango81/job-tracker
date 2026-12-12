@@ -9,7 +9,7 @@ import {
   meReturns,
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
-import { sessionKeys } from '../api/session.keys';
+import { authenticateMutationKey, sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
 import { startSession } from './start-session';
 
@@ -97,5 +97,26 @@ describe('startSession', () => {
     await act(async () => {});
 
     expect(queryClient.getQueryData(sessionKeys.me())).toEqual(newUser);
+  });
+
+  it('keeps the sign-in that is still running and removes other pending mutations', () => {
+    const queryClient = new QueryClient();
+    const cache = queryClient.getMutationCache();
+    const signIn = cache.build(queryClient, {
+      mutationKey: authenticateMutationKey,
+      mutationFn: () => new Promise<string>(() => {}),
+    });
+    const move = cache.build(queryClient, {
+      mutationKey: ['move-application'],
+      mutationFn: () => new Promise<string>(() => {}),
+    });
+    void signIn.execute(undefined);
+    void move.execute(undefined);
+
+    startSession(queryClient, buildUser());
+
+    expect(cache.getAll()).toHaveLength(1);
+    expect(cache.getAll()[0]).toBe(signIn);
+    expect(signIn.state.status).toBe('pending');
   });
 });

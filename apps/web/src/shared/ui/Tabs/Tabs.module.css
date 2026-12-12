@@ -33,6 +33,11 @@
   background: var(--border);
 }
 
+.trigger:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .trigger[data-state='active'] {
   background: var(--surface);
   box-shadow: var(--shadow);

@@ -133,6 +133,62 @@ describe('describeAuthFailure', () => {
 
     expect(describeAuthFailure(error, 'sign-in')).toEqual(GENERIC);
   });
+
+  it('keeps the field errors of a 400 and adds the generic alert when some pointers name no field', () => {
+    const error = problem(400, 'validation-error', {
+      errors: [
+        { pointer: '#/email', detail: 'This address is not accepted.' },
+        { pointer: '#/company', detail: 'Unknown field.' },
+      ],
+    });
+
+    expect(describeAuthFailure(error, 'sign-up')).toEqual({
+      kind: 'fields',
+      fields: [{ name: 'email', message: 'This address is not accepted.' }],
+      alert: { title: GENERIC.title },
+    });
+  });
+
+  it.each([
+    {
+      name: 'a 401 with another errorType on sign-in',
+      error: problem(401, 'rate-limited'),
+      mode: 'sign-in' as const,
+    },
+    {
+      name: 'a 409 with another errorType on sign-up',
+      error: problem(409, 'unauthenticated'),
+      mode: 'sign-up' as const,
+    },
+    {
+      name: 'a 429 with another errorType',
+      error: problem(429, 'conflict'),
+      mode: 'sign-in' as const,
+    },
+    {
+      name: 'a 400 with another errorType',
+      error: problem(400, 'application-not-found', {
+        errors: [{ pointer: '#/email', detail: 'Ignored.' }],
+      }),
+      mode: 'sign-in' as const,
+    },
+    {
+      name: 'a 404 that the form has no message for',
+      error: problem(404, 'application-not-found'),
+      mode: 'sign-in' as const,
+    },
+  ])('shows the generic alert for $name', ({ error, mode }) => {
+    expect(describeAuthFailure(error, mode)).toEqual(GENERIC);
+  });
+
+  it('shows the unavailable alert for a 5xx whatever its errorType', () => {
+    expect(
+      describeAuthFailure(problem(502, 'some-new-type'), 'sign-in'),
+    ).toEqual({
+      kind: 'alert',
+      title: 'The service is temporarily unavailable. Try again in a moment.',
+    });
+  });
 });
 
 describe('logUnexpectedAuthFailure', () => {
