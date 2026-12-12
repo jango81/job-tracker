@@ -13,7 +13,7 @@ import {
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '../../../test/msw/server';
 import { api, setAccessToken } from '@/shared/api';
-import { reactRootErrorHandlers } from '@/app/report-react-error';
+import { reactRootErrorHandlers } from '../report-react-error';
 import { RouteErrorPage } from './RouteErrorPage';
 
 const APPLICATION_URL = '/api/v1/applications/abc';
@@ -89,12 +89,10 @@ describe('errors thrown by a page, mounted like the app', () => {
       }),
     ).toBeInTheDocument();
     const calls = consoleError.mock.calls;
-    // React Router's own console line holds the raw error while it renders the boundary. It is
-    // written by React Router, outside the app's control, so the app's log must not depend on it.
-    const rawErrorCalls = calls.filter((args) => args.includes(failure));
-    expect(rawErrorCalls.map(([message]) => message)).toEqual([
-      REACT_ROUTER_CAUGHT,
-    ]);
+    // React Router writes the raw error itself while it renders the boundary. Its config is scrubbed
+    // of the bearer token and the body before it reaches the router, so even that line is safe.
+    expect(calls.map(([message]) => message)).toContain(REACT_ROUTER_CAUGHT);
+    expect(JSON.stringify(calls)).not.toContain('secret');
     // The app writes the error once, as route error, and never as react error.
     const appCalls = calls.filter((args) => !args.includes(failure));
     expect(appCalls).toStrictEqual([

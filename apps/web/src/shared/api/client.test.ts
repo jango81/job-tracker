@@ -1,9 +1,15 @@
 import axios from 'axios';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  refreshSucceeds,
+  unauthenticatedResponse,
+} from '../../../test/msw/handlers/auth';
 import { server } from '../../../test/msw/server';
 import { api } from './client';
-import { setAccessToken } from './token-store';
+import { toErrorLogContext } from './error-log-context';
+import { SessionEndedError } from './session-ended-error';
+import { endTokenSession, setAccessToken } from './token-store';
 
 const PING_URL = '/api/v1/ping';
 
@@ -164,4 +170,106 @@ describe('api client with another base URL', () => {
 
     expect(foreignAuthorizations).toEqual([null]);
   });
+});
+
+/** Resolves when `resolve` is called; a test holds a response until it decides. */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe('answers of an ended token session', () => {
+  it('refuses a 401 of a request sent before the session ended: no refresh, no retry with the new token', async () => {
+    setAccessToken('old-token');
+    const sent = deferred();
+    const release = deferred();
+    let pingRequests = 0;
+    let refreshRequests = 0;
+    server.use(
+      http.get(PING_URL, async () => {
+        pingRequests += 1;
+        if (pingRequests === 1) {
+          sent.resolve();
+          await release.promise;
+          return unauthenticatedResponse(PING_URL);
+        }
+        return HttpResponse.json({ ok: true });
+      }),
+      refreshSucceeds('fresh-token', () => {
+        refreshRequests += 1;
+      }),
+    );
+
+    const pending: Promise<unknown> = api
+      .get('/ping')
+      .catch((reason: unknown) => reason);
+    await sent.promise;
+    endTokenSession();
+    setAccessToken('new-token');
+    release.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(pingRequests).toBe(1);
+    expect(refreshRequests).toBe(0);
+  });
+
+  it('does not deliver a 200 answer of a request sent before the session ended', async () => {
+    setAccessToken('old-token');
+    const sent = deferred();
+    const release = deferred();
+    server.use(
+      http.get(PING_URL, async () => {
+        sent.resolve();
+        await release.promise;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+
+    const pending: Promise<unknown> = api.get('/ping').then(
+      (response) => response.data,
+      (reason: unknown) => reason,
+    );
+    await sent.promise;
+    endTokenSession();
+    release.resolve();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+  });
+});
+
+describe('failed requests keep no secrets', () => {
+  it.each([
+    [
+      'a 500 with a text body',
+      () => HttpResponse.text('upstream down', { status: 500 }),
+    ],
+    ['a network error', () => HttpResponse.error()],
+  ])(
+    'keeps neither the bearer token nor the body in %s',
+    async (_label, respond) => {
+      setAccessToken('secret-bearer');
+      server.use(http.post(PING_URL, respond));
+
+      const error: unknown = await api
+        .post('/ping', { notes: 'secret-notes' })
+        .catch((reason: unknown) => reason);
+
+      if (!axios.isAxiosError(error)) {
+        throw new Error('expected an AxiosError');
+      }
+      const serialized = JSON.stringify(error);
+      expect(serialized).not.toContain('secret-bearer');
+      expect(serialized).not.toContain('secret-notes');
+      expect(JSON.stringify(error.config)).not.toContain('secret-notes');
+      // The log context still gets what it needs.
+      expect(toErrorLogContext(error)).toMatchObject({
+        errorName: 'AxiosError',
+        method: 'POST',
+        route: '/ping',
+      });
+    },
+  );
 });

@@ -796,3 +796,69 @@ describe('whenRefreshSettled', () => {
     await expect(whenRefreshSettled()).resolves.toBeUndefined();
   });
 });
+
+describe('refresh cooldown after a token session ends', () => {
+  it('does not hold a refresh of a new token session back with the cooldown of the ended one', async () => {
+    let refreshCalls = 0;
+    server.use(
+      http.post(REFRESH_URL, () => {
+        refreshCalls += 1;
+        return unavailableResponse(REFRESH_URL);
+      }),
+    );
+    await rejectionOf(refreshAccessToken());
+    expect(refreshCalls).toBe(1);
+
+    endTokenSession();
+    server.use(
+      refreshSucceeds('new-session-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('new-session-token');
+    expect(refreshCalls).toBe(2);
+  });
+});
+
+describe('refresh cooldown view', () => {
+  it('reports a transient cooldown, which an explicit retry can skip', async () => {
+    let clock = 5_000_000;
+    server.use(http.post(REFRESH_URL, () => unavailableResponse(REFRESH_URL)));
+    const auth = createAuthRefresh(api, { now: () => clock });
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + DEFAULT_COOLDOWN_MS,
+      rateLimited: false,
+    });
+    auth.clearTransientCooldown();
+    expect(auth.refreshCooldown()).toBeNull();
+  });
+
+  it('reports a rate limit, which an explicit retry cannot skip', async () => {
+    let clock = 5_000_000;
+    server.use(
+      http.post(REFRESH_URL, () =>
+        problemResponse(429, 'rate-limited', REFRESH_URL, {
+          retryAfterSeconds: 30,
+        }),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 30_000,
+      rateLimited: true,
+    });
+    auth.clearTransientCooldown();
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 30_000,
+      rateLimited: true,
+    });
+    clock += 30_000;
+    expect(auth.refreshCooldown()).toBeNull();
+  });
+});

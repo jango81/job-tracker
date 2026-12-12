@@ -10,7 +10,12 @@ import { parseResponse } from './parse-response';
 import { ProblemDetailsError } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { notifySessionExpired } from './session-events';
-import { getAccessToken, getSessionEpoch, setAccessToken } from './token-store';
+import {
+  getAccessToken,
+  getSessionEpoch,
+  isLogoutInProgress,
+  setAccessToken,
+} from './token-store';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -56,6 +61,17 @@ interface Cooldown {
   until: number;
   /** The failure that started the cooldown. Callers during the cooldown receive it again. */
   error: Error;
+  /** The token session the failure belonged to. A new session starts without this cooldown. */
+  epoch: number;
+  /** True after a 429: the user must wait, so an explicit retry does not skip it. */
+  rateLimited: boolean;
+}
+
+/** A cooldown that is active now, as the session screen shows it. */
+export interface RefreshCooldown {
+  /** Milliseconds since the epoch when refreshes are allowed again. */
+  until: number;
+  rateLimited: boolean;
 }
 
 /**
@@ -69,6 +85,8 @@ export function createAuthRefresh(
   refreshAccessToken: () => Promise<string>;
   handleUnauthorized: (error: unknown) => Promise<AxiosResponse>;
   whenRefreshSettled: () => Promise<void>;
+  refreshCooldown: () => RefreshCooldown | null;
+  clearTransientCooldown: () => void;
 } {
   // Shared by every caller of the same token session that needs a new token while one refresh is
   // running: the refresh token rotates, so a second refresh with the old cookie would fail and end
@@ -86,8 +104,14 @@ export function createAuthRefresh(
    * it, without a network call. Callers that need a token again later can retry then.
    */
   async function refreshAccessToken(): Promise<string> {
-    if (cooldown !== null && now() < cooldown.until) {
-      throw cooldown.error;
+    // While a logout is running the refresh cookie must not rotate, or the server would keep the
+    // session that the logout is ending. See `beginLogout` in `token-store.ts`.
+    if (isLogoutInProgress()) {
+      throw new SessionEndedError();
+    }
+    const activeCooldown = currentCooldown();
+    if (activeCooldown !== null) {
+      throw activeCooldown.error;
     }
     if (inFlight !== null && inFlight.epoch === getSessionEpoch()) {
       return inFlight.promise;
@@ -113,6 +137,32 @@ export function createAuthRefresh(
    */
   async function whenRefreshSettled(): Promise<void> {
     await Promise.allSettled([...pendingRefreshes]);
+  }
+
+  /** The cooldown of the current token session that is still running, or null. */
+  function currentCooldown(): Cooldown | null {
+    if (cooldown === null) {
+      return null;
+    }
+    if (cooldown.epoch !== getSessionEpoch() || now() >= cooldown.until) {
+      return null;
+    }
+    return cooldown;
+  }
+
+  function refreshCooldown(): RefreshCooldown | null {
+    const active = currentCooldown();
+    if (active === null) {
+      return null;
+    }
+    return { until: active.until, rateLimited: active.rateLimited };
+  }
+
+  /** Lets an explicit retry skip a short transient cooldown. A rate limit is never skipped. */
+  function clearTransientCooldown(): void {
+    if (cooldown !== null && !cooldown.rateLimited) {
+      cooldown = null;
+    }
   }
 
   /**
@@ -143,6 +193,8 @@ export function createAuthRefresh(
         cooldown = {
           until: now() + cooldownMs(error),
           error: toError(error),
+          epoch,
+          rateLimited: isRateLimited(error),
         };
       }
       throw error;
@@ -194,7 +246,17 @@ export function createAuthRefresh(
     return client(config);
   }
 
-  return { refreshAccessToken, handleUnauthorized, whenRefreshSettled };
+  return {
+    refreshAccessToken,
+    handleUnauthorized,
+    whenRefreshSettled,
+    refreshCooldown,
+    clearTransientCooldown,
+  };
+}
+
+function isRateLimited(error: unknown): boolean {
+  return error instanceof ProblemDetailsError && error.status === 429;
 }
 
 /** True once the token session that a refresh was started for has ended. */

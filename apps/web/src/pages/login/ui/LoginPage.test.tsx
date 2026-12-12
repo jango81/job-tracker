@@ -398,7 +398,7 @@ describe('LoginPage', () => {
   });
 
   describe('tabs during a request', () => {
-    it('locks the tabs while the sign-in is pending and still lands on the board', async () => {
+    it('locks the tabs while the sign-in is pending and still starts the session', async () => {
       const user = userEvent.setup();
       let releaseLogin: () => void = () => {};
       const loginAnswered = new Promise<void>((resolve) => {
@@ -439,9 +439,10 @@ describe('LoginPage', () => {
       await act(async () => {
         releaseLogin();
       });
-      await waitFor(() => {
-        expect(getAccessToken()).toBe(TOKEN);
-      });
+      expect(
+        await screen.findByText(`Signed in as ${EMAIL}`),
+      ).toBeInTheDocument();
+      expect(getAccessToken()).toBe(TOKEN);
     });
   });
 

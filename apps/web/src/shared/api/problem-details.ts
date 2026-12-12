@@ -128,3 +128,12 @@ function lastPathSegment(uri: string): string {
   const segments = path.split('/').filter((segment) => segment !== '');
   return segments[segments.length - 1] ?? uri;
 }
+
+/** True for a request that got no answer at all: offline, a timeout or a refused connection. */
+export function isNetworkFailure(error: unknown): boolean {
+  return (
+    axios.isAxiosError(error) &&
+    error.response === undefined &&
+    !axios.isCancel(error)
+  );
+}

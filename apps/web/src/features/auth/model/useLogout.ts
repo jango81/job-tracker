@@ -4,15 +4,26 @@ import {
   type UseMutationResult,
 } from '@tanstack/react-query';
 import { endSession } from '@/entities/session';
-import { toErrorLogContext, whenRefreshSettled } from '@/shared/api';
+import {
+  beginLogout,
+  endLogout,
+  toErrorLogContext,
+  whenRefreshSettled,
+} from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
 import { logout } from '../api/auth.requests';
+import { signOutFailureMessage } from './sign-out-message';
 
 /**
- * Signs the user out in this tab. A refresh still on its way to the server rotates the refresh
- * cookie, so logout waits for it; otherwise the rotated cookie would survive the logout. On success
- * the session ends and the route guard sends the user to `/login`. On failure the session is kept.
+ * Signs the user out in this tab.
+ *
+ * The logout gate is raised first: until the logout ends, no token refresh is sent, so the refresh
+ * cookie cannot rotate during the logout. A refresh that is already on its way to the server is
+ * waited for, because its rotated cookie would survive the logout otherwise.
+ *
+ * On success the session ends as a sign-out, so the route guard does not pass the page the user was
+ * on to `/login` as the return path. On failure the session is kept and the gate is lowered again.
  */
 export function useLogout(): UseMutationResult<void, Error, void> {
   const queryClient = useQueryClient();
@@ -21,18 +32,17 @@ export function useLogout(): UseMutationResult<void, Error, void> {
     mutationKey: ['session', 'logout'],
     retry: false,
     mutationFn: async () => {
+      beginLogout();
       await whenRefreshSettled();
       await logout();
     },
     onSuccess: () => {
-      endSession(queryClient);
+      endSession(queryClient, { signedOut: true });
     },
     onError: (error) => {
+      endLogout();
       logger.error('sign-out failed', toErrorLogContext(error));
-      toast.show({
-        title: 'Could not sign out. Check your connection and try again.',
-        tone: 'error',
-      });
+      toast.show({ title: signOutFailureMessage(error), tone: 'error' });
     },
   });
 }

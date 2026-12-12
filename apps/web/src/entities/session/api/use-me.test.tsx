@@ -205,13 +205,11 @@ describe('useMe', () => {
     );
   });
 
-  it('stays in error with the token kept when a retry hits the refresh cooldown, then recovers after it', async () => {
+  it('sends a refresh when a retry comes during the transient cooldown, and recovers', async () => {
     setAccessToken('old-token');
     let refreshCalls = 0;
-    let meAnswers = 0;
     server.use(
       http.get(ME_URL, ({ request }) => {
-        meAnswers += 1;
         if (request.headers.get('authorization') === 'Bearer new-token') {
           return HttpResponse.json(buildUser());
         }
@@ -236,20 +234,7 @@ describe('useMe', () => {
     });
     expect(getAccessToken()).toBe('old-token');
 
-    // The retry comes during the cooldown: /auth/me answers 401 for the old token, and the failed
-    // refresh is not repeated, so the page stays in error. It must not turn anonymous.
-    await act(async () => {
-      errorStateOf(result.current).retry();
-    });
-    await waitFor(() => {
-      expect(meAnswers).toBe(2);
-    });
-    await act(async () => {});
-    expect(result.current.status).toBe('error');
-    expect(refreshCalls).toBe(1);
-    expect(getAccessToken()).toBe('old-token');
-
-    clockMs += 5_001;
+    // An explicit retry skips the short transient cooldown, so a refresh is sent at once.
     await act(async () => {
       errorStateOf(result.current).retry();
     });
@@ -258,5 +243,6 @@ describe('useMe', () => {
       expect(result.current.status).toBe('authenticated');
     });
     expect(refreshCalls).toBe(2);
+    expect(getAccessToken()).toBe('new-token');
   });
 });

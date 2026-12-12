@@ -5,23 +5,29 @@ import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
 import {
   buildUser,
+  loginSucceeds,
   LOGOUT_URL,
   logoutFails,
   logoutSucceeds,
   meReturns,
+  problemResponse,
   REFRESH_URL,
   refreshSucceeds,
+  unauthenticatedResponse,
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
 import { guardedRoutes } from '../../../../test/guarded-routes';
 import {
+  api,
   getAccessToken,
   refreshAccessToken,
+  SessionEndedError,
   setAccessToken,
 } from '@/shared/api';
 
 const USER = buildUser();
 const TOKEN = 'access-token';
+const PING_URL = '/api/v1/ping';
 
 /** Resolves when `resolve` is called; a test holds a response until it decides. */
 function deferred(): { promise: Promise<void>; resolve: () => void } {
@@ -32,9 +38,9 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
-/** Renders the guarded app on `/` and waits until the account is shown in the header. */
-async function renderSignedIn() {
-  const rendered = renderRoutes(guardedRoutes, { initialEntries: ['/'] });
+/** Renders the guarded app on `path` and waits until the account is shown in the header. */
+async function renderSignedIn(path = '/') {
+  const rendered = renderRoutes(guardedRoutes, { initialEntries: [path] });
   expect(
     await screen.findByText(`Signed in as ${USER.email}`),
   ).toBeInTheDocument();
@@ -72,48 +78,60 @@ describe('useLogout', () => {
     expect(queryClient.getQueryData(['board'])).toBeUndefined();
   });
 
-  it('does not restore the token when a refresh started during the logout answers after it', async () => {
+  it('signs out from a protected page without passing that page as the return path, and signing in again lands on the board', async () => {
     const user = userEvent.setup();
-    const refreshStarted = deferred();
-    const releaseRefresh = deferred();
-    let refreshRequests = 0;
     server.use(
-      http.post(REFRESH_URL, async () => {
+      refreshSucceeds(TOKEN),
+      meReturns(USER),
+      logoutSucceeds(),
+      loginSucceeds(TOKEN),
+    );
+    const { router } = await renderSignedIn('/applications/abc');
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    expect(router.state.location.state).toBeNull();
+
+    await user.type(await screen.findByLabelText('Email'), USER.email);
+    await user.type(screen.getByLabelText('Password'), 'password1');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText(`Signed in as ${USER.email}`),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('refuses a refresh started during the logout, so no late answer can restore the token', async () => {
+    const user = userEvent.setup();
+    let refreshRequests = 0;
+    let refreshOutcome: unknown = null;
+    server.use(
+      refreshSucceeds(TOKEN, () => {
         refreshRequests += 1;
-        if (refreshRequests === 1) {
-          return HttpResponse.json({
-            accessToken: TOKEN,
-            tokenType: 'Bearer',
-            expiresIn: 900,
-          });
-        }
-        refreshStarted.resolve();
-        await releaseRefresh.promise;
-        return HttpResponse.json({
-          accessToken: 'late-token',
-          tokenType: 'Bearer',
-          expiresIn: 900,
-        });
       }),
       meReturns(USER),
-      http.post(LOGOUT_URL, () => {
-        // A request that starts while the logout is answered gets a refresh of its own.
-        void refreshAccessToken().catch(() => undefined);
+      http.post(LOGOUT_URL, async () => {
+        // A request that starts while the logout is answered gets no refresh of its own.
+        refreshOutcome = await refreshAccessToken().catch(
+          (reason: unknown) => reason,
+        );
         return new HttpResponse(null, { status: 204 });
       }),
     );
     const { router } = await renderSignedIn();
+    const refreshesBeforeLogout = refreshRequests;
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
-    await refreshStarted.promise;
+
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });
-    releaseRefresh.resolve();
-
-    await waitFor(() => {
-      expect(refreshRequests).toBe(2);
-    });
+    expect(refreshOutcome).toBeInstanceOf(SessionEndedError);
+    expect(refreshRequests).toBe(refreshesBeforeLogout);
     expect(getAccessToken()).toBeNull();
   });
 
@@ -162,6 +180,38 @@ describe('useLogout', () => {
     expect(events).toEqual(['refresh answered', 'logout']);
   });
 
+  it('starts no refresh while the logout runs, so a 401 of another request is not refreshed', async () => {
+    const user = userEvent.setup();
+    const logoutStarted = deferred();
+    const releaseLogout = deferred();
+    let refreshRequests = 0;
+    server.use(
+      refreshSucceeds(TOKEN, () => {
+        refreshRequests += 1;
+      }),
+      meReturns(USER),
+      http.post(LOGOUT_URL, async () => {
+        logoutStarted.resolve();
+        await releaseLogout.promise;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
+    );
+    const { router } = await renderSignedIn();
+    const refreshesBeforeLogout = refreshRequests;
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await logoutStarted.promise;
+    const other = await api.get('/ping').catch((reason: unknown) => reason);
+
+    expect(other).toBeInstanceOf(SessionEndedError);
+    expect(refreshRequests).toBe(refreshesBeforeLogout);
+    releaseLogout.resolve();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+  });
+
   describe('when the sign-out request fails', () => {
     it('keeps the session and the page, shows a message, and logs no bearer token', async () => {
       const user = userEvent.setup();
@@ -172,9 +222,7 @@ describe('useLogout', () => {
       await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
       expect(
-        await screen.findByText(
-          'Could not sign out. Check your connection and try again.',
-        ),
+        await screen.findByText('Could not sign out. Try again.'),
       ).toBeInTheDocument();
       expect(
         screen.getByText(`Signed in as ${USER.email}`),
@@ -189,6 +237,58 @@ describe('useLogout', () => {
         });
       });
       expect(JSON.stringify(consoleError.mock.calls)).not.toContain(TOKEN);
+    });
+
+    it('lowers the logout gate, so a later refresh works', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      let refreshRequests = 0;
+      server.use(
+        refreshSucceeds(TOKEN, () => {
+          refreshRequests += 1;
+        }),
+        meReturns(USER),
+        logoutFails(),
+      );
+      await renderSignedIn();
+      const refreshesBeforeLogout = refreshRequests;
+
+      await user.click(screen.getByRole('button', { name: 'Sign out' }));
+      expect(
+        await screen.findByText('Could not sign out. Try again.'),
+      ).toBeInTheDocument();
+
+      await expect(refreshAccessToken()).resolves.toBe(TOKEN);
+      expect(refreshRequests).toBe(refreshesBeforeLogout + 1);
+    });
+
+    it.each([
+      [
+        'a network failure',
+        () => HttpResponse.error(),
+        'Could not sign out. Check your connection and try again.',
+      ],
+      [
+        'a rate limit',
+        () =>
+          problemResponse(429, 'rate-limited', LOGOUT_URL, {
+            retryAfterSeconds: 60,
+          }),
+        'Too many attempts. Wait a minute and try again.',
+      ],
+    ])('shows the message for %s', async (_label, respond, message) => {
+      const user = userEvent.setup();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      server.use(
+        refreshSucceeds(TOKEN),
+        meReturns(USER),
+        http.post(LOGOUT_URL, respond),
+      );
+      await renderSignedIn();
+
+      await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
     });
   });
 });
