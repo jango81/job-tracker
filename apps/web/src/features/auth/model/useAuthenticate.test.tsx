@@ -20,6 +20,7 @@ import {
 import { server } from '../../../../test/msw/server';
 import {
   api,
+  ContractError,
   getAccessToken,
   ProblemDetailsError,
   SessionEndedError,
@@ -178,6 +179,29 @@ describe('useAuthenticate', () => {
       status: 'anonymous',
       signedOut: false,
     });
+  });
+
+  it('fails with a contract error and keeps no token when the sign-in token is not a JWT with a user id', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let meRequests = 0;
+    server.use(
+      loginSucceeds('opaque-token'),
+      meReturns(buildUser(), () => {
+        meRequests += 1;
+      }),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(result.current.error).toBeInstanceOf(ContractError);
+    expect(getAccessToken()).toBeNull();
+    expect(meRequests).toBe(0);
   });
 
   it('logs an unexpected failure once, with the mode and the error name only', async () => {

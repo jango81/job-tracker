@@ -1,4 +1,13 @@
+import { tokenSubject } from './token-subject';
+
 let accessToken: string | null = null;
+
+/**
+ * The user the current token session belongs to (the `sub` of its token). Set by a sign-in, or by
+ * the first refresh of a session restored on page load. A refresh that returns a token for anyone
+ * else is refused, so a tab never switches users silently.
+ */
+let sessionSubject: string | null = null;
 
 /**
  * Counts the token sessions in this tab. `endTokenSession` moves it on, so a refresh that started
@@ -29,6 +38,7 @@ export function getSessionEpoch(): number {
 /** Forgets the token and starts a new token session, so a late refresh answer cannot restore it. */
 export function endTokenSession(): void {
   accessToken = null;
+  sessionSubject = null;
   sessionEpoch += 1;
   logoutInProgress = false;
 }
@@ -37,10 +47,28 @@ export function endTokenSession(): void {
  * Starts a token session with the token of a sign-in. It ends the session before it, so requests
  * and answers of an earlier session (anonymous or signed in as someone else) are refused.
  * It deliberately leaves the logout gate alone: a logout that is running keeps refreshes refused.
+ *
+ * The token's user is read first: a token that is not a valid JWT throws a `ContractError` and
+ * changes nothing.
  */
 export function startTokenSession(token: string): void {
+  const subject = tokenSubject(token, 'sign-in');
   accessToken = token;
+  sessionSubject = subject;
   sessionEpoch += 1;
+}
+
+/** The user of the current token session, or null before it is known. Internal to `shared/api`. */
+export function getSessionSubject(): string | null {
+  return sessionSubject;
+}
+
+/**
+ * Ties a token session restored on page load to the user of its first refreshed token. Internal
+ * to `shared/api`: only the refresh calls it, and only while the subject is still unknown.
+ */
+export function adoptSessionSubject(subject: string): void {
+  sessionSubject = subject;
 }
 
 /**

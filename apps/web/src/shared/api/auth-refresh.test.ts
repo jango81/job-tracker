@@ -27,6 +27,7 @@ import {
 } from '../../../test/msw/handlers/auth';
 import { api, refreshAccessToken, whenRefreshSettled } from './client';
 import { createAuthRefresh, REFRESH_LOCK_NAME } from './auth-refresh';
+import { ContractError } from './contract-error';
 import { ProblemDetailsError } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { onSessionExpired } from './session-events';
@@ -36,6 +37,7 @@ import {
   endTokenSession,
   getAccessToken,
   setAccessToken,
+  startTokenSession,
 } from './token-store';
 import { buildAccessToken } from '../../../test/access-token';
 
@@ -1212,5 +1214,103 @@ describe('cross-tab refresh lock', () => {
 
     expect(statusOf(error)).toBe(401);
     expect(refreshCalls).toBe(1);
+  });
+});
+
+describe('refreshed token of another user', () => {
+  /** A second account that signed in with the shared refresh cookie in another tab. */
+  const OTHER_USER_ID = '2d8e5b7a-9c41-4f3e-8a26-7b1d0c9e4f52';
+  const SIGNED_IN_TOKEN = buildAccessToken('signed-in-token');
+  const OTHER_USER_TOKEN = buildAccessToken('other-user-token', {
+    sub: OTHER_USER_ID,
+  });
+
+  beforeEach(() => {
+    // Every test starts without a known session user.
+    endTokenSession();
+  });
+
+  afterEach(() => {
+    uninstallLockManager();
+  });
+
+  it('is not stored: the refresh rejects with SessionEndedError, warns and ends the session', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const expired = listenForSessionExpiry();
+    startTokenSession(SIGNED_IN_TOKEN);
+    server.use(refreshSucceeds(OTHER_USER_TOKEN));
+
+    const error = await rejectionOf(refreshAccessToken());
+
+    expect(error).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBeNull();
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      'refreshed token belongs to another user, session ended',
+      { endpoint: 'POST /auth/refresh' },
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(OTHER_USER_ID);
+  });
+
+  it('does not retry the request whose 401 started the refresh', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    listenForSessionExpiry();
+    startTokenSession(SIGNED_IN_TOKEN);
+    let pingRequests = 0;
+    server.use(
+      http.get(PING_URL, () => {
+        pingRequests += 1;
+        return unauthenticatedResponse(PING_URL);
+      }),
+      refreshSucceeds(OTHER_USER_TOKEN),
+    );
+
+    const error = await rejectionOf(api.get(PING_PATH));
+
+    expect(error).toBeInstanceOf(SessionEndedError);
+    expect(pingRequests).toBe(1);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('is not stored when the other tab released the refresh lock after signing in as someone else', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    listenForSessionExpiry();
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    startTokenSession(SIGNED_IN_TOKEN);
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
+    server.use(refreshSucceeds(OTHER_USER_TOKEN));
+
+    const pending = rejectionOf(refreshAccessToken());
+    releaseOtherTab();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('ties a session restored on page load to the user of its first refresh', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    listenForSessionExpiry();
+    server.use(refreshSucceeds(FRESH_TOKEN));
+    expect(await refreshAccessToken()).toBe(FRESH_TOKEN);
+
+    server.use(refreshSucceeds(OTHER_USER_TOKEN));
+    const error = await rejectionOf(refreshAccessToken());
+
+    expect(error).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('treats a refreshed token without a user id as a contract break: a cooldown, nothing stored', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    startTokenSession(SIGNED_IN_TOKEN);
+    server.use(refreshSucceeds('opaque-token'));
+    const auth = createAuthRefresh(api);
+
+    const error = await rejectionOf(auth.refreshAccessToken());
+
+    expect(error).toBeInstanceOf(ContractError);
+    expect(getAccessToken()).toBe(SIGNED_IN_TOKEN);
+    expect(auth.refreshCooldown()).not.toBeNull();
   });
 });

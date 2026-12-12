@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { logger } from '@/shared/lib';
+import { ContractError } from './contract-error';
 import {
   endTokenSession,
   getAccessToken,
@@ -66,5 +68,19 @@ describe('startTokenSession', () => {
 
     expect(getAccessToken()).toBe(SIGNED_IN_TOKEN);
     expect(getSessionEpoch()).not.toBe(before);
+  });
+
+  it('refuses a token that is not a JWT with a user id, and changes nothing', () => {
+    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    setAccessToken('earlier-token');
+    const before = getSessionEpoch();
+
+    expect(() => {
+      startTokenSession('opaque-token');
+    }).toThrow(ContractError);
+
+    expect(getAccessToken()).toBe('earlier-token');
+    expect(getSessionEpoch()).toBe(before);
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 });

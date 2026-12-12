@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import { z } from 'zod';
+import { logger } from '@/shared/lib';
 import { isApiRequest } from './api-base';
 import { withCrossTabLock } from './cross-tab-lock';
 import { parseResponse } from './parse-response';
@@ -12,11 +13,14 @@ import { ProblemDetailsError, retryAfterSeconds } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { notifySessionExpired } from './session-events';
 import {
+  adoptSessionSubject,
   getAccessToken,
   getSessionEpoch,
+  getSessionSubject,
   isLogoutInProgress,
   setAccessToken,
 } from './token-store';
+import { tokenSubject } from './token-subject';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -184,6 +188,7 @@ export function createAuthRefresh(
    */
   async function requestNewAccessToken(epoch: number): Promise<string> {
     let newToken: string;
+    let newSubject: string;
     try {
       // The refresh cookie is shared by every tab and rotates on each refresh. Two tabs that send
       // it at the same moment race: the server accepts one and refuses the other, which would end
@@ -203,6 +208,8 @@ export function createAuthRefresh(
         response.data,
         'POST /auth/refresh',
       ).accessToken;
+      // A token that is not a JWT with a user id is a contract break like any other.
+      newSubject = tokenSubject(newToken, 'POST /auth/refresh');
     } catch (error: unknown) {
       if (error instanceof SessionEndedError || sessionEndedSince(epoch)) {
         throw new SessionEndedError();
@@ -224,9 +231,32 @@ export function createAuthRefresh(
     if (sessionEndedSince(epoch)) {
       throw new SessionEndedError();
     }
-    setAccessToken(newToken);
-    cooldown = null;
+    acceptRefreshedToken(newToken, newSubject);
     return newToken;
+  }
+
+  /**
+   * Stores a refreshed token, but only for the user this token session belongs to. The refresh
+   * cookie is shared by every tab, so after a sign-in as someone else in another tab, this tab's
+   * refresh gets that user's token. Storing it would show one user's data with another user's
+   * token; the session ends instead, and no other check of the epoch can catch this case.
+   */
+  function acceptRefreshedToken(token: string, subject: string): void {
+    const sessionSubject = getSessionSubject();
+    if (sessionSubject !== null && sessionSubject !== subject) {
+      setAccessToken(null);
+      cooldown = null;
+      // No ids: which users were involved is not needed to see that it happened.
+      logger.warn('refreshed token belongs to another user, session ended', {
+        endpoint: 'POST /auth/refresh',
+      });
+      notifySessionExpired();
+      throw new SessionEndedError();
+    }
+    // A session restored on page load learns its user from its first refresh.
+    adoptSessionSubject(subject);
+    setAccessToken(token);
+    cooldown = null;
   }
 
   async function handleUnauthorized(error: unknown): Promise<AxiosResponse> {
