@@ -84,6 +84,91 @@ jobs:
           REDIS_PASSWORD: e2e-redis-password-16+
         run: pnpm --filter @job-tracker/api test:e2e
 
+  web-e2e:
+    name: Web e2e tests (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Playwright starts the built api (port 3100) and the vite preview (port 4173)
+    # against a real PostgreSQL and Redis; see apps/web/playwright.config.ts.
+    # The suite uses its own database (job_tracker_web_e2e) and Redis index (2).
+    # The credentials below are throwaway test-only values for these ephemeral
+    # containers, not secrets; they must be at least 16 characters long.
+    services:
+      postgres:
+        image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: e2e-postgres-password-16+
+        ports:
+          - 5432:5432
+        options: >-
+          --security-opt no-new-privileges:true
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 5s
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Start Redis
+        uses: ./.github/actions/start-redis
+        with:
+          password: e2e-redis-password-16+
+
+      # The browser cache key follows the installed @playwright/test version.
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: apps/web
+        run: |
+          version="$(pnpm exec playwright --version)"
+          version="${version#Version }"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # The cache holds only the browser binaries; the system libraries they
+      # need are installed on every run.
+      - name: Install Chromium and its system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install the Chromium system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: apps/web
+        run: pnpm exec playwright install-deps chromium
+
+      # Builds the api and the web app first (turbo.json), then runs Playwright.
+      - name: Web e2e tests
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: e2e-postgres-password-16+
+          REDIS_PASSWORD: e2e-redis-password-16+
+        run: pnpm exec turbo run test:e2e --filter=@job-tracker/web
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   build:
     name: Build
     runs-on: ubuntu-24.04
