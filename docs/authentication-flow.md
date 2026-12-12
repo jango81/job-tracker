@@ -167,6 +167,7 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 - **Refresh timeout after rotation:** if the server rotates the refresh cookie but the answer arrives after the 15 s timeout, the browser never stores the new cookie. The next refresh sends the old one, gets `401` and ends the session. This fails closed (no session survives that should not), but signs the user out unexpectedly. A server-side grace window for the previous token would remove it.
 - **Best-effort logout timeout:** when the logout after a failed account load gives up after 3 s, the server session may stay alive until the refresh cookie expires, and a later page load can restore it.
 - **Refresh cooldown per tab:** a `429` cooldown in one tab does not stop other tabs from refreshing; the lock only makes them take turns.
+- **Mutations pause while offline:** TanStack Query's default `networkMode: 'online'` pauses a mutation while `navigator.onLine` is false, so no request is sent and the request timeout never starts. Sign-in keeps its form busy, then submits by itself once the browser is back online. `networkMode: 'always'` for mutations would fail at once with the connection error instead; left as is for now.
 - **Logout after a rotated token:** the API deletes the session by the current refresh-token hash, so a refresh the server handled just before the logout can leave the session alive. The logout gate narrows this on the client; the server fix is phase 11 in [apps/api/docs/mvp-plan.md](../apps/api/docs/mvp-plan.md).
 
 ## Related docs
