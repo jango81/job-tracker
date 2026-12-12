@@ -40,7 +40,7 @@ export function useLogout(): UseMutationResult<void, Error, void> {
       await withRefreshLock(() => logout());
     },
     onSuccess: () => {
-      endSession(queryClient, { signedOut: true });
+      endSession(queryClient, { reason: 'signed-out' });
     },
     onError: (error) => {
       endLogout();

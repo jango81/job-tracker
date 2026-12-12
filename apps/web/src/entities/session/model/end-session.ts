@@ -3,12 +3,20 @@ import { endTokenSession } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import { clearOtherUserData } from './session-cache';
 
+/**
+ * Why the session ends:
+ * - `expired`: the refresh was refused. The route guard keeps the page as the return path, so the
+ *   same user can sign in again and continue.
+ * - `signed-out`: the user signed out in this tab.
+ * - `ended-elsewhere`: another tab signed out, or signed in as someone else.
+ *
+ * Both of the last two set the signed-out flag: the anonymous state says so, and the route guard
+ * sends the user to `/login` without the page they were on as the return path.
+ */
+export type EndSessionReason = 'expired' | 'signed-out' | 'ended-elsewhere';
+
 export interface EndSessionOptions {
-  /**
-   * The user signed out. The anonymous state then says so, and the route guard sends the user to
-   * `/login` without the page they were on as the return path.
-   */
-  signedOut?: boolean;
+  reason?: EndSessionReason;
 }
 
 /**
@@ -20,14 +28,14 @@ export interface EndSessionOptions {
  */
 export function endSession(
   queryClient: QueryClient,
-  { signedOut = false }: EndSessionOptions = {},
+  { reason = 'expired' }: EndSessionOptions = {},
 ): void {
   endTokenSession();
   // An `/auth/me` still in flight must not land on the kept query after the null below.
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
   // Removes the signed-out flag of an earlier end too: only this call decides whether it is set.
   clearOtherUserData(queryClient);
-  if (signedOut) {
+  if (reason !== 'expired') {
     // Written before the session turns anonymous, so an observer never sees anonymous without it.
     // It is kept without a garbage collection timer: a route change must not drop the reason.
     queryClient.setQueryDefaults(sessionKeys.signedOut(), { gcTime: Infinity });

@@ -147,7 +147,7 @@ describe('startSession', () => {
 describe('startSession and the signed-out flag', () => {
   it('removes the signed-out flag of an earlier sign-out', () => {
     const queryClient = new QueryClient();
-    endSession(queryClient, { signedOut: true });
+    endSession(queryClient, { reason: 'signed-out' });
     expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
 
     startSession(queryClient, buildUser());

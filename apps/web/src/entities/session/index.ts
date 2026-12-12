@@ -1,4 +1,4 @@
-export { endSession } from './model/end-session';
+export { endSession, type EndSessionReason } from './model/end-session';
 export { startSession } from './model/start-session';
 export { useMe, type SessionState } from './api/use-me';
 export { fetchMe } from './api/session.requests';

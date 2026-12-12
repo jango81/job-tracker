@@ -171,7 +171,7 @@ describe('the signed-out flag', () => {
   it('is set by a sign-out and kept without a garbage collection timer', () => {
     const queryClient = new QueryClient();
 
-    endSession(queryClient, { signedOut: true });
+    endSession(queryClient, { reason: 'signed-out' });
 
     expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
     expect(
@@ -180,12 +180,20 @@ describe('the signed-out flag', () => {
     ).toBe(Infinity);
   });
 
-  it('is removed by an end that is not a sign-out, even when a sign-out left it', () => {
+  it('is removed by an expiry, even when a sign-out left it', () => {
     const queryClient = new QueryClient();
-    endSession(queryClient, { signedOut: true });
+    endSession(queryClient, { reason: 'signed-out' });
 
     endSession(queryClient);
 
     expect(queryClient.getQueryData(sessionKeys.signedOut())).toBeUndefined();
+  });
+
+  it('is set when the session ended in another tab', () => {
+    const queryClient = new QueryClient();
+
+    endSession(queryClient, { reason: 'ended-elsewhere' });
+
+    expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
   });
 });
