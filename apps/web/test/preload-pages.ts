@@ -9,5 +9,6 @@ export async function preloadPages(): Promise<void> {
     import('@/pages/application-form'),
     import('@/pages/application-detail'),
     import('@/pages/contacts'),
+    import('@/pages/not-found'),
   ]);
 }

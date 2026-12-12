@@ -4,6 +4,7 @@ export { SessionEndedError } from './session-ended-error';
 export { onSessionExpired } from './session-events';
 export { endTokenSession, getAccessToken, setAccessToken } from './token-store';
 export { ContractError, type ContractIssue } from './contract-error';
+export { toErrorLogContext, type ErrorLogContext } from './error-log-context';
 export { parseResponse } from './parse-response';
 export { ProblemDetailsError } from './problem-details';
 export type { ProblemDetails, FieldProblem } from './problem-details';

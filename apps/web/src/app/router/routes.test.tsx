@@ -44,4 +44,12 @@ describe('routes', () => {
       await screen.findByRole('heading', { level: 1, name: heading }),
     ).toBeInTheDocument();
   });
+
+  it('shows Page not found for a path that matches no route', async () => {
+    renderRoute('/no-such-page');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
+    ).toBeInTheDocument();
+  });
 });

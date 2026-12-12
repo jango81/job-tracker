@@ -1,11 +1,14 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './RootLayout';
+import { RouteErrorPage } from './RouteErrorPage';
 
 /** Route objects of the app; every page is lazy-loaded. */
 export const routes: RouteObject[] = [
   {
     // Waits for the session first (one full-page loader), then renders the page.
     Component: RootLayout,
+    // Catches a failed page render and a failed page chunk for every route below.
+    ErrorBoundary: RouteErrorPage,
     // Rendered while the first lazy page loads; the session loader lives in RootLayout.
     HydrateFallback: () => null,
     children: [
@@ -52,6 +55,13 @@ export const routes: RouteObject[] = [
         lazy: async () => {
           const { ContactsPage } = await import('@/pages/contacts');
           return { Component: ContactsPage };
+        },
+      },
+      {
+        path: '*',
+        lazy: async () => {
+          const { NotFoundPage } = await import('@/pages/not-found');
+          return { Component: NotFoundPage };
         },
       },
     ],
