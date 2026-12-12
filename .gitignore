@@ -35,3 +35,9 @@ Thumbs.db
 
 # graphify output (generated, rebuild with /graphify .)
 graphify-out/
+
+# playwright e2e output (apps/web)
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/blob-report/
+apps/web/playwright/.cache/
