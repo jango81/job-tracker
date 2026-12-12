@@ -161,11 +161,11 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.5 Logout, route guard and fallback routes
 
-- [ ] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). The `login`, `register` and `logout` requests now live in `pages/login/api` (one consumer in 13.4); move them down into `features/auth/api` instead of copying them, so the page and the sidebar share one copy. A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
-- [ ] The `errorElement` and any error reporting never serialize an `AxiosError` or its `config` (it carries the bearer): log only status, method and route.
-- [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login` with the current location in `state.from`. A signed-in user who opens `/login` is sent to the same validated return target as after sign-in (`getReturnTarget`, else the board), without touching the session or the refresh cookie.
-- [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
-- [ ] Tests: the route guard redirects to `/login`, a signed-in user on `/login` is redirected away with no auth request, an unknown path shows the not-found page, logout clears the session and the query cache.
+- [x] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). The `login`, `register` and `logout` requests now live in `pages/login/api` (one consumer in 13.4); move them down into `features/auth/api` instead of copying them, so the page and the sidebar share one copy. A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
+- [x] The `errorElement` and any error reporting never serialize an `AxiosError` or its `config` (it carries the bearer): log only status, method and route.
+- [x] Route guard: every route except `/login` requires a session; without one the user is sent to `/login` with the current location in `state.from`. A signed-in user who opens `/login` is sent to the same validated return target as after sign-in (`getReturnTarget`, else the board), without touching the session or the refresh cookie.
+- [x] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
+- [x] Tests: the route guard redirects to `/login`, a signed-in user on `/login` is redirected away with no auth request, an unknown path shows the not-found page, logout clears the session and the query cache.
 
 ### 13.6 Cross-tab refresh lock
 
@@ -219,7 +219,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.1 App shell
 
-- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile.
+- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
 
 ### 15.2 Board data and header
 
