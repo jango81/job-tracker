@@ -8,7 +8,7 @@ export interface ReturnTarget {
   hash: string;
 }
 
-/** Mirrors the router state that `RootLayout` sets when it sends the user to `/login`. */
+/** Mirrors the router state that `RequireSession` sets when it sends the user to `/login`. */
 const fromStateSchema = z.object({
   from: z.object({
     pathname: z.string(),

@@ -24,6 +24,7 @@ import {
   setAccessToken,
 } from '@/shared/api';
 import { AccountLoadError } from './auth-errors';
+import { endSession, useMe } from '@/entities/session';
 import { useAuthenticate } from './useAuthenticate';
 
 const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
@@ -44,8 +45,11 @@ function renderAuthenticate(mode: 'sign-in' | 'sign-up') {
       children,
     );
   }
+  // The session starts anonymous, so the session hook below reads the cache without loading it.
+  endSession(queryClient);
   const hook = renderHook(() => useAuthenticate(mode), { wrapper });
-  return { ...hook, queryClient };
+  const session = renderHook(() => useMe(), { wrapper });
+  return { ...hook, session };
 }
 
 describe('useAuthenticate', () => {
@@ -66,7 +70,7 @@ describe('useAuthenticate', () => {
         meAuthorization = request.headers.get('Authorization');
       }),
     );
-    const { result, queryClient } = renderAuthenticate('sign-in');
+    const { result, session } = renderAuthenticate('sign-in');
 
     act(() => {
       result.current.mutate(CREDENTIALS);
@@ -78,7 +82,12 @@ describe('useAuthenticate', () => {
     expect(loginBody).toEqual(CREDENTIALS);
     expect(getAccessToken()).toBe(TOKEN);
     expect(meAuthorization).toBe(`Bearer ${TOKEN}`);
-    expect(queryClient.getQueryData(['me'])).toEqual(user);
+    await waitFor(() => {
+      expect(session.result.current).toEqual({
+        status: 'authenticated',
+        user,
+      });
+    });
   });
 
   it('sign-up posts the credentials to the register endpoint', async () => {
@@ -94,7 +103,7 @@ describe('useAuthenticate', () => {
       }),
       meReturns(user),
     );
-    const { result, queryClient } = renderAuthenticate('sign-up');
+    const { result, session } = renderAuthenticate('sign-up');
 
     act(() => {
       result.current.mutate(CREDENTIALS);
@@ -105,7 +114,12 @@ describe('useAuthenticate', () => {
     });
     expect(registerBody).toEqual(CREDENTIALS);
     expect(loginCalled).toBe(false);
-    expect(queryClient.getQueryData(['me'])).toEqual(user);
+    await waitFor(() => {
+      expect(session.result.current).toEqual({
+        status: 'authenticated',
+        user,
+      });
+    });
   });
 
   it('a refused sign-in keeps no token, sends no account request and reports the 401', async () => {
@@ -118,7 +132,7 @@ describe('useAuthenticate', () => {
         meRequests += 1;
       }),
     );
-    const { result, queryClient } = renderAuthenticate('sign-in');
+    const { result, session } = renderAuthenticate('sign-in');
 
     act(() => {
       result.current.mutate(CREDENTIALS);
@@ -131,7 +145,10 @@ describe('useAuthenticate', () => {
     expect(result.current.error).toMatchObject({ status: 401 });
     expect(getAccessToken()).toBeNull();
     expect(meRequests).toBe(0);
-    expect(queryClient.getQueryData(['me'])).toBeUndefined();
+    expect(session.result.current).toEqual({
+      status: 'anonymous',
+      signedOut: false,
+    });
   });
 
   it('clears the token and reports the error when the account load fails after sign-in', async () => {
@@ -141,7 +158,7 @@ describe('useAuthenticate', () => {
       // A failed account load now also ends the server session, so the logout is answered too.
       logoutSucceeds(),
     );
-    const { result, queryClient } = renderAuthenticate('sign-in');
+    const { result, session } = renderAuthenticate('sign-in');
 
     act(() => {
       result.current.mutate(CREDENTIALS);
@@ -153,7 +170,10 @@ describe('useAuthenticate', () => {
     expect(result.current.error).toBeInstanceOf(AccountLoadError);
     expect(result.current.error).toMatchObject({ cause: { status: 503 } });
     expect(getAccessToken()).toBeNull();
-    expect(queryClient.getQueryData(['me'])).toBeUndefined();
+    expect(session.result.current).toEqual({
+      status: 'anonymous',
+      signedOut: false,
+    });
   });
 
   it('logs an unexpected failure once, with the mode and the error name only', async () => {

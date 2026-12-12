@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { FullPageMessage } from '@/shared/ui';
 import styles from './NotFoundPage.module.css';
 
@@ -8,9 +9,9 @@ export function NotFoundPage() {
       title="Page not found"
       text="The page you opened does not exist or was moved."
     >
-      <a className={styles.link} href="/">
+      <Link className={styles.link} to="/">
         Back to board
-      </a>
+      </Link>
     </FullPageMessage>
   );
 }
