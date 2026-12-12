@@ -6,6 +6,7 @@ import {
   type InitialEntry,
   type RouteObject,
 } from 'react-router';
+import { ToastProvider } from '@/shared/ui';
 
 export interface RenderedRoutes {
   queryClient: QueryClient;
@@ -34,7 +35,9 @@ export function renderRoutes(
   const router = createMemoryRouter(routes, { initialEntries });
   render(
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </QueryClientProvider>,
   );
   return { queryClient, router };

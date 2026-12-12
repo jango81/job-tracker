@@ -9,13 +9,9 @@ import {
   startSession,
   type User,
 } from '@/entities/session';
+import { logout } from '@/features/auth';
 import { setAccessToken } from '@/shared/api';
-import {
-  login,
-  logout,
-  register,
-  type Credentials,
-} from '../api/auth.requests';
+import { login, register, type Credentials } from '../api/auth.requests';
 import {
   AccountLoadError,
   logUnexpectedAuthFailure,
