@@ -901,7 +901,7 @@ describe('retry of a request from an ended token session', () => {
 
 describe('plain-text 429 answers of the refresh', () => {
   it('count as a rate limit that waits for the Retry-After seconds', async () => {
-    let clock = 5_000_000;
+    const clock = 5_000_000;
     server.use(
       http.post(
         REFRESH_URL,
@@ -925,7 +925,7 @@ describe('plain-text 429 answers of the refresh', () => {
   });
 
   it('reads an HTTP date in Retry-After', async () => {
-    let clock = 5_000_000;
+    const clock = 5_000_000;
     const retryAt = new Date(clock + 20_000).toUTCString();
     server.use(
       http.post(
@@ -943,6 +943,87 @@ describe('plain-text 429 answers of the refresh', () => {
 
     expect(auth.refreshCooldown()).toEqual({
       until: clock + 20_000,
+      rateLimited: true,
+    });
+  });
+});
+
+describe('Retry-After of a 429 without a wait in its body', () => {
+  it('takes the wait from the Retry-After header before the default cooldown', async () => {
+    const clock = 5_000_000;
+    server.use(
+      http.post(REFRESH_URL, () =>
+        HttpResponse.json(
+          {
+            type: 'https://job-tracker.example/errors/rate-limited',
+            title: 'Too many requests',
+            status: 429,
+            instance: REFRESH_URL,
+            requestId: 'test-request-id',
+          },
+          {
+            status: 429,
+            headers: {
+              'Content-Type': 'application/problem+json',
+              'Retry-After': '30',
+            },
+          },
+        ),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 30_000,
+      rateLimited: true,
+    });
+  });
+});
+
+describe('the 60 second cap of a Retry-After header', () => {
+  it('caps a header of 3600 seconds at 60 seconds', async () => {
+    const clock = 5_000_000;
+    server.use(
+      http.post(
+        REFRESH_URL,
+        () =>
+          new HttpResponse('slow down', {
+            status: 429,
+            headers: { 'Retry-After': '3600' },
+          }),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 60_000,
+      rateLimited: true,
+    });
+  });
+
+  it('caps a far-future HTTP date at 60 seconds', async () => {
+    const clock = 5_000_000;
+    const farFuture = new Date(clock + 86_400_000).toUTCString();
+    server.use(
+      http.post(
+        REFRESH_URL,
+        () =>
+          new HttpResponse('slow down', {
+            status: 429,
+            headers: { 'Retry-After': farFuture },
+          }),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 60_000,
       rateLimited: true,
     });
   });

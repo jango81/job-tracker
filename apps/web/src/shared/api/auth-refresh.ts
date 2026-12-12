@@ -7,7 +7,7 @@ import axios, {
 import { z } from 'zod';
 import { isApiRequest } from './api-base';
 import { parseResponse } from './parse-response';
-import { ProblemDetailsError } from './problem-details';
+import { ProblemDetailsError, retryAfterSeconds } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { notifySessionExpired } from './session-events';
 import {
@@ -338,25 +338,6 @@ function cooldownMs(error: unknown, nowMs: number): number {
 
 function cappedMs(seconds: number): number {
   return Math.min(seconds, MAX_RETRY_AFTER_SECONDS) * 1000;
-}
-
-/**
- * The seconds in a `Retry-After` value: a number of seconds, or an HTTP date counted from `nowMs`.
- * Undefined for a missing or unreadable value.
- */
-function retryAfterSeconds(value: unknown, nowMs: number): number | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const trimmed = value.trim();
-  if (/^\d+$/.test(trimmed)) {
-    return Number(trimmed);
-  }
-  const date = Date.parse(trimmed);
-  if (Number.isNaN(date)) {
-    return undefined;
-  }
-  return Math.max(0, Math.ceil((date - nowMs) / 1000));
 }
 
 function toError(error: unknown): Error {

@@ -99,7 +99,38 @@ export function toProblemDetailsError(error: unknown): never {
     { status },
   );
   // The HTTP status is the truth; the body's own `status` copy is not trusted.
-  throw new ProblemDetailsError({ ...problem, status });
+  // A 429 whose body has no wait takes it from the Retry-After header, so the wait is known here.
+  const headerWait =
+    status === 429 && problem.retryAfterSeconds === undefined
+      ? retryAfterSeconds(error.response.headers['retry-after'], Date.now())
+      : undefined;
+  throw new ProblemDetailsError({
+    ...problem,
+    status,
+    ...(headerWait === undefined ? {} : { retryAfterSeconds: headerWait }),
+  });
+}
+
+/**
+ * The seconds in a Retry-After value: a number of seconds, or an HTTP date counted from nowMs.
+ * Undefined for a missing or unreadable value.
+ */
+export function retryAfterSeconds(
+  value: unknown,
+  nowMs: number,
+): number | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) {
+    return undefined;
+  }
+  return Math.max(0, Math.ceil((date - nowMs) / 1000));
 }
 
 /**

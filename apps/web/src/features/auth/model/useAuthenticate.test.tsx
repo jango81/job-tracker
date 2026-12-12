@@ -19,8 +19,10 @@ import {
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
 import {
+  api,
   getAccessToken,
   ProblemDetailsError,
+  SessionEndedError,
   setAccessToken,
 } from '@/shared/api';
 import { AccountLoadError } from './auth-errors';
@@ -332,5 +334,56 @@ describe('useAuthenticate', () => {
     });
     expect(getAccessToken()).toBeNull();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sign-in ends the earlier token session', () => {
+  it('refuses an account answer that was requested before the sign-in, and keeps the signed-in user', async () => {
+    const oldUser = buildUser({ email: 'old.user@example.com' });
+    const newUser = buildUser({ email: CREDENTIALS.email });
+    let markOldStarted: () => void = () => {};
+    const oldStarted = new Promise<void>((resolve) => {
+      markOldStarted = resolve;
+    });
+    let releaseOld: () => void = () => {};
+    const oldReleased = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    server.use(
+      http.get(ME_URL, async ({ request }) => {
+        if (request.headers.get('authorization') === 'Bearer old-token') {
+          markOldStarted();
+          await oldReleased;
+          return HttpResponse.json(oldUser);
+        }
+        return HttpResponse.json(newUser);
+      }),
+      loginSucceeds(TOKEN),
+    );
+    // The earlier session is anonymous, then an account request of it is sent.
+    const { result, session } = renderAuthenticate('sign-in');
+    setAccessToken('old-token');
+    const late: Promise<unknown> = api
+      .get('/auth/me')
+      .catch((reason: unknown) => reason);
+    await oldStarted;
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+    await waitFor(() => {
+      expect(session.result.current).toEqual({
+        status: 'authenticated',
+        user: newUser,
+      });
+    });
+    releaseOld();
+
+    expect(await late).toBeInstanceOf(SessionEndedError);
+    expect(getAccessToken()).toBe(TOKEN);
+    expect(session.result.current).toEqual({
+      status: 'authenticated',
+      user: newUser,
+    });
   });
 });
