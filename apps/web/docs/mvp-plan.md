@@ -56,7 +56,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 11.2 Dependencies
 
-- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16), `react-hook-form` and `@hookform/resolvers` (phase 17).
+- [x] Add dependencies in the phase that first imports them. This phase adds `@tanstack/react-query` and `react-router`; dev: `vitest`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `jsdom`, `msw` (v2, matching the Vitest peer range), `steiger`, `@feature-sliced/steiger-plugin`. Later: `radix-ui`, `lucide-react` and `@testing-library/user-event` (phase 12), `axios` and `zod` (phase 13), `react-hook-form` and `@hookform/resolvers` (task 13.4, the first form), `@dnd-kit/core` and `@dnd-kit/sortable` (phase 16).
 
 ### 11.3 Dev proxy
 
@@ -294,7 +294,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.1 Dependencies and shared form
 
-- [ ] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4).
+- [x] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4). Added in task 13.4.
 - [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
 
 ### 17.2 Fields and stage
