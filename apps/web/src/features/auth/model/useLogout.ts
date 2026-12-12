@@ -9,6 +9,7 @@ import {
   endLogout,
   toErrorLogContext,
   whenRefreshSettled,
+  withRefreshLock,
 } from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { useToast } from '@/shared/ui';
@@ -20,7 +21,9 @@ import { signOutFailureMessage } from './sign-out-message';
  *
  * The logout gate is raised first: until the logout ends, no token refresh is sent, so the refresh
  * cookie cannot rotate during the logout. A refresh that is already on its way to the server is
- * waited for, because its rotated cookie would survive the logout otherwise.
+ * waited for, because its rotated cookie would survive the logout otherwise. The gate covers this
+ * tab only, so the logout request also takes the cross-tab refresh lock: no other tab can rotate
+ * the cookie while it runs, and the logout sends the newest cookie.
  *
  * On success the session ends as a sign-out, so the route guard does not pass the page the user was
  * on to `/login` as the return path. On failure the session is kept and the gate is lowered again.
@@ -34,7 +37,7 @@ export function useLogout(): UseMutationResult<void, Error, void> {
     mutationFn: async () => {
       beginLogout();
       await whenRefreshSettled();
-      await logout();
+      await withRefreshLock(() => logout());
     },
     onSuccess: () => {
       endSession(queryClient, { signedOut: true });

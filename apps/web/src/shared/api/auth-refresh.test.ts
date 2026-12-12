@@ -11,6 +11,12 @@ import {
 } from 'vitest';
 import { server } from '../../../test/msw/server';
 import {
+  FakeLockManager,
+  installLockManager,
+  uninstallLockManager,
+} from '../../../test/fake-lock-manager';
+import { logger } from '@/shared/lib';
+import {
   ME_URL,
   REFRESH_URL,
   problemResponse,
@@ -20,11 +26,17 @@ import {
   unavailableResponse,
 } from '../../../test/msw/handlers/auth';
 import { api, refreshAccessToken, whenRefreshSettled } from './client';
-import { createAuthRefresh } from './auth-refresh';
+import { createAuthRefresh, REFRESH_LOCK_NAME } from './auth-refresh';
 import { ProblemDetailsError } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { onSessionExpired } from './session-events';
-import { endTokenSession, getAccessToken, setAccessToken } from './token-store';
+import {
+  beginLogout,
+  endLogout,
+  endTokenSession,
+  getAccessToken,
+  setAccessToken,
+} from './token-store';
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
@@ -1026,5 +1038,165 @@ describe('the 60 second cap of a Retry-After header', () => {
       until: clock + 60_000,
       rateLimited: true,
     });
+  });
+});
+
+describe('cross-tab refresh lock', () => {
+  afterEach(() => {
+    uninstallLockManager();
+    endLogout();
+  });
+
+  it('sends the refresh request while holding the refresh lock', async () => {
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    const heldDuringRequest: boolean[] = [];
+    server.use(
+      refreshSucceeds('locked-token', () => {
+        heldDuringRequest.push(locks.isHeld(REFRESH_LOCK_NAME));
+      }),
+    );
+
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('locked-token');
+    expect(locks.requestedNames).toEqual([REFRESH_LOCK_NAME]);
+    expect(heldDuringRequest).toEqual([true]);
+    expect(locks.isHeld(REFRESH_LOCK_NAME)).toBe(false);
+  });
+
+  it('shares one lock request and one refresh between two callers that wait for another tab', async () => {
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('after-wait-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const pending = Promise.all([refreshAccessToken(), refreshAccessToken()]);
+    releaseOtherTab();
+
+    expect(await pending).toEqual(['after-wait-token', 'after-wait-token']);
+    // The first entry is the other tab's.
+    expect(locks.requestedNames).toEqual([
+      REFRESH_LOCK_NAME,
+      REFRESH_LOCK_NAME,
+    ]);
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('sends no refresh when the session ends while it waits for the lock', async () => {
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('unwanted-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const pending = rejectionOf(refreshAccessToken());
+    endTokenSession();
+    releaseOtherTab();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(refreshCalls).toBe(0);
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('sends no refresh when a logout starts while it waits for the lock, and starts no cooldown', async () => {
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK_NAME);
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('unwanted-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+    const auth = createAuthRefresh(api);
+
+    const pending = rejectionOf(auth.refreshAccessToken());
+    beginLogout();
+    releaseOtherTab();
+
+    expect(await pending).toBeInstanceOf(SessionEndedError);
+    expect(refreshCalls).toBe(0);
+    expect(auth.refreshCooldown()).toBeNull();
+  });
+
+  it('still refreshes when the browser has no navigator.locks', async () => {
+    expect('locks' in navigator).toBe(false);
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('unlocked-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('unlocked-token');
+    expect(refreshCalls).toBe(1);
+  });
+
+  it('refreshes once without the lock, and warns, when the lock manager refuses the request', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    installLockManager({
+      request: () =>
+        Promise.reject(new DOMException('Opaque origin', 'SecurityError')),
+    });
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('fallback-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const token = await refreshAccessToken();
+
+    expect(token).toBe('fallback-token');
+    expect(refreshCalls).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      'cross-tab lock unavailable, running without it',
+      { lockName: REFRESH_LOCK_NAME, reason: 'SecurityError' },
+    );
+  });
+
+  it('sends no refresh when the lock wait is aborted', async () => {
+    installLockManager({
+      request: () =>
+        Promise.reject(new DOMException('Lock wait aborted', 'AbortError')),
+    });
+    let refreshCalls = 0;
+    server.use(
+      refreshSucceeds('unwanted-token', () => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const error = await rejectionOf(refreshAccessToken());
+
+    expect(error).toBeInstanceOf(DOMException);
+    expect(refreshCalls).toBe(0);
+  });
+
+  it('does not send a refused refresh a second time without the lock', async () => {
+    installLockManager(new FakeLockManager());
+    let refreshCalls = 0;
+    server.use(
+      refreshFails(() => {
+        refreshCalls += 1;
+      }),
+    );
+
+    const error = await rejectionOf(refreshAccessToken());
+
+    expect(statusOf(error)).toBe(401);
+    expect(refreshCalls).toBe(1);
   });
 });

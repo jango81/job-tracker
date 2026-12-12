@@ -6,6 +6,7 @@ import axios, {
 } from 'axios';
 import { z } from 'zod';
 import { isApiRequest } from './api-base';
+import { withCrossTabLock } from './cross-tab-lock';
 import { parseResponse } from './parse-response';
 import { ProblemDetailsError, retryAfterSeconds } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
@@ -32,6 +33,17 @@ export const accessTokenResponseSchema = z.object({
 });
 
 const REFRESH_PATH = '/auth/refresh';
+
+/** The Web Lock that serializes refreshes (and logouts) across the tabs of this origin. */
+export const REFRESH_LOCK_NAME = 'job-tracker:auth-refresh';
+
+/**
+ * Runs `task` under the cross-tab refresh lock. Logout sends its request this way, so no other
+ * tab can rotate the refresh cookie while it runs, and the logout always sends the newest cookie.
+ */
+export function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+  return withCrossTabLock(REFRESH_LOCK_NAME, task);
+}
 
 /** How long refreshes stay off after a transient failure, when the server gives no `Retry-After`. */
 const DEFAULT_COOLDOWN_MS = 5_000;
@@ -173,16 +185,26 @@ export function createAuthRefresh(
   async function requestNewAccessToken(epoch: number): Promise<string> {
     let newToken: string;
     try {
-      // No AbortSignal: the refresh is shared by several callers, so one caller's cancel must not
-      // abort it for the others.
-      const response = await client.post(REFRESH_PATH);
+      // The refresh cookie is shared by every tab and rotates on each refresh. Two tabs that send
+      // it at the same moment race: the server accepts one and refuses the other, which would end
+      // that tab's session. The lock makes them take turns; the browser reads the cookie when the
+      // request is sent, so the tab that waited sends the cookie the other tab just received.
+      const response = await withCrossTabLock(REFRESH_LOCK_NAME, async () => {
+        // The wait may be long: re-check that this refresh is still wanted before rotating.
+        if (isLogoutInProgress() || sessionEndedSince(epoch)) {
+          throw new SessionEndedError();
+        }
+        // No AbortSignal: the refresh is shared by several callers, so one caller's cancel must
+        // not abort it for the others.
+        return client.post(REFRESH_PATH);
+      });
       newToken = parseResponse(
         accessTokenResponseSchema,
         response.data,
         'POST /auth/refresh',
       ).accessToken;
     } catch (error: unknown) {
-      if (sessionEndedSince(epoch)) {
+      if (error instanceof SessionEndedError || sessionEndedSince(epoch)) {
         throw new SessionEndedError();
       }
       if (isRefusedRefresh(error)) {

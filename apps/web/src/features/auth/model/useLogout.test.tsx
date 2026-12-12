@@ -19,6 +19,11 @@ import {
 import { server } from '../../../../test/msw/server';
 import { guardedRoutes } from '../../../../test/guarded-routes';
 import {
+  FakeLockManager,
+  installLockManager,
+  uninstallLockManager,
+} from '../../../../test/fake-lock-manager';
+import {
   api,
   getAccessToken,
   refreshAccessToken,
@@ -29,6 +34,8 @@ import {
 const USER = buildUser();
 const TOKEN = 'access-token';
 const PING_URL = '/api/v1/ping';
+/** The lock name `shared/api` uses for refreshes and logouts. */
+const REFRESH_LOCK = 'job-tracker:auth-refresh';
 
 /** Resolves when `resolve` is called; a test holds a response until it decides. */
 function deferred(): { promise: Promise<void>; resolve: () => void } {
@@ -51,6 +58,7 @@ async function renderSignedIn(path = '/') {
 let consoleError: MockInstance<typeof console.error>;
 
 afterEach(() => {
+  uninstallLockManager();
   setAccessToken(null);
   vi.restoreAllMocks();
 });
@@ -220,6 +228,31 @@ describe('useLogout', () => {
       expect(router.state.location.pathname).toBe('/login');
     });
     expect(events).toEqual(['refresh answered', 'logout']);
+  });
+
+  it('sends the logout while holding the cross-tab refresh lock, after another tab released it', async () => {
+    const user = userEvent.setup();
+    const locks = new FakeLockManager();
+    installLockManager(locks);
+    const heldDuringLogout: boolean[] = [];
+    server.use(
+      refreshSucceeds(TOKEN),
+      meReturns(USER),
+      logoutSucceeds(() => {
+        heldDuringLogout.push(locks.isHeld(REFRESH_LOCK));
+      }),
+    );
+    const { router } = await renderSignedIn();
+    const releaseOtherTab = locks.holdFromOtherTab(REFRESH_LOCK);
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(heldDuringLogout).toEqual([]);
+    releaseOtherTab();
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    expect(heldDuringLogout).toEqual([true]);
   });
 
   it('starts no refresh while the logout runs, so a 401 of another request is not refreshed', async () => {
