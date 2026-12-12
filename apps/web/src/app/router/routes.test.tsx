@@ -25,7 +25,7 @@ function renderRoute(path: string) {
 
 describe('routes', () => {
   it.each([
-    { path: '/login', heading: 'Sign in' },
+    { path: '/login', heading: 'Welcome back' },
     { path: '/', heading: 'Board' },
     { path: '/applications/new', heading: 'New application' },
     { path: '/applications/abc', heading: 'Application' },

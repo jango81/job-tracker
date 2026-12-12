@@ -106,7 +106,7 @@ describe('RootLayout', () => {
 
     expect(error).toBeInstanceOf(ProblemDetailsError);
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Sign in' }),
+      await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
     ).toBeInTheDocument();
     expect(queryClient.getQueryData(['board'])).toBeUndefined();
     expect(getAccessToken()).toBeNull();
@@ -124,7 +124,7 @@ describe('RootLayout', () => {
 
     await api.get(PING_PATH).catch(() => undefined);
 
-    await screen.findByRole('heading', { level: 1, name: 'Sign in' });
+    await screen.findByRole('heading', { level: 1, name: 'Welcome back' });
     expect(router.state.location.pathname).toBe('/login');
     expect(router.state.location.state).toEqual({
       from: expect.objectContaining({ pathname: '/contacts' }),
