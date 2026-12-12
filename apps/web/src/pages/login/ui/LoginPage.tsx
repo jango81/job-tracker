@@ -43,8 +43,8 @@ const POINTS = [
 export function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('sign-in');
   const copy = COPY[mode];
-  // A request in flight belongs to the form it started in. Switching the tab would unmount that form
-  // and lose its navigation, so the tabs stay locked until the request settles.
+  // The tabs stay locked while a request runs: the running request belongs to this form, and
+  // switching the tab would unmount the form while its request is still in flight.
   const requestPending =
     useIsMutating({ mutationKey: authenticateMutationKey }) > 0;
 

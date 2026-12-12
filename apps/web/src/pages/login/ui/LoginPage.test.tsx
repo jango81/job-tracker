@@ -1,8 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { InitialEntry } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
 import {
   authFails,
@@ -17,7 +16,7 @@ import {
   unauthenticatedResponse,
 } from '../../../../test/msw/handlers/auth';
 import { server } from '../../../../test/msw/server';
-import { useMe } from '@/entities/session';
+import { endSession, useMe } from '@/entities/session';
 import { getAccessToken, setAccessToken } from '@/shared/api';
 import { LoginPage } from './LoginPage';
 
@@ -38,14 +37,30 @@ function BoardStub() {
   );
 }
 
-function renderLoginPage(initialEntries: InitialEntry[] = ['/login']) {
+/**
+ * The sign-in page alone, with the BoardStub beside it. The page does not navigate after sign-in
+ * (the route guard does that), so the stub shows the session the sign-in started. The session is
+ * seeded as anonymous, so the stub does not start its own load and send an extra refresh.
+ */
+function renderLoginPage() {
   return renderRoutes(
     [
-      { path: '/login', Component: LoginPage },
-      { path: '/', Component: BoardStub },
-      { path: '/applications/:id', Component: BoardStub },
+      {
+        path: '/login',
+        Component: () => (
+          <>
+            <LoginPage />
+            <BoardStub />
+          </>
+        ),
+      },
     ],
-    { initialEntries },
+    {
+      initialEntries: ['/login'],
+      seed: (queryClient) => {
+        endSession(queryClient);
+      },
+    },
   );
 }
 
@@ -400,7 +415,7 @@ describe('LoginPage', () => {
         }),
         meReturns(buildUser({ email: EMAIL })),
       );
-      const { router } = renderLoginPage();
+      renderLoginPage();
 
       await submitForm(user);
       await waitFor(() => {
@@ -424,83 +439,24 @@ describe('LoginPage', () => {
       await act(async () => {
         releaseLogin();
       });
-      expect(
-        await screen.findByText(`Signed in as ${EMAIL}`),
-      ).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/');
+      await waitFor(() => {
+        expect(getAccessToken()).toBe(TOKEN);
+      });
     });
   });
 
-  describe('after sign-in', () => {
-    beforeEach(() => {
+  describe('session', () => {
+    it('a successful sign-in starts the session: the token is stored and the account is loaded', async () => {
+      const user = userEvent.setup();
       server.use(loginSucceeds(TOKEN), meReturns(buildUser({ email: EMAIL })));
-    });
-
-    it('goes to the board, replaces the sign-in entry and shows the account', async () => {
-      const user = userEvent.setup();
-      const { router } = renderLoginPage();
+      renderLoginPage();
 
       await submitForm(user);
 
       expect(
         await screen.findByText(`Signed in as ${EMAIL}`),
       ).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/');
-      expect(router.state.historyAction).toBe('REPLACE');
       expect(getAccessToken()).toBe(TOKEN);
-    });
-
-    it('returns to the page the user came from, with its search and hash', async () => {
-      const user = userEvent.setup();
-      const { router } = renderLoginPage([
-        {
-          pathname: '/login',
-          state: {
-            from: {
-              pathname: '/applications/42',
-              search: '?tab=notes',
-              hash: '#history',
-            },
-          },
-        },
-      ]);
-
-      await submitForm(user);
-
-      expect(
-        await screen.findByText(`Signed in as ${EMAIL}`),
-      ).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/applications/42');
-      expect(router.state.location.search).toBe('?tab=notes');
-      expect(router.state.location.hash).toBe('#history');
-    });
-
-    it('goes to the board when the return path is another origin', async () => {
-      const user = userEvent.setup();
-      const { router } = renderLoginPage([
-        { pathname: '/login', state: { from: { pathname: '//evil.example' } } },
-      ]);
-
-      await submitForm(user);
-
-      expect(
-        await screen.findByText(`Signed in as ${EMAIL}`),
-      ).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/');
-    });
-
-    it('goes to the board when the return path is the sign-in page', async () => {
-      const user = userEvent.setup();
-      const { router } = renderLoginPage([
-        { pathname: '/login', state: { from: { pathname: '/login' } } },
-      ]);
-
-      await submitForm(user);
-
-      expect(
-        await screen.findByText(`Signed in as ${EMAIL}`),
-      ).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/');
     });
   });
 });

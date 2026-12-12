@@ -21,6 +21,9 @@ export function useMe(): SessionState {
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
+    // A failed load stays failed until the user retries. Without this, every component that mounts
+    // while the session is in error starts a new load, which puts the query back to pending.
+    retryOnMount: false,
     refetchOnWindowFocus: false,
   });
 

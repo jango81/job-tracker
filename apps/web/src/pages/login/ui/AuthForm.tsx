@@ -1,10 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { useLocation, useNavigate } from 'react-router';
 import { type AuthMode, useAuthenticate } from '../model/useAuthenticate';
 import { Button, FormField } from '@/shared/ui';
-import { getReturnTarget } from '../lib/return-path';
 import { describeAuthFailure } from '../model/auth-errors';
 import {
   createAuthFormSchema,
@@ -27,8 +25,6 @@ const CTA: Record<AuthMode, string> = {
  * starts empty. Values stay in the form after a failed request.
  */
 export function AuthForm({ mode }: AuthFormProps) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const authenticate = useAuthenticate(mode);
   const schema = useMemo(() => createAuthFormSchema(mode), [mode]);
   const form = useForm<AuthFormValues>({
@@ -41,10 +37,8 @@ export function AuthForm({ mode }: AuthFormProps) {
   const { errors } = form.formState;
 
   const submit = form.handleSubmit((values) => {
+    // A successful sign-in starts the session; the route guard for /login sends the user on.
     authenticate.mutate(values, {
-      onSuccess: () => {
-        void navigate(getReturnTarget(location.state), { replace: true });
-      },
       onError: (error) => {
         const failure = describeAuthFailure(error, mode);
         if (failure.kind === 'fields') {

@@ -18,11 +18,19 @@ export interface RenderedRoutes {
  */
 export function renderRoutes(
   routes: RouteObject[],
-  { initialEntries = ['/'] }: { initialEntries?: InitialEntry[] } = {},
+  {
+    initialEntries = ['/'],
+    seed,
+  }: {
+    initialEntries?: InitialEntry[];
+    /** Writes the cache before anything mounts, so no query starts a load of its own. */
+    seed?: (queryClient: QueryClient) => void;
+  } = {},
 ): RenderedRoutes {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  seed?.(queryClient);
   const router = createMemoryRouter(routes, { initialEntries });
   render(
     <QueryClientProvider client={queryClient}>
