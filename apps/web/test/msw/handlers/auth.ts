@@ -1,4 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
+import type { FieldProblem } from '../../../src/shared/api';
 
 /**
  * Auth handlers and fixtures for MSW. Every response matches the API contract (see
@@ -8,6 +9,8 @@ import { http, HttpResponse, type HttpHandler } from 'msw';
  * `instance` is the request path without the query, as the API sends it (`/api/v1/...`).
  */
 
+export const LOGIN_URL = '/api/v1/auth/login';
+export const REGISTER_URL = '/api/v1/auth/register';
 export const REFRESH_URL = '/api/v1/auth/refresh';
 export const ME_URL = '/api/v1/auth/me';
 
@@ -32,29 +35,43 @@ export function buildUser(overrides: Partial<UserFixture> = {}): UserFixture {
 // The titles and the default details of the API (`apps/api/docs/errors.md`,
 // `ProblemDetailsMapper.ERROR_DETAILS`). A response without its own detail gets these.
 const PROBLEM_TITLES: Readonly<Record<string, string>> = {
+  'validation-error': 'Request validation failed',
   unauthenticated: 'Authentication required',
+  conflict: 'Conflict',
   'rate-limited': 'Too many requests',
   'service-unavailable': 'Service unavailable',
   'internal-error': 'Internal server error',
 };
 
 const PROBLEM_DETAILS: Readonly<Record<string, string>> = {
+  'validation-error': 'One or more fields are invalid.',
   unauthenticated: 'Authentication is required.',
+  // The register answer never echoes the email (`errors.md`, Authentication errors).
+  conflict: 'The email address cannot be registered.',
   'rate-limited': 'Too many requests. Try again later.',
   'service-unavailable': 'A required service is temporarily unavailable.',
   'internal-error': 'An unexpected error occurred.',
 };
 
+/** Extra members a problem document can carry, on top of the defaults. */
+export interface ProblemExtra {
+  retryAfterSeconds?: number;
+  /** Field problems of a `validation-error`. */
+  errors?: FieldProblem[];
+  /** Replaces the default detail, for example the failed-login detail of the API. */
+  detail?: string;
+}
+
 /**
  * A Problem Details response as the API sends it: `application/problem+json`, the type URI of
  * `errorType`, the title and the default detail the API uses for that type. `retryAfterSeconds`
- * is set for 429.
+ * is set for 429, `errors` for 400.
  */
 export function problemResponse(
   status: number,
   errorType: string,
   instance: string,
-  extra: { retryAfterSeconds?: number } = {},
+  extra: ProblemExtra = {},
 ): Response {
   return new HttpResponse(
     JSON.stringify({
@@ -115,4 +132,43 @@ export function meReturns(
     onRequest?.(request);
     return HttpResponse.json(user);
   });
+}
+
+/** Answers a sign-in with an access token, as `POST /auth/login` does (status 200). */
+export function loginSucceeds(
+  token: string,
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.post(LOGIN_URL, ({ request }) => {
+    onRequest?.(request);
+    return HttpResponse.json({
+      accessToken: token,
+      tokenType: 'Bearer',
+      expiresIn: 900,
+    });
+  });
+}
+
+/** Answers a sign-up with an access token, as `POST /auth/register` does (status 201). */
+export function registerSucceeds(
+  token: string,
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.post(REGISTER_URL, ({ request }) => {
+    onRequest?.(request);
+    return HttpResponse.json(
+      { accessToken: token, tokenType: 'Bearer', expiresIn: 900 },
+      { status: 201 },
+    );
+  });
+}
+
+/** Answers a credential endpoint with a Problem Details error. */
+export function authFails(
+  url: string,
+  status: number,
+  errorType: string,
+  extra?: ProblemExtra,
+): HttpHandler {
+  return http.post(url, () => problemResponse(status, errorType, url, extra));
 }
