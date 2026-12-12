@@ -3,7 +3,13 @@ import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '../../../test/msw/server';
 import { refreshFails } from '../../../test/msw/handlers/auth';
+import { preloadPages } from '../../../test/preload-pages';
 import { routes } from './routes';
+
+beforeAll(async () => {
+  // The first lazy page of a run pays its cold transform; this keeps it out of the findBy timeout.
+  await preloadPages();
+});
 
 beforeEach(() => {
   // The root layout restores the session first; these tests start signed out.

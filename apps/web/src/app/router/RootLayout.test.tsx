@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '../../../test/msw/server';
+import { preloadPages } from '../../../test/preload-pages';
 import {
   buildUser,
   meReturns,
@@ -22,6 +23,11 @@ import { routes } from './routes';
 
 const PING_PATH = '/ping';
 const PING_URL = `/api/v1${PING_PATH}`;
+
+beforeAll(async () => {
+  // The first lazy page of a run pays its cold transform; this keeps it out of the findBy timeout.
+  await preloadPages();
+});
 
 afterEach(() => {
   setAccessToken(null);
