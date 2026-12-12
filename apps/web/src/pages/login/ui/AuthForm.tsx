@@ -1,9 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { type AuthMode, useAuthenticate } from '../model/useAuthenticate';
+import {
+  type AuthMode,
+  describeAuthFailure,
+  useAuthenticate,
+} from '@/features/auth';
 import { Button, FormField } from '@/shared/ui';
-import { describeAuthFailure } from '../model/auth-errors';
+
 import {
   createAuthFormSchema,
   type AuthFormValues,

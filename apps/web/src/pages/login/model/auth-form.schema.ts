@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CREDENTIAL_LIMITS } from '@/entities/session';
-import type { AuthMode } from './useAuthenticate';
+import type { AuthMode } from '@/features/auth';
 
 /**
  * The sign-in and sign-up form. The limits come from the session entity's config, which mirrors

@@ -2,7 +2,7 @@ import { useIsMutating } from '@tanstack/react-query';
 import { CalendarClock, Columns3, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { authenticateMutationKey } from '@/entities/session';
-import type { AuthMode } from '../model/useAuthenticate';
+import type { AuthMode } from '@/features/auth';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui';
 import { AuthForm } from './AuthForm';
 import styles from './LoginPage.module.css';
