@@ -7,19 +7,27 @@ import {
   inheritedEnv,
 } from './e2e/support/e2e-env.ts';
 
-// Rate limits of the api (apps/api throttling), per client IP and per minute:
-// register 5, login 5, refresh 10, logout 10. Every e2e request comes from one IP, so
-// each route has one shared budget for the whole run.
+// Rate limits of the api (apps/api/src/throttling/throttling.constants.ts), per client IP
+// and per minute: register 5, login 5, refresh 10, logout 10. Every e2e request comes from
+// one IP, so each route has one shared budget for the whole run.
 //
 // The fixtures flush the e2e Redis before each test, so a counter only holds the calls
-// made since the last flush by the tests that are running now. With W workers, a route
-// can therefore collect at most W x (its largest number of calls in one test). Keep:
+// made since the last flush by the tests that are running at the same time. With W
+// workers, a route can therefore collect at most W x (its largest number of calls in one
+// test). Keep:
 //
 //   W x max-calls-per-test(route) <= limit(route)
 //
-// Today: W = 2; refresh <= 3 per test (2 x 3 = 6 <= 10); login <= 2 per test
-// (2 x 2 = 4 <= 5); register and logout <= 1 per test. The `rate-limit` project runs
-// last, after the other projects, and flushes before its own test.
+// Measured per test (desktop and mobile): refresh at most 2 (multi-page.spec.ts asserts
+// the ceiling of 3), login 1, register 1, logout 1. With W = 2: refresh 2 x 3 = 6 <= 10,
+// login 2 x 1 = 2 <= 5, register 2 x 1 <= 5, logout 2 x 1 <= 10.
+//
+// The `rate-limit` project is the exception: its single test sends 6 login requests on
+// purpose (5 failed ones, then the refused form submit). It runs with `workers: 1`, so
+// no other copy of it shares the counter, and it runs after `desktop` and `mobile`
+// (`dependencies`), so their calls are not counted either. It flushes before its own
+// test, as every test does.
+//
 // Changing W or adding a test with more calls means re-checking this table and
 // apps/web/docs/e2e.md.
 const WORKERS = 2;
@@ -61,8 +69,10 @@ export default defineConfig({
     },
     {
       name: 'rate-limit',
-      // Uses the desktop settings; it runs after the other projects so that it has
-      // the rate-limit window to itself.
+      // One worker: with `--repeat-each`, two copies of this test would share the login
+      // counter and the second one would hit the limit early. Uses the desktop settings;
+      // it runs after the other projects so that it has the rate-limit window to itself.
+      workers: 1,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 960 },
