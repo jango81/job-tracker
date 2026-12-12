@@ -154,23 +154,28 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 ### 13.4 Sign in and sign up page
 
-- [ ] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
-- [ ] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
-- [ ] After sign-in: store the token and write the `['me']` cache through a `startSession(queryClient, user)` in `entities/session` (the query key stays private to the slice), then return to `location.state.from` only when it is a same-app path; otherwise go to the board. Validate the state shape at runtime, use only its `pathname`, `search` and `hash` with `navigate()`, accept a path that starts with a single `/` (not `//` or `/\`), and never return to `/login`.
-- [ ] Tests: the auth page states (tabs, validation hint, each error case).
+- [x] Sign in / sign up page: tabs; email and password fields. No `Name` field, because the API has no display name: the sidebar shows the email and its first letter as the avatar. The password hint is "At least 8 characters" (the API rule). No "Forgot password?", "Continue with email link" or Terms and Privacy line, because password reset is out of scope.
+- [x] Errors: inline alert "Email or password is incorrect."; `409` on register as a field error; `429` as "Too many attempts".
+- [x] After sign-in: store the token and write the `['me']` cache through a `startSession(queryClient, user)` in `entities/session` (the query key stays private to the slice), then return to `location.state.from` only when it is a same-app path; otherwise go to the board. Validate the state shape at runtime, use only its `pathname`, `search` and `hash` with `navigate()`, accept a path that starts with a single `/` (not `//` or `/\`), and never return to `/login`.
+- [x] Tests: the auth page states (tabs, validation hint, each error case).
 
 ### 13.5 Logout, route guard and fallback routes
 
-- [ ] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
+- [ ] Logout from the sidebar user block (`POST /auth/logout`, then `endSession` from `entities/session`; the mutation lives in `features/auth`). The `login`, `register` and `logout` requests now live in `pages/login/api` (one consumer in 13.4); move them down into `features/auth/api` instead of copying them, so the page and the sidebar share one copy. A refresh still in flight must not restore the token after logout (e.g. a session epoch in the token store that `endSession` bumps and the refresh checks).
 - [ ] The `errorElement` and any error reporting never serialize an `AxiosError` or its `config` (it carries the bearer): log only status, method and route.
-- [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login`.
+- [ ] Route guard: every route except `/login` requires a session; without one the user is sent to `/login` with the current location in `state.from`. A signed-in user who opens `/login` is sent to the same validated return target as after sign-in (`getReturnTarget`, else the board), without touching the session or the refresh cookie.
 - [ ] A root `errorElement` with a friendly message and a link back to the board (it also catches a failed lazy page chunk), and a `*` not-found route.
-- [ ] Tests: the route guard redirects to `/login`, an unknown path shows the not-found page, logout clears the session and the query cache.
+- [ ] Tests: the route guard redirects to `/login`, a signed-in user on `/login` is redirected away with no auth request, an unknown path shows the not-found page, logout clears the session and the query cache.
 
 ### 13.6 Cross-tab refresh lock
 
 - [ ] Serialize `POST /auth/refresh` across tabs with the Web Locks API (`navigator.locks.request`), with a no-lock fallback. Today two tabs refreshing at the same moment race on the rotated cookie and the losing tab is signed out.
 - [ ] Tests: the refresh runs inside the lock; without `navigator.locks` it still refreshes.
+
+### 13.7 Request timeouts
+
+- [ ] The axios instance has no timeout, so a hanging request keeps a form busy forever (e.g. the best-effort `POST /auth/logout` after a failed account load keeps the sign-in button and tabs locked). Add a default request timeout and a shorter one for the best-effort logout; a timeout surfaces as the generic connection error.
+- [ ] Tests: a request that never answers fails with the connection error after the timeout (fake timers).
 
 ## 14. E2E tests with Playwright
 
