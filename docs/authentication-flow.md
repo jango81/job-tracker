@@ -61,6 +61,14 @@ How `apps/web` keeps the session. Entry points:
    -> endSession                                                                4. scrub secrets
 ```
 
+### Request timeouts
+
+- `api` uses axios's `fetch` adapter with `timeout: DEFAULT_REQUEST_TIMEOUT_MS` (15 s). The adapter runs the timeout on its own timer and sends `credentials: 'same-origin'`, so the refresh cookie goes along.
+- A timed-out request fails with an `AxiosError` (`ETIMEDOUT`) and no response, so `isNetworkFailure` is true and the user sees the generic connection error. A timed-out refresh is handled as a transient failure and starts the 5 s cooldown, but see "Refresh timeout after rotation" in the known limits.
+- The fetch adapter keeps the `Request` it sent (with the `Authorization` header) on `error.request` and `error.response.request`; the secret scrub removes both.
+- The best-effort logout after a failed account load waits only `BEST_EFFORT_LOGOUT_TIMEOUT_MS` (3 s), so the sign-in form is not held busy. The sign-out button uses the default timeout.
+- Tests run on jsdom with Node's `fetch`; `test/setup.ts` resolves relative request URLs against the page, as a browser does.
+
 ### Token storage
 
 - The access token lives only in a module variable in `shared/api/token-store.ts`. It is never written to `localStorage`, `sessionStorage` or a cookie, so a page reload starts without it.
@@ -95,7 +103,7 @@ Single-flight works within one tab only. The refresh cookie is shared by every t
 - After it gets the lock, the refresh checks again that its epoch is current and no logout is running. If either check fails, it rejects with `SessionEndedError`: no request is sent and no cooldown starts.
 - `POST /auth/logout` takes the same lock (`withRefreshLock` in `useLogout`). The logout gate covers one tab only; the lock stops other tabs from rotating the cookie while the logout runs, so the logout always sends the newest cookie. A tab that refreshes after it sends no cookie, gets `401` and ends its session.
 - Without `navigator.locks` (an old browser, a non-secure context, jsdom), or when the lock manager refuses the request before running it, the refresh is sent without a lock and `cross-tab lock unavailable, running without it` is logged as a warning. An aborted lock wait (`AbortError`) is rethrown and sends nothing. A failure of the refresh itself is never sent a second time.
-- The lock is held until the request settles. A hanging request blocks refreshes and sign-out in other tabs until request timeouts (task 13.7) are added.
+- The lock is held until the request settles, which the request timeout caps at 15 s. A refresh waiting for the lock has no timeout of its own: each holder in front of it is capped.
 
 ### Session epoch
 
@@ -113,7 +121,7 @@ Single-flight works within one tab only. The refresh cookie is shared by every t
 POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me -> startSession(user)
                                                                      | fails
                                                                      v
-                                     drop token, best-effort POST /auth/logout, throw AccountLoadError
+                                     drop token, best-effort POST /auth/logout (3 s), throw AccountLoadError
 ```
 
 `startSession` writes the user to the `['me']` query and removes every other cached query and mutation except the running sign-in.
@@ -155,8 +163,9 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 ### Known limits
 
 - **Cross-tab refresh race without Web Locks:** in a browser without `navigator.locks`, two tabs refreshing at once can still race on the rotated cookie, and the losing tab is signed out.
-- **No request timeouts:** the axios instance has no timeout, so a hanging request (for example the best-effort logout after a failed account load) keeps a form busy, and a hanging refresh holds the cross-tab lock, which blocks refreshes and sign-out in every tab. Planned: task 13.7 in [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md).
-- **Account switch in another tab:** the session epoch is per tab. If tab A signs out and signs in as another user, tab B's next refresh sends the new user's cookie and stores that user's token while B still shows the first user's data. Planned: task 13.8.
+- **Account switch in another tab:** the session epoch is per tab. If tab A signs out and signs in as another user, tab B's next refresh sends the new user's cookie and stores that user's token while B still shows the first user's data. Planned: task 13.8 in [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md).
+- **Refresh timeout after rotation:** if the server rotates the refresh cookie but the answer arrives after the 15 s timeout, the browser never stores the new cookie. The next refresh sends the old one, gets `401` and ends the session. This fails closed (no session survives that should not), but signs the user out unexpectedly. A server-side grace window for the previous token would remove it.
+- **Best-effort logout timeout:** when the logout after a failed account load gives up after 3 s, the server session may stay alive until the refresh cookie expires, and a later page load can restore it.
 - **Refresh cooldown per tab:** a `429` cooldown in one tab does not stop other tabs from refreshing; the lock only makes them take turns.
 - **Logout after a rotated token:** the API deletes the session by the current refresh-token hash, so a refresh the server handled just before the logout can leave the session alive. The logout gate narrows this on the client; the server fix is phase 11 in [apps/api/docs/mvp-plan.md](../apps/api/docs/mvp-plan.md).
 

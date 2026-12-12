@@ -1,6 +1,6 @@
 import axios, { type AxiosError } from 'axios';
 import { delay, http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   refreshSucceeds,
   unauthenticatedResponse,
@@ -8,6 +8,7 @@ import {
 import { server } from '../../../test/msw/server';
 import { api } from './client';
 import { toErrorLogContext } from './error-log-context';
+import { isNetworkFailure } from './problem-details';
 import { SessionEndedError } from './session-ended-error';
 import { endTokenSession, setAccessToken } from './token-store';
 
@@ -245,6 +246,36 @@ describe('answers of an ended token session', () => {
   });
 });
 
+/**
+ * True when `secret` can be reached from `value` by walking its properties, the way an error
+ * tracker or a debugger would. Unlike `JSON.stringify`, it looks into `Request` and `Headers`
+ * objects, whose headers do not serialize.
+ */
+function holdsSecret(
+  value: unknown,
+  secret: string,
+  seen = new Set<unknown>(),
+): boolean {
+  if (typeof value === 'string') {
+    return value.includes(secret);
+  }
+  if (typeof value !== 'object' || value === null || seen.has(value)) {
+    return false;
+  }
+  seen.add(value);
+  if (value instanceof Headers) {
+    return [...value.values()].some((header) => header.includes(secret));
+  }
+  if (value instanceof Request) {
+    return (
+      holdsSecret(value.headers, secret, seen) || value.url.includes(secret)
+    );
+  }
+  return Reflect.ownKeys(value).some((key) =>
+    holdsSecret(Reflect.get(value, key), secret, seen),
+  );
+}
+
 describe('failed requests keep no secrets', () => {
   it.each([
     [
@@ -263,6 +294,7 @@ describe('failed requests keep no secrets', () => {
         .catch((reason: unknown) => reason);
 
       assertAxiosError(error);
+      expect(holdsSecret(error, 'secret-bearer')).toBe(false);
       const serialized = JSON.stringify(error);
       expect(serialized).not.toContain('secret-bearer');
       expect(serialized).not.toContain('secret-notes');
@@ -287,5 +319,74 @@ describe('failed request objects', () => {
 
     assertAxiosError(error);
     expect(error.request).toBeUndefined();
+  });
+});
+
+describe('request timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('fails a request that never answers as a connection failure after 15 seconds, keeping no bearer', async () => {
+    vi.useFakeTimers();
+    setAccessToken('secret-bearer');
+    server.use(
+      http.get(PING_URL, async () => {
+        await delay('infinite');
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    let settled = false;
+    const pending = api.get('/ping').then(
+      () => {
+        settled = true;
+      },
+      (error: unknown) => {
+        settled = true;
+        return error;
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    const error = await pending;
+    assertAxiosError(error);
+    expect(isNetworkFailure(error)).toBe(true);
+    expect(error.code).toBe('ETIMEDOUT');
+    expect(holdsSecret(error, 'secret-bearer')).toBe(false);
+  });
+
+  it('gives up after a shorter timeout when the request asks for one', async () => {
+    vi.useFakeTimers();
+    server.use(
+      http.get(PING_URL, async () => {
+        await delay('infinite');
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const pending = api
+      .get('/ping', { timeout: 1_000 })
+      .catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(isNetworkFailure(await pending)).toBe(true);
+  });
+});
+
+describe('cookies', () => {
+  it('sends requests with same-origin credentials, so the refresh cookie goes along', async () => {
+    let credentials: RequestCredentials | undefined;
+    server.use(
+      refreshSucceeds('token', (request) => {
+        credentials = request.credentials;
+      }),
+    );
+
+    await api.post('/auth/refresh');
+
+    expect(credentials).toBe('same-origin');
   });
 });

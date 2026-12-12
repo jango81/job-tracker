@@ -26,6 +26,12 @@ import {
 export type AuthMode = 'sign-in' | 'sign-up';
 
 /**
+ * How long the best-effort logout after a failed account load may take. Short, because the form
+ * stays busy until it settles, and the refresh cookie expires on its own if it does not finish.
+ */
+const BEST_EFFORT_LOGOUT_TIMEOUT_MS = 3_000;
+
+/**
  * Signs the user in (or creates the account) and starts the session in this tab.
  *
  * The token is stored in memory first, then `/auth/me` loads the account. If that load fails, the
@@ -65,12 +71,13 @@ export function useAuthenticate(
 
 /**
  * Ends the server session after a failed account load. Best effort: the request is not retried,
- * and its failure is neither logged nor shown, so the user sees the account error that caused it.
- * The refresh cookie expires on its own if this call fails.
+ * gives up after `BEST_EFFORT_LOGOUT_TIMEOUT_MS`, and its failure is neither logged nor shown, so
+ * the user sees the account error that caused it. The refresh cookie expires on its own if this
+ * call fails.
  */
 async function endServerSessionQuietly(): Promise<void> {
   try {
-    await logout();
+    await logout({ timeoutMs: BEST_EFFORT_LOGOUT_TIMEOUT_MS });
   } catch {
     // Ignored on purpose; see the doc comment above.
   }

@@ -13,6 +13,13 @@ declare module 'axios' {
 }
 
 /**
+ * How long a request may wait for its answer before it fails. A timeout fails like an unreachable
+ * server (an `AxiosError` with no response, see `isNetworkFailure`), so it shows the generic
+ * connection error. It also bounds how long a refresh holds the cross-tab refresh lock.
+ */
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+/**
  * The single HTTP client of the app. Nothing outside `shared/api` imports `axios` or calls `fetch`.
  *
  * Every request function takes `signal?: AbortSignal` and passes it on as
@@ -23,6 +30,10 @@ export const api = axios.create({
   baseURL: API_BASE_URL,
   // Absolute request URLs stay under baseURL, so a request never leaves the API origin.
   allowAbsoluteUrls: false,
+  // The fetch adapter runs the timeout on its own timer, so it applies the same way in every
+  // browser and in tests. It sends `credentials: 'same-origin'`, so the refresh cookie goes along.
+  adapter: 'fetch',
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
 });
 
 api.interceptors.request.use((config) => {
@@ -102,11 +113,15 @@ api.interceptors.response.use(undefined, (error: unknown) => {
  * are then safe to serialize; `toErrorLogContext` still reads the method and the URL.
  */
 function scrubRequestSecrets(error: AxiosError): void {
-  // The underlying request object of a failed send can hold the headers too.
+  // The underlying request object holds the headers too: the fetch adapter keeps the `Request` it
+  // sent, with its Authorization header, on the error and on the response.
   error.request = undefined;
   scrubConfig(error.config);
-  if (error.response !== undefined && error.response.config !== error.config) {
-    scrubConfig(error.response.config);
+  if (error.response !== undefined) {
+    error.response.request = undefined;
+    if (error.response.config !== error.config) {
+      scrubConfig(error.response.config);
+    }
   }
 }
 

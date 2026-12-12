@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -33,6 +33,7 @@ const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
 const TOKEN = 'access-token-from-login';
 
 afterEach(() => {
+  vi.useRealTimers();
   setAccessToken(null);
 });
 
@@ -334,6 +335,39 @@ describe('useAuthenticate', () => {
     });
     expect(getAccessToken()).toBeNull();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a logout that never answers after the short best-effort timeout and reports the account error', async () => {
+    // The request timeout is a timer, so it is faked. The clock keeps moving with real time, so
+    // `waitFor` still polls without a real sleep.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let logoutStarted = false;
+    server.use(
+      loginSucceeds(TOKEN),
+      http.get(ME_URL, () => unavailableResponse(ME_URL)),
+      http.post(LOGOUT_URL, async () => {
+        logoutStarted = true;
+        await delay('infinite');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { result } = renderAuthenticate('sign-in');
+
+    act(() => {
+      result.current.mutate(CREDENTIALS);
+    });
+    await waitFor(() => {
+      expect(logoutStarted).toBe(true);
+    });
+    expect(result.current.isPending).toBe(true);
+    // 3 seconds, well short of the 15 second default, so only the best-effort timeout can end it.
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(result.current.error).toBeInstanceOf(AccountLoadError);
+    expect(result.current.error).toMatchObject({ cause: { status: 503 } });
   });
 });
 

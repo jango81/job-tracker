@@ -31,10 +31,15 @@ export async function register(credentials: Credentials): Promise<string> {
   return accessToken;
 }
 
+export interface LogoutOptions {
+  /** Milliseconds to wait for the answer; the client default when left out. */
+  timeoutMs?: number;
+}
+
 /**
  * Ends the server session of the refresh cookie. The API answers 204 whether or not a session was
  * found, so the call has no result. It needs no access token, so it works after a failed sign-in.
  */
-export async function logout(): Promise<void> {
-  await api.post('/auth/logout');
+export async function logout({ timeoutMs }: LogoutOptions = {}): Promise<void> {
+  await api.post('/auth/logout', undefined, { timeout: timeoutMs });
 }
