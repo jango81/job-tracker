@@ -1,6 +1,6 @@
 # Authentication flow
 
-Last updated: 2026-11-09
+Last updated: 2026-12-12
 
 A short summary of how a client signs in and stays signed in. It does not repeat the reference: token claims, cookie flags, rate limits, error cases and the full sequence diagram are in [apps/api/docs/authentication.md](../apps/api/docs/authentication.md), and the error responses are in [apps/api/docs/errors.md](../apps/api/docs/errors.md).
 
@@ -36,12 +36,122 @@ The server stores only the SHA-256 hash of the refresh token, in the `sessions` 
 1. **Register or log in.** The API creates a session row and returns an access token in the body and the refresh token in the cookie. Register answers `409` for a taken email; login answers the same `401` for an unknown email and a wrong password.
 2. **Call the API.** The client sends the access token. `JwtAuthGuard` protects every route by default; only routes marked `@Public()` skip it. Handlers take the user id from the token (`@CurrentUser()`), never from the request, which is the basis of the per-user ownership checks.
 3. **Refresh.** When the access token expires, the client calls `POST /api/v1/auth/refresh`. The refresh token is rotated: a conditional `UPDATE` replaces its hash, and the old token stops working at once. The session's absolute expiry does not move. Clients must run one refresh at a time (single-flight), because two parallel refreshes race and one gets `401`.
-4. **Log out.** `POST /api/v1/auth/logout` needs only the cookie, deletes that session and always clears the cookie (`204`). The access token stays valid until it expires, so the client discards it.
+4. **Log out.** `POST /api/v1/auth/logout` needs only the cookie, deletes that session (unless a refresh rotated the token just before; see [Known limits](#known-limits)) and always clears the cookie (`204`). The access token stays valid until it expires, so the client discards it.
 
 Login, register, refresh and logout have their own strict rate limits per client IP; every other route allows 100 requests per minute.
+
+## Web client
+
+How `apps/web` keeps the session. Entry points:
+
+- `apps/web/src/shared/api/token-store.ts`: access token, session epoch, logout gate
+- `apps/web/src/shared/api/client.ts` (`api`) and `apps/web/src/shared/api/auth-refresh.ts` (`createAuthRefresh`): bearer header, 401 refresh and retry
+- `apps/web/src/entities/session` (`useMe`, `startSession`, `endSession`): the session query
+- `apps/web/src/features/auth` (`useAuthenticate`, `useLogout` behind `SignOutButton`): sign in, sign up, sign out
+- `apps/web/src/app/router` (`RootLayout`, `RequireSession`, `RedirectIfSignedIn`, `return-path.ts`): loader and route guards
+
+```text
+ Page / hook                 entities/session, features/auth        shared/api
+ -----------                 -------------------------------        ----------
+ RootLayout  --- useMe ----> loadSession: refresh? + GET /auth/me -> api (axios)
+ RequireSession                                                       request: Bearer (API base only), epoch
+ RedirectIfSignedIn          useAuthenticate / useLogout -----------> response: 1. ended epoch? refuse
+                                                                                2. 401 -> refresh + one retry
+ onSessionExpired <-------------------------------------------------            3. Problem Details mapper
+   -> endSession                                                                4. scrub secrets
+```
+
+### Token storage
+
+- The access token lives only in a module variable in `shared/api/token-store.ts`. It is never written to `localStorage`, `sessionStorage` or a cookie, so a page reload starts without it.
+- The refresh token is the `HttpOnly` cookie with `Path=/api/v1/auth`; the web code never reads it.
+- The request interceptor in `client.ts` adds `Authorization: Bearer` only when `isApiRequest` (`shared/api/api-base.ts`) is true: the base URL is `/api/v1` and the URL is not absolute or protocol-relative. The instance also sets `allowAbsoluteUrls: false`.
+
+### Session bootstrap
+
+`useMe` (`entities/session/api/use-me.ts`) runs one query (`['me']`, never stale, no automatic retry) through `loadSession` (`session.requests.ts`): if no access token is in memory it refreshes first, then calls `GET /auth/me`.
+
+| Result                          | `SessionState`                                                        |
+| ------------------------------- | --------------------------------------------------------------------- |
+| Loading                         | `pending`: `RootLayout` shows one full-page loader                    |
+| Account loaded                  | `authenticated` with the user                                         |
+| `401` from the refresh or `/me` | `anonymous` (with `signedOut` set when the session ended by sign-out) |
+| Any other failure               | `error` with `retry` ("Try again") and `retryAt` after a rate limit   |
+
+### 401 handling
+
+`handleUnauthorized` in `auth-refresh.ts` runs as the second response interceptor:
+
+1. Only a `401` of a non-cancelled API request that was not retried yet triggers it. The credential endpoints (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`) are never refreshed or retried; `GET /auth/me` is a normal protected request.
+2. If another request already stored a newer token, the request is retried with it. Otherwise `refreshAccessToken` runs: one shared (single-flight) `POST /auth/refresh` per session epoch, then exactly one retry (`authRetried`).
+3. A refused refresh (`401`) clears the token and calls `notifySessionExpired`; `RootLayout` listens with `onSessionExpired` and calls `endSession`. The caller gets its original `401`.
+4. Any other refresh failure starts a cooldown in which refreshes fail at once with the same error, without a request. A `429` (with a Problem Details body or plain text) is a rate limit and waits for `retryAfterSeconds` or the `Retry-After` header, capped at 60 s; other failures wait 5 s.
+5. "Try again" on the session error screen calls `clearTransientCooldown`, which skips a transient cooldown but never a rate limit; the button stays disabled with a countdown until `retryAt`.
+
+### Session epoch
+
+`token-store.ts` counts token sessions. `endTokenSession` (used by `endSession`) clears the token and moves the epoch on; `startTokenSession` (used by sign-in) stores the new token and moves the epoch on too, so requests of the previous anonymous or other-user session cannot leak into the new one.
+
+- Every request keeps the epoch it was first sent in (`config.sessionEpoch`), also on its retry.
+- The first response interceptor throws `SessionEndedError` for an answer from an ended epoch; a retry of such a request is not sent; a refresh that settles after its epoch ended stores nothing, starts no cooldown and rejects with `SessionEndedError`.
+- The query client (`app/query/query-client.ts`) never retries a `SessionEndedError`.
+
+### Sign in and sign up
+
+`useAuthenticate` (`features/auth/model/useAuthenticate.ts`) is one mutation, not retried and not optimistic:
+
+```text
+POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me -> startSession(user)
+                                                                     | fails
+                                                                     v
+                                     drop token, best-effort POST /auth/logout, throw AccountLoadError
+```
+
+`startSession` writes the user to the `['me']` query and removes every other cached query and mutation except the running sign-in.
+
+### Route guard
+
+`app/router/routes.tsx` puts `/login` under `RedirectIfSignedIn` and every other route under `RequireSession`, both inside `RootLayout`.
+
+| Session         | `/login`                                       | Protected route                                                         |
+| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------- |
+| `pending`       | Loader from `RootLayout`                       | Loader from `RootLayout`                                                |
+| `anonymous`     | Sign-in page                                   | Redirect to `/login` (replace) with `state.from`, none after a sign-out |
+| `authenticated` | Redirect (replace) to `getReturnTarget(state)` | The page, with the stopgap header (`SessionUser`, `SignOutButton`)      |
+| `error`         | Sign-in page                                   | "We could not load your account" with "Try again"                       |
+
+`getReturnTarget` (`app/router/return-path.ts`) falls back to the board (`/`) unless every rule holds:
+
+- The state matches `{ from: { pathname, search?, hash? } }`; only those three fields are returned.
+- `pathname` starts with a single `/` (no `//` or `/\`) and contains no `\`, `?` or `#`.
+- No field contains a control character (C0 or DEL).
+- `search` is empty or starts with `?`; `hash` is empty or starts with `#`.
+- `pathname` is not `/login`.
+
+### Logout
+
+`useLogout` (`features/auth/model/useLogout.ts`), not retried:
+
+1. `beginLogout` raises the logout gate: `refreshAccessToken` now fails with `SessionEndedError` without a request, so the refresh cookie cannot rotate.
+2. `whenRefreshSettled` waits for every refresh already in flight, including those of an ended epoch.
+3. `POST /auth/logout`.
+4. On success, `endSession(queryClient, { signedOut: true })`: ends the token session (which lowers the gate), clears every other cached query and mutation and sets `['me']` to `null`. The guard then redirects without a return path.
+5. On failure, `endLogout` lowers the gate, the session is kept, the failure is logged and a toast shows `signOutFailureMessage`.
+
+### Error logging
+
+- Request failures are logged only through `toErrorLogContext` (`shared/api/error-log-context.ts`): `errorName`, `status`, `method` and `route` (path without query or hash). `RouteErrorPage`, `app/report-react-error.ts` and `useLogout` use it. The auth form logs only `mode` with `errorName` or a count, and a contract error logs the endpoint and the zod issues without response values.
+- The last response interceptor in `client.ts` removes the `Authorization` header and the body from the config of every failed `AxiosError` (and its response config) and drops `error.request`, so no error that leaves `shared/api` carries the bearer or the credentials.
+
+### Known limits
+
+- **Cross-tab refresh race:** single-flight works per tab only. Two tabs refreshing at once race on the rotated cookie and the losing tab is signed out. Planned: task 13.6 in [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md).
+- **No request timeouts:** the axios instance has no timeout, so a hanging request (for example the best-effort logout after a failed account load) keeps a form busy. Planned: task 13.7.
+- **Logout after a rotated token:** the API deletes the session by the current refresh-token hash, so a refresh the server handled just before the logout can leave the session alive. The logout gate narrows this on the client; the server fix is phase 11 in [apps/api/docs/mvp-plan.md](../apps/api/docs/mvp-plan.md).
 
 ## Related docs
 
 - [apps/api/docs/authentication.md](../apps/api/docs/authentication.md): the full reference
 - [Data model](./data-model.md): `users` and `sessions`
+- [apps/web/docs/mvp-plan.md](../apps/web/docs/mvp-plan.md): frontend tasks 13.1 to 13.7
 - [apps/api/docs/errors.md](../apps/api/docs/errors.md)
