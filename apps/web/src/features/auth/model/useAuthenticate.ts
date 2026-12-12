@@ -10,7 +10,7 @@ import {
   type User,
 } from '@/entities/session';
 
-import { setAccessToken } from '@/shared/api';
+import { setAccessToken, startTokenSession } from '@/shared/api';
 import {
   login,
   logout,
@@ -44,7 +44,7 @@ export function useAuthenticate(
     mutationKey: authenticateMutationKey,
     mutationFn: async (credentials: Credentials): Promise<User> => {
       const request = mode === 'sign-in' ? login : register;
-      setAccessToken(await request(credentials));
+      startTokenSession(await request(credentials));
       try {
         return await fetchMe();
       } catch (error: unknown) {

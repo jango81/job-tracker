@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosError } from 'axios';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -12,6 +12,11 @@ import { SessionEndedError } from './session-ended-error';
 import { endTokenSession, setAccessToken } from './token-store';
 
 const PING_URL = '/api/v1/ping';
+
+/** Checks that an unknown error is an AxiosError, and narrows its type for the rest of the test. */
+function assertAxiosError(error: unknown): asserts error is AxiosError {
+  expect(axios.isAxiosError(error)).toBe(true);
+}
 
 afterEach(() => {
   setAccessToken(null);
@@ -257,9 +262,7 @@ describe('failed requests keep no secrets', () => {
         .post('/ping', { notes: 'secret-notes' })
         .catch((reason: unknown) => reason);
 
-      if (!axios.isAxiosError(error)) {
-        throw new Error('expected an AxiosError');
-      }
+      assertAxiosError(error);
       const serialized = JSON.stringify(error);
       expect(serialized).not.toContain('secret-bearer');
       expect(serialized).not.toContain('secret-notes');
@@ -272,4 +275,17 @@ describe('failed requests keep no secrets', () => {
       });
     },
   );
+});
+
+describe('failed request objects', () => {
+  it('drops the underlying request object of a request that got no answer', async () => {
+    server.use(http.get(PING_URL, () => HttpResponse.error()));
+
+    const error: unknown = await api
+      .get('/ping')
+      .catch((reason: unknown) => reason);
+
+    assertAxiosError(error);
+    expect(error.request).toBeUndefined();
+  });
 });

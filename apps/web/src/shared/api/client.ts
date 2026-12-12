@@ -33,7 +33,8 @@ api.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
   // Remembers the token session, so an answer that arrives after the session ended is refused.
-  config.sessionEpoch = getSessionEpoch();
+  // Kept on a retry: the epoch of the first send decides whether the answer may be used.
+  config.sessionEpoch ??= getSessionEpoch();
   return config;
 });
 
@@ -101,6 +102,8 @@ api.interceptors.response.use(undefined, (error: unknown) => {
  * are then safe to serialize; `toErrorLogContext` still reads the method and the URL.
  */
 function scrubRequestSecrets(error: AxiosError): void {
+  // The underlying request object of a failed send can hold the headers too.
+  error.request = undefined;
   scrubConfig(error.config);
   if (error.response !== undefined && error.response.config !== error.config) {
     scrubConfig(error.response.config);

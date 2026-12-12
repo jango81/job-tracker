@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -12,6 +12,7 @@ import {
   meReturns,
   problemResponse,
   REFRESH_URL,
+  refreshFails,
   refreshSucceeds,
   unauthenticatedResponse,
 } from '../../../../test/msw/handlers/auth';
@@ -55,6 +56,47 @@ afterEach(() => {
 });
 
 describe('useLogout', () => {
+  it('after a sign-out and a new sign-in, an expired session on a protected page returns the user to that page', async () => {
+    const user = userEvent.setup();
+    server.use(
+      refreshSucceeds(TOKEN),
+      meReturns(USER),
+      logoutSucceeds(),
+      loginSucceeds(TOKEN),
+    );
+    const { router } = await renderSignedIn('/');
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    await user.type(await screen.findByLabelText('Email'), USER.email);
+    await user.type(screen.getByLabelText('Password'), 'password1');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(
+      await screen.findByText(`Signed in as ${USER.email}`),
+    ).toBeInTheDocument();
+    await act(async () => {
+      await router.navigate('/applications/abc');
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/applications/abc');
+    });
+
+    // The session expires: the protected call is refused and so is the refresh.
+    server.use(
+      http.get(PING_URL, () => unauthenticatedResponse(PING_URL)),
+      refreshFails(),
+    );
+    await api.get('/ping').catch(() => undefined);
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    expect(router.state.location.state).toEqual({
+      from: expect.objectContaining({ pathname: '/applications/abc' }),
+    });
+  });
+
   it('signs out: sends POST /auth/logout, goes to /login, forgets the token and the cached data', async () => {
     const user = userEvent.setup();
     let logoutRequests = 0;

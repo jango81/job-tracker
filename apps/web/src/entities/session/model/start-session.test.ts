@@ -11,6 +11,7 @@ import {
 import { server } from '../../../../test/msw/server';
 import { authenticateMutationKey, sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
+import { endSession } from './end-session';
 import { startSession } from './start-session';
 
 function renderSession(queryClient: QueryClient) {
@@ -140,5 +141,17 @@ describe('startSession', () => {
     expect(cache.getAll()).toHaveLength(1);
     expect(cache.getAll()[0]).toBe(signIn);
     expect(signIn.state.status).toBe('pending');
+  });
+});
+
+describe('startSession and the signed-out flag', () => {
+  it('removes the signed-out flag of an earlier sign-out', () => {
+    const queryClient = new QueryClient();
+    endSession(queryClient, { signedOut: true });
+    expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
+
+    startSession(queryClient, buildUser());
+
+    expect(queryClient.getQueryData(sessionKeys.signedOut())).toBeUndefined();
   });
 });

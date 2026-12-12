@@ -163,3 +163,26 @@ function deferredSignal(): { promise: Promise<void>; resolve: () => void } {
   });
   return { promise, resolve };
 }
+
+describe('the signed-out flag', () => {
+  it('is set by a sign-out and kept without a garbage collection timer', () => {
+    const queryClient = new QueryClient();
+
+    endSession(queryClient, { signedOut: true });
+
+    expect(queryClient.getQueryData(sessionKeys.signedOut())).toBe(true);
+    expect(
+      queryClient.getQueryCache().find({ queryKey: sessionKeys.signedOut() })
+        ?.options.gcTime,
+    ).toBe(Infinity);
+  });
+
+  it('is removed by an end that is not a sign-out, even when a sign-out left it', () => {
+    const queryClient = new QueryClient();
+    endSession(queryClient, { signedOut: true });
+
+    endSession(queryClient);
+
+    expect(queryClient.getQueryData(sessionKeys.signedOut())).toBeUndefined();
+  });
+});

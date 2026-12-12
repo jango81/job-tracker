@@ -25,9 +25,13 @@ export function endSession(
   endTokenSession();
   // An `/auth/me` still in flight must not land on the kept query after the null below.
   void queryClient.cancelQueries({ queryKey: sessionKeys.me() });
-  queryClient.setQueryData(sessionKeys.me(), null);
+  // Removes the signed-out flag of an earlier end too: only this call decides whether it is set.
   clearOtherUserData(queryClient);
   if (signedOut) {
+    // Written before the session turns anonymous, so an observer never sees anonymous without it.
+    // It is kept without a garbage collection timer: a route change must not drop the reason.
+    queryClient.setQueryDefaults(sessionKeys.signedOut(), { gcTime: Infinity });
     queryClient.setQueryData(sessionKeys.signedOut(), true);
   }
+  queryClient.setQueryData(sessionKeys.me(), null);
 }

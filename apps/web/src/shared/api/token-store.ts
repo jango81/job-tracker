@@ -34,6 +34,15 @@ export function endTokenSession(): void {
 }
 
 /**
+ * Starts a token session with the token of a sign-in. It ends the session before it, so requests
+ * and answers of an earlier session (anonymous or signed in as someone else) are refused.
+ */
+export function startTokenSession(token: string): void {
+  accessToken = token;
+  sessionEpoch += 1;
+}
+
+/**
  * Starts a logout: until it ends, token refreshes are refused without a request. Call `endLogout`
  * when the logout fails; a successful logout ends the token session, which clears the flag.
  */

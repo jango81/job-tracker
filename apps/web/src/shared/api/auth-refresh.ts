@@ -191,7 +191,7 @@ export function createAuthRefresh(
         cooldown = null;
       } else {
         cooldown = {
-          until: now() + cooldownMs(error),
+          until: now() + cooldownMs(error, now()),
           error: toError(error),
           epoch,
           rateLimited: isRateLimited(error),
@@ -240,6 +240,11 @@ export function createAuthRefresh(
   }
 
   function retry(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
+    // A retry belongs to the token session of the request it repeats. If that session has ended, the
+    // request must not be sent again with the token of the new one.
+    if (config.sessionEpoch !== getSessionEpoch()) {
+      throw new SessionEndedError();
+    }
     // The request interceptor sets the Authorization header again when a token is in memory.
     // Removing the old one keeps a stale bearer from being sent when no token is left.
     config.headers.delete('Authorization');
@@ -255,8 +260,12 @@ export function createAuthRefresh(
   };
 }
 
+/** A 429 counts as a rate limit, with a problem body or as plain text with a Retry-After header. */
 function isRateLimited(error: unknown): boolean {
-  return error instanceof ProblemDetailsError && error.status === 429;
+  if (error instanceof ProblemDetailsError) {
+    return error.status === 429;
+  }
+  return axios.isAxiosError(error) && error.response?.status === 429;
 }
 
 /** True once the token session that a refresh was started for has ended. */
@@ -302,21 +311,52 @@ function isRefusedRefresh(error: unknown): boolean {
 }
 
 /**
- * How long to stay off refreshes after this failure: the `retryAfterSeconds` of a 429 problem,
- * capped at `MAX_RETRY_AFTER_SECONDS` so a huge value cannot lock the session, otherwise a fixed
- * short cooldown.
+ * How long to stay off refreshes after this failure. A 429 waits for its `retryAfterSeconds`, or
+ * for the `Retry-After` header when the answer is plain text. Either wait is capped at
+ * `MAX_RETRY_AFTER_SECONDS`, so a huge value cannot lock the session. Any other failure gets a
+ * fixed short cooldown.
  */
-function cooldownMs(error: unknown): number {
+function cooldownMs(error: unknown, nowMs: number): number {
   if (
     error instanceof ProblemDetailsError &&
     error.status === 429 &&
     error.problem.retryAfterSeconds !== undefined
   ) {
-    return (
-      Math.min(error.problem.retryAfterSeconds, MAX_RETRY_AFTER_SECONDS) * 1000
+    return cappedMs(error.problem.retryAfterSeconds);
+  }
+  if (axios.isAxiosError(error) && error.response?.status === 429) {
+    const seconds = retryAfterSeconds(
+      error.response.headers['retry-after'],
+      nowMs,
     );
+    if (seconds !== undefined) {
+      return cappedMs(seconds);
+    }
   }
   return DEFAULT_COOLDOWN_MS;
+}
+
+function cappedMs(seconds: number): number {
+  return Math.min(seconds, MAX_RETRY_AFTER_SECONDS) * 1000;
+}
+
+/**
+ * The seconds in a `Retry-After` value: a number of seconds, or an HTTP date counted from `nowMs`.
+ * Undefined for a missing or unreadable value.
+ */
+function retryAfterSeconds(value: unknown, nowMs: number): number | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) {
+    return undefined;
+  }
+  return Math.max(0, Math.ceil((date - nowMs) / 1000));
 }
 
 function toError(error: unknown): Error {

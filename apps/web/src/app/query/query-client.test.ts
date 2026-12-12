@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ContractError, ProblemDetailsError } from '@/shared/api';
+import {
+  ContractError,
+  ProblemDetailsError,
+  SessionEndedError,
+} from '@/shared/api';
 import { createQueryClient, shouldRetryQuery } from './query-client';
 
 function problem(status: number): ProblemDetailsError {
@@ -53,5 +57,11 @@ describe('createQueryClient', () => {
     expect(queryClient.getDefaultOptions().queries?.retry).toBe(
       shouldRetryQuery,
     );
+  });
+});
+
+describe('shouldRetryQuery for an ended token session', () => {
+  it('does not retry an answer of a token session that has ended', () => {
+    expect(shouldRetryQuery(0, new SessionEndedError())).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosHeaders } from 'axios';
 import { http, HttpResponse } from 'msw';
 import {
   afterEach,
@@ -860,5 +860,90 @@ describe('refresh cooldown view', () => {
     });
     clock += 30_000;
     expect(auth.refreshCooldown()).toBeNull();
+  });
+});
+
+describe('retry of a request from an ended token session', () => {
+  it('is refused without a request when the request was sent in an earlier session', async () => {
+    setAccessToken('old-token');
+    let pingRequests = 0;
+    server.use(
+      http.get(PING_URL, () => {
+        pingRequests += 1;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const { config } = await api.get(PING_PATH);
+    // The session ends and a new token is in memory: a retry would carry the new token.
+    setAccessToken('new-token');
+    endTokenSession();
+    const failure = new AxiosError(
+      'Request failed with status code 401',
+      'ERR_BAD_REQUEST',
+      config,
+      undefined,
+      {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: new AxiosHeaders(),
+        config,
+        data: undefined,
+      },
+    );
+    const { handleUnauthorized } = createAuthRefresh(api);
+
+    const outcome = await rejectionOf(handleUnauthorized(failure));
+
+    expect(outcome).toBeInstanceOf(SessionEndedError);
+    expect(pingRequests).toBe(1);
+  });
+});
+
+describe('plain-text 429 answers of the refresh', () => {
+  it('count as a rate limit that waits for the Retry-After seconds', async () => {
+    let clock = 5_000_000;
+    server.use(
+      http.post(
+        REFRESH_URL,
+        () =>
+          new HttpResponse('slow down', {
+            status: 429,
+            headers: { 'Retry-After': '30' },
+          }),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 30_000,
+      rateLimited: true,
+    });
+    auth.clearTransientCooldown();
+    expect(auth.refreshCooldown()).not.toBeNull();
+  });
+
+  it('reads an HTTP date in Retry-After', async () => {
+    let clock = 5_000_000;
+    const retryAt = new Date(clock + 20_000).toUTCString();
+    server.use(
+      http.post(
+        REFRESH_URL,
+        () =>
+          new HttpResponse('slow down', {
+            status: 429,
+            headers: { 'Retry-After': retryAt },
+          }),
+      ),
+    );
+    const auth = createAuthRefresh(api, { now: () => clock });
+
+    await rejectionOf(auth.refreshAccessToken());
+
+    expect(auth.refreshCooldown()).toEqual({
+      until: clock + 20_000,
+      rateLimited: true,
+    });
   });
 });

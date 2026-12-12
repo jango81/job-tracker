@@ -30,7 +30,12 @@ export function RequireSession() {
   }
   if (session.status === 'error') {
     return (
-      <AccountLoadFailed retryAt={session.retryAt} onRetry={session.retry} />
+      // A new rate limit is a new screen: keyed by its end time, so the countdown starts fresh.
+      <AccountLoadFailed
+        key={session.retryAt ?? 'no-wait'}
+        retryAt={session.retryAt}
+        onRetry={session.retry}
+      />
     );
   }
   // Stopgap: the account and sign-out sit above every protected page until the sidebar (15.1).

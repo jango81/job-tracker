@@ -1,19 +1,24 @@
 import { QueryClient } from '@tanstack/react-query';
-import { ContractError, ProblemDetailsError } from '@/shared/api';
+import {
+  ContractError,
+  ProblemDetailsError,
+  SessionEndedError,
+} from '@/shared/api';
 
 /** How many times a failed query is retried (network errors and 5xx) before it is shown as failed. */
 const MAX_QUERY_RETRIES = 3;
 
 /**
  * The default retry policy of queries. A 4xx answer is the client's fault and will not change on a
- * retry, and a contract break does not heal by itself, so neither is retried. A network error and a
+ * retry, a contract break does not heal by itself, and an answer of an ended token session is
+ * never sent again, so none of them is retried. A network error and a
  * 5xx answer are retried up to `MAX_QUERY_RETRIES` times.
  */
 export function shouldRetryQuery(
   failureCount: number,
   error: unknown,
 ): boolean {
-  if (error instanceof ContractError) {
+  if (error instanceof ContractError || error instanceof SessionEndedError) {
     return false;
   }
   if (error instanceof ProblemDetailsError && error.status < 500) {

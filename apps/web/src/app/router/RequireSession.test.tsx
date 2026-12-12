@@ -153,3 +153,107 @@ describe('RequireSession', () => {
     });
   });
 });
+
+describe('RequireSession rate limits', () => {
+  it('disables Try again for the Retry-After wait of a plain-text 429, and enables it when the wait ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let refreshRequests = 0;
+    server.use(
+      http.post(REFRESH_URL, () => {
+        refreshRequests += 1;
+        if (refreshRequests === 1) {
+          return new HttpResponse('slow down', {
+            status: 429,
+            headers: { 'Retry-After': '30' },
+          });
+        }
+        return HttpResponse.json({
+          accessToken: 'access-token',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+        });
+      }),
+      meReturns(USER),
+    );
+
+    renderRoutes(guardedRoutes, { initialEntries: ['/contacts'] });
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'We could not load your account',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Too many attempts. Try again in 30 seconds.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    // The retry that the wait allows succeeds, so no cooldown is left for the next test.
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByText(`Signed in as ${USER.email}`),
+    ).toBeInTheDocument();
+    expect(refreshRequests).toBe(2);
+  });
+
+  it('shows the wait of a second rate limit, not the first one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let refreshRequests = 0;
+    server.use(
+      http.post(REFRESH_URL, () => {
+        refreshRequests += 1;
+        if (refreshRequests === 3) {
+          return HttpResponse.json({
+            accessToken: 'access-token',
+            tokenType: 'Bearer',
+            expiresIn: 900,
+          });
+        }
+        return problemResponse(429, 'rate-limited', REFRESH_URL, {
+          retryAfterSeconds: refreshRequests === 1 ? 30 : 45,
+        });
+      }),
+      meReturns(USER),
+    );
+    renderRoutes(guardedRoutes, { initialEntries: ['/contacts'] });
+
+    expect(
+      await screen.findByText('Too many attempts. Try again in 30 seconds.'),
+    ).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(
+      await screen.findByText('Too many attempts. Try again in 45 seconds.'),
+    ).toBeInTheDocument();
+    expect(refreshRequests).toBe(2);
+
+    // The second wait ends, and the third request succeeds, so no cooldown is left behind.
+    act(() => {
+      vi.advanceTimersByTime(45_000);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByText(`Signed in as ${USER.email}`),
+    ).toBeInTheDocument();
+    expect(refreshRequests).toBe(3);
+  });
+});

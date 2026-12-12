@@ -5,7 +5,6 @@ export {
   refreshCooldown,
   clearTransientCooldown,
 } from './client';
-export type { RefreshCooldown } from './auth-refresh';
 export { accessTokenResponseSchema } from './auth-refresh';
 export { SessionEndedError } from './session-ended-error';
 export { onSessionExpired } from './session-events';
@@ -13,6 +12,7 @@ export {
   beginLogout,
   endLogout,
   endTokenSession,
+  startTokenSession,
   getAccessToken,
   setAccessToken,
 } from './token-store';
