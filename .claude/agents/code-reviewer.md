@@ -46,7 +46,7 @@ Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions"), the "Backend r
 - Missing or swallowed error handling; errors not in the project's error format.
 - `any` without a comment, unsafe casts, non-null assertions hiding real nulls.
 - Leftover `console.log` or debug code; logging that does not follow the `logging` skill (wrong level, sensitive data such as recruiter contacts in logs).
-- New behavior without tests, or tests that do not follow the `backend-testing` rules (`apps/api`) or the `frontend-testing` rules (`apps/web`).
+- New behavior without tests, or tests that do not follow the `backend-testing` rules (`apps/api`) or the `frontend-testing` rules (`apps/web`, `apps/e2e`).
 - Frontend code that ignores the `frontend-patterns` skill where it matters: requests outside the shared axios instance, unparsed responses, server data copied into component state, optimistic mutations without rollback, forms without react-hook-form and zod, hard-coded colors.
 - Violations of DRY, KISS, YAGNI and SOLID where they cause a real maintenance cost (see `programming-principles`); do not nitpick theory.
 

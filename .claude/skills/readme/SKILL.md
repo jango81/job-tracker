@@ -23,7 +23,7 @@ Use these sections, in this order. Skip a section only when it does not exist ye
    - The URLs where the web app and the API docs (OpenAPI) are served
 6. **Scripts.** The commands a developer uses daily (dev, build, lint, test), taken from `package.json`.
 7. **Testing.** How to run backend and frontend tests and what each level covers, in a few lines.
-8. **Project structure.** A short tree of the top-level layout (`apps/api`, `apps/web`, `docs`) with one line per entry.
+8. **Project structure.** A short tree of the top-level layout (`apps/api`, `apps/web`, `apps/e2e`, `docs`) with one line per entry.
 9. **Documentation.** Links to deeper docs that already exist: the codemaps in `docs/`, `apps/api/docs/errors.md`, the OpenAPI page. Link, do not copy.
 10. **License**, only if a LICENSE file exists.
 

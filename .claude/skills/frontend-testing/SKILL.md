@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: Rules for writing frontend tests in Job Tracker (React, Vitest, React Testing Library, user-event, MSW, Playwright) - the test pyramid (pure unit, component and hook, e2e), what goes at which level, Arrange-Act-Assert, query priority by role and label, MSW handlers, testing TanStack Query hooks and optimistic updates with rollback, forms, drag and drop, fake timers and dates, Playwright fixtures, isolation and selectors, flaky tests and what not to test. Use whenever writing, reviewing, fixing or refactoring tests in apps/web, adding a frontend feature or bug fix that needs tests, writing or debugging Playwright e2e specs, or when asked about frontend test quality, coverage or flaky tests, even if the user does not say "testing rules".
+description: Rules for writing frontend tests in Job Tracker (React, Vitest, React Testing Library, user-event, MSW, Playwright) - the test pyramid (pure unit, component and hook, e2e), what goes at which level, Arrange-Act-Assert, query priority by role and label, MSW handlers, testing TanStack Query hooks and optimistic updates with rollback, forms, drag and drop, fake timers and dates, Playwright fixtures, isolation and selectors, flaky tests and what not to test. Use whenever writing, reviewing, fixing or refactoring tests in apps/web or apps/e2e, adding a frontend feature or bug fix that needs tests, writing or debugging Playwright e2e specs, or when asked about frontend test quality, coverage or flaky tests, even if the user does not say "testing rules".
 ---
 
 # Frontend testing rules
@@ -15,7 +15,7 @@ Stack: Vitest with jsdom, React Testing Library, `@testing-library/user-event`, 
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------- |
 | **Unit** (many)                  | Pure logic: next-step tone and date labels, `moveCardLocally`, pointer-to-path mapping, form-value conversion, zod schemas | None. No React, no DOM, no network                                 | `*.test.ts` next to the file  |
 | **Component and hook** (most UI) | A component, form, page or hook as the user sees it: rendering states, interactions, validation, optimistic updates        | jsdom, real providers (QueryClient, router), the API mocked by MSW | `*.test.tsx` next to the file |
-| **E2E** (few)                    | Whole user flows across pages against the real api, database and Redis                                                     | The running stack, a real browser                                  | `apps/web/e2e/*.spec.ts`      |
+| **E2E** (few)                    | Whole user flows across pages against the real api, database and Redis                                                     | The running stack, a real browser                                  | `apps/e2e/specs/**/*.spec.ts` |
 
 Put each check at the lowest level that can catch the bug:
 
