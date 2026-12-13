@@ -5,10 +5,20 @@
   min-width: 0;
 }
 
+/* The heading on the left, the search on the right; the search wraps under the heading when narrow. */
 .header {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
   flex-direction: column;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .title {

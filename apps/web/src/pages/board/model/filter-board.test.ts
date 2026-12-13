@@ -102,6 +102,32 @@ describe('filterBoard', () => {
   });
 });
 
+describe('filterBoard with search text', () => {
+  it('keeps only the cards whose company or role matches, and the column counts', () => {
+    const columns = filterBoard(board, 'all', NOW, 'LUMO');
+
+    expect(companiesOf(columns).flatMap((c) => c.companies)).toEqual(['Lumo']);
+    expect(columns.map((column) => column.count)).toEqual([0, 1, 2, 1, 0, 1]);
+  });
+
+  it('applies the chip and the search text together', () => {
+    expect(
+      filterBoard(board, 'overdue', NOW, 'acme').flatMap((c) =>
+        c.cards.map((found) => found.company),
+      ),
+    ).toEqual(['Acme']);
+    expect(
+      filterBoard(board, 'overdue', NOW, 'lumo').flatMap((c) => c.cards),
+    ).toEqual([]);
+  });
+
+  it('matches every card for blank search text', () => {
+    expect(
+      filterBoard(board, 'all', NOW, '   ').flatMap((c) => c.cards),
+    ).toHaveLength(5);
+  });
+});
+
 describe('countFilterChips', () => {
   it('counts every application for All, and the overdue and due-soon cards for the others', () => {
     expect(countFilterChips(board, NOW)).toStrictEqual({
@@ -123,5 +149,14 @@ describe('describeFilterResult', () => {
     [3, '3 applications shown'],
   ])('describes %i shown applications', (shown, text) => {
     expect(describeFilterResult('overdue', shown)).toBe(text);
+  });
+
+  it('describes the search text as well as the chip', () => {
+    expect(describeFilterResult('all', 0, 'zzz')).toBe('No applications match');
+    expect(describeFilterResult('all', 1, 'lumo')).toBe('1 application shown');
+  });
+
+  it('says nothing for blank search text without a chip', () => {
+    expect(describeFilterResult('all', 5, '   ')).toBe('');
   });
 });

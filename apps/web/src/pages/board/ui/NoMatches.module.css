@@ -16,4 +16,10 @@
   color: var(--text);
   font-size: var(--font-size-label);
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--font-size-chip);
 }

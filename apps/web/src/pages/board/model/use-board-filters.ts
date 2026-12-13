@@ -2,66 +2,109 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { type BoardFilter, parseBoardFilter } from './filter-board';
 
-/** The board filters that live in the URL. */
+/** The board filters that live in the URL: the search text and the next-step chip. */
 export interface BoardFilterState {
+  query: string;
   filter: BoardFilter;
 }
 
-/** Reads the filters from a query string. Parameters that are not filters are ignored. */
-export function readBoardFilters(search: string): BoardFilterState {
+/** Reads the next-step chip from a query string. Any value that is not a chip means `all`. */
+export function readBoardFilters(search: string): { filter: BoardFilter } {
   return {
     filter: parseBoardFilter(new URLSearchParams(search).get('filter')),
   };
 }
 
+/** Reads the search text from a query string, exactly as written. */
+export function readSearchQuery(search: string): string {
+  return new URLSearchParams(search).get('q') ?? '';
+}
+
 /**
- * Writes the filters into a query string and keeps every other parameter. `all` removes the
- * parameter. Returns '' when no parameter is left, so the URL has no `?`.
+ * Applies the given filters to a query string and keeps every other parameter. An empty query and
+ * `all` remove their parameters. A key that is not given is left as it is. Returns '' when no
+ * parameter is left, so the URL has no `?`.
  */
 export function writeBoardFilters(
   search: string,
-  state: BoardFilterState,
+  patch: Partial<BoardFilterState>,
 ): string {
   const params = new URLSearchParams(search);
-  if (state.filter === 'all') {
-    params.delete('filter');
-  } else {
-    params.set('filter', state.filter);
+  if (patch.query !== undefined) {
+    setOrDelete(params, 'q', patch.query);
+  }
+  if (patch.filter !== undefined) {
+    setOrDelete(params, 'filter', patch.filter === 'all' ? '' : patch.filter);
   }
   const text = params.toString();
   return text === '' ? '' : `?${text}`;
 }
 
+function setOrDelete(params: URLSearchParams, name: string, value: string) {
+  if (value === '') {
+    params.delete(name);
+  } else {
+    params.set(name, value);
+  }
+}
+
+function readState(search: string): BoardFilterState {
+  return { ...readBoardFilters(search), query: readSearchQuery(search) };
+}
+
+/** The filter state, and whether the URL does not show it yet. */
+interface FilterStore {
+  state: BoardFilterState;
+  dirty: boolean;
+}
+
 /**
- * The board filters, kept in state while the user works and mirrored to the URL with `replace`,
- * so the history does not grow. The router applies a navigation later than the state, so the URL
- * can lag behind quick changes; it is therefore read again only after a navigation that is not a
- * replace (a link to the board, Back). Nothing else replaces the URL while the board is open.
+ * The board filters. The state is the source while the user works, and it is mirrored to the URL
+ * with `replace`, so the history does not grow. Each change is applied to the latest state, so two
+ * changes in one event (the text, then a chip) both survive, and the URL is written from the state
+ * after the render, so typing never loses characters. A location that is not a replace (a link to
+ * the board, Back) is read again from the URL while rendering.
  */
 export function useBoardFilters() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
-  const [state, setState] = useState(() => readBoardFilters(location.search));
+  const [store, setStore] = useState<FilterStore>(() => ({
+    state: readState(location.search),
+    dirty: false,
+  }));
+  // The location the state was last read for.
+  const [seenKey, setSeenKey] = useState(location.key);
 
-  useEffect(() => {
-    if (navigationType === 'REPLACE') return;
-    setState(readBoardFilters(location.search));
-  }, [location.key, location.search, navigationType]);
-
-  function setFilter(filter: BoardFilter) {
-    const next: BoardFilterState = { ...state, filter };
-    setState(next);
-    // Always written, even when it equals the current URL: an earlier write may still be pending.
-    navigate(
-      {
-        pathname: location.pathname,
-        search: writeBoardFilters(location.search, next),
-        hash: location.hash,
-      },
-      { replace: true },
-    );
+  if (location.key !== seenKey) {
+    setSeenKey(location.key);
+    if (navigationType !== 'REPLACE') {
+      setStore({ state: readState(location.search), dirty: false });
+    }
   }
 
-  return { filter: state.filter, setFilter };
+  useEffect(() => {
+    if (!store.dirty) return;
+    const search = writeBoardFilters(location.search, store.state);
+    if (search === location.search) return;
+    navigate(
+      { pathname: location.pathname, search, hash: location.hash },
+      { replace: true },
+    );
+  }, [store, location.search, location.pathname, location.hash, navigate]);
+
+  function update(patch: Partial<BoardFilterState>) {
+    setStore((previous) => ({
+      state: { ...previous.state, ...patch },
+      dirty: true,
+    }));
+  }
+
+  return {
+    query: store.state.query,
+    filter: store.state.filter,
+    setQuery: (query: string) => update({ query }),
+    setFilter: (filter: BoardFilter) => update({ filter }),
+    clearFilters: () => update({ query: '', filter: 'all' }),
+  };
 }

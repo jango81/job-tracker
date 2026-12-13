@@ -8,15 +8,16 @@ import {
   filterBoard,
 } from '../model/filter-board';
 import { useBoardFilters } from '../model/use-board-filters';
+import { BoardSearch } from './BoardSearch';
 import { NextStepFilter } from './NextStepFilter';
 import { NoMatches } from './NoMatches';
 import { StageColumn } from './StageColumn';
 import styles from './BoardPage.module.css';
 
 /**
- * The board page. The heading stays on screen in every state; the count, the filter chips and the
- * stage columns appear once data exists. Cached data stays visible when a background refetch
- * fails, so the error shows only without data. The columns scroll sideways inside their own
+ * The board page. The heading stays on screen in every state; the count, the search, the filter
+ * chips and the stage columns appear once data exists. Cached data stays visible when a background
+ * refetch fails, so the error shows only without data. The columns scroll sideways inside their own
  * region, never the page.
  */
 export function BoardPage() {
@@ -25,38 +26,45 @@ export function BoardPage() {
   // The time of the last successful load, so the labels follow the data and a refetch on the
   // next day updates them, even when the board itself did not change.
   const now = new Date(board.dataUpdatedAt);
-  const { filter, setFilter } = useBoardFilters();
+  const { query, filter, setQuery, setFilter, clearFilters } =
+    useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
 
+  const searchText = query.trim();
   const columns =
-    data !== undefined ? filterBoard(data, filter, now) : undefined;
+    data !== undefined ? filterBoard(data, filter, now, query) : undefined;
   const shown =
     columns?.reduce((total, column) => total + column.cards.length, 0) ?? 0;
-  // The filter hides every application: one panel replaces the columns.
-  const noMatches = filter !== 'all' && shown === 0;
+  // The search or the chip hides every application: one panel replaces the columns.
+  const noMatches = (filter !== 'all' || searchText !== '') && shown === 0;
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Board</h1>
+        <div className={styles.heading}>
+          <h1 className={styles.title}>Board</h1>
+          {data !== undefined ? (
+            <p className={styles.count}>
+              {activeLabel(countActiveApplications(data))}
+            </p>
+          ) : null}
+        </div>
         {data !== undefined ? (
-          <p className={styles.count}>
-            {activeLabel(countActiveApplications(data))}
-          </p>
+          <BoardSearch query={query} onChange={setQuery} />
         ) : null}
-        {data !== undefined ? (
-          <NextStepFilter
-            filter={filter}
-            counts={countFilterChips(data, now)}
-            onSelect={setFilter}
-            allRef={allChipRef}
-          />
-        ) : null}
-        {/* Always mounted, so a change in the result is announced. */}
-        <VisuallyHidden aria-live="polite">
-          {describeFilterResult(filter, shown)}
-        </VisuallyHidden>
       </header>
+      {data !== undefined ? (
+        <NextStepFilter
+          filter={filter}
+          counts={countFilterChips(data, now)}
+          onSelect={setFilter}
+          allRef={allChipRef}
+        />
+      ) : null}
+      {/* Always mounted, so a change in the result is announced. */}
+      <VisuallyHidden aria-live="polite">
+        {describeFilterResult(filter, shown, query)}
+      </VisuallyHidden>
       {data === undefined && board.isError ? (
         <p role="alert" className={styles.message}>
           We could not load your board. Check your connection and reload the
@@ -70,8 +78,9 @@ export function BoardPage() {
       ) : null}
       {columns !== undefined && noMatches ? (
         <NoMatches
+          query={searchText}
           onClear={() => {
-            setFilter('all');
+            clearFilters();
             allChipRef.current?.focus();
           }}
         />

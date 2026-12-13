@@ -4,6 +4,7 @@ import {
   type BoardCard,
   countNextSteps,
   getCardNextStep,
+  matchesApplicationQuery,
 } from '@/entities/application';
 import type { NextStepTone } from '@/shared/lib';
 
@@ -23,17 +24,23 @@ export interface FilteredColumn {
   cards: BoardCard[];
 }
 
-/** Keeps the cards that pass the filter. The column counts are not filtered. */
+/**
+ * Keeps the cards that pass the chip filter and the search text. The column counts are not
+ * filtered. Blank search text matches every card.
+ */
 export function filterBoard(
   board: Board,
   filter: BoardFilter,
   now: Date,
+  query = '',
 ): FilteredColumn[] {
   return board.columns.map((column) => ({
     status: column.status,
     count: column.cards.length,
-    cards: column.cards.filter((card) =>
-      matchesFilter(getCardNextStep(card, column.status, now).tone, filter),
+    cards: column.cards.filter(
+      (card) =>
+        matchesFilter(getCardNextStep(card, column.status, now).tone, filter) &&
+        matchesApplicationQuery(card, query),
     ),
   }));
 }
@@ -51,12 +58,14 @@ export function countFilterChips(
   return { all, overdue, soon };
 }
 
-/** The text for the live region. Empty while no filter is set. */
+/** The text for the live region. Empty while neither a chip nor the search text narrows the board. */
 export function describeFilterResult(
   filter: BoardFilter,
   shown: number,
+  query = '',
 ): string {
-  if (filter === 'all') return '';
+  const narrowed = filter !== 'all' || query.trim() !== '';
+  if (!narrowed) return '';
   if (shown === 0) return 'No applications match';
   return shown === 1 ? '1 application shown' : `${shown} applications shown`;
 }
