@@ -12,17 +12,17 @@ The e2e suite runs the real app in a browser: the built web app, the built api, 
 
 Run them from the repository root, in Git Bash or WSL (see the Makefile header).
 
-| Command                                   | What it does                                                                                          |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `make e2e`                                | Starts PostgreSQL and Redis (`make infra`), builds the api and the web app with turbo, runs the suite |
-| `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                 |
-| `make e2e-up`                             | Starts the test-only PostgreSQL and Redis of the suite (`docker-compose.e2e.yml`)                     |
-| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                        |
-| `pnpm --filter @job-tracker/web test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                 |
+| Command                                   | What it does                                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `make e2e`                                | Starts the e2e PostgreSQL and Redis (`make e2e-up`), builds the api and the web app with turbo, runs the suite |
+| `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                          |
+| `make e2e-up`                             | Starts the test-only PostgreSQL and Redis of the suite (`docker-compose.e2e.yml`)                              |
+| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                                 |
+| `pnpm --filter @job-tracker/web test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                          |
 
 `make test-e2e` is a different suite: the api e2e tests (Vitest), described in [`apps/api/docs/testing.md`](../../api/docs/testing.md).
 
-The turbo task `@job-tracker/web#test:e2e` in [`turbo.json`](../../../turbo.json) depends on `build` and `@job-tracker/api#build`, is never cached, and passes `CI`, `POSTGRES_*` and `REDIS_*` through to Playwright.
+The turbo task `@job-tracker/web#test:e2e` in [`turbo.json`](../../../turbo.json) depends on `build` and `@job-tracker/api#build`, is never cached, and passes `CI`, `PLAYWRIGHT_*`, `PWDEBUG` and `DEBUG` through to Playwright. No connection settings are passed: they are hardcoded in `e2e-env.ts`.
 
 ### First run
 
@@ -32,7 +32,7 @@ Install the Chromium build that matches the pinned `@playwright/test` version on
 pnpm --filter @job-tracker/web exec playwright install chromium
 ```
 
-Local connection settings come from `apps/api/.env` (created with `cp apps/api/.env.example apps/api/.env`), so the suite talks to the same PostgreSQL and Redis containers as `make dev`.
+The suite needs no env file: `apps/api/.env` is not required and never read. It runs against its own PostgreSQL and Redis containers from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml), which `make e2e` starts (`make e2e-up`). They are separate from the `make dev` containers and can run at the same time.
 
 ## Architecture
 
@@ -60,29 +60,26 @@ Both servers are started by the `webServer` entries of [`playwright.config.ts`](
 - The ports differ from development (api 3000, web 5173), so the suite can run while `make dev` is up.
 - `vite preview` serves the production build and reuses `server.proxy` from [`vite.config.ts`](../vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
 - Every URL uses `localhost`, never `127.0.0.1`. The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
-- The api env is built by `apiEnv()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and sets every value the run depends on: the connection settings, the e2e database and Redis index, a test-only JWT secret and `LOG_LEVEL=warn`. The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
+- Every setting of the run is hardcoded in [`e2e-env.ts`](../e2e/support/e2e-env.ts): the connection settings, the e2e database and Redis index, a test-only JWT secret and the other api settings. These are throwaway test-only values for the e2e containers, not secrets. Nothing is read from the shell or from an env file.
+- Both servers start through [`run-with-env.ts`](../e2e/support/run-with-env.ts), which runs the command with exactly `apiEnv()` or `webEnv()`. The `env` option of a Playwright `webServer` is not used, because Playwright may merge its own environment into it. The servers get the hardcoded settings plus an allowlist of OS variables (`osEnv()`: `PATH`, `HOME`, `TMPDIR`, and on Windows `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP` and a few more). Credentials, tokens and `NODE_OPTIONS` from the shell never reach them.
+- The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
 - The migration step does not read `apps/api/.env` either: the TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) loads `.env` only when `NODE_ENV` is not `test`.
-- Connection settings resolve from the process environment, then `apps/api/.env`, then the CI fallbacks.
+- [`e2e-env.test.ts`](../e2e/support/e2e-env.test.ts) (Vitest, run by `pnpm test`) checks that the hardcoded values match `docker-compose.e2e.yml`, that the hosts are local, and that no shell variable outside the allowlist reaches the servers.
 
 ## Database and Redis
 
-| Store      | e2e suite (web)       | api e2e suite     | Development |
-| ---------- | --------------------- | ----------------- | ----------- |
-| PostgreSQL | `job_tracker_web_e2e` | `job_tracker_e2e` | from `.env` |
-| Redis DB   | `2`                   | `1`               | `0`         |
+| Store      | e2e suite (web)                                          | api e2e suite     | Development |
+| ---------- | -------------------------------------------------------- | ----------------- | ----------- |
+| PostgreSQL | `job_tracker_web_e2e` (e2e container, `localhost:15432`) | `job_tracker_e2e` | from `.env` |
+| Redis DB   | `2` (e2e container, `localhost:16379`)                   | `1`               | `0`         |
 
 The web suite does not share the api e2e database or Redis index: the api e2e suite truncates `job_tracker_e2e` and the web fixtures flush their Redis index, so running both on one machine would break each other.
 
 The `redis` fixture flushes only index 2. It compares `E2E_REDIS_DB` with the literal `2` and throws for any other value, with a message that names database 0 (development data) and database 1 (the api e2e suite). The literal is deliberate: changing the constant alone cannot move the flush to another index.
 
-### Host guard
+### Local infrastructure only
 
-The suite creates a database, runs migrations and flushes a Redis index, so it must not point at a shared or remote server by accident. `assertLocalInfra()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) refuses to run when the resolved `POSTGRES_HOST` or `REDIS_HOST` is not `localhost`, `127.0.0.1` or `::1`. It runs in two places: in [`create-database.ts`](../e2e/support/create-database.ts) before anything connects, and in the `redis` fixture before the Redis client is created. The error names the host values.
-
-- Outside CI the guard is on. To use a remote server on purpose (a disposable one), set `E2E_ALLOW_REMOTE_INFRA=1`.
-- When `CI` is set, the guard does not run. The CI job reaches its service containers through `localhost` and sets `CI` itself.
-
-A quick check: `POSTGRES_HOST=db.example.invalid node e2e/support/create-database.ts` (from `apps/web`) exits with the refusal and never opens a connection.
+The suite creates a database, runs migrations and flushes a Redis index, so it must never reach a shared or remote server. The hosts are hardcoded as `localhost` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and cannot be changed from the shell; `e2e-env.test.ts` fails if they are not local. The e2e containers bind their ports to `127.0.0.1` only, and their data lives in memory (`make e2e-down` deletes it).
 
 ### Creating and migrating the database
 
@@ -100,7 +97,7 @@ Specs import `test` and `expect` only from [`e2e/support/fixtures.ts`](../e2e/su
 
 | Fixture           | Scope      | What it does                                                                                                                                           |
 | ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2; runs the host guard first                                                         |
+| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2                                                                                    |
 | `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                   |
 | `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                        |
 | `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context |

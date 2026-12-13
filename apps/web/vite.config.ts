@@ -19,12 +19,30 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
     // Date logic in tests must not depend on the time zone of the machine.
     env: { TZ: 'UTC' },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'app',
+          environment: 'jsdom',
+          setupFiles: ['./test/setup.ts'],
+          include: ['src/**/*.test.{ts,tsx}'],
+        },
+      },
+      {
+        // Unit tests of the e2e helpers (e2e/support). They run in Node, without the
+        // DOM setup of the app tests.
+        extends: true,
+        test: {
+          name: 'e2e-support',
+          environment: 'node',
+          include: ['e2e/support/**/*.test.ts'],
+        },
+      },
+    ],
   },
 });

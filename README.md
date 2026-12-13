@@ -80,7 +80,7 @@ Run `make help` to list the Makefile targets.
 
 - `pnpm test` (or `make test`) runs the unit tests of the API and the web app. They need no database.
 - `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
-- `make e2e` starts PostgreSQL and Redis, builds both apps, then runs the web end-to-end tests with Playwright: the built web app and API in Chromium (desktop and mobile viewports), covering sign-up, sign-in, session restore and sign-out. `make e2e-ui` opens the same suite in the Playwright UI. Before the first run, install the browser once with `pnpm --filter @job-tracker/web exec playwright install chromium`.
+- `make e2e` starts its own test-only PostgreSQL and Redis (`docker-compose.e2e.yml`, no env file needed), builds both apps, then runs the web end-to-end tests with Playwright: the built web app and API in Chromium (desktop and mobile viewports), covering sign-up, sign-in, session restore and sign-out. `make e2e-ui` opens the same suite in the Playwright UI. Before the first run, install the browser once with `pnpm --filter @job-tracker/web exec playwright install chromium`.
 
 How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md) and, for the web end-to-end suite, in [`apps/web/docs/e2e.md`](apps/web/docs/e2e.md). The web app unit tests use Vitest, Testing Library and MSW.
 

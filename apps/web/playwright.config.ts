@@ -1,10 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import {
-  apiEnv,
-  E2E_API_PORT,
+  E2E_API_URL,
   E2E_WEB_PORT,
   E2E_WEB_URL,
-  inheritedEnv,
 } from './e2e/support/e2e-env.ts';
 
 // Rate limits of the api (apps/api/src/throttling/throttling.constants.ts), per client IP
@@ -32,11 +30,10 @@ import {
 // apps/web/docs/e2e.md.
 const WORKERS = 2;
 
-/** Base URL of the api started for the run; the web preview proxies `/api` to it. */
-const API_URL = `http://localhost:${E2E_API_PORT}`;
-
 export default defineConfig({
   testDir: './e2e',
+  // Specs only: e2e/support holds Vitest unit tests (*.test.ts) of the e2e helpers.
+  testMatch: '**/*.spec.ts',
   fullyParallel: true,
   workers: WORKERS,
   forbidOnly: !!process.env.CI,
@@ -81,16 +78,18 @@ export default defineConfig({
       dependencies: ['desktop', 'mobile'],
     },
   ],
+  // Both servers start through run-with-env.ts, which gives them exactly the environment
+  // from e2e-env.ts (apiEnv / webEnv) instead of the shell's. Keep `"`, `$` and `%` out
+  // of the inner commands: they are quoted the same way in sh and cmd.exe only without.
   webServer: [
     {
       // Creates the e2e database, applies the migrations, then starts the built api.
       // Playwright starts webServers before globalSetup, so the database exists before
       // any test runs.
       command:
-        'node ../web/e2e/support/create-database.ts && pnpm exec typeorm migration:run -d dist/database/data-source.js && node dist/main.js',
+        'node ../web/e2e/support/run-with-env.ts api "node ../web/e2e/support/create-database.ts && pnpm exec typeorm migration:run -d dist/database/data-source.js && node dist/main.js"',
       cwd: '../api',
-      env: apiEnv(),
-      url: `${API_URL}/api/v1/health`,
+      url: `${E2E_API_URL}/api/v1/health`,
       reuseExistingServer: false,
       timeout: 120_000,
       stdout: 'ignore',
@@ -99,11 +98,7 @@ export default defineConfig({
     {
       // `vite preview` serves the production build with the same /api proxy as the dev
       // server. The proxy target is read from API_PROXY_TARGET in vite.config.ts.
-      command: `pnpm exec vite preview --port ${E2E_WEB_PORT} --strictPort`,
-      env: {
-        ...inheritedEnv(),
-        API_PROXY_TARGET: API_URL,
-      },
+      command: `node e2e/support/run-with-env.ts web "pnpm exec vite preview --port ${E2E_WEB_PORT} --strictPort"`,
       url: E2E_WEB_URL,
       reuseExistingServer: false,
       stdout: 'ignore',

@@ -67,10 +67,10 @@ test-e2e: infra ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
 
 # Turbo builds the api and the web app first (see "@job-tracker/web#test:e2e" in turbo.json).
-e2e: infra ## Start postgres and redis, build, then run the web e2e tests (Playwright)
+e2e: e2e-up ## Start the e2e postgres and redis, build, then run the web e2e tests (Playwright)
 	pnpm exec turbo run test:e2e --filter=@job-tracker/web
 
-e2e-ui: infra ## Start postgres and redis, build, then open the web e2e tests in the Playwright UI
+e2e-ui: e2e-up ## Start the e2e postgres and redis, build, then open the web e2e tests in the Playwright UI
 	pnpm exec turbo run build --filter=@job-tracker/web --filter=@job-tracker/api
 	$(WEB) test:e2e:ui
 
