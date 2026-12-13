@@ -15,6 +15,10 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@job-tracker/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docker-compose.e2e.yml"]
+    },
     "@job-tracker/web#test:e2e": {
       "dependsOn": ["build", "@job-tracker/api#build"],
       "cache": false,

@@ -29,8 +29,9 @@ services:
       POSTGRES_DB: job_tracker_web_e2e
     ports:
       - '127.0.0.1:15432:5432'
+    # In memory, capped so a runaway test cannot take half of the host's RAM.
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql/data:size=512m
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 2s

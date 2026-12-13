@@ -12,7 +12,8 @@
  * compares them. The api e2e suite uses `job_tracker_e2e`, so the names never meet.
  */
 export const E2E_POSTGRES = {
-  host: 'localhost',
+  // 127.0.0.1, not localhost: the container port is bound to the IPv4 loopback only.
+  host: '127.0.0.1',
   port: 15432,
   user: 'test',
   password: 'e2e-postgres-password-16+',
@@ -24,7 +25,8 @@ export const E2E_POSTGRES = {
  * compares them.
  */
 export const E2E_REDIS = {
-  host: 'localhost',
+  // 127.0.0.1, not localhost: the container port is bound to the IPv4 loopback only.
+  host: '127.0.0.1',
   port: 16379,
   password: 'e2e-redis-password-16+',
 } as const;
@@ -127,6 +129,8 @@ export function apiEnv(
     REDIS_PASSWORD: E2E_REDIS.password,
     REDIS_DB: String(E2E_REDIS_DB),
     JWT_ACCESS_SECRET: E2E_JWT_ACCESS_SECRET,
+    // Pinned on purpose, although they equal the api defaults today: a change of a
+    // default must not silently change the e2e run.
     JWT_ACCESS_TTL_SECONDS: '900',
     REFRESH_TOKEN_TTL_SECONDS: '2592000',
     CORS_ORIGIN: E2E_WEB_URL,

@@ -52,14 +52,14 @@ fixtures.ts -- flushdb before each test ------------------------------->  Redis 
 
 Both servers are started by the `webServer` entries of [`playwright.config.ts`](../playwright.config.ts), with `reuseExistingServer: false`, so a run never attaches to a dev server.
 
-| Server           | Command                                              | Port | Ready check                           |
-| ---------------- | ---------------------------------------------------- | ---- | ------------------------------------- |
-| api (`apps/api`) | create database, run migrations, `node dist/main.js` | 3100 | `http://localhost:3100/api/v1/health` |
-| web (`apps/web`) | `pnpm exec vite preview --port 4173 --strictPort`    | 4173 | `http://localhost:4173`               |
+| Server           | Command                                                                         | Port | Ready check                           |
+| ---------------- | ------------------------------------------------------------------------------- | ---- | ------------------------------------- |
+| api (`apps/api`) | via `run-with-env.ts api`: create database, run migrations, `node dist/main.js` | 3100 | `http://localhost:3100/api/v1/health` |
+| web (`apps/web`) | via `run-with-env.ts web`: `pnpm exec vite preview --port 4173 --strictPort`    | 4173 | `http://localhost:4173`               |
 
 - The ports differ from development (api 3000, web 5173), so the suite can run while `make dev` is up.
 - `vite preview` serves the production build and reuses `server.proxy` from [`vite.config.ts`](../vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
-- Every URL uses `localhost`, never `127.0.0.1`. The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
+- Every browser-facing URL uses `localhost`, never `127.0.0.1` (only the database connections use `127.0.0.1`; the browser never sees them). The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
 - Every setting of the run is hardcoded in [`e2e-env.ts`](../e2e/support/e2e-env.ts): the connection settings, the e2e database and Redis index, a test-only JWT secret and the other api settings. These are throwaway test-only values for the e2e containers, not secrets. Nothing is read from the shell or from an env file.
 - Both servers start through [`run-with-env.ts`](../e2e/support/run-with-env.ts), which runs the command with exactly `apiEnv()` or `webEnv()`. The `env` option of a Playwright `webServer` is not used, because Playwright may merge its own environment into it. The servers get the hardcoded settings plus an allowlist of OS variables (`osEnv()`: `PATH`, `HOME`, `TMPDIR`, and on Windows `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP` and a few more). Credentials, tokens and `NODE_OPTIONS` from the shell never reach them.
 - The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
@@ -70,8 +70,8 @@ Both servers are started by the `webServer` entries of [`playwright.config.ts`](
 
 | Store      | e2e suite (web)                                          | api e2e suite     | Development |
 | ---------- | -------------------------------------------------------- | ----------------- | ----------- |
-| PostgreSQL | `job_tracker_web_e2e` (e2e container, `localhost:15432`) | `job_tracker_e2e` | from `.env` |
-| Redis DB   | `2` (e2e container, `localhost:16379`)                   | `1`               | `0`         |
+| PostgreSQL | `job_tracker_web_e2e` (e2e container, `127.0.0.1:15432`) | `job_tracker_e2e` | from `.env` |
+| Redis DB   | `2` (e2e container, `127.0.0.1:16379`)                   | `1`               | `0`         |
 
 The web suite does not share the api e2e database or Redis index: the api e2e suite truncates `job_tracker_e2e` and the web fixtures flush their Redis index, so running both on one machine would break each other.
 
@@ -79,13 +79,13 @@ The `redis` fixture flushes only index 2. It compares `E2E_REDIS_DB` with the li
 
 ### Local infrastructure only
 
-The suite creates a database, runs migrations and flushes a Redis index, so it must never reach a shared or remote server. The hosts are hardcoded as `localhost` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and cannot be changed from the shell; `e2e-env.test.ts` fails if they are not local. The e2e containers bind their ports to `127.0.0.1` only, and their data lives in memory (`make e2e-down` deletes it).
+The suite creates a database, runs migrations and flushes a Redis index, so it must never reach a shared or remote server. The hosts are hardcoded as `127.0.0.1` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and cannot be changed from the shell; `e2e-env.test.ts` fails if they are not local. The e2e containers bind their ports to `127.0.0.1` only (the same address, so name resolution plays no part), and their data lives in memory, capped at 512 MB for PostgreSQL (`make e2e-down` deletes it).
 
 ### Creating and migrating the database
 
 The api `webServer` command (cwd `apps/api`) runs three steps joined with `&&`:
 
-1. `node ../web/e2e/support/create-database.ts` ([source](../e2e/support/create-database.ts)): fails with "Run pnpm build first" when `apps/api/dist/main.js` is missing, accepts only a plain identifier as the name, then creates `job_tracker_web_e2e` through the `postgres` maintenance database if it does not exist. The TypeORM CLI cannot create a database, hence this script.
+1. `node ../web/e2e/support/create-database.ts` ([source](../e2e/support/create-database.ts)): fails with "Run pnpm build first" when `apps/api/dist/main.js` is missing, accepts only a plain identifier as the name, then creates `job_tracker_web_e2e` through the `postgres` maintenance database if it does not exist. The TypeORM CLI cannot create a database, hence this script. With `docker-compose.e2e.yml` the database already exists (the container creates it from `POSTGRES_DB`), so the script is a fallback for a PostgreSQL that was started some other way and a clear "build first" check.
 2. `pnpm exec typeorm migration:run -d dist/database/data-source.js`: applies the api migrations with the same env.
 3. `node dist/main.js`: starts the api.
 
