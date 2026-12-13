@@ -18,6 +18,7 @@ export {
   endTokenSession,
   startTokenSession,
   getAccessToken,
+  getSessionEpoch,
   setAccessToken,
 } from './token-store';
 export { ContractError, type ContractIssue } from './contract-error';

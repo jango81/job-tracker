@@ -10,7 +10,7 @@ import {
 
 /** A page of the app that the navigation links to. */
 export interface NavItem {
-  id: string;
+  id: 'board' | 'contacts';
   label: string;
   icon: LucideIcon;
   to: string;

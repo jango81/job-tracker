@@ -65,8 +65,8 @@
   color: var(--muted);
 }
 
-/* Text under a title (a count) is small and muted. */
-.text > :not(.title) {
+/* The sublabel under a title (a count) is small and muted. */
+.sublabel {
   font-size: 12px;
   color: var(--muted);
 }

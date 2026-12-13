@@ -6,6 +6,7 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
 import { guardedRoutes } from '../../../../test/guarded-routes';
@@ -13,8 +14,15 @@ import {
   buildUser,
   logoutSucceeds,
   meReturns,
+  problemResponse,
   refreshSucceeds,
 } from '../../../../test/msw/handlers/auth';
+import {
+  BOARD_URL,
+  boardReturns,
+  buildBoard,
+  buildBoardCard,
+} from '../../../../test/msw/handlers/board';
 import { server } from '../../../../test/msw/server';
 import { installMatchMedia } from '../../../../test/match-media';
 import { buildAccessToken } from '../../../../test/access-token';
@@ -316,6 +324,74 @@ describe('sign out from the menu', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('menu sublabels', () => {
+  it('describes the Board and Contacts links with the application and contact counts', async () => {
+    const user = userEvent.setup();
+    server.use(
+      boardReturns(
+        buildBoard({
+          applied: [buildBoardCard({ contactCount: 2 })],
+          rejected: [buildBoardCard({ contactCount: 1 })],
+        }),
+      ),
+    );
+    await renderShell('/');
+    const dialog = await openMenu(user);
+
+    // The names stay the page names; the counts are only descriptions.
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('link', { name: 'Board' }),
+      ).toHaveAccessibleDescription('2 applications');
+    });
+    expect(
+      within(dialog).getByRole('link', { name: 'Contacts' }),
+    ).toHaveAccessibleDescription('3 people');
+  });
+
+  it('requests the board only once the menu is open', async () => {
+    const user = userEvent.setup();
+    let boardRequests = 0;
+    server.use(
+      boardReturns(buildBoard(), () => {
+        boardRequests += 1;
+      }),
+    );
+    await renderShell('/');
+
+    expect(boardRequests).toBe(0);
+
+    const dialog = await openMenu(user);
+    await waitFor(() => {
+      expect(boardRequests).toBe(1);
+    });
+    expect(
+      within(dialog).getByRole('link', { name: 'Board' }),
+    ).toHaveAccessibleDescription('No applications yet');
+  });
+
+  it('shows no sublabels when the board request fails', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(BOARD_URL, () =>
+        problemResponse(500, 'internal-error', BOARD_URL),
+      ),
+    );
+    const { queryClient } = await renderShell('/');
+    const dialog = await openMenu(user);
+
+    await waitFor(() => {
+      expect(queryClient.getQueryState(['board'])?.status).toBe('error');
+    });
+    expect(
+      within(dialog).getByRole('link', { name: 'Board' }),
+    ).not.toHaveAccessibleDescription();
+    expect(
+      within(dialog).getByRole('link', { name: 'Contacts' }),
+    ).not.toHaveAccessibleDescription();
   });
 });
 

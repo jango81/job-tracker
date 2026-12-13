@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-11-10
+Last updated: 2026-12-13
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -229,11 +229,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - The shell is a pathless layout route under `RequireSession`; the not-found page stays outside it. The mobile top bar has the logo, the name and an "Open menu" button; the page title stays in the page.
   - The mobile menu is a right-hand sheet (Radix Dialog through `shared/ui` `SideSheet`), mounted only while open. It shows the account (first letter of the email, the email, "Close menu"), the Board and Contacts tiles with the two "Soon" rows, the Appearance choice (Light, Dark, Auto), the "Settings" and "Help & feedback" rows as disabled "Soon" rows, and Sign out (the same `useLogout` as the sidebar). It closes on Escape, on a press on the scrim, on a swipe right past 90 px, after a navigation (focus goes to `main`) and when the viewport reaches 768 px. Focus returns to the menu button otherwise.
   - The Appearance choice is `system` (nothing stored, the system preference decides), `light` or `dark`; `useTheme` exposes it with `setChoice`, and the sidebar theme switch stays in step.
-  - The "This week" card and the "n applications" / "n people" sublabels need board data: they come with 15.2 (the menu's structure has a slot for them).
+  - The "n applications" / "n people" sublabels need board data: they are done with 15.2. The "This week" card moves to 15.5, where its overdue and due-soon tally is settled with the filter chips.
 
 ### 15.2 Board data and header
 
-- [ ] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`).
+- [x] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`). The mobile menu tiles show the sublabels "{n} applications" (all, rejected included) and "{n} people" (the contacts of all cards), with "No applications yet" and "No contacts yet" at zero.
 
 ### 15.3 Stage columns
 
@@ -247,11 +247,13 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 15.5 Search and filters
 
 - [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
+- [ ] "This week" card in the mobile menu: its overdue and due-soon tally must match the filter chips above; the rules, such as whether rejected cards count, are settled here.
 - [ ] Tests: filters and search.
 
 ### 15.6 Empty board
 
 - [ ] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
+- [ ] Desktop header "New application" button (in the design, next to the heading), built along with `Add application`.
 - [ ] Tests: empty states.
 
 ### 15.7 Mobile layout
