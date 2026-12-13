@@ -31,6 +31,9 @@
  * The columns sit in a row and scroll sideways here when they do not fit, so the page never does.
  * Positioned, so it also clips absolutely positioned children: the hidden text of an off-screen
  * column would otherwise widen the page.
+ *
+ * The thin scrollbar is from the design. It uses the standard properties: once they are set,
+ * Chromium ignores `::-webkit-scrollbar` rules.
  */
 .columns {
   position: relative;
@@ -40,6 +43,8 @@
   min-width: 0;
   overflow-x: auto;
   padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .columns:focus-visible {
