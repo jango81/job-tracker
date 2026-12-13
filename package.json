@@ -1,7 +1,7 @@
 {
   "name": "job-tracker",
   "private": true,
-  "packageManager": "pnpm@12.16.1",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "turbo run dev",
     "dev:api": "turbo run dev --filter=@job-tracker/api",
@@ -11,7 +11,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "knip": "knip",
-    "depcheck": "depcheck apps/api && depcheck apps/web",
+    "depcheck": "depcheck apps/api && depcheck apps/web && depcheck apps/e2e",
     "lint:fix": "turbo run lint:fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

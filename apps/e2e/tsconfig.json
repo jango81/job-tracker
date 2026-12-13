@@ -1,0 +1,29 @@
+{
+  // e2e code drives the app through the browser and the public api only. It must not
+  // import from apps/web/src or apps/api/src: a spec that reaches into an app's
+  // modules tests the code, not the user's path through it.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    /* Node type stripping: the files run as-is, so relative imports need explicit .ts */
+    "module": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Node mode, like apps/web/tsconfig.node.json */
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["specs", "support", "playwright.config.ts", "vitest.config.ts"]
+}

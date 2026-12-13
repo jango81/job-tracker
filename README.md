@@ -22,7 +22,7 @@ The REST API is implemented. The web app (`apps/web`) is a skeleton for now: rou
 
 - **Backend:** Nest.js, TypeScript, PostgreSQL 17, TypeORM, Redis 7 (rate limiting), OpenAPI (Swagger UI)
 - **Frontend:** React, TypeScript, Vite, React Router, TanStack Query, Radix UI, Lucide
-- **Testing:** Vitest, Testing Library, MSW
+- **Testing:** Vitest, Testing Library, MSW, Playwright
 - **Tooling:** pnpm workspaces, Turborepo, oxlint, Steiger (Feature-Sliced Design checks), Docker Compose, GitHub Actions
 
 ## Getting started
@@ -78,16 +78,18 @@ Run `make help` to list the Makefile targets.
 
 ## Testing
 
-- `pnpm test` (or `make test`) runs the unit tests of the API and the web app. They need no database.
+- `pnpm test` (or `make test`) runs the unit tests of all workspaces (the API, the web app and the e2e helpers). They need no database.
 - `make test-e2e` starts PostgreSQL and Redis, then runs the API end-to-end tests against the real services: endpoints, authentication, ownership checks, the move transaction and the error format.
+- `make e2e` starts its own test-only PostgreSQL and Redis (`docker-compose.e2e.yml`, no env file needed), builds both apps, then runs the web end-to-end tests with Playwright: the built web app and API in Chromium (desktop and mobile viewports), covering sign-up, sign-in, session restore and sign-out. `make e2e-ui` opens the same suite in the Playwright UI. Before the first run, install the browser once with `pnpm --filter @job-tracker/e2e exec playwright install chromium`.
 
-How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md). The web app tests use Vitest, Testing Library and MSW.
+How the tests are organized is described in [`apps/api/docs/testing.md`](apps/api/docs/testing.md) and, for the web end-to-end suite, in [`apps/e2e/docs/e2e.md`](apps/e2e/docs/e2e.md). The web app unit tests use Vitest, Testing Library and MSW.
 
 ## Project structure
 
 ```text
 apps/api/   Nest.js REST API (modules, migrations, unit and e2e tests, API docs)
 apps/web/   React + Vite web app (Feature-Sliced Design layers: app, pages)
+apps/e2e/   Playwright end-to-end tests of the web app and the API together
 docs/       Project-level documentation
 ```
 
@@ -102,4 +104,5 @@ The API is split into feature modules in `apps/api/src`: `auth`, `users`, `appli
 - [Applications API](apps/api/docs/applications.md), [Board API](apps/api/docs/board.md) and [Authentication API](apps/api/docs/authentication.md)
 - [API error format](apps/api/docs/errors.md)
 - [Testing the API](apps/api/docs/testing.md)
+- [Web end-to-end tests](apps/e2e/docs/e2e.md)
 - OpenAPI: Swagger UI at `/api/docs` in development

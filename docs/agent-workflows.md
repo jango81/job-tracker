@@ -4,18 +4,18 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 
 ## Agents at a glance
 
-| Agent                | Role                                                              | Writes files          |
-| -------------------- | ----------------------------------------------------------------- | --------------------- |
-| `planner`            | Implementation plan before non-trivial work                       | No                    |
-| `backend-developer`  | Nest.js code, DTOs, TypeORM, migrations, backend tests            | Yes (`apps/api` only) |
-| `frontend-developer` | React code, TanStack Query, dnd kit, UI kit, frontend tests       | Yes (`apps/web` only) |
-| `devops-engineer`    | Docker, docker-compose, GitHub Actions                            | Yes (no app code)     |
-| `refactor-cleaner`   | Dead code, unused deps, duplicates                                | Yes                   |
-| `code-reviewer`      | Quality review of the diff                                        | No                    |
-| `security-reviewer`  | Security review of the diff                                       | No                    |
-| `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                    |
-| `qa-tester`          | Manual testing of a feature in a real browser (Playwright MCP)    | No                    |
-| `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)       |
+| Agent                | Role                                                              | Writes files                 |
+| -------------------- | ----------------------------------------------------------------- | ---------------------------- |
+| `planner`            | Implementation plan before non-trivial work                       | No                           |
+| `backend-developer`  | Nest.js code, DTOs, TypeORM, migrations, backend tests            | Yes (`apps/api` only)        |
+| `frontend-developer` | React code, TanStack Query, dnd kit, UI kit, frontend tests       | Yes (`apps/web`, `apps/e2e`) |
+| `devops-engineer`    | Docker, docker-compose, GitHub Actions                            | Yes (no app code)            |
+| `refactor-cleaner`   | Dead code, unused deps, duplicates                                | Yes                          |
+| `code-reviewer`      | Quality review of the diff                                        | No                           |
+| `security-reviewer`  | Security review of the diff                                       | No                           |
+| `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                           |
+| `qa-tester`          | Manual testing of a feature in a real browser (Playwright MCP)    | No                           |
+| `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)              |
 
 ## General rules
 

@@ -12,17 +12,19 @@ export default defineConfig({
     // Serves the API from the same origin as the app, so the browser sends the
     // `SameSite=Strict` refresh cookie (`Path=/api/v1/auth`) without CORS
     // credentials. `vite preview` reuses `server.proxy`.
+    // `API_PROXY_TARGET` is read when Vite starts (not a `VITE_*` variable, so it
+    // never reaches the bundle). The e2e run points preview at its own api port.
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:3000',
     },
   },
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
     restoreMocks: true,
     // Date logic in tests must not depend on the time zone of the machine.
     env: { TZ: 'UTC' },
+    environment: 'jsdom',
+    setupFiles: ['./test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });

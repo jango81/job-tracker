@@ -1,0 +1,180 @@
+# Web e2e tests (Playwright)
+
+Last updated: 2026-12-13
+
+The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
+
+- [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper
+- [`apps/e2e/specs/auth/`](../specs/auth): the specs
+
+## Commands
+
+Run them from the repository root, in Git Bash or WSL (see the Makefile header).
+
+| Command                                   | What it does                                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `make e2e`                                | Starts the e2e PostgreSQL and Redis (`make e2e-up`), builds the api and the web app with turbo, runs the suite |
+| `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                          |
+| `make e2e-up`                             | Starts the test-only PostgreSQL and Redis of the suite (`docker-compose.e2e.yml`)                              |
+| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                                 |
+| `pnpm --filter @job-tracker/e2e test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                          |
+
+`make test-e2e` is a different suite: the api e2e tests (Vitest), described in [`apps/api/docs/testing.md`](../../api/docs/testing.md).
+
+The turbo task `@job-tracker/e2e#test:e2e` in [`turbo.json`](../../../turbo.json) depends on `@job-tracker/api#build` and `@job-tracker/web#build`, is never cached, and passes `CI`, `PLAYWRIGHT_*`, `PWDEBUG` and `DEBUG` through to Playwright. No connection settings are passed: they are hardcoded in `e2e-env.ts`. The two builds are named in `turbo.json` instead of listing the apps as workspace dependencies: `lint`, `typecheck` and `test` run `^build` first, so workspace dependencies would build both apps for checks that do not need them.
+
+### First run
+
+Install the Chromium build that matches the pinned `@playwright/test` version once per machine (and again after a Playwright upgrade):
+
+```sh
+pnpm --filter @job-tracker/e2e exec playwright install chromium
+```
+
+The suite needs no env file: `apps/api/.env` is not required and never read. It runs against its own PostgreSQL and Redis containers from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml), which `make e2e` starts (`make e2e-up`). They are separate from the `make dev` containers and can run at the same time.
+
+## Architecture
+
+```text
+Playwright (2 workers, Chromium; the `rate-limit` project runs on 1)
+   |  baseURL http://localhost:4173
+   v
+vite preview :4173  -- /api proxy (API_PROXY_TARGET) -->  api (node dist/main.js) :3100
+                                                            |               |
+                                                            v               v
+                                         PostgreSQL job_tracker_web_e2e   Redis DB 2
+                                                                          (throttler counters)
+fixtures.ts -- flushdb before each test ------------------------------->  Redis DB 2
+```
+
+## Stack and ports
+
+Both servers are started by the `webServer` entries of [`playwright.config.ts`](../playwright.config.ts), with `reuseExistingServer: false`, so a run never attaches to a dev server.
+
+| Server           | Command                                              | Port | Ready check                           |
+| ---------------- | ---------------------------------------------------- | ---- | ------------------------------------- |
+| api (`apps/api`) | create database, run migrations, `node dist/main.js` | 3100 | `http://localhost:3100/api/v1/health` |
+| web (`apps/web`) | `pnpm exec vite preview --port 4173 --strictPort`    | 4173 | `http://localhost:4173`               |
+
+- The ports differ from development (api 3000, web 5173), so the suite can run while `make dev` is up.
+- `vite preview` serves the production build and reuses `server.proxy` from [`apps/web/vite.config.ts`](../../web/vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
+- Every browser-facing URL uses `localhost`, never `127.0.0.1` (only the database connections use `127.0.0.1`; the browser never sees them). The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
+- Every setting of the run is hardcoded in [`e2e-env.ts`](../support/e2e-env.ts): the connection settings, the e2e database and Redis index, a test-only JWT secret and the other api settings. These are throwaway test-only values for the e2e containers, not secrets. None is read from the shell or from an env file.
+- The servers get them through the `env` option of their `webServer` entry: `apiEnv()` and `webEnv()`. Playwright adds `env` on top of the shell's variables, and `env` wins, so a shell export such as `POSTGRES_HOST` cannot change the run. `apiEnv()` sets every variable the api reads; when the api gets a new variable, add it there too (`e2e-env.test.ts` fails until you do).
+- The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
+- The migration step does not read `apps/api/.env` either: the TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) loads `.env` only when `NODE_ENV` is not `test`.
+- [`e2e-env.test.ts`](../support/e2e-env.test.ts) (Vitest, run by `pnpm test`) checks that the hardcoded values match `docker-compose.e2e.yml`, that the hosts are local, and that `apiEnv()` sets every variable of the api's env schema ([`env.validation.ts`](../../api/src/config/env.validation.ts)).
+
+## Database and Redis
+
+| Store      | e2e suite (web)                                          | api e2e suite     | Development |
+| ---------- | -------------------------------------------------------- | ----------------- | ----------- |
+| PostgreSQL | `job_tracker_web_e2e` (e2e container, `127.0.0.1:15432`) | `job_tracker_e2e` | from `.env` |
+| Redis DB   | `2` (e2e container, `127.0.0.1:16379`)                   | `1`               | `0`         |
+
+The web suite does not share the api e2e database or Redis index: the api e2e suite truncates `job_tracker_e2e` and the web fixtures flush their Redis index, so running both on one machine would break each other.
+
+The `redis` fixture flushes only index 2. It compares `E2E_REDIS_DB` with the literal `2` and throws for any other value, with a message that names database 0 (development data) and database 1 (the api e2e suite). The literal is deliberate: changing the constant alone cannot move the flush to another index.
+
+### Local infrastructure only
+
+The suite creates a database, runs migrations and flushes a Redis index, so it must never reach a shared or remote server. The hosts are hardcoded as `127.0.0.1` in [`e2e-env.ts`](../support/e2e-env.ts) and cannot be changed from the shell; `e2e-env.test.ts` fails if they are not local. The e2e containers bind their ports to `127.0.0.1` only (the same address, so name resolution plays no part), and their data lives in memory, capped at 512 MB for PostgreSQL (`make e2e-down` deletes it).
+
+### Creating and migrating the database
+
+The api `webServer` command (cwd `apps/api`) runs three steps joined with `&&`:
+
+1. `node ../e2e/support/create-database.ts` ([source](../support/create-database.ts)): fails with "Run pnpm build first" when `apps/api/dist/main.js` is missing, accepts only a plain identifier as the name, then creates `job_tracker_web_e2e` through the `postgres` maintenance database if it does not exist. The TypeORM CLI cannot create a database, hence this script. With `docker-compose.e2e.yml` the database already exists (the container creates it from `POSTGRES_DB`), so the script is a fallback for a PostgreSQL that was started some other way and a clear "build first" check.
+2. `pnpm exec typeorm migration:run -d dist/database/data-source.js`: applies the api migrations with the same env.
+3. `node dist/main.js`: starts the api.
+
+This is not done in a Playwright `globalSetup`, because Playwright starts the `webServer` entries before `globalSetup`; the api would start against a missing or unmigrated database. The database is kept between runs; every test creates its own user, so old rows do not matter.
+
+## Fixtures
+
+Specs import `test` and `expect` only from [`support/fixtures.ts`](../support/fixtures.ts).
+
+| Fixture           | Scope      | What it does                                                                                                                                           |
+| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2                                                                                    |
+| `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                   |
+| `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                        |
+| `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context |
+
+`page.request` shares the cookie jar of the page, so the first page load of a test with `user` restores the session from the refresh cookie. A test that must start signed out calls `context.clearCookies()` first (see [`sign-in.spec.ts`](../specs/auth/sign-in.spec.ts)). [`auth-form.ts`](../support/auth-form.ts) fills the email and password fields by label.
+
+## Rate limits
+
+The api throttles per client IP and per minute ([`throttling.constants.ts`](../../api/src/throttling/throttling.constants.ts)): register 5, login 5, refresh 10, logout 10. All e2e traffic comes from one IP through the preview proxy, so each route has one shared budget for the whole run. The api limits are not changed for tests.
+
+Because the fixture flushes Redis before each test, a counter holds only the calls of the tests running right now. With `W` workers, keep for every route:
+
+```text
+W x max-calls-per-test(route) <= limit(route)
+```
+
+The budget uses the largest number of calls per test that the specs make (measured with one worker on desktop and mobile). The refresh row uses 3, the ceiling that [`multi-page.spec.ts`](../specs/auth/multi-page.spec.ts) asserts, so a spec that adds a page load still fits.
+
+| Route    | Limit | Max calls per test (measured)  | Budget used | With `W = 2` |
+| -------- | ----- | ------------------------------ | ----------- | ------------ |
+| refresh  | 10    | 2 (session reload, multi-page) | 3           | 6            |
+| login    | 5     | 1 (`desktop`, `mobile`)        | 1           | 2            |
+| register | 5     | 1                              | 1           | 2            |
+| logout   | 10    | 1                              | 1           | 2            |
+
+The `rate-limit` test is the exception: it sends 6 login requests on purpose (5 failed ones through `page.request`, then the form submit, which the api refuses with `429`). It is not covered by the `W` formula; it runs alone, as described below.
+
+Rules that follow:
+
+- `workers: 2` is set at the top level of the config. Raising it, or writing a test with more calls, means re-checking this table and the comment in `playwright.config.ts`.
+- The `rate-limit` project has `workers: 1`. With `--repeat-each`, two copies of its test on two workers would share one login counter, and the second copy would hit the limit early. This was reproduced before the fix: 2 of 3 runs failed with `Expected 401, Received 429`.
+- Every load of a protected page calls refresh, so page loads (`goto`, `reload`, new pages in the same context) count against the refresh budget. Keep each test at 3 page loads or fewer.
+- [`rate-limit.spec.ts`](../specs/auth/rate-limit.spec.ts) deliberately exhausts the login limit (5 failed logins through `page.request`, then the form shows the `429` alert). It runs in its own `rate-limit` project, which the `desktop` and `mobile` projects ignore. `dependencies: ['desktop', 'mobile']` makes it run after them, so the counters are not shared with their tests.
+
+## Projects
+
+| Project      | Device                             | Workers | Specs                        |
+| ------------ | ---------------------------------- | ------- | ---------------------------- |
+| `desktop`    | Desktop Chrome, 1440x960           | 2       | all but `rate-limit.spec.ts` |
+| `mobile`     | Pixel 7 (Chromium, touch), 390x844 | 2       | all but `rate-limit.spec.ts` |
+| `rate-limit` | Desktop Chrome, 1440x960           | 1       | `rate-limit.spec.ts` only    |
+
+Firefox and WebKit are not part of the suite.
+
+### Checking for flakiness
+
+Run these from `apps/e2e`, once after a change that touches the auth flow or the fixtures:
+
+```sh
+pnpm exec playwright test --project=desktop --project=mobile --repeat-each=3
+pnpm exec playwright test --project=rate-limit --no-deps --repeat-each=3
+```
+
+Why two commands: `--repeat-each` is not applied to dependency projects. `desktop` and `mobile` are dependencies of `rate-limit`, so a plain `pnpm exec playwright test --repeat-each=3` repeats only the rate-limit tests (17 tests in total, not 45). The first command repeats the `desktop` and `mobile` tests. The second repeats the rate-limit test on its own; `--no-deps` stops Playwright from running `desktop` and `mobile` first.
+
+A failing `desktop` or `mobile` test stops `rate-limit` from running. Playwright then reports the rate-limit test as "did not run" in the summary, not as skipped and not as passed, and the run exits non-zero. Read the summary line; a green run has no "did not run" count.
+
+## Selectors and waiting
+
+- Find elements by role, label and text: `getByRole`, `getByLabel`, `getByText`. Use the exact UI texts (for alerts, `{ exact: true }` inside `getByRole('alert')`). Add a `data-testid` only for an element with no accessible name; the current specs use none.
+- No fixed waits (`waitForTimeout`). Rely on auto-waiting web-first assertions such as `toBeVisible()`, `toHaveURL()` and `toHaveValue()`.
+- Create test data through the api (fixtures, `page.request`), not through the UI, unless the UI is what the test checks. Tests do not depend on each other and run in parallel (`fullyParallel: true`).
+
+## Debugging
+
+- Reporters: `list` and `html` locally, `github` and `html` in CI. The HTML report is written to `apps/e2e/playwright-report/` and never opens on its own; open it with `pnpm --filter @job-tracker/e2e exec playwright show-report`.
+- Artifacts in `apps/e2e/test-results/`: a screenshot and a video for each failed test, and a trace on the first retry. Retries are `2` in CI and `0` locally, so for a local trace run with `--trace on`, for example `pnpm --filter @job-tracker/e2e exec playwright test --trace on`. Open a trace with `pnpm --filter @job-tracker/e2e exec playwright show-trace <path-to-trace.zip>`.
+- `make e2e-ui` runs the suite in UI mode with a timeline, DOM snapshots and a watch mode.
+- Server output: the api and preview `stderr` is shown in the Playwright output; `stdout` is ignored.
+- Both report folders are git-ignored. `test.only` fails the run in CI (`forbidOnly`).
+
+### CI
+
+The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) starts PostgreSQL and Redis from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml) (the same stack as `make e2e`, with no env passed to the tests), restores the Playwright browsers from a cache keyed by the Playwright version, installs Chromium and its system dependencies, and runs `pnpm exec turbo run test:e2e --filter=@job-tracker/e2e`. Every run that is not cancelled uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact (kept 7 days). Download it from the run page and open it with `playwright show-report <folder>`.
+
+## Related docs
+
+- [`apps/web/docs/mvp-plan.md`](../../web/docs/mvp-plan.md), phase 14
+- [`docs/authentication-flow.md`](../../../docs/authentication-flow.md): the refresh cookie and session restore that the auth specs cover
+- [`apps/api/docs/testing.md`](../../api/docs/testing.md): the api unit and e2e suites

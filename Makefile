@@ -4,7 +4,10 @@
 # The recipes need a POSIX shell, so do not run make from cmd.exe or plain PowerShell.
 
 COMPOSE := docker compose --env-file apps/api/.env
+# PostgreSQL and Redis of the web e2e suite: test-only values, no env file needed.
+E2E_COMPOSE := docker compose -f docker-compose.e2e.yml
 API     := pnpm --filter @job-tracker/api
+E2E     := pnpm --filter @job-tracker/e2e
 ENV_FILE := apps/api/.env
 # Named volume of the postgres service ("name: job-tracker" in docker-compose.yml).
 POSTGRES_VOLUME := job-tracker_postgres-data
@@ -19,7 +22,7 @@ endif
 endif
 
 .PHONY: help up down logs infra dev build lint typecheck format test test-e2e \
-        migrate migration-generate migrate-revert db-reset
+        e2e e2e-ui e2e-up e2e-down migrate migration-generate migrate-revert db-reset
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -57,11 +60,25 @@ typecheck: ## Type check all workspaces
 format: ## Format the code with Prettier
 	pnpm format
 
-test: ## Run the api and web unit tests
+test: ## Run the unit tests of all workspaces
 	pnpm test
 
 test-e2e: infra ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
+
+# Turbo builds the api and the web app first (see "@job-tracker/e2e#test:e2e" in turbo.json).
+e2e: e2e-up ## Start the e2e postgres and redis, build, then run the web e2e tests (Playwright)
+	pnpm exec turbo run test:e2e --filter=@job-tracker/e2e
+
+e2e-ui: e2e-up ## Start the e2e postgres and redis, build, then open the web e2e tests in the Playwright UI
+	pnpm exec turbo run build --filter=@job-tracker/web --filter=@job-tracker/api
+	$(E2E) test:e2e:ui
+
+e2e-up: ## Start the test-only PostgreSQL and Redis of the web e2e suite (data in memory)
+	$(E2E_COMPOSE) up -d --wait
+
+e2e-down: ## Stop and remove the web e2e PostgreSQL and Redis (their data is deleted)
+	$(E2E_COMPOSE) down
 
 migrate: infra ## Apply pending migrations
 	$(API) migration:run

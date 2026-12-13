@@ -71,31 +71,11 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      # Redis is started here instead of as a service container: services cannot
-      # override the container command, and redis:7.4 has no env variable for a
-      # password, so --requirepass would be impossible. Same image, digest and
-      # hardening as docker-compose.yml.
+      # Not a service container; see the comment in the action for the reason.
       - name: Start Redis
-        env:
-          REDIS_IMAGE: redis:7.4.12-alpine3.21@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
-          REDIS_PASSWORD: e2e-redis-password-16+
-        run: |
-          docker run --detach --name redis \
-            --publish 127.0.0.1:6379:6379 \
-            --user redis --cap-drop ALL --security-opt no-new-privileges:true \
-            --env REDIS_PASSWORD \
-            --health-cmd 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -q PONG' \
-            --health-interval 2s --health-timeout 5s --health-retries 15 \
-            "$REDIS_IMAGE" sh -c 'exec redis-server --requirepass "$REDIS_PASSWORD"'
-          for _ in $(seq 1 30); do
-            status="$(docker inspect --format '{{.State.Health.Status}}' redis)"
-            if [ "$status" = healthy ]; then exit 0; fi
-            if [ "$status" = unhealthy ]; then break; fi
-            sleep 2
-          done
-          echo "Redis did not become healthy (status: $status)" >&2
-          docker logs redis >&2
-          exit 1
+        uses: ./.github/actions/start-redis
+        with:
+          password: e2e-redis-password-16+
 
       - name: API e2e tests
         env:
@@ -103,6 +83,77 @@ jobs:
           POSTGRES_PASSWORD: e2e-postgres-password-16+
           REDIS_PASSWORD: e2e-redis-password-16+
         run: pnpm --filter @job-tracker/api test:e2e
+
+  web-e2e:
+    name: Web e2e tests (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Playwright starts the built api (port 3100) and the vite preview (port 4173)
+    # against a real PostgreSQL and Redis; see apps/e2e/playwright.config.ts.
+    # PostgreSQL and Redis come from docker-compose.e2e.yml, the same stack as
+    # `make e2e` locally. Every setting of the run is hardcoded in
+    # apps/e2e/support/e2e-env.ts, so this job passes no env to the tests.
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Start the e2e PostgreSQL and Redis
+        run: docker compose -f docker-compose.e2e.yml up --detach --wait
+
+      # The browser cache key follows the installed @playwright/test version.
+      - name: Read the Playwright version
+        id: playwright
+        working-directory: apps/e2e
+        run: |
+          version="$(pnpm exec playwright --version)"
+          version="${version#Version }"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # The cache holds only the browser binaries; the system libraries they
+      # need are installed on every run.
+      - name: Install Chromium and its system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: apps/e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install the Chromium system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: apps/e2e
+        run: pnpm exec playwright install-deps chromium
+
+      # Builds the api and the web app first (turbo.json), then runs Playwright.
+      - name: Web e2e tests
+        run: pnpm exec turbo run test:e2e --filter=@job-tracker/e2e
+
+      - name: Show the e2e PostgreSQL and Redis logs
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs
+
+      # Uploads on every finished run, not only on failure, so traces of flaky
+      # tests (failed, then passed on retry) are kept too. The artifacts hold
+      # only the synthetic e2e data created by the suite.
+      - name: Upload the Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/e2e/playwright-report/
+            apps/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     name: Build
