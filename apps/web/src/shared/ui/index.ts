@@ -29,3 +29,5 @@ export type { SelectOption, SelectProps } from './Select';
 export { ToastProvider, useToast } from './Toast';
 export type { ToastOptions, ToastTone } from './Toast';
 export { ThemeToggle } from './ThemeToggle';
+export { SideSheet } from './SideSheet';
+export type { SideSheetProps } from './SideSheet';
