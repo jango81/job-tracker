@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, SquarePlus } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import {
@@ -50,7 +50,11 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
         </Link>
       </header>
       {count === 0 ? (
-        <p className={styles.empty}>No applications in {label}</p>
+        <div className={styles.empty}>
+          <SquarePlus size={22} strokeWidth={1.8} aria-hidden="true" />
+          <p className={styles.emptyTitle}>No applications in {label}</p>
+          <p className={styles.emptyHint}>Drag a card here, or add one.</p>
+        </div>
       ) : null}
       {cards.length > 0 ? (
         <ul className={styles.cards}>

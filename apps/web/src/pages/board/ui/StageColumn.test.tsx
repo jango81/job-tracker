@@ -46,6 +46,9 @@ describe('StageColumn', () => {
     renderColumn({ status: 'offer', count: 0, cards: [] });
 
     expect(screen.getByText('No applications in Offer')).toBeInTheDocument();
+    expect(
+      screen.getByText('Drag a card here, or add one.'),
+    ).toBeInTheDocument();
   });
 
   it('shows no empty text when the stage has cards', () => {
@@ -56,6 +59,9 @@ describe('StageColumn', () => {
     });
 
     expect(screen.queryByText(/No applications in/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Drag a card here, or add one.'),
+    ).not.toBeInTheDocument();
   });
 
   it('names the stage by its heading only, and links to the form with the stage', () => {

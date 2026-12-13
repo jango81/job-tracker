@@ -237,12 +237,12 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.3 Stage columns
 
-- [x] Six columns in status order: Wishlist first (its own teal), then Applied → Rejected. `StageColumn` (in `pages/board`): colored dot, name, count, a `+` link to the form with that stage preselected, and the empty state "No applications in {stage}". Counts in column headers stay unfiltered. The cards are a plain list until 15.4.
+- [x] Six columns in status order: Wishlist first (its own teal), then Applied → Rejected. `StageColumn` (in `pages/board`): colored dot, name, count, a `+` link to the form with that stage preselected, and the empty state "No applications in {stage}". Counts in column headers stay unfiltered. The cards are `ApplicationCard`s (15.4).
 - [x] Tests: columns and counts.
 
 ### 15.4 Application cards
 
-- [ ] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses).
+- [x] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses). An empty stage column shows a dashed panel (a `SquarePlus` icon, "No applications in {stage}", "Drag a card here, or add one.") instead of the plain text.
 
 ### 15.5 Search and filters
 
