@@ -31,5 +31,10 @@ export type { ToastOptions, ToastTone } from './Toast';
 export { ThemeToggle } from './ThemeToggle';
 export { SideSheet } from './SideSheet';
 export type { SideSheetProps } from './SideSheet';
+export { FullScreenDialog } from './FullScreenDialog';
+export type {
+  FullScreenDialogProps,
+  FullScreenReveal,
+} from './FullScreenDialog';
 export { VisuallyHidden } from './VisuallyHidden';
 export type { VisuallyHiddenProps } from './VisuallyHidden';

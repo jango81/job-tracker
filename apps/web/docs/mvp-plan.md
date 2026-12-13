@@ -249,6 +249,10 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
 - [ ] "This week" card in the mobile menu: its overdue and due-soon tally must match the filter chips above; the rules, such as whether rejected cards count, are settled here.
 - [ ] Tests: filters and search.
+- [x] Mobile search: a `Search` button in the top bar, before the menu button, opens a full-screen layer (in `widgets/app-shell`, Radix Dialog through `shared/ui` `FullScreenDialog`) that grows from the button. It searches the applications over the board data: the text is trimmed and matched case-insensitively against company and role, and the matches are marked. Results link to the application page; with nothing to show, "No results for …" or "No applications match this filter" appears, and loading or a failed board load have their own text.
+  - Quick filters Overdue, Due soon and Interview show their counts over the whole board. A picked filter becomes a token in the field; Backspace in an empty field removes it. Overdue and Due soon use the card tones, so a rejected application never counts or matches. The layer has its own state, not the board's URL filters.
+  - Recent searches: up to five, newest first, with no repeats that differ only in case. They are saved on Enter in `sessionStorage` under a key with the user id, read with zod, and ignored when storage is blocked or holds another value. Another user's list is never shown.
+  - It closes on Cancel, Escape, a navigation (focus goes to `main`) and when the viewport reaches 768 px; otherwise focus returns to the search button. Reduced motion turns off the reveal and the stagger.
 
 ### 15.6 Empty board
 
@@ -402,6 +406,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 19.2 Search
 
 - [ ] Search by name, company and email.
+- [ ] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The API has no contacts list yet.
 - [ ] Tests: search.
 
 ### 19.3 Empty states

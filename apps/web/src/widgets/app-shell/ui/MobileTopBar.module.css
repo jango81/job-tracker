@@ -16,6 +16,13 @@
   background: var(--surface);
 }
 
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
 .brand {
   display: flex;
   align-items: center;

@@ -6,5 +6,6 @@ export { countNextSteps, type NextStepCounts } from './model/count-next-steps';
 export { matchesApplicationQuery } from './model/match-application-query';
 export {
   APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUS_TONES,
   type ApplicationStatus,
 } from './config/application-status';

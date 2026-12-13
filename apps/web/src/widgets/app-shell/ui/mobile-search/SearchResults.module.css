@@ -1,0 +1,50 @@
+.section {
+  padding: var(--space-2) 0;
+}
+
+.heading {
+  margin: 0;
+  padding: 0 var(--space-2) 6px;
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  margin: 0;
+  padding: 24px var(--space-3);
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 56px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-title);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.emptyHint {
+  margin: 0;
+  max-width: 260px;
+  font-size: var(--font-size-body);
+}

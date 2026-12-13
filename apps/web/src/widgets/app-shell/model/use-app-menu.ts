@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { subscribeToDesktop, useIsDesktop } from './use-is-desktop';
+import { subscribeToDesktop, useIsDesktop } from '@/shared/lib';
 import { useSwipeToClose, type SwipeToClose } from './use-swipe-to-close';
 
 export interface AppMenu {

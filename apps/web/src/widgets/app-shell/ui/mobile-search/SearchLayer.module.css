@@ -1,0 +1,68 @@
+/* The header of the layer: the field and Cancel, on the same 60 px bar as the top bar. */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cancel {
+  flex: none;
+  height: var(--control-height);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancel:hover {
+  background: var(--surface2);
+}
+
+.cancel:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-2) 32px;
+}
+
+/*
+ * The parts of the layer enter one after another: each starts 90 ms after the layer and 45 ms after
+ * the one above it (`--i` is the part's index).
+ */
+.stagger {
+  animation: item-in 260ms ease both;
+  animation-delay: calc(90ms + var(--i, 0) * 45ms);
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger {
+    animation: none;
+  }
+}

@@ -3,6 +3,7 @@ import { Outlet } from 'react-router';
 import { useMe } from '@/entities/session';
 import { useAppMenu } from '../model/use-app-menu';
 import { MenuDrawer } from './MenuDrawer';
+import { MobileSearch } from './mobile-search/MobileSearch';
 import { MobileTopBar } from './MobileTopBar';
 import { Sidebar } from './Sidebar';
 import styles from './AppShell.module.css';
@@ -51,6 +52,7 @@ export function AppShell() {
           menuOpen={menu.open}
           menuButtonRef={menuButtonRef}
           onOpenMenu={menu.openMenu}
+          search={<MobileSearch userId={session.user.id} mainRef={mainRef} />}
         />
         <main
           id="main-content"

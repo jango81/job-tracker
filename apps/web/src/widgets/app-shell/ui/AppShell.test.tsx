@@ -27,8 +27,7 @@ import { server } from '../../../../test/msw/server';
 import { installMatchMedia } from '../../../../test/match-media';
 import { buildAccessToken } from '../../../../test/access-token';
 import { setAccessToken } from '@/shared/api';
-import { THEME_STORAGE_KEY } from '@/shared/lib';
-import { DESKTOP_QUERY } from '../model/use-is-desktop';
+import { DESKTOP_QUERY, THEME_STORAGE_KEY } from '@/shared/lib';
 
 const ACCESS_TOKEN = buildAccessToken('access-token');
 const USER = buildUser();
@@ -262,6 +261,24 @@ describe('mobile menu', () => {
     }
     expect(
       within(dialog).getByText('Job Tracker · swipe right to close'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('mobile search in the top bar', () => {
+  it('places the search button before the menu button and opens the search layer', async () => {
+    const user = userEvent.setup();
+    await renderShell('/');
+    const search = screen.getByRole('button', { name: 'Search' });
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    expect(
+      search.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(search);
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Search' }),
     ).toBeInTheDocument();
   });
 });

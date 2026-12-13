@@ -1,0 +1,76 @@
+.section {
+  padding: var(--space-3) var(--space-2);
+}
+
+.title {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A 40 px chip whose hit area is 44 px, through the pseudo-element. */
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.chip:hover {
+  background: var(--surface2);
+}
+
+.chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+}
+
+.chip[data-filter='overdue'] .dot {
+  background: var(--danger);
+}
+
+.chip[data-filter='soon'] .dot {
+  background: var(--warn);
+}
+
+.chip[data-filter='interview'] .dot {
+  background: var(--stage-interview);
+}
+
+.count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
