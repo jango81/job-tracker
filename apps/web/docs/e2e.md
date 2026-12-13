@@ -59,7 +59,7 @@ Both servers are started by the `webServer` entries of [`playwright.config.ts`](
 - `vite preview` serves the production build and reuses `server.proxy` from [`vite.config.ts`](../vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
 - Every URL uses `localhost`, never `127.0.0.1`. The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
 - The api env is built by `apiEnv()` in [`e2e-env.ts`](../e2e/support/e2e-env.ts) and sets every value the run depends on: the connection settings, the e2e database and Redis index, a test-only JWT secret and `LOG_LEVEL=warn`. The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
-- The migration step is different. The TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) calls `process.loadEnvFile('.env')` when `apps/api/.env` exists. That call does not override variables that are already set, and `apiEnv()` sets the connection variables, so the values from `apiEnv()` still win. The file only fills in variables that `apiEnv()` leaves unset.
+- The migration step does not read `apps/api/.env` either: the TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) loads `.env` only when `NODE_ENV` is not `test`.
 - Connection settings resolve from the process environment, then `apps/api/.env`, then the CI fallbacks.
 
 ## Database and Redis
