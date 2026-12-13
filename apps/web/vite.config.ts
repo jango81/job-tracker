@@ -24,6 +24,9 @@ export default defineConfig({
     // Date logic in tests must not depend on the time zone of the machine.
     env: { TZ: 'UTC' },
     environment: 'jsdom',
+    // Node 25+ defines its own `localStorage`, which is `undefined` without
+    // `--localstorage-file` and keeps Vitest from exposing the jsdom one.
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: ['./test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
   },
