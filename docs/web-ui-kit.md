@@ -50,9 +50,10 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 
 ### How theme switching works
 
-- Theme logic lives in `apps/web/src/shared/lib/theme/`. `Theme` is `'light' | 'dark'` (two states, no "system" option in the UI).
+- Theme logic lives in `apps/web/src/shared/lib/theme/`. `Theme` is `'light' | 'dark'`. `ThemeChoice` is what the user picked: a `Theme`, or `'system'` for "Auto", which means nothing is stored and the system preference decides.
 - The effective theme is the stored choice (`localStorage` key `jt-theme`, exported as `THEME_STORAGE_KEY`) or, until the user chooses, the `prefers-color-scheme` media query. `resolveTheme`, `getEffectiveTheme` and `applyTheme` (sets `document.documentElement.dataset.theme`) are in `theme.ts`. Storage access is wrapped in `try`/`catch`, so blocked storage only means the choice lasts for the page.
-- `useTheme()` (`use-theme.ts`) returns `{ theme, toggleTheme }` through `useSyncExternalStore`. `toggleTheme` stores the opposite theme as the explicit choice, applies it and notifies subscribers in the same tab. The hook also reacts to system preference changes (only while nothing is stored) and to `storage` events from other tabs.
+- `useTheme()` (`use-theme.ts`) returns `{ theme, choice, toggleTheme, setChoice }` through `useSyncExternalStore`. `theme` is the effective theme; `choice` is the stored `ThemeChoice` (`'system'` when nothing is stored). `toggleTheme` stores the opposite theme as the explicit choice. `setChoice(choice)` stores a theme, or for `'system'` removes the stored value; it applies the theme and notifies subscribers in the same tab, so every mounted consumer (the sidebar `ThemeToggle` and the mobile menu's Appearance choice) updates together. The hook also reacts to system preference changes (only while nothing is stored) and to `storage` events from other tabs.
+- `readThemeChoice()`, `clearStoredTheme()` and `storeTheme()` are the storage helpers in `theme.ts`; all three wrap `localStorage` in `try`/`catch`.
 - No-flash script: `apps/web/index.html` has an inline `<script>` in `<head>` that repeats the same resolution logic and sets `data-theme` before the first paint, so dark mode does not flash. It cannot import modules because it runs before any module loads, so the key and logic are duplicated. `theme-script.test.ts` keeps the script and `theme.ts` in sync.
 - CSP note: a strict `Content-Security-Policy` (`script-src 'self'`) blocks inline scripts. When security headers are added for the web app, allow this script with a hash (`'sha256-...'` of the script text) or a nonce. Any edit to the script changes its hash, so regenerate the hash with it.
 
@@ -60,10 +61,10 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 
 ### shared/lib
 
-| Module                              | Purpose                                        | Main exports                                                                                                                         | Depends on                   |
-| ----------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, type `Theme` (the module index); helpers such as `applyTheme` are internal to the module            | `localStorage`, `matchMedia` |
-| `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, type `NextStepTone` (`overdue`, `soon`, `later`, `none`) | `Intl.DateTimeFormat`        |
+| Module                              | Purpose                                        | Main exports                                                                                                                                 | Depends on                   |
+| ----------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, types `Theme` and `ThemeChoice` (the module index); helpers such as `applyTheme` are internal to the module | `localStorage`, `matchMedia` |
+| `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, type `NextStepTone` (`overdue`, `soon`, `later`, `none`)         | `Intl.DateTimeFormat`        |
 
 `next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
 
