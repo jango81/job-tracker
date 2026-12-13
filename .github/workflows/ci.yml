@@ -90,24 +90,9 @@ jobs:
     timeout-minutes: 20
     # Playwright starts the built api (port 3100) and the vite preview (port 4173)
     # against a real PostgreSQL and Redis; see apps/web/playwright.config.ts.
-    # The suite uses its own database (job_tracker_web_e2e) and Redis index (2).
-    # The credentials below are throwaway test-only values for these ephemeral
-    # containers, not secrets; they must be at least 16 characters long.
-    services:
-      postgres:
-        image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: e2e-postgres-password-16+
-        ports:
-          - 5432:5432
-        options: >-
-          --security-opt no-new-privileges:true
-          --health-cmd "pg_isready -U test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-          --health-start-period 5s
+    # PostgreSQL and Redis come from docker-compose.e2e.yml, the same stack as
+    # `make e2e` locally. Every setting of the run is hardcoded in
+    # apps/web/e2e/support/e2e-env.ts, so this job passes no env to the tests.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,10 +102,8 @@ jobs:
       - name: Set up the workspace
         uses: ./.github/actions/setup
 
-      - name: Start Redis
-        uses: ./.github/actions/start-redis
-        with:
-          password: e2e-redis-password-16+
+      - name: Start the e2e PostgreSQL and Redis
+        run: docker compose -f docker-compose.e2e.yml up --detach --wait
 
       # The browser cache key follows the installed @playwright/test version.
       - name: Read the Playwright version
@@ -152,11 +135,11 @@ jobs:
 
       # Builds the api and the web app first (turbo.json), then runs Playwright.
       - name: Web e2e tests
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: e2e-postgres-password-16+
-          REDIS_PASSWORD: e2e-redis-password-16+
         run: pnpm exec turbo run test:e2e --filter=@job-tracker/web
+
+      - name: Show the e2e PostgreSQL and Redis logs
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs
 
       # Uploads on every finished run, not only on failure, so traces of flaky
       # tests (failed, then passed on retry) are kept too. The artifacts hold

@@ -171,7 +171,7 @@ A failing `desktop` or `mobile` test stops `rate-limit` from running. Playwright
 
 ### CI
 
-The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) starts a PostgreSQL service container and Redis through the [`start-redis`](../../../.github/actions/start-redis/action.yml) composite action, restores the Playwright browsers from a cache keyed by the Playwright version, installs Chromium and its system dependencies, and runs `pnpm exec turbo run test:e2e --filter=@job-tracker/web`. On failure it uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact (kept 7 days). Download it from the run page and open it with `playwright show-report <folder>`.
+The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) starts PostgreSQL and Redis from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml) (the same stack as `make e2e`, with no env passed to the tests), restores the Playwright browsers from a cache keyed by the Playwright version, installs Chromium and its system dependencies, and runs `pnpm exec turbo run test:e2e --filter=@job-tracker/web`. On failure it uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact (kept 7 days). Download it from the run page and open it with `playwright show-report <folder>`.
 
 ## Related docs
 
