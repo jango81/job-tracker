@@ -42,7 +42,7 @@ Follow the light FSD layers from the frontend agent. In practice:
 | Domain limits (`company` max 200, link rules)            | `entities/<resource>/config`                       |
 | Display of one domain object (`ApplicationCard`)         | `entities/<resource>/ui`                           |
 | One user action (move, reschedule, delete) and its hook  | `features/<action>/{ui,model,api}`                 |
-| A composed block (the whole board, the sidebar)          | `widgets/<block>`                                  |
+| A composed block (the app shell, the status history)     | `widgets/<block>`                                  |
 | Route component: reads params, composes, handles states  | `pages/<route>`                                    |
 
 Start inside the page; extract only when a second place needs it. A mutation hook used by one feature lives in that feature; a query hook used by many lives in the entity.
@@ -265,7 +265,7 @@ const form = useForm({
 
 ## 8. Drag and drop
 
-- `DndContext` lives in the `board` widget; each column is a `useDroppable` and a `SortableContext`; each card is a `useSortable`.
+- `DndContext` lives in `pages/board` (the board stays there until a second page needs it); each column is a `useDroppable` and a `SortableContext`; each card is a `useSortable`.
 - Sensors: `PointerSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a short `delay` so scrolling still works; `KeyboardSensor` with `sortableKeyboardCoordinates`.
 - Render the dragged card in a `DragOverlay`, not in place, so it can leave its column without layout jumps; the source card stays as a faded placeholder.
 - Compute the target column and index in `onDragEnd` only; `onDragOver` updates a local preview at most. Call the move mutation once per drop, and do nothing when the card lands where it started.
