@@ -1,0 +1,115 @@
+.link {
+  display: block;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  text-decoration: none;
+  /* Keeps a focused card clear of the sticky column header when scrolled into view. */
+  scroll-margin: var(--space-3);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition:
+    transform var(--duration) ease,
+    border-color var(--duration) ease,
+    box-shadow var(--duration) ease;
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Decorative: the company name carries the meaning. */
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+  font-weight: 700;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.company {
+  color: var(--text);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.role {
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.contacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+}
+
+.link:hover .card {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .link:hover .card {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .link,
+  .card {
+    border-radius: var(--radius-xl);
+  }
+
+  .company {
+    font-size: 15px;
+  }
+
+  /* On mobile the count sits right after the chip. */
+  .contacts {
+    margin-left: 0;
+  }
+}

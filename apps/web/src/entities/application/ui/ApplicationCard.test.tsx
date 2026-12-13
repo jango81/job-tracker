@@ -1,0 +1,117 @@
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import type { BoardCard } from '../api/board.schema';
+import { ApplicationCard } from './ApplicationCard';
+
+// A fixed instant. The next-step dates are built from its local calendar day
+// (local noon, `days` days away), so every expectation holds in any time zone.
+const NOW = new Date('2026-11-09T10:00:00Z');
+
+function localDay(days: number): Date {
+  return new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + days, 12);
+}
+
+// The label formats the card uses for a date more than six days away, or a weekday within six.
+function shortDate(days: number): string {
+  return localDay(days).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function weekdayDate(days: number): string {
+  return localDay(days).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function buildCard(overrides: Partial<BoardCard> = {}): BoardCard {
+  return {
+    id: '2f3c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f',
+    company: 'Lumo Health',
+    role: 'Software Engineer',
+    nextStepAt: localDay(1).toISOString(),
+    nextStepLabel: null,
+    contactCount: 3,
+    ...overrides,
+  };
+}
+
+function renderCard(card: BoardCard) {
+  return render(
+    <MemoryRouter>
+      <ApplicationCard card={card} now={NOW} />
+    </MemoryRouter>,
+  );
+}
+
+describe('ApplicationCard', () => {
+  it('links the whole card to the application', () => {
+    const card = buildCard();
+    renderCard(card);
+
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', `/applications/${card.id}`);
+    expect(within(link).getByText('Lumo Health')).toBeInTheDocument();
+    expect(within(link).getByText('Software Engineer')).toBeInTheDocument();
+    expect(within(link).getByText('Tomorrow')).toBeInTheDocument();
+    expect(
+      within(link).getByRole('img', { name: '3 contacts' }),
+    ).toBeInTheDocument();
+  });
+
+  it('names the link by company, role, next step and contacts', () => {
+    renderCard(buildCard());
+
+    expect(
+      screen.getByRole('link', {
+        name: 'Lumo Health Software Engineer Tomorrow 3 contacts',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['is overdue', localDay(-2), `Overdue · ${shortDate(-2)}`],
+    ['is due today', localDay(0), 'Today'],
+    ['is due tomorrow', localDay(1), 'Tomorrow'],
+    ['is due within a week', localDay(4), weekdayDate(4)],
+    ['is due later', localDay(10), shortDate(10)],
+    ['has no next step', null, 'No next step'],
+  ])(
+    'shows the next step when the application %s',
+    (_case, nextStepAt, expected) => {
+      renderCard(buildCard({ nextStepAt: nextStepAt?.toISOString() ?? null }));
+
+      expect(screen.getByText(expected)).toBeInTheDocument();
+    },
+  );
+
+  it('does not show the next step label from the API', () => {
+    renderCard(buildCard({ nextStepLabel: 'Recruiter call at 10:00' }));
+
+    expect(
+      screen.queryByText('Recruiter call at 10:00'),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [0, '0 contacts'],
+    [1, '1 contact'],
+    [3, '3 contacts'],
+  ])('shows %i contacts as "%s"', (count, label) => {
+    renderCard(buildCard({ contactCount: count }));
+
+    expect(screen.getByRole('img', { name: label })).toHaveTextContent(
+      new RegExp(`^${count}$`),
+    );
+  });
+
+  it('hides the initials from assistive technology', () => {
+    renderCard(buildCard());
+
+    expect(screen.getByText('LH')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
