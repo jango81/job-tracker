@@ -1,6 +1,6 @@
 ---
 name: refactor-cleaner
-description: Dead code and duplication cleaner for the Job Tracker monorepo. Use when the user asks to remove unused code, exports, files or dependencies, or to consolidate duplicated code in apps/api or apps/web. Removes only what is verified as unused, in small batches, with lint, type check and tests after each batch. Never commits on its own.
+description: Dead code and duplication cleaner for the Job Tracker monorepo. Use when the user asks to remove unused code, exports, files or dependencies, or to consolidate duplicated code in apps/api, apps/web or apps/e2e. Removes only what is verified as unused, in small batches, with lint, type check and tests after each batch. Never commits on its own.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
 skills:
   - programming-principles
@@ -34,7 +34,7 @@ Follow CLAUDE.md; in particular, you never commit yourself. After each batch, pr
   - `pnpm knip` - unused files, exports, dependencies (workspace-aware).
   - `pnpm depcheck` - unused dependencies in `apps/api`, `apps/web` and `apps/e2e`.
   - `pnpm lint` - oxlint, including unused variables and imports.
-  - `pnpm --filter @job-tracker/web exec tsc -b` and `pnpm --filter @job-tracker/api build` - baseline type check.
+  - `pnpm typecheck` - baseline type check of all workspaces.
 - Run `pnpm test` to record the baseline. If tests fail before you start, stop and report; do not clean on a red baseline.
 
 ### 2. Classify every finding
