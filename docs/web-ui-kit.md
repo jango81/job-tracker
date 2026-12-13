@@ -65,6 +65,7 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 | ----------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, types `Theme` and `ThemeChoice` (the module index); helpers such as `applyTheme` are internal to the module | `localStorage`, `matchMedia` |
 | `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, type `NextStepTone` (`overdue`, `soon`, `later`, `none`)         | `Intl.DateTimeFormat`        |
+| `apps/web/src/shared/lib/initials`  | Up to two initials for a text avatar           | `getInitials(text)`: first letter or digit of the first two words, uppercased; falls back to the first character when no word has one        | none                         |
 
 `next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
 
