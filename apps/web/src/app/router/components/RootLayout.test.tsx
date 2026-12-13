@@ -4,8 +4,8 @@ import { act, render, screen } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { server } from '../../../test/msw/server';
-import { preloadPages } from '../../../test/preload-pages';
+import { server } from '../../../../test/msw/server';
+import { preloadPages } from '../../../../test/preload-pages';
 import {
   buildUser,
   logoutSucceeds,
@@ -16,19 +16,19 @@ import {
   refreshSucceeds,
   unauthenticatedResponse,
   unavailableResponse,
-} from '../../../test/msw/handlers/auth';
+} from '../../../../test/msw/handlers/auth';
 import {
   api,
   getAccessToken,
   ProblemDetailsError,
   setAccessToken,
 } from '@/shared/api';
-import { routes } from './routes';
-import { buildAccessToken } from '../../../test/access-token';
+import { routes } from '../routes';
+import { buildAccessToken } from '../../../../test/access-token';
 import {
   FakeBroadcastChannel,
   flushChannelMessages,
-} from '../../../test/fake-broadcast-channel';
+} from '../../../../test/fake-broadcast-channel';
 
 /** The channel name of `entities/session`, which keeps it private. */
 const SESSION_CHANNEL = 'job-tracker:session';

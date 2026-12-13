@@ -14,7 +14,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '../../../test/msw/server';
 import { api, setAccessToken } from '@/shared/api';
 import { reactRootErrorHandlers } from '../report-react-error';
-import { RouteErrorPage } from './RouteErrorPage';
+import { RouteErrorPage } from './components/RouteErrorPage';
 
 const APPLICATION_URL = '/api/v1/applications/abc';
 const REACT_ROUTER_CAUGHT =

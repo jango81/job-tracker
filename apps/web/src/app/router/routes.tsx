@@ -1,8 +1,8 @@
 import type { RouteObject } from 'react-router';
-import { RedirectIfSignedIn } from './RedirectIfSignedIn';
-import { RequireSession } from './RequireSession';
-import { RootLayout } from './RootLayout';
-import { RouteErrorPage } from './RouteErrorPage';
+import { RedirectIfSignedIn } from './components/RedirectIfSignedIn';
+import { RequireSession } from './components/RequireSession';
+import { RootLayout } from './components/RootLayout';
+import { RouteErrorPage } from './components/RouteErrorPage';
 
 /** Route objects of the app; every page is lazy-loaded. */
 export const routes: RouteObject[] = [

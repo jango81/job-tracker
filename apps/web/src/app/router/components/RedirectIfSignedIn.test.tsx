@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InitialEntry } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { renderRoutes } from '../../../test/render';
+import { renderRoutes } from '../../../../test/render';
 import {
   buildUser,
   loginSucceeds,
@@ -10,11 +10,11 @@ import {
   meReturns,
   refreshFails,
   refreshSucceeds,
-} from '../../../test/msw/handlers/auth';
-import { server } from '../../../test/msw/server';
-import { guardedRoutes } from '../../../test/guarded-routes';
+} from '../../../../test/msw/handlers/auth';
+import { server } from '../../../../test/msw/server';
+import { guardedRoutes } from '../../../../test/guarded-routes';
 import { getAccessToken, setAccessToken } from '@/shared/api';
-import { buildAccessToken } from '../../../test/access-token';
+import { buildAccessToken } from '../../../../test/access-token';
 
 const ACCESS_TOKEN = buildAccessToken('access-token');
 

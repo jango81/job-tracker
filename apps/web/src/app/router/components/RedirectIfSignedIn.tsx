@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMe } from '@/entities/session';
-import { getReturnTarget } from './return-path';
+import { getReturnTarget } from '../return-path';
 
 /**
  * The guard of `/login`. A signed-in user is sent on to the page they came from, or to the board,

@@ -14,7 +14,7 @@ import {
   RouterProvider,
   type RouteObject,
 } from 'react-router';
-import { server } from '../../../test/msw/server';
+import { server } from '../../../../test/msw/server';
 import { api, setAccessToken } from '@/shared/api';
 import { RouteErrorPage } from './RouteErrorPage';
 

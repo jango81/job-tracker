@@ -1,7 +1,7 @@
 import type { RouteObject } from 'react-router';
-import { RedirectIfSignedIn } from '@/app/router/RedirectIfSignedIn';
-import { RequireSession } from '@/app/router/RequireSession';
-import { RootLayout } from '@/app/router/RootLayout';
+import { RedirectIfSignedIn } from '@/app/router/components/RedirectIfSignedIn';
+import { RequireSession } from '@/app/router/components/RequireSession';
+import { RootLayout } from '@/app/router/components/RootLayout';
 import { LoginPage } from '@/pages/login';
 import { BoardStub } from './board-stub';
 

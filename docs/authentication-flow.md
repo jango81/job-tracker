@@ -48,7 +48,7 @@ How `apps/web` keeps the session. Entry points:
 - `apps/web/src/shared/api/client.ts` (`api`) and `apps/web/src/shared/api/auth-refresh.ts` (`createAuthRefresh`): bearer header, 401 refresh and retry
 - `apps/web/src/entities/session` (`useMe`, `startSession`, `endSession`, `watchSessionChangesElsewhere`): the session query and session changes across tabs
 - `apps/web/src/features/auth` (`useAuthenticate`, `useLogout` behind `SignOutButton`): sign in, sign up, sign out
-- `apps/web/src/app/router` (`RootLayout`, `RequireSession`, `RedirectIfSignedIn`, `return-path.ts`): loader and route guards
+- `apps/web/src/app/router` (`components/RootLayout`, `components/RequireSession`, `components/RedirectIfSignedIn`, `return-path.ts`): loader and route guards
 
 ```text
  Page / hook                 entities/session, features/auth        shared/api
