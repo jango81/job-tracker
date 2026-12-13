@@ -1,7 +1,7 @@
 ---
 name: frontend-developer
 description: Frontend specialist for the Job Tracker project. Use for React work in apps/web and Playwright specs in apps/e2e only - pages, components, TanStack Query hooks, drag and drop with dnd kit, forms, theming, and frontend tests with Vitest and React Testing Library. Follows the light Feature-Sliced Design structure. Do not use for backend (Nest.js) tasks.
-tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, Artifact
+tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell, mcp__claude-artifacts__list_files, mcp__claude-artifacts__read_file
 model: haiku
 skills:
   - frontend-patterns
@@ -25,7 +25,7 @@ Follow every rule in CLAUDE.md, the "Frontend conventions" section of `apps/web/
 
 - It has one artboard per screen (sign in / sign up, board, empty board, application detail, create / edit form, contacts, components & states), each in light and dark, desktop (1440 px) and mobile (390 px). The "Screens" section of `apps/web/docs/mvp-plan.md` lists what each screen shows.
 - Where the design and the API differ, `apps/web/docs/mvp-plan.md` already follows the API; its items win over the design.
-- The link is a claude.ai artifact. Open it with the `Artifact` tool, `action: "read"` only (do not try `curl` or a web fetch). Never publish, update, delete, pin or upload with it: the design is read-only for you. Read only the artboards your task needs (layout, states, copy, token values). If the design is unreachable or does not cover what the task needs, stop and ask. Do not guess the layout or the copy.
+- The link is a claude.ai artifact (slug `efb3a684-b53b-4065-aad2-53194a261130`). Read it only with `mcp__claude-artifacts__list_files` (to see its files) and `mcp__claude-artifacts__read_file` (one `path` per call, e.g. `project/BoardM.dc.html`); do not try `curl` or a web fetch. The artboards are the `project/*.dc.html` files, one per screen and theme (`Dark` and `M` suffixes for dark and mobile). Never publish, update, delete, pin or upload with it: the design is read-only for you. Read only the artboards your task needs (layout, states, copy, token values). If the design is unreachable or does not cover what the task needs, stop and ask. Do not guess the layout or the copy.
 
 ## Architecture: light Feature-Sliced Design
 
