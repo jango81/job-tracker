@@ -1,10 +1,10 @@
-// Shared by playwright.config.ts, run-with-env.ts, the database helper and the fixtures.
-// Runs as plain TypeScript with Node's type stripping, so it uses erasable syntax only
-// (no enums, no namespaces, no parameter properties) and `.ts` import extensions.
+// Shared by playwright.config.ts, the database helper and the fixtures. Runs as plain
+// TypeScript with Node's type stripping, so it uses erasable syntax only (no enums, no
+// namespaces, no parameter properties) and `.ts` import extensions.
 //
-// Every setting of the e2e run is written here. Nothing is read from the shell or from
-// an env file (such as apps/api/.env), so a run cannot pick up development credentials
-// and behaves the same on every machine and in CI. The values are throwaway test-only
+// Every setting of the e2e run is written here. None is read from the shell or from an
+// env file (such as apps/api/.env), so a run cannot pick up development credentials and
+// behaves the same on every machine and in CI. The values are throwaway test-only
 // ones for the containers of docker-compose.e2e.yml, not secrets.
 
 /**
@@ -55,67 +55,15 @@ export const E2E_WEB_URL = `http://localhost:${E2E_WEB_PORT}`;
 /** Test-only signing secret for the access tokens. It never leaves the e2e run. */
 const E2E_JWT_ACCESS_SECRET = 'e2e-only-jwt-secret-not-for-production-use';
 
-/** Environment variables as `process.env` holds them. */
-export type EnvSource = Readonly<Record<string, string | undefined>>;
-
-/** OS variables a child process needs to find and run node and pnpm, on every platform. */
-const OS_ENV_NAMES: readonly string[] = ['PATH', 'HOME', 'TMPDIR'];
-
-/** Extra OS variables on Windows, where node, pnpm and cmd.exe need a few more. */
-const WINDOWS_OS_ENV_NAMES: readonly string[] = [
-  'PATHEXT',
-  'SystemRoot',
-  'SystemDrive',
-  'windir',
-  'ComSpec',
-  'TEMP',
-  'TMP',
-  'USERPROFILE',
-  'APPDATA',
-  'LOCALAPPDATA',
-  'HOMEDRIVE',
-  'HOMEPATH',
-];
-
 /**
- * The OS variables of `source` that a child process needs, and nothing else: no
- * credentials, tokens or `NODE_OPTIONS` from the shell reach the servers of the run.
- * Names are matched without case on Windows, where PATH is often spelled `Path`; the
- * original spelling is kept.
+ * Environment of the api started for the e2e run: every variable the api reads
+ * (apps/api/src/config/env.validation.ts), written out; e2e-env.test.ts checks that none
+ * is missing. Playwright passes the shell's variables too, but these values take
+ * precedence, so a shell export cannot change the run. `NODE_ENV=test` makes the api and
+ * the TypeORM CLI data source ignore `apps/api/.env`.
  */
-export function osEnv(
-  source: EnvSource,
-  platform: NodeJS.Platform,
-): Record<string, string> {
-  const windows = platform === 'win32';
-  const wanted = new Set(
-    (windows ? [...OS_ENV_NAMES, ...WINDOWS_OS_ENV_NAMES] : OS_ENV_NAMES).map(
-      (name) => (windows ? name.toUpperCase() : name),
-    ),
-  );
-  const result: Record<string, string> = {};
-  for (const [name, value] of Object.entries(source)) {
-    if (
-      value !== undefined &&
-      wanted.has(windows ? name.toUpperCase() : name)
-    ) {
-      result[name] = value;
-    }
-  }
-  return result;
-}
-
-/**
- * Environment of the api started for the e2e run: the OS variables from `osEnv()` and
- * every api setting, written out. `NODE_ENV=test` makes the api and the TypeORM CLI data
- * source ignore `apps/api/.env`.
- */
-export function apiEnv(
-  source: EnvSource = process.env,
-  platform: NodeJS.Platform = process.platform,
-): Record<string, string> {
+export function apiEnv(): Record<string, string> {
   return {
-    ...osEnv(source, platform),
     NODE_ENV: 'test',
     PORT: String(E2E_API_PORT),
     LOG_LEVEL: 'warn',
@@ -139,15 +87,9 @@ export function apiEnv(
 }
 
 /**
- * Environment of `vite preview` for the e2e run: the OS variables and the proxy target.
- * vite.config.ts reads `API_PROXY_TARGET` when Vite starts.
+ * Environment of `vite preview` for the e2e run: the proxy target, which vite.config.ts
+ * reads from `API_PROXY_TARGET` when Vite starts.
  */
-export function webEnv(
-  source: EnvSource = process.env,
-  platform: NodeJS.Platform = process.platform,
-): Record<string, string> {
-  return {
-    ...osEnv(source, platform),
-    API_PROXY_TARGET: E2E_API_URL,
-  };
+export function webEnv(): Record<string, string> {
+  return { API_PROXY_TARGET: E2E_API_URL };
 }

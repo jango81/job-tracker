@@ -6,7 +6,6 @@ import {
   E2E_REDIS,
   E2E_REDIS_DB,
   E2E_WEB_URL,
-  osEnv,
   webEnv,
 } from './e2e-env.ts';
 
@@ -15,21 +14,13 @@ const COMPOSE_FILE = readFileSync(
   'utf8',
 );
 
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
+/** The api's env schema: one class field per variable the api reads. */
+const API_ENV_VALIDATION = readFileSync(
+  new URL('../../../api/src/config/env.validation.ts', import.meta.url),
+  'utf8',
+);
 
-/** A shell environment with values that must never reach the e2e servers. */
-const POISONED_SOURCE = {
-  PATH: '/usr/bin',
-  HOME: '/home/dev',
-  NODE_ENV: 'production',
-  NODE_OPTIONS: '--require ./evil.js',
-  POSTGRES_HOST: 'db.example.invalid',
-  POSTGRES_PASSWORD: 'leaked-dev-password',
-  REDIS_DB: '0',
-  JWT_ACCESS_SECRET: 'leaked-dev-secret',
-  GITHUB_TOKEN: 'ghp_leaked',
-  CI: 'true',
-};
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
 
 describe('e2e infrastructure settings', () => {
   it('match the containers of docker-compose.e2e.yml', () => {
@@ -53,52 +44,18 @@ describe('e2e infrastructure settings', () => {
   });
 });
 
-describe('osEnv', () => {
-  it('keeps the OS variables and drops everything else', () => {
-    expect(osEnv(POISONED_SOURCE, 'linux')).toEqual({
-      PATH: '/usr/bin',
-      HOME: '/home/dev',
-    });
-  });
-
-  it('matches Windows names without case and keeps their spelling', () => {
-    const env = osEnv(
-      {
-        Path: 'C:\\Windows',
-        SystemRoot: 'C:\\Windows',
-        COMSPEC: 'C:\\Windows\\system32\\cmd.exe',
-        PATHEXT: '.COM;.EXE',
-        POSTGRES_PASSWORD: 'leaked-dev-password',
-      },
-      'win32',
-    );
-
-    expect(env).toEqual({
-      Path: 'C:\\Windows',
-      SystemRoot: 'C:\\Windows',
-      COMSPEC: 'C:\\Windows\\system32\\cmd.exe',
-      PATHEXT: '.COM;.EXE',
-    });
-  });
-
-  it('does not match Windows-only names on other platforms', () => {
-    expect(osEnv({ SystemRoot: 'C:\\Windows', Path: 'x' }, 'linux')).toEqual(
-      {},
-    );
-  });
-
-  it('skips unset variables', () => {
-    expect(osEnv({ PATH: undefined, HOME: '/home/dev' }, 'linux')).toEqual({
-      HOME: '/home/dev',
-    });
-  });
-});
-
 describe('apiEnv', () => {
-  it('uses the e2e values whatever the shell holds', () => {
-    const env = apiEnv(POISONED_SOURCE, 'linux');
+  it('sets every variable the api reads, so none comes from the shell', () => {
+    const apiVariables = [
+      ...API_ENV_VALIDATION.matchAll(/^ {2}([A-Z][A-Z0-9_]*)[!?]?:/gm),
+    ].map(([, name]) => name);
 
-    expect(env).toMatchObject({
+    expect(apiVariables).not.toHaveLength(0);
+    expect(Object.keys(apiEnv()).sort()).toEqual(apiVariables.sort());
+  });
+
+  it('holds the e2e values', () => {
+    expect(apiEnv()).toMatchObject({
       NODE_ENV: 'test',
       PORT: '3100',
       POSTGRES_HOST: E2E_POSTGRES.host,
@@ -113,24 +70,10 @@ describe('apiEnv', () => {
       CORS_ORIGIN: E2E_WEB_URL,
     });
   });
-
-  it('passes no shell variable other than the OS ones', () => {
-    const env = apiEnv(POISONED_SOURCE, 'linux');
-
-    expect(env).not.toHaveProperty('NODE_OPTIONS');
-    expect(env).not.toHaveProperty('GITHUB_TOKEN');
-    expect(env).not.toHaveProperty('CI');
-    expect(Object.values(env)).not.toContain('leaked-dev-password');
-    expect(Object.values(env)).not.toContain('leaked-dev-secret');
-  });
 });
 
 describe('webEnv', () => {
-  it('holds the OS variables and the proxy target only', () => {
-    expect(webEnv(POISONED_SOURCE, 'linux')).toEqual({
-      PATH: '/usr/bin',
-      HOME: '/home/dev',
-      API_PROXY_TARGET: 'http://localhost:3100',
-    });
+  it('points the preview proxy at the e2e api', () => {
+    expect(webEnv()).toEqual({ API_PROXY_TARGET: 'http://localhost:3100' });
   });
 });

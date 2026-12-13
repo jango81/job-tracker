@@ -52,19 +52,19 @@ fixtures.ts -- flushdb before each test ------------------------------->  Redis 
 
 Both servers are started by the `webServer` entries of [`playwright.config.ts`](../playwright.config.ts), with `reuseExistingServer: false`, so a run never attaches to a dev server.
 
-| Server           | Command                                                                         | Port | Ready check                           |
-| ---------------- | ------------------------------------------------------------------------------- | ---- | ------------------------------------- |
-| api (`apps/api`) | via `run-with-env.ts api`: create database, run migrations, `node dist/main.js` | 3100 | `http://localhost:3100/api/v1/health` |
-| web (`apps/web`) | via `run-with-env.ts web`: `pnpm exec vite preview --port 4173 --strictPort`    | 4173 | `http://localhost:4173`               |
+| Server           | Command                                              | Port | Ready check                           |
+| ---------------- | ---------------------------------------------------- | ---- | ------------------------------------- |
+| api (`apps/api`) | create database, run migrations, `node dist/main.js` | 3100 | `http://localhost:3100/api/v1/health` |
+| web (`apps/web`) | `pnpm exec vite preview --port 4173 --strictPort`    | 4173 | `http://localhost:4173`               |
 
 - The ports differ from development (api 3000, web 5173), so the suite can run while `make dev` is up.
 - `vite preview` serves the production build and reuses `server.proxy` from [`vite.config.ts`](../vite.config.ts). The proxy target comes from `API_PROXY_TARGET` (read when Vite starts, not bundled), which the config sets to `http://localhost:3100`. The browser sees one origin, as in production.
 - Every browser-facing URL uses `localhost`, never `127.0.0.1` (only the database connections use `127.0.0.1`; the browser never sees them). The api gets `CORS_ORIGIN=http://localhost:4173` and the refresh cookie belongs to the host the browser used; mixing the two host names would make a different origin and a different cookie host, and the session would break.
-- Every setting of the run is hardcoded in [`e2e-env.ts`](../e2e/support/e2e-env.ts): the connection settings, the e2e database and Redis index, a test-only JWT secret and the other api settings. These are throwaway test-only values for the e2e containers, not secrets. Nothing is read from the shell or from an env file.
-- Both servers start through [`run-with-env.ts`](../e2e/support/run-with-env.ts), which runs the command with exactly `apiEnv()` or `webEnv()`. The `env` option of a Playwright `webServer` is not used, because Playwright may merge its own environment into it. The servers get the hardcoded settings plus an allowlist of OS variables (`osEnv()`: `PATH`, `HOME`, `TMPDIR`, and on Windows `SystemRoot`, `ComSpec`, `PATHEXT`, `TEMP` and a few more). Credentials, tokens and `NODE_OPTIONS` from the shell never reach them.
+- Every setting of the run is hardcoded in [`e2e-env.ts`](../e2e/support/e2e-env.ts): the connection settings, the e2e database and Redis index, a test-only JWT secret and the other api settings. These are throwaway test-only values for the e2e containers, not secrets. None is read from the shell or from an env file.
+- The servers get them through the `env` option of their `webServer` entry: `apiEnv()` and `webEnv()`. Playwright adds `env` on top of the shell's variables, and `env` wins, so a shell export such as `POSTGRES_HOST` cannot change the run. `apiEnv()` sets every variable the api reads; when the api gets a new variable, add it there too (`e2e-env.test.ts` fails until you do).
 - The running api does not read `apps/api/.env`: with `NODE_ENV=test` its config module sets `ignoreEnvFile` ([`app.module.ts`](../../api/src/app.module.ts)).
 - The migration step does not read `apps/api/.env` either: the TypeORM CLI data source ([`data-source.ts`](../../api/src/database/data-source.ts)) loads `.env` only when `NODE_ENV` is not `test`.
-- [`e2e-env.test.ts`](../e2e/support/e2e-env.test.ts) (Vitest, run by `pnpm test`) checks that the hardcoded values match `docker-compose.e2e.yml`, that the hosts are local, and that no shell variable outside the allowlist reaches the servers.
+- [`e2e-env.test.ts`](../e2e/support/e2e-env.test.ts) (Vitest, run by `pnpm test`) checks that the hardcoded values match `docker-compose.e2e.yml`, that the hosts are local, and that `apiEnv()` sets every variable of the api's env schema ([`env.validation.ts`](../../api/src/config/env.validation.ts)).
 
 ## Database and Redis
 
