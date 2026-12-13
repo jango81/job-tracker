@@ -1,0 +1,50 @@
+/* Desktop only: the sidebar is hidden below the breakpoint, where the top bar and the menu take over. */
+.sidebar {
+  display: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+}
+
+.name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (min-width: 768px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 24px;
+    align-self: flex-start;
+    box-sizing: border-box;
+    width: 248px;
+    height: 100vh;
+    height: 100dvh;
+    padding: 20px 16px;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+}

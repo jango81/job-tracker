@@ -94,4 +94,15 @@ describe('routes', () => {
       await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
     ).toBeInTheDocument();
   });
+
+  it('shows the not-found page outside the app shell: one main landmark and no main navigation', async () => {
+    signIn();
+    renderRoute('/no-such-page');
+
+    await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(
+      screen.queryByRole('navigation', { name: 'Main' }),
+    ).not.toBeInTheDocument();
+  });
 });

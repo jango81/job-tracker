@@ -1,0 +1,68 @@
+/* A planned page: an icon, the label and the "Soon" badge. Not a link, so no hover. */
+
+.sidebar,
+.tile,
+.row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  color: var(--muted);
+  cursor: default;
+}
+
+/* Lines up with the links of the sidebar. */
+.sidebar {
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+}
+
+/* Lines up with the page tiles of the mobile menu. */
+.tile {
+  gap: 14px;
+  min-height: 56px;
+  padding: 6px 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Lines up with Sign out at the end of the mobile menu. */
+.row {
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 10px;
+  font-weight: 500;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.tile .icon {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 11px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+.badge {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sidebar .badge {
+  padding: 2px 6px;
+}

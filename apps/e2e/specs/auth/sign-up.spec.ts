@@ -1,5 +1,6 @@
 import { expect, test } from '../../support/fixtures.ts';
 import { fillAuthForm } from '../../support/auth-form.ts';
+import { accountRegion } from '../../support/app-shell.ts';
 
 test.describe('sign up', () => {
   test('creates an account from the sign-up tab and opens the board', async ({
@@ -17,6 +18,7 @@ test.describe('sign up', () => {
 
     await expect(page.getByRole('heading', { name: 'Board' })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText(credentials.email)).toBeVisible();
+    const account = await accountRegion(page);
+    await expect(account.getByText(credentials.email)).toBeVisible();
   });
 });

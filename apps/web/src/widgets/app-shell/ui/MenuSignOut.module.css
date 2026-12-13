@@ -1,0 +1,47 @@
+.signOut {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--danger);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.signOut:hover {
+  background: var(--danger-soft);
+}
+
+.signOut[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.signOut:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.spinner {
+  flex: none;
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

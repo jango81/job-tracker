@@ -155,12 +155,14 @@ POST /auth/login | /auth/register -> startTokenSession(token) -> GET /auth/me ->
 
 `app/router/routes.tsx` puts `/login` under `RedirectIfSignedIn` and every other route under `RequireSession`, both inside `RootLayout`.
 
-| Session         | `/login`                                       | Protected route                                                         |
-| --------------- | ---------------------------------------------- | ----------------------------------------------------------------------- |
-| `pending`       | Loader from `RootLayout`                       | Loader from `RootLayout`                                                |
-| `anonymous`     | Sign-in page                                   | Redirect to `/login` (replace) with `state.from`, none after a sign-out |
-| `authenticated` | Redirect (replace) to `getReturnTarget(state)` | The page, with the stopgap header (`SessionUser`, `SignOutButton`)      |
-| `error`         | Sign-in page                                   | "We could not load your account" with "Try again"                       |
+| Session         | `/login`                                       | Protected route                                                                                      |
+| --------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `pending`       | Loader from `RootLayout`                       | Loader from `RootLayout`                                                                             |
+| `anonymous`     | Sign-in page                                   | Redirect to `/login` (replace) with `state.from`, none after a sign-out                              |
+| `authenticated` | Redirect (replace) to `getReturnTarget(state)` | The page inside the app shell (`widgets/app-shell`): sidebar account on desktop, mobile menu account |
+| `error`         | Sign-in page                                   | "We could not load your account" with "Try again"                                                    |
+
+The guard only decides access. The account (`SessionUser`) and Sign out (`useLogout`) live in the app shell: the sidebar on desktop and the mobile menu.
 
 `getReturnTarget` (`app/router/return-path.ts`) falls back to the board (`/`) unless every rule holds:
 

@@ -112,9 +112,14 @@ Behavior notes:
 3. The user clicks `ThemeToggle`: `toggleTheme` writes `jt-theme`, sets `data-theme` and notifies subscribers; the CSS custom properties switch at once.
 4. A feature shows feedback by calling `useToast().show(...)`, and `ToastProvider` renders it in the viewport.
 
-## Using ThemeToggle in phase 15
+## Theme controls in the app shell (phase 15)
 
-Phase 15 builds the app shell. Render `<ThemeToggle />` (import from `@/shared/ui`) in the sidebar, and in the mobile header or menu if the sidebar is hidden there. It needs no props and no extra provider, because `useTheme` keeps its state outside React. Do not call `applyTheme` yourself and do not add a second toggle with its own state.
+The app shell (`widgets/app-shell`) has two theme controls, and both use `useTheme` and nothing else:
+
+- The sidebar renders `<ThemeToggle />` (import from `@/shared/ui`). It needs no props and no extra provider, because `useTheme` keeps its state outside React.
+- The mobile menu has an "Appearance" choice with three buttons, Light, Dark and Auto. It reads `choice` and calls `setChoice(...)` from `useTheme`; Auto is `'system'`.
+
+Do not call `applyTheme` yourself and do not add a third control with its own state.
 
 ## External dependencies
 

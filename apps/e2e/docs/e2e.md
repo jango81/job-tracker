@@ -5,8 +5,8 @@ Last updated: 2026-12-13
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper
-- [`apps/e2e/specs/auth/`](../specs/auth): the specs
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts): the specs
 
 ## Commands
 
@@ -103,6 +103,16 @@ Specs import `test` and `expect` only from [`support/fixtures.ts`](../support/fi
 | `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context |
 
 `page.request` shares the cookie jar of the page, so the first page load of a test with `user` restores the session from the refresh cookie. A test that must start signed out calls `context.clearCookies()` first (see [`sign-in.spec.ts`](../specs/auth/sign-in.spec.ts)). [`auth-form.ts`](../support/auth-form.ts) fills the email and password fields by label.
+
+### App shell helper
+
+On the mobile layout the account (the email and Sign out) and the page links are in the mobile menu, and the sidebar that holds them on desktop is hidden. [`app-shell.ts`](../support/app-shell.ts) hides that difference:
+
+- `usesMobileMenu(page)` decides by the viewport width (below 768 px), not by whether an element is visible.
+- `openAppMenu(page)` opens the menu on the mobile layout and does nothing on desktop.
+- `accountRegion(page)` opens the menu when needed and returns the region that holds the account: the `Menu` dialog on mobile, the `complementary` sidebar on desktop. Locators inside it match one element. Call it again after a `reload`, because a reload closes the menu.
+
+[`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
 
 ## Rate limits
 

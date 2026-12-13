@@ -1,42 +1,55 @@
 type Listener = (event: MediaQueryListEvent) => void;
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+
 /**
- * jsdom has no `window.matchMedia`. This installs a stub that answers only
- * `(prefers-color-scheme: dark)` (every other query does not match) and lets a
- * test change the system preference.
+ * jsdom has no `window.matchMedia`. This installs a stub where every query does not match, except
+ * the ones a test sets: `(prefers-color-scheme: dark)` through `initialDark` and `setDark`, and any
+ * other query through `setMatch`. Changes are sent to the listeners of that query.
  */
 export function installMatchMedia(initialDark = false): {
   setDark: (dark: boolean) => void;
+  setMatch: (query: string, matches: boolean) => void;
 } {
-  let dark = initialDark;
-  const listeners = new Set<Listener>();
+  const matches = new Map<string, boolean>([[DARK_QUERY, initialDark]]);
+  const listeners = new Map<string, Set<Listener>>();
 
-  window.matchMedia = (query: string): MediaQueryList => {
-    const isDarkQuery = query === '(prefers-color-scheme: dark)';
-    return {
+  const notify = (query: string, next: boolean) => {
+    listeners
+      .get(query)
+      ?.forEach((listener) =>
+        listener({ matches: next, media: query } as MediaQueryListEvent),
+      );
+  };
+
+  window.matchMedia = (query: string): MediaQueryList =>
+    ({
       get matches() {
-        return isDarkQuery && dark;
+        return matches.get(query) ?? false;
       },
       media: query,
       onchange: null,
       addEventListener: (_type: string, listener: Listener) => {
-        if (isDarkQuery) listeners.add(listener);
+        const set = listeners.get(query) ?? new Set<Listener>();
+        set.add(listener);
+        listeners.set(query, set);
       },
       removeEventListener: (_type: string, listener: Listener) => {
-        listeners.delete(listener);
+        listeners.get(query)?.delete(listener);
       },
       addListener: () => {},
       removeListener: () => {},
       dispatchEvent: () => false,
-    } as MediaQueryList;
-  };
+    }) as MediaQueryList;
 
   return {
     setDark(next) {
-      dark = next;
-      listeners.forEach((listener) =>
-        listener({ matches: next } as MediaQueryListEvent),
-      );
+      matches.set(DARK_QUERY, next);
+      notify(DARK_QUERY, next);
+    },
+    setMatch(query, next) {
+      matches.set(query, next);
+      notify(query, next);
     },
   };
 }

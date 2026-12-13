@@ -88,7 +88,7 @@ How the tests are organized is described in [`apps/api/docs/testing.md`](apps/ap
 
 ```text
 apps/api/   Nest.js REST API (modules, migrations, unit and e2e tests, API docs)
-apps/web/   React + Vite web app (Feature-Sliced Design layers: app, pages)
+apps/web/   React + Vite web app (Feature-Sliced Design layers: app, pages, widgets, features, entities, shared)
 apps/e2e/   Playwright end-to-end tests of the web app and the API together
 docs/       Project-level documentation
 ```

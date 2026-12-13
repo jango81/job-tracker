@@ -225,7 +225,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.1 App shell
 
-- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/components/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
+- [x] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/components/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
+  - The shell is a pathless layout route under `RequireSession`; the not-found page stays outside it. The mobile top bar has the logo, the name and an "Open menu" button; the page title stays in the page.
+  - The mobile menu is a right-hand sheet (Radix Dialog through `shared/ui` `SideSheet`), mounted only while open. It shows the account (first letter of the email, the email, "Close menu"), the Board and Contacts tiles with the two "Soon" rows, the Appearance choice (Light, Dark, Auto), the "Settings" and "Help & feedback" rows as disabled "Soon" rows, and Sign out (the same `useLogout` as the sidebar). It closes on Escape, on a press on the scrim, on a swipe right past 90 px, after a navigation (focus goes to `main`) and when the viewport reaches 768 px. Focus returns to the menu button otherwise.
+  - The Appearance choice is `system` (nothing stored, the system preference decides), `light` or `dark`; `useTheme` exposes it with `setChoice`, and the sidebar theme switch stays in step.
+  - The "This week" card and the "n applications" / "n people" sublabels need board data: they come with 15.2 (the menu's structure has a slot for them).
 
 ### 15.2 Board data and header
 

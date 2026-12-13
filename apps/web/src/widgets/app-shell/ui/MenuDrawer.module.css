@@ -1,0 +1,46 @@
+/*
+ * The sections of the menu enter one after another: each starts 80 ms after the sheet and 35 ms
+ * after the one above it (`--i` is the section index). The sheet itself is animated by SideSheet.
+ */
+.item {
+  animation: item-in 260ms ease both;
+  animation-delay: calc(80ms + var(--i, 0) * 35ms);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding: 12px 12px 20px;
+}
+
+.divider {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--border);
+}
+
+.note {
+  margin: 0;
+  padding: 8px 10px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+}
