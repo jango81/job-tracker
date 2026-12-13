@@ -16,6 +16,8 @@ Run them from the repository root, in Git Bash or WSL (see the Makefile header).
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `make e2e`                                | Starts PostgreSQL and Redis (`make infra`), builds the api and the web app with turbo, runs the suite |
 | `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                 |
+| `make e2e-up`                             | Starts the test-only PostgreSQL and Redis of the suite (`docker-compose.e2e.yml`)                     |
+| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                        |
 | `pnpm --filter @job-tracker/web test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                 |
 
 `make test-e2e` is a different suite: the api e2e tests (Vitest), described in [`apps/api/docs/testing.md`](../../api/docs/testing.md).

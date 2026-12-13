@@ -1,0 +1,71 @@
+# PostgreSQL and Redis for the web e2e suite (Playwright), test-only.
+#
+#   make e2e-up      # or: docker compose -f docker-compose.e2e.yml up -d --wait
+#   make e2e-down
+#
+# Every value is written here on purpose: the stack reads nothing from the shell or from
+# an env file, so it is the same on every machine and in CI. The credentials are
+# throwaway test-only values, not secrets.
+#
+# Keep in step:
+# - ports, user, passwords and database name with apps/web/e2e/support/e2e-env.ts
+#   (e2e-env.test.ts compares them);
+# - image digests and hardening with docker-compose.yml.
+#
+# Separate from the development stack (own project name, ports 15432 and 16379), so both
+# can run at the same time. Ports are bound to 127.0.0.1 only. Data lives in memory and
+# is gone after `make e2e-down`.
+
+name: job-tracker-e2e
+
+services:
+  postgres:
+    image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: e2e-postgres-password-16+
+      POSTGRES_DB: job_tracker_web_e2e
+    ports:
+      - '127.0.0.1:15432:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  redis:
+    image: redis:7.4.12-alpine3.21@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+    security_opt:
+      - no-new-privileges:true
+    # The custom command below bypasses the image entrypoint that normally drops root,
+    # so the unprivileged user is set explicitly.
+    user: redis
+    cap_drop:
+      - ALL
+    environment:
+      REDIS_PASSWORD: e2e-redis-password-16+
+    # No persistence: nothing is written to disk.
+    command:
+      [
+        'sh',
+        '-c',
+        'exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no',
+      ]
+    ports:
+      - '127.0.0.1:16379:6379'
+    healthcheck:
+      # REDISCLI_AUTH passes the password without putting it in the process arguments.
+      test:
+        [
+          'CMD-SHELL',
+          'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG',
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 2s

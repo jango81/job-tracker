@@ -4,6 +4,8 @@
 # The recipes need a POSIX shell, so do not run make from cmd.exe or plain PowerShell.
 
 COMPOSE := docker compose --env-file apps/api/.env
+# PostgreSQL and Redis of the web e2e suite: test-only values, no env file needed.
+E2E_COMPOSE := docker compose -f docker-compose.e2e.yml
 API     := pnpm --filter @job-tracker/api
 WEB     := pnpm --filter @job-tracker/web
 ENV_FILE := apps/api/.env
@@ -20,7 +22,7 @@ endif
 endif
 
 .PHONY: help up down logs infra dev build lint typecheck format test test-e2e \
-        e2e e2e-ui migrate migration-generate migrate-revert db-reset
+        e2e e2e-ui e2e-up e2e-down migrate migration-generate migrate-revert db-reset
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -71,6 +73,12 @@ e2e: infra ## Start postgres and redis, build, then run the web e2e tests (Playw
 e2e-ui: infra ## Start postgres and redis, build, then open the web e2e tests in the Playwright UI
 	pnpm exec turbo run build --filter=@job-tracker/web --filter=@job-tracker/api
 	$(WEB) test:e2e:ui
+
+e2e-up: ## Start the test-only PostgreSQL and Redis of the web e2e suite (data in memory)
+	$(E2E_COMPOSE) up -d --wait
+
+e2e-down: ## Stop and remove the web e2e PostgreSQL and Redis (their data is deleted)
+	$(E2E_COMPOSE) down
 
 migrate: infra ## Apply pending migrations
 	$(API) migration:run
