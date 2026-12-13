@@ -4,12 +4,26 @@ import {
   getNextStepTone,
   type NextStepTone,
 } from '@/shared/lib';
+import type { BoardCard } from '../api/board.schema';
 import type { ApplicationStatus } from '../config/application-status';
 
 export type ApplicationNextStep = {
   tone: NextStepTone;
   label: string;
 };
+
+/** The next step of a board card. Cards, counts and filters all use it, so they agree. */
+export function getCardNextStep(
+  card: BoardCard,
+  status: ApplicationStatus,
+  now: Date,
+): ApplicationNextStep {
+  return getApplicationNextStep(
+    status,
+    card.nextStepAt === null ? null : new Date(card.nextStepAt),
+    now,
+  );
+}
 
 /**
  * The tone and label of an application's next step. A rejected application no longer needs its

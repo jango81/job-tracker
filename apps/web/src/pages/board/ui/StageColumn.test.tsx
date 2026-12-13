@@ -74,4 +74,18 @@ describe('StageColumn', () => {
       screen.getByRole('link', { name: 'Add application to Interview' }),
     ).toHaveAttribute('href', '/applications/new?stage=interview');
   });
+
+  it('says "No matches" when the stage has applications but the filter shows none', () => {
+    renderColumn({ status: 'applied', count: 2, cards: [] });
+
+    expect(screen.getByText('No matches')).toBeInTheDocument();
+    expect(screen.queryByText(/No applications in/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it('shows no "No matches" text for an empty stage', () => {
+    renderColumn({ status: 'applied', count: 0, cards: [] });
+
+    expect(screen.queryByText('No matches')).not.toBeInTheDocument();
+  });
 });

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+
+import type {
+  ApplicationStatus,
+  Board,
+  BoardCard,
+} from '@/entities/application';
+import {
+  countFilterChips,
+  describeFilterResult,
+  filterBoard,
+  parseBoardFilter,
+} from './filter-board';
+
+// Tuesday, 15:00 local time.
+const NOW = new Date(2026, 10, 10, 15, 0);
+
+function card(company: string, nextStepAt: Date | null): BoardCard {
+  return {
+    id: '2f3c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f',
+    company,
+    role: 'Backend Developer',
+    nextStepAt: nextStepAt?.toISOString() ?? null,
+    nextStepLabel: null,
+    contactCount: 0,
+  };
+}
+
+function boardOf(columns: [ApplicationStatus, BoardCard[]][]): Board {
+  return { columns: columns.map(([status, cards]) => ({ status, cards })) };
+}
+
+// All six columns, as the API sends them. Overdue, due soon, later, no date, and rejected with an
+// overdue date.
+const board = boardOf([
+  ['wishlist', []],
+  ['applied', [card('Acme', new Date(2026, 10, 9, 12, 0))]],
+  [
+    'screening',
+    [card('Lumo', new Date(2026, 10, 12, 12, 0)), card('Nimbus', null)],
+  ],
+  ['interview', [card('Arctic', new Date(2026, 10, 20, 12, 0))]],
+  ['offer', []],
+  ['rejected', [card('Halo', new Date(2026, 10, 9, 12, 0))]],
+]);
+
+function companiesOf(columns: ReturnType<typeof filterBoard>) {
+  return columns.map((column) => ({
+    status: column.status,
+    companies: column.cards.map((c) => c.company),
+  }));
+}
+
+describe('parseBoardFilter', () => {
+  it.each([
+    ['overdue', 'overdue'],
+    ['soon', 'soon'],
+    [null, 'all'],
+    ['', 'all'],
+    ['bogus', 'all'],
+    ['OVERDUE', 'all'],
+  ] as const)('reads %j as %s', (value, expected) => {
+    expect(parseBoardFilter(value)).toBe(expected);
+  });
+});
+
+describe('filterBoard', () => {
+  it('keeps every card, rejected ones included, for the All filter', () => {
+    expect(companiesOf(filterBoard(board, 'all', NOW))).toStrictEqual([
+      { status: 'wishlist', companies: [] },
+      { status: 'applied', companies: ['Acme'] },
+      { status: 'screening', companies: ['Lumo', 'Nimbus'] },
+      { status: 'interview', companies: ['Arctic'] },
+      { status: 'offer', companies: [] },
+      { status: 'rejected', companies: ['Halo'] },
+    ]);
+  });
+
+  it('keeps only the overdue cards, and never a rejected one', () => {
+    expect(companiesOf(filterBoard(board, 'overdue', NOW))).toStrictEqual([
+      { status: 'wishlist', companies: [] },
+      { status: 'applied', companies: ['Acme'] },
+      { status: 'screening', companies: [] },
+      { status: 'interview', companies: [] },
+      { status: 'offer', companies: [] },
+      { status: 'rejected', companies: [] },
+    ]);
+  });
+
+  it('keeps only the cards due within two days', () => {
+    const soon = filterBoard(board, 'soon', NOW);
+
+    expect(
+      soon.flatMap((column) => column.cards.map((c) => c.company)),
+    ).toEqual(['Lumo']);
+  });
+
+  it('keeps the unfiltered count of each column', () => {
+    const overdue = filterBoard(board, 'overdue', NOW);
+
+    expect(overdue.map((column) => column.count)).toEqual([0, 1, 2, 1, 0, 1]);
+  });
+});
+
+describe('countFilterChips', () => {
+  it('counts every application for All, and the overdue and due-soon cards for the others', () => {
+    expect(countFilterChips(board, NOW)).toStrictEqual({
+      all: 5,
+      overdue: 1,
+      soon: 1,
+    });
+  });
+});
+
+describe('describeFilterResult', () => {
+  it('says nothing while no filter is set', () => {
+    expect(describeFilterResult('all', 5)).toBe('');
+  });
+
+  it.each([
+    [0, 'No applications match'],
+    [1, '1 application shown'],
+    [3, '3 applications shown'],
+  ])('describes %i shown applications', (shown, text) => {
+    expect(describeFilterResult('overdue', shown)).toBe(text);
+  });
+});

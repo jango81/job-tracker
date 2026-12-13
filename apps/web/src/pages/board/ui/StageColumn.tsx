@@ -7,13 +7,14 @@ import {
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
+import { VisuallyHidden } from '@/shared/ui';
 import styles from './StageColumn.module.css';
 
 export interface StageColumnProps {
   status: ApplicationStatus;
   /** The unfiltered number of applications in the stage. */
   count: number;
-  /** The cards to show. Filtering (15.5) passes a shorter list; the count stays the same. */
+  /** The cards to show. A filter passes a shorter list; the count stays the same. */
   cards: readonly BoardCard[];
   /** The current time, for the next-step labels of the cards. */
   now: Date;
@@ -37,9 +38,10 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
         </h2>
         <span className={styles.count}>
           {count}
-          <span className={styles.visuallyHidden}>
+          {/* Read by screen readers after the number; the heading name does not include it. */}
+          <VisuallyHidden>
             {count === 1 ? ' application' : ' applications'}
-          </span>
+          </VisuallyHidden>
         </span>
         <Link
           to={`/applications/new?stage=${status}`}
@@ -54,6 +56,11 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           <SquarePlus size={22} strokeWidth={1.8} aria-hidden="true" />
           <p className={styles.emptyTitle}>No applications in {label}</p>
           <p className={styles.emptyHint}>Drag a card here, or add one.</p>
+        </div>
+      ) : null}
+      {count > 0 && cards.length === 0 ? (
+        <div className={styles.empty}>
+          <p className={styles.emptyTitle}>No matches</p>
         </div>
       ) : null}
       {cards.length > 0 ? (

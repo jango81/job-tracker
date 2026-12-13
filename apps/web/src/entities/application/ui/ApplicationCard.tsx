@@ -4,7 +4,7 @@ import { getInitials } from '@/shared/lib';
 import { DateChip } from '@/shared/ui';
 import type { BoardCard } from '../api/board.schema';
 import type { ApplicationStatus } from '../config/application-status';
-import { getApplicationNextStep } from '../model/application-next-step';
+import { getCardNextStep } from '../model/application-next-step';
 import styles from './ApplicationCard.module.css';
 
 export type ApplicationCardProps = {
@@ -24,9 +24,7 @@ function contactsLabel(count: number): string {
  * accessible name is the company, role, next step and contact count.
  */
 export function ApplicationCard({ card, status, now }: ApplicationCardProps) {
-  const nextStepAt =
-    card.nextStepAt === null ? null : new Date(card.nextStepAt);
-  const nextStep = getApplicationNextStep(status, nextStepAt, now);
+  const nextStep = getCardNextStep(card, status, now);
 
   return (
     <Link to={`/applications/${card.id}`} className={styles.link}>

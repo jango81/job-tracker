@@ -1,12 +1,23 @@
+import { useRef } from 'react';
 import { useBoard } from '@/entities/application';
+import { VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
+import {
+  countFilterChips,
+  describeFilterResult,
+  filterBoard,
+} from '../model/filter-board';
+import { useBoardFilters } from '../model/use-board-filters';
+import { NextStepFilter } from './NextStepFilter';
+import { NoMatches } from './NoMatches';
 import { StageColumn } from './StageColumn';
 import styles from './BoardPage.module.css';
 
 /**
- * The board page. The heading stays on screen in every state; the count and the stage columns
- * appear once data exists. Cached data stays visible when a background refetch fails, so the error
- * shows only without data. The columns scroll sideways inside their own region, never the page.
+ * The board page. The heading stays on screen in every state; the count, the filter chips and the
+ * stage columns appear once data exists. Cached data stays visible when a background refetch
+ * fails, so the error shows only without data. The columns scroll sideways inside their own
+ * region, never the page.
  */
 export function BoardPage() {
   const board = useBoard();
@@ -14,6 +25,15 @@ export function BoardPage() {
   // The time of the last successful load, so the labels follow the data and a refetch on the
   // next day updates them, even when the board itself did not change.
   const now = new Date(board.dataUpdatedAt);
+  const { filter, setFilter } = useBoardFilters();
+  const allChipRef = useRef<HTMLButtonElement>(null);
+
+  const columns =
+    data !== undefined ? filterBoard(data, filter, now) : undefined;
+  const shown =
+    columns?.reduce((total, column) => total + column.cards.length, 0) ?? 0;
+  // The filter hides every application: one panel replaces the columns.
+  const noMatches = filter !== 'all' && shown === 0;
 
   return (
     <div className={styles.page}>
@@ -24,6 +44,18 @@ export function BoardPage() {
             {activeLabel(countActiveApplications(data))}
           </p>
         ) : null}
+        {data !== undefined ? (
+          <NextStepFilter
+            filter={filter}
+            counts={countFilterChips(data, now)}
+            onSelect={setFilter}
+            allRef={allChipRef}
+          />
+        ) : null}
+        {/* Always mounted, so a change in the result is announced. */}
+        <VisuallyHidden aria-live="polite">
+          {describeFilterResult(filter, shown)}
+        </VisuallyHidden>
       </header>
       {data === undefined && board.isError ? (
         <p role="alert" className={styles.message}>
@@ -36,18 +68,26 @@ export function BoardPage() {
           Loading your board…
         </p>
       ) : null}
-      {data !== undefined ? (
+      {columns !== undefined && noMatches ? (
+        <NoMatches
+          onClear={() => {
+            setFilter('all');
+            allChipRef.current?.focus();
+          }}
+        />
+      ) : null}
+      {columns !== undefined && !noMatches ? (
         <div
           role="region"
           aria-label="Stages"
           tabIndex={0}
           className={styles.columns}
         >
-          {data.columns.map((column) => (
+          {columns.map((column) => (
             <StageColumn
               key={column.status}
               status={column.status}
-              count={column.cards.length}
+              count={column.count}
               cards={column.cards}
               now={now}
             />

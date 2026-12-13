@@ -1,0 +1,67 @@
+import {
+  type ApplicationStatus,
+  type Board,
+  type BoardCard,
+  countNextSteps,
+  getCardNextStep,
+} from '@/entities/application';
+import type { NextStepTone } from '@/shared/lib';
+
+/** The next-step chips. `all` shows every application, rejected ones included. */
+export type BoardFilter = 'all' | 'overdue' | 'soon';
+
+/** Reads a filter from the URL. Any value that is not a known filter means `all`. */
+export function parseBoardFilter(value: string | null): BoardFilter {
+  return value === 'overdue' || value === 'soon' ? value : 'all';
+}
+
+export interface FilteredColumn {
+  status: ApplicationStatus;
+  /** The unfiltered number of applications in the stage. */
+  count: number;
+  /** The cards that pass the filter, in the order the API sends them. */
+  cards: BoardCard[];
+}
+
+/** Keeps the cards that pass the filter. The column counts are not filtered. */
+export function filterBoard(
+  board: Board,
+  filter: BoardFilter,
+  now: Date,
+): FilteredColumn[] {
+  return board.columns.map((column) => ({
+    status: column.status,
+    count: column.cards.length,
+    cards: column.cards.filter((card) =>
+      matchesFilter(getCardNextStep(card, column.status, now).tone, filter),
+    ),
+  }));
+}
+
+/** The number on each chip. Counts ignore everything but the filter chips. */
+export function countFilterChips(
+  board: Board,
+  now: Date,
+): Record<BoardFilter, number> {
+  const { overdue, soon } = countNextSteps(board, now);
+  const all = board.columns.reduce(
+    (total, column) => total + column.cards.length,
+    0,
+  );
+  return { all, overdue, soon };
+}
+
+/** The text for the live region. Empty while no filter is set. */
+export function describeFilterResult(
+  filter: BoardFilter,
+  shown: number,
+): string {
+  if (filter === 'all') return '';
+  if (shown === 0) return 'No applications match';
+  return shown === 1 ? '1 application shown' : `${shown} applications shown`;
+}
+
+function matchesFilter(tone: NextStepTone, filter: BoardFilter): boolean {
+  if (filter === 'all') return true;
+  return filter === 'overdue' ? tone === 'overdue' : tone === 'soon';
+}

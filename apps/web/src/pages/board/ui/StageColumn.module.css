@@ -63,19 +63,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Read by screen readers after the number; the heading name does not include it. */
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* A 44 px target with a 16 px icon: the touch target rule of the design. */
 .add {
   display: inline-flex;
