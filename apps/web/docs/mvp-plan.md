@@ -72,8 +72,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                                                |
   | `widgets`  | `app-shell` (sidebar, mobile top bar), `status-history`. The board (columns, sortable card wrappers, DnD context) stays in `pages/board` until a second page needs it |
   | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                                            |
-  | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                                 |
-  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config`                                |
+  | `entities` | `application` (types, queries, `ApplicationCard`, status labels and tones), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                       |
+  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`, `StatusBadge`), `lib`, `config`                 |
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 

@@ -17,7 +17,7 @@ export function getInitials(text: string): string {
   }
 
   if (initials.length === 0) {
-    // Destructuring a string yields code points, so an emoji stays whole.
+    // Destructuring a string yields code points, so a surrogate pair is never cut in half.
     const [firstCharacter = ''] = trimmed;
     return firstCharacter.toUpperCase();
   }

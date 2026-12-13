@@ -74,18 +74,18 @@ describe('ApplicationCard', () => {
   });
 
   it.each([
-    ['is overdue', localDay(-2), `Overdue · ${shortDate(-2)}`],
-    ['is due today', localDay(0), 'Today'],
-    ['is due tomorrow', localDay(1), 'Tomorrow'],
-    ['is due within a week', localDay(4), weekdayDate(4)],
-    ['is due later', localDay(10), shortDate(10)],
-    ['has no next step', null, 'No next step'],
+    ['is overdue', localDay(-2), `Overdue · ${shortDate(-2)}`, 'overdue'],
+    ['is due today', localDay(0), 'Today', 'soon'],
+    ['is due tomorrow', localDay(1), 'Tomorrow', 'soon'],
+    ['is due within a week', localDay(4), weekdayDate(4), 'later'],
+    ['is due later', localDay(10), shortDate(10), 'later'],
+    ['has no next step', null, 'No next step', 'none'],
   ])(
-    'shows the next step when the application %s',
-    (_case, nextStepAt, expected) => {
+    'shows the next step and its tone when the application %s',
+    (_case, nextStepAt, expected, tone) => {
       renderCard(buildCard({ nextStepAt: nextStepAt?.toISOString() ?? null }));
 
-      expect(screen.getByText(expected)).toBeInTheDocument();
+      expect(screen.getByText(expected)).toHaveAttribute('data-tone', tone);
     },
   );
 

@@ -96,12 +96,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card {
-    transition: none;
-  }
-}
-
 @media (max-width: 767px) {
   .link,
   .card {
