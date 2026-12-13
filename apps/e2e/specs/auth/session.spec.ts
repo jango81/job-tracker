@@ -1,4 +1,4 @@
-import { expect, test } from '../support/fixtures.ts';
+import { expect, test } from '../../support/fixtures.ts';
 
 test.describe('session', () => {
   test('keeps the signed-in user after a reload', async ({ page, user }) => {

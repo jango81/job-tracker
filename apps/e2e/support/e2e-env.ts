@@ -87,8 +87,8 @@ export function apiEnv(): Record<string, string> {
 }
 
 /**
- * Environment of `vite preview` for the e2e run: the proxy target, which vite.config.ts
- * reads from `API_PROXY_TARGET` when Vite starts.
+ * Environment of `vite preview` for the e2e run: the proxy target, which
+ * apps/web/vite.config.ts reads from `API_PROXY_TARGET` when Vite starts.
  */
 export function webEnv(): Record<string, string> {
   return { API_PROXY_TARGET: E2E_API_URL };

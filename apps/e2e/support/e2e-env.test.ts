@@ -10,13 +10,13 @@ import {
 } from './e2e-env.ts';
 
 const COMPOSE_FILE = readFileSync(
-  new URL('../../../../docker-compose.e2e.yml', import.meta.url),
+  new URL('../../../docker-compose.e2e.yml', import.meta.url),
   'utf8',
 );
 
 /** The api's env schema: one class field per variable the api reads. */
 const API_ENV_VALIDATION = readFileSync(
-  new URL('../../../api/src/config/env.validation.ts', import.meta.url),
+  new URL('../../api/src/config/env.validation.ts', import.meta.url),
   'utf8',
 );
 

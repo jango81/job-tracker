@@ -15,17 +15,5 @@
     ],
     "typescript/no-explicit-any": "error",
     "react/react-in-jsx-scope": "off"
-  },
-  "overrides": [
-    {
-      // Playwright fixtures receive their values through `use(...)`, which the
-      // rules-of-hooks check mistakes for a React hook call. Playwright also needs an
-      // object pattern as the first fixture argument, even for a fixture that uses none.
-      "files": ["e2e/**"],
-      "rules": {
-        "react/rules-of-hooks": "off",
-        "no-empty-pattern": "off"
-      }
-    }
-  ]
+  }
 }

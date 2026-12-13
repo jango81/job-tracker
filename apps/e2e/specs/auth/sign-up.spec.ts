@@ -1,5 +1,5 @@
-import { expect, test } from '../support/fixtures.ts';
-import { fillAuthForm } from '../support/auth-form.ts';
+import { expect, test } from '../../support/fixtures.ts';
+import { fillAuthForm } from '../../support/auth-form.ts';
 
 test.describe('sign up', () => {
   test('creates an account from the sign-up tab and opens the board', async ({

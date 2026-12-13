@@ -1,4 +1,4 @@
-import { expect, test } from '../support/fixtures.ts';
+import { expect, test } from '../../support/fixtures.ts';
 
 /** Refresh calls one test may make across all its pages (see playwright.config.ts). */
 const MAX_REFRESH_CALLS = 3;

@@ -15,7 +15,7 @@
     "test": {
       "dependsOn": ["^build"]
     },
-    "@job-tracker/web#test": {
+    "@job-tracker/e2e#test": {
       "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -23,8 +23,8 @@
         "$TURBO_ROOT$/apps/api/src/config/env.validation.ts"
       ]
     },
-    "@job-tracker/web#test:e2e": {
-      "dependsOn": ["build", "@job-tracker/api#build"],
+    "@job-tracker/e2e#test:e2e": {
+      "dependsOn": ["@job-tracker/api#build", "@job-tracker/web#build"],
       "cache": false,
       "passThroughEnv": ["CI", "PLAYWRIGHT_*", "PWDEBUG", "DEBUG"]
     },

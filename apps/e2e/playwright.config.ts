@@ -5,7 +5,7 @@ import {
   E2E_WEB_PORT,
   E2E_WEB_URL,
   webEnv,
-} from './e2e/support/e2e-env.ts';
+} from './support/e2e-env.ts';
 
 // Rate limits of the api (apps/api/src/throttling/throttling.constants.ts), per client IP
 // and per minute: register 5, login 5, refresh 10, logout 10. Every e2e request comes from
@@ -29,13 +29,11 @@ import {
 // test, as every test does.
 //
 // Changing W or adding a test with more calls means re-checking this table and
-// apps/web/docs/e2e.md.
+// apps/e2e/docs/e2e.md.
 const WORKERS = 2;
 
 export default defineConfig({
-  testDir: './e2e',
-  // Specs only: e2e/support holds Vitest unit tests (*.test.ts) of the e2e helpers.
-  testMatch: '**/*.spec.ts',
+  testDir: './specs',
   fullyParallel: true,
   workers: WORKERS,
   forbidOnly: !!process.env.CI,
@@ -88,7 +86,7 @@ export default defineConfig({
       // Playwright starts webServers before globalSetup, so the database exists before
       // any test runs.
       command:
-        'node ../web/e2e/support/create-database.ts && pnpm exec typeorm migration:run -d dist/database/data-source.js && node dist/main.js',
+        'node ../e2e/support/create-database.ts && pnpm exec typeorm migration:run -d dist/database/data-source.js && node dist/main.js',
       cwd: '../api',
       env: apiEnv(),
       url: `${E2E_API_URL}/api/v1/health`,
@@ -99,8 +97,10 @@ export default defineConfig({
     },
     {
       // `vite preview` serves the production build with the same /api proxy as the dev
-      // server. The proxy target is read from API_PROXY_TARGET in vite.config.ts.
+      // server. The proxy target is read from API_PROXY_TARGET in
+      // apps/web/vite.config.ts.
       command: `pnpm exec vite preview --port ${E2E_WEB_PORT} --strictPort`,
+      cwd: '../web',
       env: webEnv(),
       url: E2E_WEB_URL,
       reuseExistingServer: false,

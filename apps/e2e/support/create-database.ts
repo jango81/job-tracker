@@ -11,7 +11,7 @@ import { E2E_POSTGRES, E2E_POSTGRES_DB } from './e2e-env.ts';
 const SAFE_DATABASE_NAME = /^[a-z_][a-z0-9_]*$/;
 
 /** The compiled api entry point; it must exist before the e2e stack can start. */
-const API_ENTRY_POINT = new URL('../../../api/dist/main.js', import.meta.url);
+const API_ENTRY_POINT = new URL('../../api/dist/main.js', import.meta.url);
 
 /** PostgreSQL database that always exists; the server is asked from there. */
 const MAINTENANCE_DATABASE = 'postgres';
