@@ -1,16 +1,16 @@
 import { UserRound } from 'lucide-react';
 import { Link } from 'react-router';
-import {
-  formatNextStepLabel,
-  getInitials,
-  getNextStepTone,
-} from '@/shared/lib';
+import { getInitials } from '@/shared/lib';
 import { DateChip } from '@/shared/ui';
 import type { BoardCard } from '../api/board.schema';
+import type { ApplicationStatus } from '../config/application-status';
+import { getApplicationNextStep } from '../model/application-next-step';
 import styles from './ApplicationCard.module.css';
 
 export type ApplicationCardProps = {
   card: BoardCard;
+  /** The stage the card is in. A rejected application shows its next step neutrally. */
+  status: ApplicationStatus;
   /** The current time. Passed in so the next-step label is relative to it. */
   now: Date;
 };
@@ -23,9 +23,10 @@ function contactsLabel(count: number): string {
  * One application on the board. The whole card is a single link to the detail page, so its
  * accessible name is the company, role, next step and contact count.
  */
-export function ApplicationCard({ card, now }: ApplicationCardProps) {
+export function ApplicationCard({ card, status, now }: ApplicationCardProps) {
   const nextStepAt =
     card.nextStepAt === null ? null : new Date(card.nextStepAt);
+  const nextStep = getApplicationNextStep(status, nextStepAt, now);
 
   return (
     <Link to={`/applications/${card.id}`} className={styles.link}>
@@ -40,10 +41,7 @@ export function ApplicationCard({ card, now }: ApplicationCardProps) {
           </div>
         </div>
         <div className={styles.bottom}>
-          <DateChip
-            tone={getNextStepTone(nextStepAt, now)}
-            label={formatNextStepLabel(nextStepAt, now)}
-          />{' '}
+          <DateChip tone={nextStep.tone} label={nextStep.label} />{' '}
           <span
             role="img"
             aria-label={contactsLabel(card.contactCount)}

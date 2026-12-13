@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from '../api/board.schema';
+import type { ApplicationStatus } from '../config/application-status';
 import { ApplicationCard } from './ApplicationCard';
 
 // A fixed instant. The next-step dates are built from its local calendar day
@@ -40,10 +41,10 @@ function buildCard(overrides: Partial<BoardCard> = {}): BoardCard {
   };
 }
 
-function renderCard(card: BoardCard) {
+function renderCard(card: BoardCard, status: ApplicationStatus = 'applied') {
   return render(
     <MemoryRouter>
-      <ApplicationCard card={card} now={NOW} />
+      <ApplicationCard card={card} status={status} now={NOW} />
     </MemoryRouter>,
   );
 }
@@ -113,5 +114,41 @@ describe('ApplicationCard', () => {
     renderCard(buildCard());
 
     expect(screen.getByText('LH')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('ApplicationCard on a rejected application', () => {
+  it.each([
+    ['in the past', localDay(-2), shortDate(-2)],
+    ['in the future', localDay(4), shortDate(4)],
+  ])(
+    'shows a next step %s as a neutral plain date',
+    (_case, nextStepAt, expected) => {
+      renderCard(
+        buildCard({ nextStepAt: nextStepAt.toISOString() }),
+        'rejected',
+      );
+
+      expect(screen.getByText(expected)).toHaveAttribute('data-tone', 'later');
+      expect(screen.queryByText(/Overdue/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows no next step when the rejected application has no date', () => {
+    renderCard(buildCard({ nextStepAt: null }), 'rejected');
+
+    expect(screen.getByText('No next step')).toHaveAttribute(
+      'data-tone',
+      'none',
+    );
+  });
+
+  it('keeps the overdue tone on an offer', () => {
+    renderCard(buildCard({ nextStepAt: localDay(-2).toISOString() }), 'offer');
+
+    expect(screen.getByText(`Overdue · ${shortDate(-2)}`)).toHaveAttribute(
+      'data-tone',
+      'overdue',
+    );
   });
 });

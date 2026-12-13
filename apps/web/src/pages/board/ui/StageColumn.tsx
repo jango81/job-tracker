@@ -60,7 +60,7 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
         <ul className={styles.cards}>
           {cards.map((card) => (
             <li key={card.id}>
-              <ApplicationCard card={card} now={now} />
+              <ApplicationCard card={card} status={status} now={now} />
             </li>
           ))}
         </ul>

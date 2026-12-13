@@ -34,6 +34,11 @@ function formatDate(date: Date, withWeekday: boolean): string {
   }).format(date);
 }
 
+/** The plain date of a next step, such as "Nov 6", with no relative wording. */
+export function formatNextStepDate(date: Date): string {
+  return formatDate(date, false);
+}
+
 export function formatNextStepLabel(
   nextStepAt: Date | null,
   now: Date,
