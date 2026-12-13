@@ -89,7 +89,7 @@ All components are exported from `apps/web/src/shared/ui/index.ts`; each lives i
 Behavior notes:
 
 - `FormField` calls its child with `{ id, 'aria-invalid', 'aria-describedby' }`; spread them on the control. It works with react-hook-form, for example `(props) => <input {...props} {...register('company')} />`. The `required` prop only adds a visual asterisk; set `required` on the control itself. `Select` accepts the same props, so the label points at its trigger.
-- `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` is expected to map a status to a tone (MVP plan phase 15). `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
+- `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` maps a status to a tone with `APPLICATION_STATUS_TONES`. `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
 - `Select` option values must not be empty strings (Radix reserves them).
 - `ToastProvider` is mounted once in `apps/web/src/app/App.tsx`. `useToast` throws outside the provider.
 
