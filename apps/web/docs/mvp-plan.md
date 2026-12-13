@@ -191,11 +191,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.1 Playwright setup
 
-- [x] `@playwright/test` (pinned) in `apps/web`; specs in `apps/web/e2e/` (outside `src/`, so the FSD rules and Vitest do not apply). Two projects: `desktop` (Chromium, 1440×960) and `mobile` (Chromium, 390×844, touch). Firefox and WebKit are out of scope for the MVP.
+- [x] `@playwright/test` (pinned) in its own package, `apps/e2e`; specs in `apps/e2e/specs/` (outside `apps/web`, because the suite tests both apps). Two projects: `desktop` (Chromium, 1440×960) and `mobile` (Chromium, 390×844, touch). Firefox and WebKit are out of scope for the MVP.
 
 ### 14.2 Test stack and global setup
 
-- [x] The stack under test uses its own database (`job_tracker_web_e2e`, not the api e2e suite's `job_tracker_e2e`, which that suite truncates) and Redis DB 2 (dev uses 0, the api e2e suite 1). `webServer` starts the built api on port 3100 and `vite preview` (with the same `/api` proxy, pointed at the api by `API_PROXY_TARGET`) on port 4173, both on `localhost`. The api `webServer` command creates the database if it is missing and runs the migrations before it starts the api; a global setup cannot do this, because Playwright starts `webServer` before `globalSetup`. Details: [e2e.md](e2e.md).
+- [x] The stack under test uses its own database (`job_tracker_web_e2e`, not the api e2e suite's `job_tracker_e2e`, which that suite truncates) and Redis DB 2 (dev uses 0, the api e2e suite 1). `webServer` starts the built api on port 3100 and `vite preview` (with the same `/api` proxy, pointed at the api by `API_PROXY_TARGET`) on port 4173, both on `localhost`. The api `webServer` command creates the database if it is missing and runs the migrations before it starts the api; a global setup cannot do this, because Playwright starts `webServer` before `globalSetup`. Details: [e2e.md](../../e2e/docs/e2e.md).
 
 ### 14.3 Isolation and rate limits
 
@@ -213,7 +213,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 14.6 Commands
 
-- [x] Commands: `make e2e` (starts infra, runs the suite) and `make e2e-ui` (Playwright UI mode); a turbo `test:e2e` task for the web app.
+- [x] Commands: `make e2e` (starts infra, runs the suite) and `make e2e-ui` (Playwright UI mode); a turbo `test:e2e` task for `apps/e2e`.
 
 ### 14.7 CI job
 
