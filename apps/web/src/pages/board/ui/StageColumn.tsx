@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Link } from 'react-router';
 import {
   APPLICATION_STATUS_LABELS,
+  ApplicationCard,
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
@@ -14,14 +15,16 @@ export interface StageColumnProps {
   count: number;
   /** The cards to show. Filtering (15.5) passes a shorter list; the count stays the same. */
   cards: readonly BoardCard[];
+  /** The current time, for the next-step labels of the cards. */
+  now: Date;
 }
 
 /**
  * One stage of the board: its name, the number of applications, a link to create an application
- * in this stage, and its cards. The cards are a plain list until the card component (15.4) links
- * them to their detail page.
+ * in this stage, and its cards. Each card is an `ApplicationCard` (a link to its detail page);
+ * the sortable wrappers for drag and drop come with phase 16.
  */
-export function StageColumn({ status, count, cards }: StageColumnProps) {
+export function StageColumn({ status, count, cards, now }: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
 
@@ -52,9 +55,8 @@ export function StageColumn({ status, count, cards }: StageColumnProps) {
       {cards.length > 0 ? (
         <ul className={styles.cards}>
           {cards.map((card) => (
-            <li key={card.id} className={styles.card}>
-              <span className={styles.company}>{card.company}</span>
-              <span className={styles.role}>{card.role}</span>
+            <li key={card.id}>
+              <ApplicationCard card={card} now={now} />
             </li>
           ))}
         </ul>

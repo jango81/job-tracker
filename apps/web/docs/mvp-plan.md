@@ -66,14 +66,14 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 - [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
-  | Layer      | Slices                                                                                                                                               |
-  | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                                            |
-  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                               |
-  | `widgets`  | `app-shell` (sidebar, mobile top bar), `status-history`. The board (columns, cards, DnD context) stays in `pages/board` until a second page needs it |
-  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                           |
-  | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                |
-  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config`               |
+  | Layer      | Slices                                                                                                                                                                |
+  | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                                                             |
+  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                                                |
+  | `widgets`  | `app-shell` (sidebar, mobile top bar), `status-history`. The board (columns, sortable card wrappers, DnD context) stays in `pages/board` until a second page needs it |
+  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                                            |
+  | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                                 |
+  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config`                                |
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 

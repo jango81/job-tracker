@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
 import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
@@ -14,7 +14,27 @@ import { BoardPage } from './BoardPage';
 
 const routes = [{ path: '/', Component: BoardPage }];
 
+// A fixed instant. Dates are local noon `days` calendar days from its local day, so the
+// expectations hold in every time zone.
+const NOW = new Date('2026-11-09T10:00:00Z');
+
+function localDay(days: number): Date {
+  return new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + days, 12);
+}
+
+// The short date the card shows for an overdue step ("Nov 7").
+function shortDate(days: number): string {
+  return localDay(days).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 describe('BoardPage', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('counts the active applications and leaves out the rejected ones', async () => {
     server.use(
       boardReturns(
@@ -192,5 +212,68 @@ describe('BoardPage', () => {
         'listitem',
       ),
     ).toHaveLength(0);
+  });
+
+  it('shows the next step of every card relative to the same day', async () => {
+    // Only Date is faked; timers and the network stay real.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    server.use(
+      boardReturns(
+        buildBoard({
+          applied: [
+            buildBoardCard({ nextStepAt: localDay(-1).toISOString() }),
+            buildBoardCard({ nextStepAt: localDay(0).toISOString() }),
+            buildBoardCard({ nextStepAt: localDay(1).toISOString() }),
+            buildBoardCard({ nextStepAt: null }),
+          ],
+        }),
+      ),
+    );
+
+    renderRoutes(routes);
+
+    expect(
+      await screen.findByText(`Overdue · ${shortDate(-1)}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Today')).toBeInTheDocument();
+    expect(screen.getByText('Tomorrow')).toBeInTheDocument();
+    expect(screen.getByText('No next step')).toBeInTheDocument();
+  });
+
+  it('updates the next step labels when an unchanged board is refetched on the next day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    server.use(
+      boardReturns(
+        buildBoard({
+          applied: [
+            buildBoardCard({
+              company: 'Acme Corp',
+              nextStepAt: localDay(0).toISOString(),
+            }),
+            buildBoardCard({
+              company: 'Lumo Health',
+              nextStepAt: localDay(1).toISOString(),
+            }),
+          ],
+        }),
+      ),
+    );
+
+    const { queryClient } = renderRoutes(routes);
+
+    expect(await screen.findByText('Today')).toBeInTheDocument();
+    expect(screen.getByText('Tomorrow')).toBeInTheDocument();
+
+    // The next day, the server sends the same board again.
+    vi.setSystemTime(localDay(1));
+    await queryClient.invalidateQueries({ queryKey: ['board'] });
+
+    expect(
+      await screen.findByText(`Overdue · ${shortDate(0)}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Today')).toBeInTheDocument();
+    expect(screen.queryByText('Tomorrow')).not.toBeInTheDocument();
   });
 });

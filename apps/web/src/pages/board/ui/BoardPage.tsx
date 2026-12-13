@@ -11,6 +11,9 @@ import styles from './BoardPage.module.css';
 export function BoardPage() {
   const board = useBoard();
   const data = board.data;
+  // The time of the last successful load, so the labels follow the data and a refetch on the
+  // next day updates them, even when the board itself did not change.
+  const now = new Date(board.dataUpdatedAt);
 
   return (
     <div className={styles.page}>
@@ -46,6 +49,7 @@ export function BoardPage() {
               status={column.status}
               count={column.cards.length}
               cards={column.cards}
+              now={now}
             />
           ))}
         </div>

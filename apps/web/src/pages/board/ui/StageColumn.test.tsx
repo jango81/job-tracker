@@ -2,17 +2,35 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { buildBoardCard } from '../../../../test/msw/handlers/board';
-import { StageColumn } from './StageColumn';
+import { StageColumn, type StageColumnProps } from './StageColumn';
 
-function renderColumn(props: Parameters<typeof StageColumn>[0]) {
+// A fixed time for the next-step labels; the labels themselves are tested in the card.
+const NOW = new Date('2026-11-09T10:00:00Z');
+
+function renderColumn(props: Omit<StageColumnProps, 'now'> & { now?: Date }) {
   return render(
     <MemoryRouter>
-      <StageColumn {...props} />
+      <StageColumn now={NOW} {...props} />
     </MemoryRouter>,
   );
 }
 
 describe('StageColumn', () => {
+  it('links each card to its application', () => {
+    const acme = buildBoardCard({ company: 'Acme Corp' });
+    const lumo = buildBoardCard({ company: 'Lumo Health' });
+    renderColumn({ status: 'applied', count: 2, cards: [acme, lumo] });
+
+    expect(screen.getByRole('link', { name: /^Acme Corp/ })).toHaveAttribute(
+      'href',
+      `/applications/${acme.id}`,
+    );
+    expect(screen.getByRole('link', { name: /^Lumo Health/ })).toHaveAttribute(
+      'href',
+      `/applications/${lumo.id}`,
+    );
+  });
+
   it('shows the full count even when fewer cards are passed', () => {
     renderColumn({
       status: 'applied',
