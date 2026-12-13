@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
@@ -118,5 +118,79 @@ describe('BoardPage', () => {
     });
     expect(screen.getByText('2 active applications')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows one column per stage, from Wishlist to Rejected, in the order of the API', async () => {
+    server.use(boardReturns(buildBoard()));
+
+    renderRoutes(routes);
+
+    const headings = await screen.findAllByRole('heading', { level: 2 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      'Wishlist',
+      'Applied',
+      'Screening',
+      'Interview',
+      'Offer',
+      'Rejected',
+    ]);
+  });
+
+  it('counts the applications of each stage, rejected ones included', async () => {
+    server.use(
+      boardReturns(
+        buildBoard({
+          wishlist: [buildBoardCard()],
+          applied: [buildBoardCard(), buildBoardCard()],
+          rejected: [buildBoardCard()],
+        }),
+      ),
+    );
+
+    renderRoutes(routes);
+
+    const wishlist = await screen.findByRole('region', { name: 'Wishlist' });
+    expect(within(wishlist).getByText('1')).toHaveTextContent(
+      /^1 application$/,
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'Applied' })).getByText('2'),
+    ).toHaveTextContent(/^2 applications$/);
+    expect(
+      within(screen.getByRole('region', { name: 'Rejected' })).getByText('1'),
+    ).toHaveTextContent(/^1 application$/);
+  });
+
+  it('puts each card in its own stage, in the order the API sends them', async () => {
+    server.use(
+      boardReturns(
+        buildBoard({
+          applied: [
+            buildBoardCard({ company: 'Acme Corp' }),
+            buildBoardCard({ company: 'Lumo Health' }),
+          ],
+          interview: [buildBoardCard({ company: 'Nimbus Labs' })],
+        }),
+      ),
+    );
+
+    renderRoutes(routes);
+
+    const applied = within(
+      await screen.findByRole('region', { name: 'Applied' }),
+    ).getAllByRole('listitem');
+    expect(applied).toHaveLength(2);
+    expect(applied[0]).toHaveTextContent('Acme Corp');
+    expect(applied[1]).toHaveTextContent('Lumo Health');
+    expect(
+      within(screen.getByRole('region', { name: 'Interview' })).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(1);
+    expect(
+      within(screen.getByRole('region', { name: 'Wishlist' })).queryAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(0);
   });
 });

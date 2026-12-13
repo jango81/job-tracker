@@ -25,6 +25,20 @@ test.describe('app shell', () => {
     await expect(page.getByRole('heading', { name: 'Contacts' })).toBeVisible();
   });
 
+  test('never scrolls the page sideways, even when the columns do not fit', async ({
+    page,
+  }) => {
+    await expect(page.getByRole('region', { name: 'Rejected' })).toBeAttached();
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+
+    expect(overflow).toBe(0);
+  });
+
   test.describe('mobile layout', () => {
     test.skip(
       ({ isMobile }) => !isMobile,

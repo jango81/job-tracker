@@ -1,10 +1,12 @@
 import { useBoard } from '@/entities/application';
 import { countActiveApplications } from '../model/count-active-applications';
+import { StageColumn } from './StageColumn';
 import styles from './BoardPage.module.css';
 
 /**
- * The board page. The heading stays on screen in every state; the count appears once data exists.
- * Cached data stays visible when a background refetch fails, so the error shows only without data.
+ * The board page. The heading stays on screen in every state; the count and the stage columns
+ * appear once data exists. Cached data stays visible when a background refetch fails, so the error
+ * shows only without data. The columns scroll sideways inside their own region, never the page.
  */
 export function BoardPage() {
   const board = useBoard();
@@ -30,6 +32,23 @@ export function BoardPage() {
         <p role="status" className={styles.message}>
           Loading your board…
         </p>
+      ) : null}
+      {data !== undefined ? (
+        <div
+          role="region"
+          aria-label="Stages"
+          tabIndex={0}
+          className={styles.columns}
+        >
+          {data.columns.map((column) => (
+            <StageColumn
+              key={column.status}
+              status={column.status}
+              count={column.cards.length}
+              cards={column.cards}
+            />
+          ))}
+        </div>
       ) : null}
     </div>
   );

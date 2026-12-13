@@ -12,3 +12,15 @@ export const APPLICATION_STATUSES = [
 ] as const;
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+
+/** The stage names as the UI shows them. */
+export const APPLICATION_STATUS_LABELS: Readonly<
+  Record<ApplicationStatus, string>
+> = {
+  wishlist: 'Wishlist',
+  applied: 'Applied',
+  screening: 'Screening',
+  interview: 'Interview',
+  offer: 'Offer',
+  rejected: 'Rejected',
+};

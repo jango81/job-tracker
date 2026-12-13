@@ -112,7 +112,7 @@ On the mobile layout the account (the email and Sign out) and the page links are
 - `openAppMenu(page)` opens the menu on the mobile layout and does nothing on desktop.
 - `accountRegion(page)` opens the menu when needed and returns the region that holds the account: the `Menu` dialog on mobile, the `complementary` sidebar on desktop. Locators inside it match one element. Call it again after a `reload`, because a reload closes the menu.
 
-[`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
+[`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts and that the page never scrolls sideways on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
 
 ## Rate limits
 

@@ -62,6 +62,7 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
   it.each([
     ['text', 'bg'],
     ['text', 'surface'],
+    ['text', 'surface2'],
     ['muted', 'bg'],
     ['muted', 'surface'],
     ['muted', 'surface2'],
