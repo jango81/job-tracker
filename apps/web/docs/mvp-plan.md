@@ -286,6 +286,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [x] Loading skeleton and an error state with a retry button.
   - The skeleton shows only on the first load, with no data and no failure. It has the shape of the board for the layout in use (chips, six columns on desktop; chips, tabs and one column on mobile) and a placeholder under the title. Its status text "Loading your board…" is visually hidden. The pulse runs only without `prefers-reduced-motion`. A background refetch over data shows no loading status.
   - A failed first load shows "We could not load your board" with "Check your connection and try again." and a Try again button. A retry keeps the panel: the button shows its spinner and ignores clicks. TanStack Query clears the error when a refetch starts without data, so "failed" also means "a failure happened and the retry is running" (`getBoardLoadState`). A paused load (offline) shows the error, not an endless skeleton. A second failure is announced again; the button keeps its focus. When the board arrives after a retry that had the focus, the heading takes it; focus elsewhere is left alone. The floating New button stays through a retry.
+  - A failed background refetch with data stays silent. A failed query is logged once, after its last retry: `error` without data, `warn` with data on screen. Contract breaks, ended sessions and 4xx answers are not logged by the query cache; the log holds the query name and the error summary only.
 
 ### 15.9 E2E
 
