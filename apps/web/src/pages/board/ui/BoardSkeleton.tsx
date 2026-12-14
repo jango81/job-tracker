@@ -17,7 +17,7 @@ export interface BoardSkeletonProps {
  */
 export function BoardSkeleton({ layout }: BoardSkeletonProps) {
   return (
-    <div role="status" className={styles.skeleton} data-layout={layout}>
+    <div role="status" className={styles.skeleton}>
       <VisuallyHidden>Loading your board…</VisuallyHidden>
       <div aria-hidden="true" className={styles.subtitle} />
       <div aria-hidden="true" className={styles.chips}>

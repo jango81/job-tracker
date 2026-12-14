@@ -4,8 +4,9 @@ import { ButtonLink } from '@/shared/ui';
 import styles from './EmptyBoard.module.css';
 
 /**
- * The panel above the stage columns when the board holds no application. The columns stay, so the
- * empty board shows where a new application lands.
+ * The start panel of a board with no application. On desktop it sits above the six stage columns,
+ * which stay so the empty board shows where a new application lands. On mobile it is the content of
+ * the open stage's panel, in place of that stage's cards.
  */
 export function EmptyBoard() {
   const titleId = useId();

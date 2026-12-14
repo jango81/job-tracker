@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * The desktop breakpoint: from here the sidebar shows and the mobile top bar and menu hide. The
- * same value is written in `AppShell.module.css`, where CSS media queries cannot read this constant.
+ * The desktop breakpoint: from this width a layout shows its desktop variant. CSS media queries
+ * cannot read this constant, so the CSS Modules repeat the value: 768px for `min-width` rules, and
+ * 767px for the `max-width` rules that mean the mobile layout.
  */
 export const DESKTOP_QUERY = '(min-width: 768px)';
 

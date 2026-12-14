@@ -15,8 +15,8 @@ export function Tabs({ className, ...rest }: TabsProps) {
 
 export type TabsListProps = ComponentProps<typeof RadixTabs.List> & {
   /**
-   * `segmented` (default): the boxed control of the sign-in page. `pills`: a row that scrolls
-   * sideways, for the stage tabs of the mobile board.
+   * `segmented` (default): a boxed group of equal tabs, with the active tab raised. `pills`: a row of
+   * pill tabs that scrolls sideways when it is too narrow, with the active tab outlined in the accent.
    */
   variant?: 'segmented' | 'pills';
 };
