@@ -328,3 +328,29 @@ describe('the mobile New application button', () => {
     expect(links[0]).toHaveAttribute('href', '/applications/new');
   });
 });
+
+describe('the stages with matches on mobile', () => {
+  beforeEach(() => {
+    // Only Date is faked; timers and the network stay real.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the other stages with matches when the open stage shows "No matches"', async () => {
+    server.use(boardReturns(sampleBoard()));
+    renderRoutes(routes);
+    await user().click(await screen.findByRole('tab', { name: /^Interview / }));
+    await user().click(
+      screen.getByRole('button', { name: 'Overdue 1 application' }),
+    );
+
+    expect(within(panel()).getByText('No matches')).toBeInTheDocument();
+    expect(
+      within(panel()).getByText('Matches in Applied.'),
+    ).toBeInTheDocument();
+  });
+});

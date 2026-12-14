@@ -5,7 +5,11 @@ import {
   type ApplicationStatus,
 } from '@/entities/application';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui';
-import type { FilteredColumn } from '../model/filter-board';
+import {
+  describeStageMatches,
+  type FilteredColumn,
+  stagesWithMatches,
+} from '../model/filter-board';
 import { horizontalScrollTo } from '../model/tab-scroll';
 import { EmptyBoard } from './EmptyBoard';
 import { StageCards } from './StageCards';
@@ -89,6 +93,9 @@ export function StageTabs({
               cards={selected.cards}
               now={now}
               emptyHint="Use New to add one."
+              matchesElsewhere={describeStageMatches(
+                stagesWithMatches(columns, stage),
+              )}
             />
           )}
         </TabsContent>

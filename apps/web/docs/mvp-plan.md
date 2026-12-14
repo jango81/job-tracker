@@ -278,6 +278,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - The floating `New` button (named "New application") opens the form in the open stage (`?stage=`), and follows a tab change. It shows with data and after a failed first load; it is hidden while loading and on the empty board. The page has bottom padding so no card or panel sits under it.
   - The empty-stage hint "Use New to add one." is to be revisited with `Move` in 16.6.
   - The live region says "{n} applications match" on mobile, because only one stage is on screen.
+  - When the open stage shows "No matches" and other stages have matches, the panel names them in status order: "Matches in Screening." or "Matches in Applied, Screening and Interview.". Mobile only; the desktop columns keep the plain "No matches".
 - [x] Tests: mobile tabs.
 
 ### 15.8 Loading and error states

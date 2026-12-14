@@ -17,6 +17,8 @@ export interface StageCardsProps {
   now: Date;
   /** The hint under the title of the empty panel, shown when the stage has no applications. */
   emptyHint: string;
+  /** Mobile only: the line that names the other stages with matches, under "No matches". */
+  matchesElsewhere?: string | null;
 }
 
 /**
@@ -29,6 +31,7 @@ export function StageCards({
   cards,
   now,
   emptyHint,
+  matchesElsewhere = null,
 }: StageCardsProps) {
   const label = APPLICATION_STATUS_LABELS[status];
 
@@ -44,6 +47,9 @@ export function StageCards({
       {count > 0 && cards.length === 0 ? (
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>No matches</p>
+          {matchesElsewhere !== null ? (
+            <p className={styles.emptyHint}>{matchesElsewhere}</p>
+          ) : null}
         </div>
       ) : null}
       {cards.length > 0 ? (

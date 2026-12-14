@@ -1,4 +1,5 @@
 import {
+  APPLICATION_STATUS_LABELS,
   type ApplicationStatus,
   type Board,
   type BoardCard,
@@ -94,4 +95,31 @@ export function describeFilterResult(
 function matchesFilter(tone: NextStepTone, filter: BoardFilter): boolean {
   if (filter === 'all') return true;
   return filter === 'overdue' ? tone === 'overdue' : tone === 'soon';
+}
+
+/**
+ * The stages, in status order, other than `open` that still hold a card after the filters. The
+ * mobile board names them when the open stage shows "No matches".
+ */
+export function stagesWithMatches(
+  columns: readonly FilteredColumn[],
+  open: ApplicationStatus,
+): ApplicationStatus[] {
+  return columns
+    .filter((column) => column.status !== open && column.cards.length > 0)
+    .map((column) => column.status);
+}
+
+/**
+ * The line that names the stages with matches: "Matches in Screening.", "Matches in Screening and
+ * Interview.", "Matches in Applied, Screening and Interview.". Null when no stage has a match.
+ */
+export function describeStageMatches(
+  stages: readonly ApplicationStatus[],
+): string | null {
+  const labels = stages.map((status) => APPLICATION_STATUS_LABELS[status]);
+  const last = labels.pop();
+  if (last === undefined) return null;
+  if (labels.length === 0) return `Matches in ${last}.`;
+  return `Matches in ${labels.join(', ')} and ${last}.`;
 }

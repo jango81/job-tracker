@@ -10,7 +10,9 @@ import {
   describeFilterResult,
   filterBoard,
   isBoardEmpty,
+  describeStageMatches,
   parseBoardFilter,
+  stagesWithMatches,
 } from './filter-board';
 
 // Tuesday, 15:00 local time.
@@ -197,5 +199,51 @@ describe('isBoardEmpty', () => {
     expect(isBoardEmpty(boardOf([['rejected', [card('Acme', null)]]]))).toBe(
       false,
     );
+  });
+});
+
+describe('stagesWithMatches', () => {
+  it('lists the other stages with cards, in status order, and leaves out the open one', () => {
+    const columns = [
+      { status: 'applied' as const, count: 1, cards: [card('Acme', null)] },
+      { status: 'screening' as const, count: 1, cards: [card('Lumo', null)] },
+      { status: 'interview' as const, count: 2, cards: [] },
+      { status: 'offer' as const, count: 1, cards: [card('Nimbus', null)] },
+    ];
+
+    expect(stagesWithMatches(columns, 'interview')).toEqual([
+      'applied',
+      'screening',
+      'offer',
+    ]);
+    expect(stagesWithMatches(columns, 'applied')).toEqual([
+      'screening',
+      'offer',
+    ]);
+  });
+});
+
+describe('describeStageMatches', () => {
+  it('says nothing when no other stage has a match', () => {
+    expect(describeStageMatches([])).toBeNull();
+  });
+
+  it('names one stage', () => {
+    expect(describeStageMatches(['screening'])).toBe('Matches in Screening.');
+  });
+
+  it('names two stages with "and"', () => {
+    expect(describeStageMatches(['screening', 'interview'])).toBe(
+      'Matches in Screening and Interview.',
+    );
+  });
+
+  it('names three or more stages with commas and a final "and"', () => {
+    expect(describeStageMatches(['applied', 'screening', 'interview'])).toBe(
+      'Matches in Applied, Screening and Interview.',
+    );
+    expect(
+      describeStageMatches(['applied', 'screening', 'interview', 'offer']),
+    ).toBe('Matches in Applied, Screening, Interview and Offer.');
   });
 });
