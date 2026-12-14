@@ -1,8 +1,11 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
+  BOARD_URL,
   boardReturns,
   buildBoard,
   buildBoardCard,
@@ -287,4 +290,92 @@ describe('BoardPage search', () => {
       'polite',
     );
   });
+
+  it('keeps the typed text in the field and the cards while the URL update is still pending', async () => {
+    server.use(boardReturns(searchBoard()));
+    // Navigations after the first wait for `gate`, so the URL lags behind the typing, as it does
+    // when a route is slow to answer.
+    let gate: Promise<void> | null = null;
+    const gatedRoutes = [
+      {
+        path: '/',
+        Component: BoardPage,
+        loader: async () => {
+          if (gate !== null) await gate;
+          return null;
+        },
+      },
+    ];
+    const { router } = renderRoutes(gatedRoutes);
+    const field = await findSearch();
+    let openGate!: () => void;
+    gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+
+    await user(true).type(field, 'lumo');
+
+    expect(field).toHaveValue('lumo');
+    expect(screen.getByText('Lumo Health')).toBeInTheDocument();
+    expect(queryInUrl(router.state.location.search)).toBeNull();
+
+    openGate();
+
+    await waitFor(() => {
+      expect(queryInUrl(router.state.location.search)).toBe('lumo');
+    });
+    expect(field).toHaveValue('lumo');
+  });
+});
+
+describe('BoardPage announcement before the board has data', () => {
+  // The first load answers only when `release` is called, so the loading state stays on screen.
+  function holdBoard() {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        await released;
+        return HttpResponse.json(searchBoard());
+      }),
+    );
+    return release;
+  }
+
+  it.each(['/?q=lumo', '/?filter=overdue'])(
+    'says nothing while the board loads, with %s in the URL',
+    async (path) => {
+      const release = holdBoard();
+      renderRoutes(routes, { initialEntries: [path] });
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Loading your board…',
+      );
+      expect(
+        screen.queryByText(/No applications match/),
+      ).not.toBeInTheDocument();
+
+      release();
+      expect(await screen.findByText('Lumo Health')).toBeInTheDocument();
+    },
+  );
+
+  it.each(['/?q=lumo', '/?filter=overdue'])(
+    'says nothing when the board fails to load, with %s in the URL',
+    async (path) => {
+      server.use(
+        http.get(BOARD_URL, () =>
+          problemResponse(500, 'internal-error', BOARD_URL),
+        ),
+      );
+      renderRoutes(routes, { initialEntries: [path] });
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(
+        screen.queryByText(/No applications match/),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

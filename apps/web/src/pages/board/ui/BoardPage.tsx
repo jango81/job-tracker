@@ -77,9 +77,11 @@ export function BoardPage() {
           allRef={allChipRef}
         />
       ) : null}
-      {/* Always mounted, so a change in the result is announced. */}
+      {/* Always mounted, so a change in the result is announced. Silent until there is data to count. */}
       <VisuallyHidden aria-live="polite">
-        {empty ? '' : describeFilterResult(filter, shown, query)}
+        {data === undefined || empty
+          ? ''
+          : describeFilterResult(filter, shown, query)}
       </VisuallyHidden>
       {data === undefined && board.isError ? (
         <p role="alert" className={styles.message}>
