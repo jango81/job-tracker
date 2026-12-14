@@ -45,6 +45,14 @@ export function filterBoard(
   }));
 }
 
+/**
+ * True when no stage holds an application, so the board shows the empty state. A board with only
+ * rejected applications is not empty.
+ */
+export function isBoardEmpty(board: Board): boolean {
+  return board.columns.every((column) => column.cards.length === 0);
+}
+
 /** The number on each chip. Counts ignore everything but the filter chips. */
 export function countFilterChips(
   board: Board,

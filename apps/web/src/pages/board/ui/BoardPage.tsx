@@ -7,9 +7,11 @@ import {
   countFilterChips,
   describeFilterResult,
   filterBoard,
+  isBoardEmpty,
 } from '../model/filter-board';
 import { useBoardFilters } from '../model/use-board-filters';
 import { BoardSearch } from './BoardSearch';
+import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
 import { NoMatches } from './NoMatches';
 import { StageColumn } from './StageColumn';
@@ -20,6 +22,9 @@ import styles from './BoardPage.module.css';
  * chips and the stage columns appear once data exists. Cached data stays visible when a background
  * refetch fails, so the error shows only without data. The columns scroll sideways inside their own
  * region, never the page.
+ *
+ * A board with no application at all shows the empty state: the search and the chips are hidden,
+ * and the URL filters have nothing to narrow.
  */
 export function BoardPage() {
   const board = useBoard();
@@ -31,13 +36,15 @@ export function BoardPage() {
     useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
 
+  const empty = data !== undefined && isBoardEmpty(data);
   const searchText = query.trim();
   const columns =
     data !== undefined ? filterBoard(data, filter, now, query) : undefined;
   const shown =
     columns?.reduce((total, column) => total + column.cards.length, 0) ?? 0;
   // The search or the chip hides every application: one panel replaces the columns.
-  const noMatches = (filter !== 'all' || searchText !== '') && shown === 0;
+  const noMatches =
+    !empty && (filter !== 'all' || searchText !== '') && shown === 0;
 
   return (
     <div className={styles.page}>
@@ -46,12 +53,14 @@ export function BoardPage() {
           <h1 className={styles.title}>Board</h1>
           {data !== undefined ? (
             <p className={styles.count}>
-              {activeLabel(countActiveApplications(data))}
+              {empty
+                ? 'No applications yet'
+                : activeLabel(countActiveApplications(data))}
             </p>
           ) : null}
         </div>
         <div className={styles.tools}>
-          {data !== undefined ? (
+          {data !== undefined && !empty ? (
             <BoardSearch query={query} onChange={setQuery} />
           ) : null}
           <ButtonLink to="/applications/new" className={styles.newApplication}>
@@ -60,7 +69,7 @@ export function BoardPage() {
           </ButtonLink>
         </div>
       </header>
-      {data !== undefined ? (
+      {data !== undefined && !empty ? (
         <NextStepFilter
           filter={filter}
           counts={countFilterChips(data, now)}
@@ -70,7 +79,7 @@ export function BoardPage() {
       ) : null}
       {/* Always mounted, so a change in the result is announced. */}
       <VisuallyHidden aria-live="polite">
-        {describeFilterResult(filter, shown, query)}
+        {empty ? '' : describeFilterResult(filter, shown, query)}
       </VisuallyHidden>
       {data === undefined && board.isError ? (
         <p role="alert" className={styles.message}>
@@ -83,6 +92,7 @@ export function BoardPage() {
           Loading your board…
         </p>
       ) : null}
+      {empty ? <EmptyBoard /> : null}
       {columns !== undefined && noMatches ? (
         <NoMatches
           query={searchText}

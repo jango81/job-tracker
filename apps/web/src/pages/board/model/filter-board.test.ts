@@ -9,6 +9,7 @@ import {
   countFilterChips,
   describeFilterResult,
   filterBoard,
+  isBoardEmpty,
   parseBoardFilter,
 } from './filter-board';
 
@@ -158,5 +159,35 @@ describe('describeFilterResult', () => {
 
   it('says nothing for blank search text without a chip', () => {
     expect(describeFilterResult('all', 5, '   ')).toBe('');
+  });
+});
+
+describe('isBoardEmpty', () => {
+  it('is true when no stage holds an application', () => {
+    expect(
+      isBoardEmpty(
+        boardOf([
+          ['applied', []],
+          ['rejected', []],
+        ]),
+      ),
+    ).toBe(true);
+  });
+
+  it('is false when any stage holds an application', () => {
+    expect(
+      isBoardEmpty(
+        boardOf([
+          ['applied', []],
+          ['screening', [card('Acme', null)]],
+        ]),
+      ),
+    ).toBe(false);
+  });
+
+  it('is false for a board with only rejected applications', () => {
+    expect(isBoardEmpty(boardOf([['rejected', [card('Acme', null)]]]))).toBe(
+      false,
+    );
   });
 });

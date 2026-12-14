@@ -88,9 +88,7 @@ describe('BoardPage', () => {
 
     release();
 
-    expect(
-      await screen.findByText('0 active applications'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No applications yet')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
@@ -141,7 +139,7 @@ describe('BoardPage', () => {
   });
 
   it('shows one column per stage, from Wishlist to Rejected, in the order of the API', async () => {
-    server.use(boardReturns(buildBoard()));
+    server.use(boardReturns(buildBoard({ applied: [buildBoardCard()] })));
 
     renderRoutes(routes);
 

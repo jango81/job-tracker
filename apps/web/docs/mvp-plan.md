@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -246,9 +246,15 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.5 Search and filters
 
-- [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
-- [ ] "This week" card in the mobile menu: its overdue and due-soon tally must match the filter chips above; the rules, such as whether rejected cards count, are settled here.
-- [ ] Tests: filters and search.
+- [x] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
+  - Rejected applications never count as overdue or due soon; every other stage does, Wishlist and Offer included. A rejected application with a date shows the plain date ("Nov 6"). "Due in 2 days" is the `soon` tone: today, tomorrow and the day after, by local calendar day.
+  - "All" counts every application, rejected ones included. The chip counts ignore the search text; the column counts stay unfiltered.
+  - The search is trimmed and matched case-insensitively against `company + ' ' + role`; whitespace only means no search. The matcher is shared with the mobile search.
+  - The filters live in the URL: `?q=` and `?filter=overdue|soon`. An unknown filter value means All. The URL is written with `replace`. Typing keeps the text in state, so no character is lost. A navigation that is not a replace (a link to the board, Back) reads the URL again.
+  - Nothing matches: "No applications match “{q}”", "Check the spelling or clear the filters." and a "Clear filters" button; a chip alone says "No applications match this filter". After clearing, focus moves to the All chip. A column with cards hidden by the filter says "No matches".
+- [x] "This week" card in the mobile menu: its overdue and due-soon tally must match the filter chips above; the rules, such as whether rejected cards count, are settled here.
+  - The card uses the same count as the chips, with the time of the last board load, so the two always agree. Its pills read "{n} overdue" and "{n} due soon"; a zero count has no pill, and the card is hidden when both are zero or there is no board.
+- [x] Tests: filters and search.
 - [x] Mobile search: a `Search` button in the top bar, before the menu button, opens a full-screen layer (in `widgets/app-shell`, Radix Dialog through `shared/ui` `FullScreenDialog`) that grows from the button. It searches the applications over the board data: the text is trimmed and matched case-insensitively against company and role, and the matches are marked. Results link to the application page; with nothing to show, "No results for …" or "No applications match this filter" appears, and loading or a failed board load have their own text.
   - Quick filters Overdue, Due soon and Interview show their counts over the whole board. A picked filter becomes a token in the field; Backspace in an empty field removes it. Overdue and Due soon use the card tones, so a rejected application never counts or matches. The layer has its own state, not the board's URL filters.
   - Recent searches: up to five, newest first, with no repeats that differ only in case. They are saved on Enter in `sessionStorage` under a key with the user id, read with zod, and ignored when storage is blocked or holds another value. Another user's list is never shown.
@@ -256,9 +262,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.6 Empty board
 
-- [ ] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
-- [ ] Desktop header "New application" button (in the design, next to the heading), built along with `Add application`.
-- [ ] Tests: empty states.
+- [x] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
+  - The board is empty when no stage holds an application. A board with only rejected applications is not empty; it reads "0 active applications" and keeps the search and the chips.
+  - On an empty board the search and the chips are hidden, the six stage columns stay, and the subtitle reads "No applications yet". A `?q=` or `?filter=` in the URL still shows this state, not "No matches". The link goes to `/applications/new`.
+- [x] Desktop header "New application" button (in the design, next to the heading), built along with `Add application`. It is in the board header in every state and hidden below 768 px.
+- [x] Tests: empty states.
 
 ### 15.7 Mobile layout
 
