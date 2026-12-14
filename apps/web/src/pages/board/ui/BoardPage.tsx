@@ -1,6 +1,7 @@
+import { Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useBoard } from '@/entities/application';
-import { VisuallyHidden } from '@/shared/ui';
+import { ButtonLink, VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
 import {
   countFilterChips,
@@ -49,9 +50,15 @@ export function BoardPage() {
             </p>
           ) : null}
         </div>
-        {data !== undefined ? (
-          <BoardSearch query={query} onChange={setQuery} />
-        ) : null}
+        <div className={styles.tools}>
+          {data !== undefined ? (
+            <BoardSearch query={query} onChange={setQuery} />
+          ) : null}
+          <ButtonLink to="/applications/new" className={styles.newApplication}>
+            <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
+            New application
+          </ButtonLink>
+        </div>
       </header>
       {data !== undefined ? (
         <NextStepFilter
