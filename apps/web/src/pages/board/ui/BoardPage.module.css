@@ -27,6 +27,11 @@
   font-weight: 700;
 }
 
+/* The heading takes the focus after a retry succeeds; it is not a control, so it shows no ring. */
+.title:focus {
+  outline: none;
+}
+
 /* The search, then the New application button; they wrap together under the heading when narrow. */
 .tools {
   display: flex;
@@ -57,11 +62,6 @@
 .count {
   margin: 0;
   color: var(--muted);
-}
-
-.message {
-  margin: 0;
-  color: var(--text);
 }
 
 /*

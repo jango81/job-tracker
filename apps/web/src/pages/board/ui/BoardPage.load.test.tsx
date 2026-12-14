@@ -1,7 +1,10 @@
-import { screen } from '@testing-library/react';
-import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
+import { HttpResponse, http } from 'msw';
+import { afterEach, describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
   BOARD_URL,
   boardReturns,
@@ -44,5 +47,153 @@ describe('BoardPage first load', () => {
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('1 active application')).toBeInTheDocument();
+  });
+});
+
+const FAILURE = () => problemResponse(500, 'internal-error', BOARD_URL);
+
+function user() {
+  return userEvent.setup();
+}
+
+function tryAgain() {
+  return screen.getByRole('button', { name: 'Try again' });
+}
+
+describe('BoardPage failed first load', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it('loads the board when Try again is pressed', async () => {
+    let requests = 0;
+    server.use(
+      http.get(BOARD_URL, () => {
+        requests += 1;
+        return requests === 1
+          ? FAILURE()
+          : HttpResponse.json(buildBoard({ applied: [buildBoardCard()] }));
+      }),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+
+    await user().click(tryAgain());
+
+    expect(await screen.findByText('1 active application')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(requests).toBe(2);
+  });
+
+  it('keeps the panel and the focused button while a retry runs, and ignores a second press', async () => {
+    let requests = 0;
+    server.use(
+      http.get(BOARD_URL, () => {
+        requests += 1;
+        return requests === 1 ? FAILURE() : new Promise(() => undefined);
+      }),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+    const button = tryAgain();
+
+    await user().click(button);
+
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-busy', 'true');
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We could not load your board',
+    );
+    expect(button).toHaveFocus();
+
+    await user().click(button);
+
+    expect(requests).toBe(2);
+  });
+
+  it('announces a second failure again and leaves the button enabled', async () => {
+    server.use(http.get(BOARD_URL, () => FAILURE()));
+    renderRoutes(routes);
+    const firstAlert = await screen.findByRole('alert');
+    await user().click(tryAgain());
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).not.toBe(firstAlert);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We could not load your board',
+    );
+    expect(tryAgain()).not.toHaveAttribute('aria-busy');
+    expect(tryAgain()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('moves the focus to the heading when the retry succeeds and the button had focus', async () => {
+    let requests = 0;
+    server.use(
+      http.get(BOARD_URL, () => {
+        requests += 1;
+        return requests === 1
+          ? FAILURE()
+          : HttpResponse.json(buildBoard({ applied: [buildBoardCard()] }));
+      }),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+
+    await user().click(tryAgain());
+
+    expect(await screen.findByText('1 active application')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Board' }),
+    ).toHaveFocus();
+  });
+
+  it('leaves the focus where the user moved it when the retry succeeds', async () => {
+    let requests = 0;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        requests += 1;
+        if (requests === 1) return FAILURE();
+        await released;
+        return HttpResponse.json(buildBoard({ applied: [buildBoardCard()] }));
+      }),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+    await user().click(tryAgain());
+    await waitFor(() => {
+      expect(tryAgain()).toHaveAttribute('aria-busy', 'true');
+    });
+
+    // The user moves on while the retry runs: the floating New button is next in the tab order.
+    act(() => {
+      screen.getByRole('link', { name: 'New application' }).focus();
+    });
+    act(() => {
+      release();
+    });
+
+    expect(await screen.findByText('1 active application')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New application' })).toHaveFocus();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Board' }),
+    ).not.toHaveFocus();
+  });
+
+  it('shows the error, not a skeleton, when the first load cannot run offline', async () => {
+    onlineManager.setOnline(false);
+    server.use(boardReturns(buildBoard()));
+
+    renderRoutes(routes);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not load your board',
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

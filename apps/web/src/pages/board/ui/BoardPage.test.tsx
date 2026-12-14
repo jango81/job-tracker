@@ -97,7 +97,7 @@ describe('BoardPage', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('asks the user to check the connection and reload when the board fails to load', async () => {
+  it('shows the failed first load with a Try again button when the board fails to load', async () => {
     server.use(
       http.get(BOARD_URL, () =>
         problemResponse(500, 'internal-error', BOARD_URL),
@@ -106,16 +106,16 @@ describe('BoardPage', () => {
 
     renderRoutes(routes);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'We could not load your board. Check your connection and reload the page.',
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('We could not load your board');
+    expect(alert).toHaveTextContent('Check your connection and try again.');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Board' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/active application/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /retry/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Try again' }),
+    ).toBeInTheDocument();
   });
 
   it('keeps the cached board on screen when a background refetch fails', async () => {

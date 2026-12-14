@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
@@ -9,8 +9,10 @@ import {
   filterBoard,
   isBoardEmpty,
 } from '../model/filter-board';
+import { getBoardLoadState } from '../model/board-load-state';
 import { useBoardFilters } from '../model/use-board-filters';
 import { BoardSearch } from './BoardSearch';
+import { BoardLoadError } from './BoardLoadError';
 import { BoardSkeleton } from './BoardSkeleton';
 import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
@@ -38,9 +40,25 @@ export function BoardPage() {
   const { query, filter, stage, setQuery, setFilter, setStage, clearFilters } =
     useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Whether the Try again button holds the focus. It is removed when the board arrives, so the
+  // heading takes the focus then; focus that moved elsewhere is left alone.
+  const retryFocused = useRef(false);
+  useEffect(() => {
+    if (data !== undefined && retryFocused.current) {
+      retryFocused.current = false;
+      headingRef.current?.focus();
+    }
+  }, [data]);
   // The desktop columns and the mobile stage tabs are separate branches; only one is rendered.
   const isDesktop = useIsDesktop();
 
+  const { skeleton, loadFailed, retrying } = getBoardLoadState({
+    hasData: data !== undefined,
+    isError: board.isError,
+    errorUpdateCount: board.errorUpdateCount,
+    fetchStatus: board.fetchStatus,
+  });
   const empty = data !== undefined && isBoardEmpty(data);
   const searchText = query.trim();
   const columns =
@@ -53,13 +71,15 @@ export function BoardPage() {
   // The mobile New button shows with the data, and on a failed first load; not while loading or on
   // the empty board, where the start panel already links to the form.
   const floatingNewShown =
-    !isDesktop && (data !== undefined ? !empty : board.isError);
+    !isDesktop && (data !== undefined ? !empty : loadFailed);
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.heading}>
-          <h1 className={styles.title}>Board</h1>
+          <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+            Board
+          </h1>
           {data !== undefined ? (
             <p className={styles.count}>
               {empty
@@ -94,13 +114,17 @@ export function BoardPage() {
               isDesktop ? 'desktop' : 'mobile',
             )}
       </VisuallyHidden>
-      {data === undefined && board.isError ? (
-        <p role="alert" className={styles.message}>
-          We could not load your board. Check your connection and reload the
-          page.
-        </p>
+      {loadFailed ? (
+        <BoardLoadError
+          errorUpdateCount={board.errorUpdateCount}
+          retrying={retrying}
+          onRetry={() => void board.refetch()}
+          onRetryFocusChange={(focused) => {
+            retryFocused.current = focused;
+          }}
+        />
       ) : null}
-      {data === undefined && !board.isError ? (
+      {skeleton ? (
         <BoardSkeleton layout={isDesktop ? 'desktop' : 'mobile'} />
       ) : null}
       {empty && isDesktop ? <EmptyBoard /> : null}
