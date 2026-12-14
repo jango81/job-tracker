@@ -12,7 +12,7 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 12  | Theme tokens and UI kit             | `feature/web-ui-kit`             | ✅   |
 | 13  | API client and authentication       | `feature/web-auth`               | ✅   |
 | 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
-| 15  | Board view                          | `feature/web-board`              | ⬜   |
+| 15  | Board view                          | `feature/web-board`              | ✅   |
 | 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ⬜   |
 | 17  | Application form                    | `feature/web-application-form`   | ⬜   |
 | 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
@@ -290,7 +290,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.9 E2E
 
-- [ ] E2E: a new user sees the empty board; applications created through the API appear in their columns with the right next-step chips; search and filters narrow the cards; on mobile the stage tabs switch columns.
+- [x] E2E: a new user sees the empty board; applications created through the API appear in their columns with the right next-step chips; search and filters narrow the cards; on mobile the stage tabs switch columns.
 
 ## 16. Drag and drop with optimistic moves
 
