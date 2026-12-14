@@ -11,6 +11,7 @@ import {
 } from '../model/filter-board';
 import { useBoardFilters } from '../model/use-board-filters';
 import { BoardSearch } from './BoardSearch';
+import { BoardSkeleton } from './BoardSkeleton';
 import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
 import { NewApplicationLink } from './NewApplicationLink';
@@ -100,9 +101,7 @@ export function BoardPage() {
         </p>
       ) : null}
       {data === undefined && !board.isError ? (
-        <p role="status" className={styles.message}>
-          Loading your board…
-        </p>
+        <BoardSkeleton layout={isDesktop ? 'desktop' : 'mobile'} />
       ) : null}
       {empty && isDesktop ? <EmptyBoard /> : null}
       {columns !== undefined && noMatches ? (
