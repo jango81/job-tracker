@@ -1,9 +1,15 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
-import { installMatchMedia } from '../../../../test/match-media';
 import {
+  installDesktopLayout,
+  installMatchMedia,
+} from '../../../../test/match-media';
+import { problemResponse } from '../../../../test/msw/handlers/auth';
+import {
+  BOARD_URL,
   boardReturns,
   buildBoard,
   buildBoardCard,
@@ -250,5 +256,75 @@ describe('BoardPage on mobile', () => {
     expect(
       await screen.findByRole('region', { name: 'Interview' }),
     ).toHaveTextContent('Nimbus Labs');
+  });
+});
+
+describe('the mobile New application button', () => {
+  it('opens the form in the stage on screen and follows a tab change', async () => {
+    server.use(boardReturns(sampleBoard()));
+    renderRoutes(routes);
+    expect(
+      await screen.findByRole('link', { name: 'New application' }),
+    ).toHaveAttribute('href', '/applications/new?stage=applied');
+
+    await user().click(screen.getByRole('tab', { name: /^Interview / }));
+
+    expect(
+      screen.getByRole('link', { name: 'New application' }),
+    ).toHaveAttribute('href', '/applications/new?stage=interview');
+  });
+
+  it('is the only New application link on the mobile layout, with its visible text', async () => {
+    server.use(boardReturns(sampleBoard()));
+    renderRoutes(routes);
+    await screen.findByRole('tab', { name: /^Applied / });
+
+    const links = screen.getAllByRole('link', { name: 'New application' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('New');
+  });
+
+  it('is not shown on the empty board, which links to the form from its start panel', async () => {
+    server.use(boardReturns(buildBoard()));
+    renderRoutes(routes);
+    await screen.findByRole('heading', { name: 'Start your search' });
+
+    expect(
+      screen.queryByRole('link', { name: 'New application' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('is not shown while the board loads', () => {
+    server.use(http.get(BOARD_URL, () => new Promise(() => undefined)));
+    renderRoutes(routes);
+
+    expect(
+      screen.queryByRole('link', { name: 'New application' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('is shown after a failed first load, so the form stays one tap away', async () => {
+    server.use(
+      http.get(BOARD_URL, () =>
+        problemResponse(500, 'internal-error', BOARD_URL),
+      ),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+
+    expect(
+      screen.getByRole('link', { name: 'New application' }),
+    ).toHaveAttribute('href', '/applications/new?stage=applied');
+  });
+
+  it('is the header link, and the only one, on the desktop layout', async () => {
+    installDesktopLayout();
+    server.use(boardReturns(sampleBoard()));
+    renderRoutes(routes);
+    const links = await screen.findAllByRole('link', {
+      name: 'New application',
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/applications/new');
   });
 });

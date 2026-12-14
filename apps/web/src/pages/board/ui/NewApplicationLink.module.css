@@ -1,0 +1,38 @@
+/* The desktop button in the board header, next to the search. */
+.header {
+  flex: none;
+  gap: var(--space-2);
+}
+
+/*
+ * The mobile button: fixed over the bottom of the page, above the content and below the dialogs,
+ * menus and toasts (z-index 50 and up). The bottom inset keeps it clear of the home indicator.
+ */
+.floating {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 56px;
+  padding: 0 20px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: var(--shadow-overlay);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.floating:hover {
+  opacity: 0.92;
+}
+
+.floating:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}

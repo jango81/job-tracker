@@ -270,8 +270,15 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.7 Mobile layout
 
-- [ ] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.
-- [ ] Tests: mobile tabs.
+- [x] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.
+  - Below 768px the board shows the stage tabs (`StageTabs`) instead of the columns, chosen with `useIsDesktop()`. The two layouts are never both rendered, so the drag and drop of phase 16 goes on the desktop branch only.
+  - The open stage is in the URL as `?stage=`, written with `replace`. A missing or unknown value means Applied, and Applied is left out of the URL. The desktop board ignores the parameter but keeps it.
+  - Tab counts are unfiltered, like the column counts. A stage whose cards a chip or the search hides shows "No matches"; with no match in any stage, NoMatches replaces the tabs and the panel, as on desktop.
+  - On the empty board the tabs stay with zero counts, and the panel holds only the start panel.
+  - The floating `New` button (named "New application") opens the form in the open stage (`?stage=`), and follows a tab change. It shows with data and after a failed first load; it is hidden while loading and on the empty board. The page has bottom padding so no card or panel sits under it.
+  - The empty-stage hint "Use New to add one." is to be revisited with `Move` in 16.6.
+  - The live region says "{n} applications match" on mobile, because only one stage is on screen.
+- [x] Tests: mobile tabs.
 
 ### 15.8 Loading and error states
 

@@ -1,8 +1,7 @@
-import { Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
-import { ButtonLink, VisuallyHidden } from '@/shared/ui';
+import { VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
 import {
   countFilterChips,
@@ -14,6 +13,7 @@ import { useBoardFilters } from '../model/use-board-filters';
 import { BoardSearch } from './BoardSearch';
 import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
+import { NewApplicationLink } from './NewApplicationLink';
 import { NoMatches } from './NoMatches';
 import { StageColumn } from './StageColumn';
 import { StageTabs } from './StageTabs';
@@ -49,6 +49,10 @@ export function BoardPage() {
   // The search or the chip hides every application: one panel replaces the columns.
   const noMatches =
     !empty && (filter !== 'all' || searchText !== '') && shown === 0;
+  // The mobile New button shows with the data, and on a failed first load; not while loading or on
+  // the empty board, where the start panel already links to the form.
+  const floatingNewShown =
+    !isDesktop && (data !== undefined ? !empty : board.isError);
 
   return (
     <div className={styles.page}>
@@ -67,10 +71,7 @@ export function BoardPage() {
           {data !== undefined && !empty ? (
             <BoardSearch query={query} onChange={setQuery} />
           ) : null}
-          <ButtonLink to="/applications/new" className={styles.newApplication}>
-            <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
-            New application
-          </ButtonLink>
+          {isDesktop ? <NewApplicationLink variant="header" /> : null}
         </div>
       </header>
       {data !== undefined && !empty ? (
@@ -139,6 +140,9 @@ export function BoardPage() {
             />
           ))}
         </div>
+      ) : null}
+      {floatingNewShown ? (
+        <NewApplicationLink variant="floating" stage={stage} />
       ) : null}
     </div>
   );
