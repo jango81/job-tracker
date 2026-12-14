@@ -8,6 +8,7 @@ export {
   matchesApplicationQuery,
 } from './model/match-application-query';
 export {
+  APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_TONES,
   type ApplicationStatus,

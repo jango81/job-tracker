@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
+import {
+  APPLICATION_STATUSES,
+  type ApplicationStatus,
+} from '@/entities/application';
 import { type BoardFilter, parseBoardFilter } from './filter-board';
 
-/** The board filters that live in the URL: the search text and the next-step chip. */
+/**
+ * The board state that lives in the URL: the search text, the next-step chip and the selected
+ * stage (used by the mobile stage tabs; the desktop board ignores it).
+ */
 export interface BoardFilterState {
   query: string;
   filter: BoardFilter;
+  stage: ApplicationStatus;
 }
+
+/** The stage a board opens on when the URL names none, or names an unknown one. */
+const DEFAULT_STAGE: ApplicationStatus = 'applied';
 
 /** Reads the next-step chip from a query string. Any value that is not a chip means `all`. */
 export function readBoardFilters(search: string): { filter: BoardFilter } {
@@ -18,6 +29,14 @@ export function readBoardFilters(search: string): { filter: BoardFilter } {
 /** Reads the search text from a query string, exactly as written. */
 export function readSearchQuery(search: string): string {
   return new URLSearchParams(search).get('q') ?? '';
+}
+
+/** Reads the selected stage from a query string. A missing or unknown value means Applied. */
+export function readStage(search: string): ApplicationStatus {
+  const value = new URLSearchParams(search).get('stage');
+  return (
+    APPLICATION_STATUSES.find((status) => status === value) ?? DEFAULT_STAGE
+  );
 }
 
 /**
@@ -36,6 +55,13 @@ export function writeBoardFilters(
   if (patch.filter !== undefined) {
     setOrDelete(params, 'filter', patch.filter === 'all' ? '' : patch.filter);
   }
+  if (patch.stage !== undefined) {
+    setOrDelete(
+      params,
+      'stage',
+      patch.stage === DEFAULT_STAGE ? '' : patch.stage,
+    );
+  }
   const text = params.toString();
   return text === '' ? '' : `?${text}`;
 }
@@ -49,7 +75,11 @@ function setOrDelete(params: URLSearchParams, name: string, value: string) {
 }
 
 function readState(search: string): BoardFilterState {
-  return { ...readBoardFilters(search), query: readSearchQuery(search) };
+  return {
+    ...readBoardFilters(search),
+    query: readSearchQuery(search),
+    stage: readStage(search),
+  };
 }
 
 /** The filter state, and whether the URL does not show it yet. */
@@ -104,7 +134,10 @@ export function useBoardFilters() {
     query: store.state.query,
     filter: store.state.filter,
     setQuery: (query: string) => update({ query }),
+    stage: store.state.stage,
     setFilter: (filter: BoardFilter) => update({ filter }),
+    setStage: (stage: ApplicationStatus) => update({ stage }),
+    // Clears the search and the chip only; the selected stage stays.
     clearFilters: () => update({ query: '', filter: 'all' }),
   };
 }
