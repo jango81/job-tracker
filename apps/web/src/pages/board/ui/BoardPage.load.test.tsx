@@ -214,3 +214,85 @@ describe('BoardPage failed first load', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
+
+describe('BoardPage offline first load', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it('keeps the error panel, the busy button and its focus when the connection returns and the retry runs', async () => {
+    onlineManager.setOnline(false);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        await released;
+        return HttpResponse.json(buildBoard({ applied: [buildBoardCard()] }));
+      }),
+    );
+    renderRoutes(routes);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not load your board',
+    );
+    await user().click(tryAgain());
+
+    // The connection returns: the paused load runs again and is held by the server.
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+
+    await waitFor(() => {
+      expect(tryAgain()).toHaveAttribute('aria-busy', 'true');
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We could not load your board',
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(tryAgain()).toHaveFocus();
+
+    act(() => {
+      release();
+    });
+
+    expect(await screen.findByText('1 active application')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Board' }),
+    ).toHaveFocus();
+  });
+
+  it('does not take the focus from the link the user moved to while the connection returns', async () => {
+    onlineManager.setOnline(false);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        await released;
+        return HttpResponse.json(buildBoard({ applied: [buildBoardCard()] }));
+      }),
+    );
+    renderRoutes(routes);
+    await screen.findByRole('alert');
+    // The button had the focus before the user moved on.
+    await user().click(tryAgain());
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+    await waitFor(() => {
+      expect(tryAgain()).toHaveAttribute('aria-busy', 'true');
+    });
+    act(() => {
+      screen.getByRole('link', { name: 'New application' }).focus();
+    });
+    act(() => {
+      release();
+    });
+
+    expect(await screen.findByText('1 active application')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New application' })).toHaveFocus();
+  });
+});

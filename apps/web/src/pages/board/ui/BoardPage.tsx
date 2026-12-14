@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
@@ -45,20 +45,33 @@ export function BoardPage() {
   // heading takes the focus then; focus that moved elsewhere is left alone.
   const retryFocused = useRef(false);
   useEffect(() => {
-    if (data !== undefined && retryFocused.current) {
-      retryFocused.current = false;
+    if (data === undefined || !retryFocused.current) return;
+    retryFocused.current = false;
+    // Only when the focus was really lost with the button. Any other element the user moved to keeps it.
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
       headingRef.current?.focus();
     }
   }, [data]);
   // The desktop columns and the mobile stage tabs are separate branches; only one is rendered.
   const isDesktop = useIsDesktop();
 
-  const { skeleton, loadFailed, retrying } = getBoardLoadState({
-    hasData: data !== undefined,
-    isError: board.isError,
-    errorUpdateCount: board.errorUpdateCount,
-    fetchStatus: board.fetchStatus,
-  });
+  // Whether a failure has been shown. It is kept across renders, so a load that goes offline and
+  // runs again keeps the error on screen. It is set during render, so no frame shows the skeleton.
+  const [failureShown, setFailureShown] = useState(false);
+  const load = getBoardLoadState(
+    {
+      hasData: data !== undefined,
+      isError: board.isError,
+      errorUpdateCount: board.errorUpdateCount,
+      fetchStatus: board.fetchStatus,
+    },
+    failureShown,
+  );
+  if (load.failureShown !== failureShown) {
+    setFailureShown(load.failureShown);
+  }
+  const { skeleton, loadFailed, retrying } = load;
   const empty = data !== undefined && isBoardEmpty(data);
   const searchText = query.trim();
   const columns =

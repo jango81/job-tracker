@@ -6,7 +6,7 @@ The e2e suite runs the real app in a browser: the built web app, the built api, 
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
 - [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts): the specs
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts): the specs
 
 ## Commands
 
@@ -113,6 +113,8 @@ On the mobile layout the account (the email and Sign out) and the page links are
 - `accountRegion(page)` opens the menu when needed and returns the region that holds the account: the `Menu` dialog on mobile, the `complementary` sidebar on desktop. Locators inside it match one element. Call it again after a `reload`, because a reload closes the menu.
 
 [`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts and that the page never scrolls sideways on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
+
+[`board-load.spec.ts`](../specs/board-load.spec.ts) answers `GET /board` with a `500` until the error shows, then lets the request through: pressing Try again loads the board and moves the focus to the heading. It loads the page once, on both projects.
 
 ## Rate limits
 
