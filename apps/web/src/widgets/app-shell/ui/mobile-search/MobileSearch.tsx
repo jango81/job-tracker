@@ -45,8 +45,8 @@ export function MobileSearch({ userId, mainRef }: MobileSearchProps) {
       reveal={search.reveal}
       initialFocusRef={inputRef}
       onCloseAutoFocus={(event) => {
-        // After a navigation the new page gets focus; otherwise focus returns to the button.
-        if (search.closedByNavigation) {
+        // After a navigation, or on the desktop layout, the page gets focus; otherwise the button.
+        if (search.focusPage) {
           event.preventDefault();
           mainRef.current?.focus();
         }

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { subscribeToDesktop, useIsDesktop } from '@/shared/lib';
+import { subscribeToDesktop, useIsDesktop } from './use-is-desktop';
 import { useSwipeToClose, type SwipeToClose } from './use-swipe-to-close';
 
 export interface AppMenu {
   /** Whether the mobile menu is open. It is never open on the desktop layout. */
   open: boolean;
-  /** True when the menu was open and a navigation closed it. */
-  closedByNavigation: boolean;
+  /**
+   * True when the menu closed without the user choosing a control in it: a navigation, or the
+   * viewport reaching the desktop layout. Focus then goes to the page, not to the hidden button.
+   */
+  focusPage: boolean;
   openMenu: () => void;
   closeMenu: () => void;
   swipe: SwipeToClose;
@@ -23,12 +26,12 @@ export function useAppMenu(): AppMenu {
   const location = useLocation();
   const isDesktop = useIsDesktop();
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [closedByNavigation, setClosedByNavigation] = useState(false);
+  const [focusPage, setFocusPage] = useState(false);
   const swipe = useSwipeToClose({ onClose: () => setOpenKey(null) });
 
   if (openKey !== null && openKey !== location.key) {
     setOpenKey(null);
-    setClosedByNavigation(true);
+    setFocusPage(true);
   }
 
   // A subscription to an outside event (the media query), not a sync of state with state.
@@ -37,6 +40,8 @@ export function useAppMenu(): AppMenu {
       subscribeToDesktop((matches) => {
         if (matches) {
           setOpenKey(null);
+          // The button that opened the menu is hidden from now on.
+          setFocusPage(true);
         }
       }),
     [],
@@ -44,10 +49,10 @@ export function useAppMenu(): AppMenu {
 
   return {
     open: openKey !== null && openKey === location.key && !isDesktop,
-    closedByNavigation,
+    focusPage,
     openMenu: () => {
       swipe.reset();
-      setClosedByNavigation(false);
+      setFocusPage(false);
       setOpenKey(location.key);
     },
     closeMenu: () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { subscribeToDesktop, useIsDesktop } from '@/shared/lib';
+import { subscribeToDesktop, useIsDesktop } from '../use-is-desktop';
 import type { FullScreenReveal } from '@/shared/ui';
 
 const INITIAL_REVEAL: FullScreenReveal = { x: 0, y: 0, radius: 0 };
@@ -8,8 +8,11 @@ const INITIAL_REVEAL: FullScreenReveal = { x: 0, y: 0, radius: 0 };
 export interface MobileSearchState {
   /** Whether the search layer is open. It is never open on the desktop layout. */
   open: boolean;
-  /** True when the search was open and a navigation closed it. */
-  closedByNavigation: boolean;
+  /**
+   * True when the search closed without the user choosing a control in it: a navigation, or the
+   * viewport reaching the desktop layout. Focus then goes to the page, not to the hidden button.
+   */
+  focusPage: boolean;
   /** Where the layer is revealed from; the value of the last opening. */
   reveal: FullScreenReveal;
   openSearch: (reveal: FullScreenReveal) => void;
@@ -26,12 +29,12 @@ export function useMobileSearch(): MobileSearchState {
   const location = useLocation();
   const isDesktop = useIsDesktop();
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [closedByNavigation, setClosedByNavigation] = useState(false);
+  const [focusPage, setFocusPage] = useState(false);
   const [reveal, setReveal] = useState(INITIAL_REVEAL);
 
   if (openKey !== null && openKey !== location.key) {
     setOpenKey(null);
-    setClosedByNavigation(true);
+    setFocusPage(true);
   }
 
   // A subscription to an outside event (the media query), not a sync of state with state.
@@ -40,6 +43,8 @@ export function useMobileSearch(): MobileSearchState {
       subscribeToDesktop((matches) => {
         if (matches) {
           setOpenKey(null);
+          // The button that opened the search is hidden from now on.
+          setFocusPage(true);
         }
       }),
     [],
@@ -47,10 +52,10 @@ export function useMobileSearch(): MobileSearchState {
 
   return {
     open: openKey !== null && openKey === location.key && !isDesktop,
-    closedByNavigation,
+    focusPage,
     reveal,
     openSearch: (next) => {
-      setClosedByNavigation(false);
+      setFocusPage(false);
       setReveal(next);
       setOpenKey(location.key);
     },

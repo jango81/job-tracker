@@ -44,6 +44,14 @@ describe('matchesApplicationQuery', () => {
     expect(matchesApplicationQuery(lumo, 'nimbus')).toBe(false);
   });
 
+  it('treats the final and the medial sigma of Greek as one letter', () => {
+    // "ΟΔΟΣ" in capitals; the query is "οδος" with the final sigma, then "οδοσ" with the medial one.
+    const greek = card('ΟΔΟΣ', 'Engineer');
+
+    expect(matchesApplicationQuery(greek, 'οδος')).toBe(true);
+    expect(matchesApplicationQuery(greek, 'οδοσ')).toBe(true);
+  });
+
   it('does not match across the company and the role when a word is missing', () => {
     expect(matchesApplicationQuery(lumo, 'health engineer')).toBe(false);
   });

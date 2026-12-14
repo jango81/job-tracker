@@ -18,6 +18,15 @@ import {
 } from '../../../../../test/mobile-search';
 import { RECENT_SEARCHES_KEY_PREFIX } from '../../config/mobile-search';
 
+import { MobileSearch } from './MobileSearch';
+
+/** Renders the search of this widget over a page; the other options are the helper's. */
+function renderSearch(
+  options: Omit<Parameters<typeof renderMobileSearch>[0], 'Search'> = {},
+) {
+  return renderMobileSearch({ Search: MobileSearch, ...options });
+}
+
 beforeEach(() => {
   // Only Date is faked; timers and the network stay real.
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,7 +45,7 @@ const OTHER_USER_ID = '11111111-2222-4333-8444-555555555555';
 async function openWithBoard() {
   const { board, cards } = buildSearchBoard();
   server.use(boardReturns(board));
-  renderMobileSearch();
+  renderSearch();
   const keyboard = userEvent.setup();
   const dialog = await openSearch(keyboard);
   const field = within(dialog).getByRole('searchbox', {
@@ -146,7 +155,7 @@ describe('no results', () => {
   it('says no application matches a quick filter that hides them all, with no hint', async () => {
     const { cards } = buildSearchBoard();
     server.use(boardReturns(buildBoard({ applied: [cards.acme] })));
-    renderMobileSearch();
+    renderSearch();
     const keyboard = userEvent.setup();
     const dialog = await openSearch(keyboard);
 
@@ -457,7 +466,7 @@ describe('board data', () => {
         return HttpResponse.json(board);
       }),
     );
-    renderMobileSearch();
+    renderSearch();
     const keyboard = userEvent.setup();
     const dialog = await openSearch(keyboard);
     const field = within(dialog).getByRole('searchbox', {
@@ -490,7 +499,7 @@ describe('board data', () => {
         problemResponse(500, 'internal-error', BOARD_URL),
       ),
     );
-    renderMobileSearch();
+    renderSearch();
     const keyboard = userEvent.setup();
     const dialog = await openSearch(keyboard);
     const field = within(dialog).getByRole('searchbox', {
@@ -503,5 +512,54 @@ describe('board data', () => {
       'We could not load your applications.',
     );
     expect(screen.queryByText(/No results/)).not.toBeInTheDocument();
+  });
+});
+
+describe('next-step tones over the day', () => {
+  it('keeps the quick filter counts of the cached board when the layer opens on the next day', async () => {
+    const { board } = buildSearchBoard();
+    let boardRequests = 0;
+    server.use(
+      boardReturns(board, () => {
+        boardRequests += 1;
+      }),
+    );
+    renderSearch({
+      seed: (queryClient) => {
+        // The cached board stays fresh, so opening the layer the next day does not load it again.
+        queryClient.setDefaultOptions({
+          queries: { retry: false, staleTime: Infinity },
+        });
+        queryClient.setQueryData(['board'], board);
+      },
+    });
+    const keyboard = userEvent.setup();
+    const first = await openSearch(keyboard);
+    expect(
+      within(first).getByRole('button', { name: 'Overdue 1' }),
+    ).toBeInTheDocument();
+    expect(
+      within(first).getByRole('button', { name: 'Due soon 2' }),
+    ).toBeInTheDocument();
+    await keyboard.keyboard('{Escape}');
+
+    // The next day, the board loaded yesterday still says what was overdue and due soon then.
+    vi.setSystemTime(
+      new Date(
+        SEARCH_NOW.getFullYear(),
+        SEARCH_NOW.getMonth(),
+        SEARCH_NOW.getDate() + 1,
+        9,
+      ),
+    );
+    const second = await openSearch(keyboard);
+
+    expect(
+      within(second).getByRole('button', { name: 'Overdue 1' }),
+    ).toBeInTheDocument();
+    expect(
+      within(second).getByRole('button', { name: 'Due soon 2' }),
+    ).toBeInTheDocument();
+    expect(boardRequests).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   screen,
   waitFor,
@@ -27,13 +28,16 @@ import { server } from '../../../../test/msw/server';
 import { installMatchMedia } from '../../../../test/match-media';
 import { buildAccessToken } from '../../../../test/access-token';
 import { setAccessToken } from '@/shared/api';
-import { DESKTOP_QUERY, THEME_STORAGE_KEY } from '@/shared/lib';
+import { readUserStorage, THEME_STORAGE_KEY } from '@/shared/lib';
+import { RECENT_SEARCHES_NAMESPACE } from '../config/mobile-search';
+import { DESKTOP_QUERY } from '../model/use-is-desktop';
 
 const ACCESS_TOKEN = buildAccessToken('access-token');
 const USER = buildUser();
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   delete document.documentElement.dataset.theme;
 });
 
@@ -235,6 +239,21 @@ describe('mobile menu', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('moves focus to the page, not the menu button hidden by the desktop layout', async () => {
+    const user = userEvent.setup();
+    const media = installMatchMedia(false);
+    await renderShell('/');
+    await openMenu(user);
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, true);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
+  });
+
   it('lists the account, the pages, the planned rows and sign-out inside the menu', async () => {
     const user = userEvent.setup();
     await renderShell('/');
@@ -341,6 +360,53 @@ describe('sign out from the menu', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('recent searches and the session', () => {
+  /** Saves a search in the mobile search, as Enter does, then closes the layer. */
+  async function saveRecentSearch(text: string) {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Search' });
+    await user.type(
+      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+      `${text}{Enter}`,
+    );
+    await user.keyboard('{Escape}');
+  }
+
+  it('keeps the recent searches of the signed-in user through a reload of the page', async () => {
+    const user = userEvent.setup();
+    server.use(boardReturns(buildBoard()));
+    await renderShell('/');
+    await saveRecentSearch('lumo');
+
+    // A reload drops every React tree and every cache; the session storage of the tab stays.
+    cleanup();
+    await renderShell('/');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Search' });
+
+    expect(
+      within(dialog).getByRole('button', { name: 'lumo' }),
+    ).toBeInTheDocument();
+  });
+
+  it('forgets the recent searches when the user signs out', async () => {
+    const user = userEvent.setup();
+    server.use(logoutSucceeds(), boardReturns(buildBoard()));
+    const { router } = await renderShell('/');
+    await saveRecentSearch('lumo');
+    expect(readUserStorage(RECENT_SEARCHES_NAMESPACE, USER.id)).not.toBeNull();
+
+    const dialog = await openMenu(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
+    expect(readUserStorage(RECENT_SEARCHES_NAMESPACE, USER.id)).toBeNull();
   });
 });
 

@@ -33,8 +33,17 @@ export function SearchField({
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter') {
-      onSubmit();
-    } else if (event.key === 'Backspace' && query === '' && quick !== null) {
+      // Enter that confirms an input method's candidate is part of the text, not a search.
+      if (!event.nativeEvent.isComposing) {
+        onSubmit();
+      }
+    } else if (
+      event.key === 'Backspace' &&
+      // A held key repeats; one press removes the token, not every repeat of it.
+      !event.repeat &&
+      query === '' &&
+      quick !== null
+    ) {
       onRemoveQuick();
     }
   }

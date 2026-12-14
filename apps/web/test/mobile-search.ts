@@ -1,12 +1,15 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { createElement } from 'react';
+import { createElement, type ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 import { TEST_USER_ID } from './access-token';
 import { buildBoard, buildBoardCard } from './msw/handlers/board';
 import { renderRoutes, type RenderedRoutes } from './render';
-import { MobileSearchPage } from './mobile-search-page';
+import {
+  MobileSearchPage,
+  type SearchComponentProps,
+} from './mobile-search-page';
 
 /** A fixed instant for the next-step tones. The tests fake only `Date`, so timers stay real. */
 export const SEARCH_NOW = new Date('2026-11-09T10:00:00Z');
@@ -82,17 +85,20 @@ export function buildSearchBoard() {
  * an application page. `seed` runs before anything mounts, so a test can cache the board.
  */
 export function renderMobileSearch({
+  Search,
   userId = SEARCH_USER_ID,
   path = '/',
   seed,
 }: {
+  /** The search component under test, passed in by the widget's own tests. */
+  Search: ComponentType<SearchComponentProps>;
   userId?: string;
   path?: string;
   seed?: (queryClient: QueryClient) => void;
-} = {}): RenderedRoutes {
+}): RenderedRoutes {
   const routes: RouteObject[] = [
     {
-      element: createElement(MobileSearchPage, { userId }),
+      element: createElement(MobileSearchPage, { userId, Search }),
       children: [
         { path: '/', element: createElement('p', null, 'Board page') },
         {

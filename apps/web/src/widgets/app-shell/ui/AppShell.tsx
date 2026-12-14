@@ -20,12 +20,9 @@ export function AppShell() {
   const mainRef = useRef<HTMLElement>(null);
 
   function handleMenuCloseFocus(event: Event) {
-    // After a navigation the new page gets focus; otherwise focus returns to the menu button.
+    // After a navigation, or on the desktop layout, the page gets focus; otherwise the menu button.
     event.preventDefault();
-    (menu.closedByNavigation
-      ? mainRef.current
-      : menuButtonRef.current
-    )?.focus();
+    (menu.focusPage ? mainRef.current : menuButtonRef.current)?.focus();
   }
 
   if (session.status !== 'authenticated') {

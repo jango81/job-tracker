@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  findMatchRanges,
-  highlightApplication,
-  type TextSegment,
-} from './highlight-match';
+import { findMatchRanges } from '@/entities/application';
+import { highlightApplication, type TextSegment } from './highlight-match';
 
 /** The text of the marked runs, in order. */
 function markedText(segments: TextSegment[]): string[] {
@@ -89,6 +86,13 @@ describe('highlightApplication', () => {
       'Data Engineer',
     );
     expect(markedText(text.company)).toEqual(['stanbul La']);
+  });
+
+  it('marks a Greek match the way the matcher lists it, whatever the sigma of the query', () => {
+    // "ΟΔΟΣ" is listed for "οδος" (final sigma), so the same run must be marked.
+    const text = highlightApplication('ΟΔΟΣ', 'Engineer', 'οδος');
+
+    expect(markedText(text.company)).toEqual(['ΟΔΟΣ']);
   });
 
   it('gives one plain run when nothing matches', () => {

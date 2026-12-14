@@ -66,7 +66,6 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 | `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, types `Theme` and `ThemeChoice` (the module index); helpers such as `applyTheme` are internal to the module                                                   | `localStorage`, `matchMedia` |
 | `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, `formatNextStepDate(date)` (plain date, such as `Nov 6`), type `NextStepTone` (`overdue`, `soon`, `later`, `none`) | `Intl.DateTimeFormat`        |
 | `apps/web/src/shared/lib/initials`  | Up to two initials for a text avatar           | `getInitials(text)`: first letter or digit of the first two words, uppercased; falls back to the first character when no word has one                                                          | none                         |
-| `apps/web/src/shared/lib/viewport`  | Whether the viewport is the desktop layout     | `useIsDesktop()` (follows resizes), `DESKTOP_QUERY` (`(min-width: 768px)`), `subscribeToDesktop(listener)`                                                                                     | `matchMedia`                 |
 
 `next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
 
@@ -127,6 +126,8 @@ The app shell (`widgets/app-shell`) has two theme controls, and both use `useThe
 - The mobile menu has an "Appearance" choice with three buttons, Light, Dark and Auto. It reads `choice` and calls `setChoice(...)` from `useTheme`; Auto is `'system'`.
 
 Do not call `applyTheme` yourself and do not add a third control with its own state.
+
+The desktop layout is read by `useIsDesktop()`, `subscribeToDesktop(listener)` and `DESKTOP_QUERY` (`(min-width: 768px)`) in `widgets/app-shell/model/use-is-desktop.ts`. The mobile menu and the mobile search close when it reaches the desktop layout, and focus then goes to the page, because their buttons are hidden there.
 
 ## External dependencies
 

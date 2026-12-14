@@ -13,7 +13,16 @@ import {
   renderMobileSearch,
   SEARCH_NOW,
 } from '../../../../../test/mobile-search';
-import { DESKTOP_QUERY } from '@/shared/lib';
+import { DESKTOP_QUERY } from '../../model/use-is-desktop';
+
+import { MobileSearch } from './MobileSearch';
+
+/** Renders the search of this widget over a page; the other options are the helper's. */
+function renderSearch(
+  options: Omit<Parameters<typeof renderMobileSearch>[0], 'Search'> = {},
+) {
+  return renderMobileSearch({ Search: MobileSearch, ...options });
+}
 
 beforeEach(() => {
   // Only Date is faked; timers and the network stay real.
@@ -32,7 +41,7 @@ function user() {
 
 describe('search button', () => {
   it('is a button named Search that announces the layer it opens', async () => {
-    renderMobileSearch();
+    renderSearch();
 
     const button = screen.getByRole('button', { name: 'Search' });
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
@@ -50,7 +59,7 @@ describe('search button', () => {
         boardRequests += 1;
       }),
     );
-    renderMobileSearch();
+    renderSearch();
 
     expect(boardRequests).toBe(0);
 
@@ -68,7 +77,7 @@ describe('search button', () => {
         boardRequests += 1;
       }),
     );
-    renderMobileSearch({
+    renderSearch({
       seed: (queryClient) => {
         // Cached data is fresh for 30 seconds, as in the app.
         queryClient.setDefaultOptions({
@@ -87,7 +96,7 @@ describe('search button', () => {
   });
 
   it('grows the layer from the position of the button', async () => {
-    renderMobileSearch();
+    renderSearch();
     const button = screen.getByRole('button', { name: 'Search' });
     vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({
       left: 300,
@@ -110,7 +119,7 @@ describe('search button', () => {
 
 describe('opening and closing', () => {
   it('moves focus into the search field when it opens', async () => {
-    renderMobileSearch();
+    renderSearch();
 
     await openSearch(user());
 
@@ -120,7 +129,7 @@ describe('opening and closing', () => {
   });
 
   it('closes on Escape and returns focus to the search button', async () => {
-    renderMobileSearch();
+    renderSearch();
     const button = screen.getByRole('button', { name: 'Search' });
     const keyboard = user();
     await openSearch(keyboard);
@@ -134,7 +143,7 @@ describe('opening and closing', () => {
   });
 
   it('closes on Cancel and returns focus to the search button', async () => {
-    renderMobileSearch();
+    renderSearch();
     const button = screen.getByRole('button', { name: 'Search' });
     const clicks = user();
     const dialog = await openSearch(clicks);
@@ -150,7 +159,7 @@ describe('opening and closing', () => {
   it('empties the query when it closes', async () => {
     const { board } = buildSearchBoard();
     server.use(boardReturns(board));
-    renderMobileSearch();
+    renderSearch();
     const keyboard = user();
     const first = await openSearch(keyboard);
     await keyboard.type(
@@ -169,7 +178,7 @@ describe('opening and closing', () => {
   it('closes when a result opens its application, and moves focus to the page', async () => {
     const { board, cards } = buildSearchBoard();
     server.use(boardReturns(board));
-    const { router } = renderMobileSearch();
+    const { router } = renderSearch();
     const clicks = user();
     const dialog = await openSearch(clicks);
     await clicks.type(
@@ -195,7 +204,7 @@ describe('opening and closing', () => {
   it('stays closed when Back returns to the page it was opened on', async () => {
     const { board } = buildSearchBoard();
     server.use(boardReturns(board));
-    const { router } = renderMobileSearch();
+    const { router } = renderSearch();
     const clicks = user();
     const dialog = await openSearch(clicks);
     await clicks.type(
@@ -219,7 +228,7 @@ describe('opening and closing', () => {
 
   it('closes when the viewport reaches the desktop layout', async () => {
     const media = installMatchMedia(false);
-    renderMobileSearch();
+    renderSearch();
     await openSearch(user());
 
     act(() => {
@@ -229,5 +238,19 @@ describe('opening and closing', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Search' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('moves focus to the page, not the search button hidden by the desktop layout', async () => {
+    const media = installMatchMedia(false);
+    renderSearch();
+    await openSearch(user());
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, true);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('main')).toHaveFocus();
+    });
   });
 });
