@@ -8,6 +8,7 @@ import { AppearanceChoice } from './AppearanceChoice';
 import { MenuNav } from './MenuNav';
 import { MenuSignOut } from './MenuSignOut';
 import { SoonItem } from './SoonItem';
+import { ThisWeekCard } from './ThisWeekCard';
 import styles from './MenuDrawer.module.css';
 
 /** Inline custom properties: the drag offset and the stagger index. */
@@ -70,12 +71,15 @@ export function MenuDrawer({
         <AccountHeader email={user.email} onClose={onClose} />
       </div>
       <div className={styles.item} style={stagger(1)}>
-        <MenuNav />
+        <ThisWeekCard />
       </div>
       <div className={styles.item} style={stagger(2)}>
+        <MenuNav />
+      </div>
+      <div className={styles.item} style={stagger(3)}>
         <AppearanceChoice />
       </div>
-      <div className={`${styles.item} ${styles.footer}`} style={stagger(3)}>
+      <div className={`${styles.item} ${styles.footer}`} style={stagger(4)}>
         {MENU_SOON_ITEMS.map((item) => (
           <SoonItem key={item.id} item={item} variant="row" />
         ))}
