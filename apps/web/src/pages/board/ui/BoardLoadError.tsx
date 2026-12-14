@@ -6,6 +6,8 @@ export interface BoardLoadErrorProps {
   errorUpdateCount: number;
   /** A retry is running: the button shows its spinner and ignores clicks. */
   retrying: boolean;
+  /** The load waits for a connection; it runs by itself when the connection returns. */
+  offline: boolean;
   onRetry: () => void;
   /** Tells the page when the Try again button gets or loses focus. */
   onRetryFocusChange: (focused: boolean) => void;
@@ -18,6 +20,7 @@ export interface BoardLoadErrorProps {
 export function BoardLoadError({
   errorUpdateCount,
   retrying,
+  offline,
   onRetry,
   onRetryFocusChange,
 }: BoardLoadErrorProps) {
@@ -25,7 +28,11 @@ export function BoardLoadError({
     <section className={styles.panel}>
       <div key={errorUpdateCount} role="alert" className={styles.message}>
         <p className={styles.title}>We could not load your board</p>
-        <p className={styles.text}>Check your connection and try again.</p>
+        <p className={styles.text}>
+          {offline
+            ? 'You are offline. The board loads when you reconnect.'
+            : 'Check your connection and try again.'}
+        </p>
       </div>
       <Button
         variant="secondary"

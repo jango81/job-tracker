@@ -131,6 +131,7 @@ export function BoardPage() {
         <BoardLoadError
           errorUpdateCount={board.errorUpdateCount}
           retrying={retrying}
+          offline={board.fetchStatus === 'paused'}
           onRetry={() => void board.refetch()}
           onRetryFocusChange={(focused) => {
             retryFocused.current = focused;

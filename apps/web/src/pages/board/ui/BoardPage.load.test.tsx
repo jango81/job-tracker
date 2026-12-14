@@ -220,6 +220,38 @@ describe('BoardPage offline first load', () => {
     onlineManager.setOnline(true);
   });
 
+  it('says the board loads on reconnect when the first load starts offline', async () => {
+    onlineManager.setOnline(false);
+    renderRoutes(routes);
+
+    const alert = await screen.findByRole('alert');
+
+    expect(alert).toHaveTextContent(
+      'You are offline. The board loads when you reconnect.',
+    );
+    expect(alert).not.toHaveTextContent('Check your connection');
+  });
+
+  it('switches to the offline text when Try again is pressed without a connection', async () => {
+    server.use(http.get(BOARD_URL, () => FAILURE()));
+    renderRoutes(routes);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Check your connection and try again.',
+    );
+    act(() => {
+      onlineManager.setOnline(false);
+    });
+
+    await user().click(tryAgain());
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'You are offline. The board loads when you reconnect.',
+      );
+    });
+    expect(tryAgain()).toHaveFocus();
+  });
+
   it('keeps the error panel, the busy button and its focus when the connection returns and the retry runs', async () => {
     onlineManager.setOnline(false);
     let release!: () => void;
