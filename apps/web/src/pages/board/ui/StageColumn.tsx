@@ -1,14 +1,15 @@
-import { Plus, SquarePlus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import {
   APPLICATION_STATUS_LABELS,
-  ApplicationCard,
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
 import styles from './StageColumn.module.css';
+import { StageCards } from './StageCards';
+import { StageDot } from './StageDot';
 
 export interface StageColumnProps {
   status: ApplicationStatus;
@@ -32,7 +33,7 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
   return (
     <section aria-labelledby={headingId} className={styles.column}>
       <header className={styles.header}>
-        <span className={styles.dot} data-status={status} aria-hidden="true" />
+        <StageDot status={status} />
         <h2 id={headingId} className={styles.name}>
           {label}
         </h2>
@@ -51,27 +52,13 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           <Plus size={16} aria-hidden="true" />
         </Link>
       </header>
-      {count === 0 ? (
-        <div className={styles.empty}>
-          <SquarePlus size={22} strokeWidth={1.8} aria-hidden="true" />
-          <p className={styles.emptyTitle}>No applications in {label}</p>
-          <p className={styles.emptyHint}>Drag a card here, or add one.</p>
-        </div>
-      ) : null}
-      {count > 0 && cards.length === 0 ? (
-        <div className={styles.empty}>
-          <p className={styles.emptyTitle}>No matches</p>
-        </div>
-      ) : null}
-      {cards.length > 0 ? (
-        <ul className={styles.cards}>
-          {cards.map((card) => (
-            <li key={card.id}>
-              <ApplicationCard card={card} status={status} now={now} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <StageCards
+        status={status}
+        count={count}
+        cards={cards}
+        now={now}
+        emptyHint="Drag a card here, or add one."
+      />
     </section>
   );
 }
