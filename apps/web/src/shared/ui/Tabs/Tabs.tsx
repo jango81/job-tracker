@@ -13,11 +13,27 @@ export function Tabs({ className, ...rest }: TabsProps) {
   return <RadixTabs.Root {...rest} className={join(styles.root, className)} />;
 }
 
-export type TabsListProps = ComponentProps<typeof RadixTabs.List>;
+export type TabsListProps = ComponentProps<typeof RadixTabs.List> & {
+  /**
+   * `segmented` (default): a boxed group of equal tabs, with the active tab raised. `pills`: a row of
+   * pill tabs that scrolls sideways when it is too narrow, with the active tab outlined in the accent.
+   */
+  variant?: 'segmented' | 'pills';
+};
 
 /** Give it an `aria-label` that names the group of tabs. */
-export function TabsList({ className, ...rest }: TabsListProps) {
-  return <RadixTabs.List {...rest} className={join(styles.list, className)} />;
+export function TabsList({
+  className,
+  variant = 'segmented',
+  ...rest
+}: TabsListProps) {
+  return (
+    <RadixTabs.List
+      {...rest}
+      data-variant={variant}
+      className={join(styles.list, className)}
+    />
+  );
 }
 
 export type TabsTriggerProps = ComponentProps<typeof RadixTabs.Trigger>;

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { SessionUser, useMe } from '@/entities/session';
-import { SignOutButton } from '@/features/auth';
+import { useMe } from '@/entities/session';
 import { Button, FullPageMessage } from '@/shared/ui';
-import styles from './RequireSession.module.css';
+import { toReturnTarget } from '../return-path';
 
 /**
  * The guard of every route except `/login`. It is the only place that sends an anonymous user to
@@ -24,7 +23,9 @@ export function RequireSession() {
         to="/login"
         replace
         // A sign-out does not pass the page on: the user chose to leave it.
-        state={session.signedOut ? undefined : { from: location }}
+        state={
+          session.signedOut ? undefined : { from: toReturnTarget(location) }
+        }
       />
     );
   }
@@ -38,16 +39,7 @@ export function RequireSession() {
       />
     );
   }
-  // Stopgap: the account and sign-out sit above every protected page until the sidebar (15.1).
-  return (
-    <>
-      <header className={styles.header}>
-        <SessionUser user={session.user} />
-        <SignOutButton />
-      </header>
-      <Outlet />
-    </>
-  );
+  return <Outlet />;
 }
 
 interface AccountLoadFailedProps {

@@ -20,6 +20,9 @@
 
 .email {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   color: var(--muted);
+  font-size: var(--font-size-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -1,0 +1,69 @@
+.link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--space-2);
+  border-radius: var(--radius-xl);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.link:hover {
+  background: var(--surface2);
+}
+
+.link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.company {
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-title);
+  font-weight: 600;
+}
+
+.role {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--font-size-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--muted);
+}

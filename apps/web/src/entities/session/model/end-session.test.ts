@@ -17,6 +17,7 @@ import {
 } from '@/shared/api';
 import { sessionKeys } from '../api/session.keys';
 import { useMe } from '../api/use-me';
+import { readUserStorage, writeUserStorage } from '@/shared/lib';
 import { endSession } from './end-session';
 import { buildAccessToken } from '../../../../test/access-token';
 import {
@@ -250,5 +251,21 @@ describe('announcing the end to other tabs', () => {
     await flushChannelMessages();
 
     expect(received).toEqual([]);
+  });
+});
+
+describe('endSession and the values this tab kept for the user', () => {
+  const USER_ID = '2f3c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f';
+
+  it.each([
+    ['a sign-out', 'signed-out'],
+    ['a session that ended in another tab', 'ended-elsewhere'],
+    ['an expired session', 'expired'],
+  ] as const)('removes them on %s', (_name, reason) => {
+    writeUserStorage('notes', USER_ID, '["lumo"]');
+
+    endSession(new QueryClient(), { reason });
+
+    expect(readUserStorage('notes', USER_ID)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-11-10
+Last updated: 2026-12-14
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -12,7 +12,7 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 12  | Theme tokens and UI kit             | `feature/web-ui-kit`             | ✅   |
 | 13  | API client and authentication       | `feature/web-auth`               | ✅   |
 | 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
-| 15  | Board view                          | `feature/web-board`              | ⬜   |
+| 15  | Board view                          | `feature/web-board`              | ✅   |
 | 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ⬜   |
 | 17  | Application form                    | `feature/web-application-form`   | ⬜   |
 | 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
@@ -66,14 +66,14 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 - [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
-  | Layer      | Slices                                                                                                                                 |
-  | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                              |
-  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                 |
-  | `widgets`  | `app-shell` (sidebar, mobile top bar), `board` (columns, cards, DnD context), `status-history`                                         |
-  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`             |
-  | `entities` | `application` (types, queries, `ApplicationCard`, `StatusBadge`), `contact` (types, `ContactItem`), `session` (access token, `useMe`)  |
-  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`), `lib`, `config` |
+  | Layer      | Slices                                                                                                                                                                |
+  | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                                                             |
+  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                                                |
+  | `widgets`  | `app-shell` (sidebar, mobile top bar), `status-history`. The board (columns, sortable card wrappers, DnD context) stays in `pages/board` until a second page needs it |
+  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                                            |
+  | `entities` | `application` (types, queries, `ApplicationCard`, status labels and tones), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                       |
+  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`, `StatusBadge`), `lib`, `config`                 |
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 
@@ -225,43 +225,72 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 15.1 App shell
 
-- [ ] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/components/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
+- [x] App shell: sidebar (Board, Contacts, disabled "Vacancy match" and "Interview prep" with a "Soon" badge, user block, theme switch) on desktop; top bar on mobile. It replaces the stopgap header in `app/router/components/RequireSession.tsx` (13.5): move the user block (`SessionUser` from `entities/session`, `SignOutButton` from `features/auth`) into a `widgets/app-shell` widget.
+  - The shell is a pathless layout route under `RequireSession`; the not-found page stays outside it. The mobile top bar has the logo, the name and an "Open menu" button; the page title stays in the page.
+  - The mobile menu is a right-hand sheet (Radix Dialog through `shared/ui` `SideSheet`), mounted only while open. It shows the account (first letter of the email, the email, "Close menu"), the Board and Contacts tiles with the two "Soon" rows, the Appearance choice (Light, Dark, Auto), the "Settings" and "Help & feedback" rows as disabled "Soon" rows, and Sign out (the same `useLogout` as the sidebar). It closes on Escape, on a press on the scrim, on a swipe right past 90 px, after a navigation (focus goes to `main`) and when the viewport reaches 768 px. Focus returns to the menu button otherwise.
+  - The Appearance choice is `system` (nothing stored, the system preference decides), `light` or `dark`; `useTheme` exposes it with `setChoice`, and the sidebar theme switch stays in step.
+  - The "n applications" / "n people" sublabels need board data: they are done with 15.2. The "This week" card moves to 15.5, where its overdue and due-soon tally is settled with the filter chips.
 
 ### 15.2 Board data and header
 
-- [ ] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`).
+- [x] `GET /board` via `useQuery(['board'])`. Header: "Board" and "{n} active applications" (all except `rejected`). The mobile menu tiles show the sublabels "{n} applications" (all, rejected included) and "{n} people" (the contacts of all cards), with "No applications yet" and "No contacts yet" at zero.
 
 ### 15.3 Stage columns
 
-- [ ] Six columns in status order: Wishlist first (its own teal), then Applied → Rejected. `StageColumn`: colored dot, name, count, a `+` link to the form with that stage preselected, and the empty state "No applications in {stage}". Counts in column headers stay unfiltered.
-- [ ] Tests: columns and counts.
+- [x] Six columns in status order: Wishlist first (its own teal), then Applied → Rejected. `StageColumn` (in `pages/board`): colored dot, name, count, a `+` link to the form with that stage preselected, and the empty state "No applications in {stage}". Counts in column headers stay unfiltered. The cards are `ApplicationCard`s (15.4).
+- [x] Tests: columns and counts.
 
 ### 15.4 Application cards
 
-- [ ] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses).
+- [x] `ApplicationCard`: initials avatar, company, role, `DateChip`, contact count with an `aria-label`; the whole card links to the detail page. `entities/application` maps a status to a `StatusBadge` tone (the shared `StatusBadge` knows only tones, not statuses). An empty stage column shows a dashed panel (a `SquarePlus` icon, "No applications in {stage}", "Drag a card here, or add one.") instead of the plain text.
 
 ### 15.5 Search and filters
 
-- [ ] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
-- [ ] Tests: filters and search.
+- [x] Search (company or role) and filter chips (All, Overdue, Due in 2 days, with counts), on the client over the `GET /board` data; API search stays out of scope.
+  - Rejected applications never count as overdue or due soon; every other stage does, Wishlist and Offer included. A rejected application with a date shows the plain date ("Nov 6"). "Due in 2 days" is the `soon` tone: today, tomorrow and the day after, by local calendar day.
+  - "All" counts every application, rejected ones included. The chip counts ignore the search text; the column counts stay unfiltered.
+  - The search is trimmed and matched case-insensitively against `company + ' ' + role`; whitespace only means no search. The matcher is shared with the mobile search.
+  - The filters live in the URL: `?q=` and `?filter=overdue|soon`. An unknown filter value means All. The URL is written with `replace`. Typing keeps the text in state, so no character is lost. A navigation that is not a replace (a link to the board, Back) reads the URL again. The return path to sign-in leaves out `q`, so the next user to sign in on the tab does not land on the previous user's search; the other parameters stay.
+  - Nothing matches: "No applications match “{q}”", "Check the spelling or clear the filters." and a "Clear filters" button; a chip alone says "No applications match this filter". After clearing, focus moves to the All chip. A column with cards hidden by the filter says "No matches".
+- [x] "This week" card in the mobile menu: its overdue and due-soon tally must match the filter chips above; the rules, such as whether rejected cards count, are settled here.
+  - The card uses the same count as the chips, with the time of the last board load, so the two always agree. Its pills read "{n} overdue" and "{n} due soon"; a zero count has no pill, and the card is hidden when both are zero or there is no board.
+- [x] Tests: filters and search.
+- [x] Mobile search: a `Search` button in the top bar, before the menu button, opens a full-screen layer (in `widgets/app-shell`, Radix Dialog through `shared/ui` `FullScreenDialog`) that grows from the button. It searches the applications over the board data: the text is trimmed and matched case-insensitively against company and role, and the matches are marked. Results link to the application page; with nothing to show, "No results for …" or "No applications match this filter" appears, and loading or a failed board load have their own text.
+  - Quick filters Overdue, Due soon and Interview show their counts over the whole board. A picked filter becomes a token in the field; Backspace in an empty field removes it. Overdue and Due soon use the card tones, so a rejected application never counts or matches. The layer has its own state, not the board's URL filters.
+  - Recent searches: up to five, newest first, with no repeats that differ only in case. They are saved on Enter in `sessionStorage` under a key with the user id, read with zod, and ignored when storage is blocked or holds another value. Another user's list is never shown. The lists are removed when the session ends (sign-out, a session that ended in another tab, expiry) and when another user signs in on the tab, and a reload by the same user keeps them.
+  - It closes on Cancel, Escape, a navigation (focus goes to `main`) and when the viewport reaches 768 px (then focus goes to `main`, as the button is hidden); otherwise focus returns to the search button. Reduced motion turns off the reveal and the stagger.
 
 ### 15.6 Empty board
 
-- [ ] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
-- [ ] Tests: empty states.
+- [x] Empty board: "Start your search" with `Add application`; the copy says that a new application starts in Applied. No "Import from CSV" (the API has no import).
+  - The board is empty when no stage holds an application. A board with only rejected applications is not empty; it reads "0 active applications" and keeps the search and the chips.
+  - On an empty board the search and the chips are hidden, the six stage columns stay, and the subtitle reads "No applications yet". A `?q=` or `?filter=` in the URL still shows this state, not "No matches". The link goes to `/applications/new`.
+- [x] Desktop header "New application" button (in the design, next to the heading), built along with `Add application`. It is in the board header in every state and hidden below 768 px.
+- [x] Tests: empty states.
 
 ### 15.7 Mobile layout
 
-- [ ] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.
-- [ ] Tests: mobile tabs.
+- [x] Mobile: stage tabs with counts (horizontal scroll), one column of cards, the column empty state, the floating `New` button.
+  - Below 768px the board shows the stage tabs (`StageTabs`) instead of the columns, chosen with `useIsDesktop()`. The two layouts are never both rendered, so the drag and drop of phase 16 goes on the desktop branch only.
+  - The open stage is in the URL as `?stage=`, written with `replace`. A missing or unknown value means Applied, and Applied is left out of the URL. The desktop board ignores the parameter but keeps it.
+  - Tab counts are unfiltered, like the column counts. A stage whose cards a chip or the search hides shows "No matches"; with no match in any stage, NoMatches replaces the tabs and the panel, as on desktop.
+  - On the empty board the tabs stay with zero counts, and the panel holds only the start panel.
+  - The floating `New` button (named "New application") opens the form in the open stage (`?stage=`), and follows a tab change. It shows with data and after a failed first load; it is hidden while loading and on the empty board. The page has bottom padding so no card or panel sits under it.
+  - The empty-stage hint "Use New to add one." is to be revisited with `Move` in 16.6.
+  - The live region says "{n} applications match" on mobile, because only one stage is on screen.
+  - When the open stage shows "No matches" and other stages have matches, the panel names them in status order: "Matches in Screening." or "Matches in Applied, Screening and Interview.". Mobile only; the desktop columns keep the plain "No matches".
+- [x] Tests: mobile tabs.
 
 ### 15.8 Loading and error states
 
-- [ ] Loading skeleton and an error state with a retry button.
+- [x] Loading skeleton and an error state with a retry button.
+  - The skeleton shows only on the first load, with no data and no failure. It has the shape of the board for the layout in use (chips, six columns on desktop; chips, tabs and one column on mobile) and a placeholder under the title. Its status text "Loading your board…" is visually hidden. The pulse runs only without `prefers-reduced-motion`. A background refetch over data shows no loading status.
+  - A failed first load shows "We could not load your board" with "Check your connection and try again." and a Try again button. A retry keeps the panel: the button shows its spinner and ignores clicks. A paused load (offline) shows the error, not an endless skeleton, with "You are offline. The board loads when you reconnect." as its text; pressing Try again without a connection switches to the same text. Once a failure has been shown, it stays until the board has data (`getBoardLoadState`, kept by the page): TanStack Query clears the error and the paused state when a load runs again, so a load that goes offline, comes back and reloads keeps the panel, the busy button and its focus. A second failure is announced again. When the board arrives after a retry that had the focus, the heading takes it, but only if the focus was really lost with the button; focus the user moved elsewhere is left alone. Returning to a board that failed to load shows the error with the busy button while the new load runs. The floating New button stays through a retry.
+  - A failed background refetch with data stays silent. A failed query is logged once, after its last retry: `error` without data, `warn` with data on screen. Contract breaks, ended sessions and 4xx answers are not logged by the query cache; the log holds the query name and the error summary only.
 
 ### 15.9 E2E
 
-- [ ] E2E: a new user sees the empty board; applications created through the API appear in their columns with the right next-step chips; search and filters narrow the cards; on mobile the stage tabs switch columns.
+- [x] E2E: a new user sees the empty board; applications created through the API appear in their columns with the right next-step chips; search and filters narrow the cards; on mobile the stage tabs switch columns.
 
 ## 16. Drag and drop with optimistic moves
 
@@ -310,6 +339,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.2 Fields and stage
 
+- [ ] The form reads the `stage` search param (set by the `+` link of a board column), validates it against the six stages and falls back to Applied when it is missing or unknown.
 - [ ] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
 - [ ] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
 
@@ -395,6 +425,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 19.2 Search
 
 - [ ] Search by name, company and email.
+- [ ] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The API has no contacts list yet.
 - [ ] Tests: search.
 
 ### 19.3 Empty states

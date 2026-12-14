@@ -1,5 +1,5 @@
-export { Button } from './Button';
-export type { ButtonProps, ButtonVariant } from './Button';
+export { Button, ButtonLink } from './Button';
+export type { ButtonLinkProps, ButtonProps, ButtonVariant } from './Button';
 export { FormField } from './FormField';
 export { FullPageMessage } from './FullPageMessage/FullPageMessage';
 export type { FullPageMessageProps } from './FullPageMessage/FullPageMessage';
@@ -29,3 +29,12 @@ export type { SelectOption, SelectProps } from './Select';
 export { ToastProvider, useToast } from './Toast';
 export type { ToastOptions, ToastTone } from './Toast';
 export { ThemeToggle } from './ThemeToggle';
+export { SideSheet } from './SideSheet';
+export type { SideSheetProps } from './SideSheet';
+export { FullScreenDialog } from './FullScreenDialog';
+export type {
+  FullScreenDialogProps,
+  FullScreenReveal,
+} from './FullScreenDialog';
+export { VisuallyHidden } from './VisuallyHidden';
+export type { VisuallyHiddenProps } from './VisuallyHidden';

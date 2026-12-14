@@ -12,6 +12,11 @@ interface Credentials {
   password: string;
 }
 
+/** A registered user. The access token authorizes api calls made by the test itself. */
+export interface RegisteredUser extends Credentials {
+  accessToken: string;
+}
+
 /** Password of every e2e user. It is above the api minimum (8 characters). */
 const E2E_PASSWORD = 'e2e-correct-horse-battery';
 
@@ -30,7 +35,7 @@ type TestFixtures = {
   /** Fresh credentials for one test; the account is not created yet. */
   credentials: Credentials;
   /** A user registered through the api, whose refresh cookie is in the test's browser context. */
-  user: Credentials;
+  user: RegisteredUser;
 };
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -93,7 +98,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       'register must set the refresh token cookie for the browser context',
     ).toBeDefined();
 
-    await use(credentials);
+    const { accessToken } = (await response.json()) as { accessToken: string };
+    baseExpect(
+      accessToken,
+      'register must return an access token',
+    ).toBeTruthy();
+    await use({ ...credentials, accessToken });
   },
 });
 

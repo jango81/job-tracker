@@ -62,6 +62,7 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
   it.each([
     ['text', 'bg'],
     ['text', 'surface'],
+    ['text', 'surface2'],
     ['muted', 'bg'],
     ['muted', 'surface'],
     ['muted', 'surface2'],
@@ -70,6 +71,8 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
     ['accent', 'surface'],
     ['accent-fg', 'accent'],
     ['accent', 'accent-soft'],
+    ['text', 'accent-soft'],
+    ['muted', 'accent-soft'],
     ['danger', 'danger-soft'],
     ['warn', 'warn-soft'],
   ])('%s on %s is at least 4.5:1', (fg, bg) => {

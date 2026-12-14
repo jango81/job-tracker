@@ -1,0 +1,17 @@
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.mark[data-size='sm'] {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}

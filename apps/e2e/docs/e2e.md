@@ -1,12 +1,12 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper
-- [`apps/e2e/specs/auth/`](../specs/auth): the specs
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts): the specs
 
 ## Commands
 
@@ -95,14 +95,32 @@ This is not done in a Playwright `globalSetup`, because Playwright starts the `w
 
 Specs import `test` and `expect` only from [`support/fixtures.ts`](../support/fixtures.ts).
 
-| Fixture           | Scope      | What it does                                                                                                                                           |
-| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2                                                                                    |
-| `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                   |
-| `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                        |
-| `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context |
+| Fixture           | Scope      | What it does                                                                                                                                                                                                   |
+| ----------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2                                                                                                                                            |
+| `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                                                                           |
+| `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                                                                                |
+| `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context. Also gives the `accessToken` for api calls of the test |
 
 `page.request` shares the cookie jar of the page, so the first page load of a test with `user` restores the session from the refresh cookie. A test that must start signed out calls `context.clearCookies()` first (see [`sign-in.spec.ts`](../specs/auth/sign-in.spec.ts)). [`auth-form.ts`](../support/auth-form.ts) fills the email and password fields by label.
+
+### App shell helper
+
+On the mobile layout the account (the email and Sign out) and the page links are in the mobile menu, and the sidebar that holds them on desktop is hidden. [`app-shell.ts`](../support/app-shell.ts) hides that difference:
+
+- `usesMobileMenu(page)` decides by the viewport width (below 768 px), not by whether an element is visible.
+- `openAppMenu(page)` opens the menu on the mobile layout and does nothing on desktop.
+- `accountRegion(page)` opens the menu when needed and returns the region that holds the account: the `Menu` dialog on mobile, the `complementary` sidebar on desktop. Locators inside it match one element. Call it again after a `reload`, because a reload closes the menu.
+
+[`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts and that the page never scrolls sideways on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
+
+[`board-load.spec.ts`](../specs/board-load.spec.ts) answers `GET /board` with a `500` until the error shows, then lets the request through: pressing Try again loads the board and moves the focus to the heading. It loads the page once, on both projects.
+
+### Board data
+
+[`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column.
+
+[`board.spec.ts`](../specs/board.spec.ts) covers the empty board of a new user and the next-step filter chips on both projects. On desktop it also covers each application in its column with its next-step label, and the search field together with a filter chip; on mobile, the stage tabs and the search layer of the top bar (the search field of the board is hidden there while it is empty). The next-step labels depend on the date, so the spec fixes the browser's `Date` with `page.clock.setFixedTime` and its time zone with `timezoneId: 'UTC'`, and the expected labels are literals. The api keeps the real time. Each test loads the board once.
 
 ## Rate limits
 
@@ -151,7 +169,7 @@ pnpm exec playwright test --project=desktop --project=mobile --repeat-each=3
 pnpm exec playwright test --project=rate-limit --no-deps --repeat-each=3
 ```
 
-Why two commands: `--repeat-each` is not applied to dependency projects. `desktop` and `mobile` are dependencies of `rate-limit`, so a plain `pnpm exec playwright test --repeat-each=3` repeats only the rate-limit tests (17 tests in total, not 45). The first command repeats the `desktop` and `mobile` tests. The second repeats the rate-limit test on its own; `--no-deps` stops Playwright from running `desktop` and `mobile` first.
+Why two commands: `--repeat-each` is not applied to dependency projects. `desktop` and `mobile` are dependencies of `rate-limit`, so a plain `pnpm exec playwright test --repeat-each=3` repeats only the rate-limit test. The first command repeats the `desktop` and `mobile` tests. The second repeats the rate-limit test on its own; `--no-deps` stops Playwright from running `desktop` and `mobile` first.
 
 A failing `desktop` or `mobile` test stops `rate-limit` from running. Playwright then reports the rate-limit test as "did not run" in the summary, not as skipped and not as passed, and the run exits non-zero. Read the summary line; a green run has no "did not run" count.
 

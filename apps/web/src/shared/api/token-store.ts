@@ -30,7 +30,10 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
-/** The current token session. Internal to `shared/api`: other layers use `endTokenSession`. */
+/**
+ * The current token session. A query hook compares it with the one it mounted in, so a page that
+ * is still mounted after its session ended does not load data again.
+ */
 export function getSessionEpoch(): number {
   return sessionEpoch;
 }

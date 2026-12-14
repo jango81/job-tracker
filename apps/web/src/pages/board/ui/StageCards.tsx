@@ -1,0 +1,66 @@
+import { SquarePlus } from 'lucide-react';
+import {
+  APPLICATION_STATUS_LABELS,
+  ApplicationCard,
+  type ApplicationStatus,
+  type BoardCard,
+} from '@/entities/application';
+import styles from './StageCards.module.css';
+
+export interface StageCardsProps {
+  status: ApplicationStatus;
+  /** The unfiltered number of applications in the stage. */
+  count: number;
+  /** The cards to show. A filter passes a shorter list; the count stays the same. */
+  cards: readonly BoardCard[];
+  /** The current time, for the next-step labels of the cards. */
+  now: Date;
+  /** The hint under the title of the empty panel, shown when the stage has no applications. */
+  emptyHint: string;
+  /** Mobile only: the line that names the other stages with matches, under "No matches". */
+  matchesElsewhere?: string | null;
+}
+
+/**
+ * The body of a stage: the empty panel when it has no applications, "No matches" when a filter
+ * hides all of its cards, and otherwise the list of cards.
+ */
+export function StageCards({
+  status,
+  count,
+  cards,
+  now,
+  emptyHint,
+  matchesElsewhere = null,
+}: StageCardsProps) {
+  const label = APPLICATION_STATUS_LABELS[status];
+
+  return (
+    <>
+      {count === 0 ? (
+        <div className={styles.empty}>
+          <SquarePlus size={22} strokeWidth={1.8} aria-hidden="true" />
+          <p className={styles.emptyTitle}>No applications in {label}</p>
+          <p className={styles.emptyHint}>{emptyHint}</p>
+        </div>
+      ) : null}
+      {count > 0 && cards.length === 0 ? (
+        <div className={styles.empty}>
+          <p className={styles.emptyTitle}>No matches</p>
+          {matchesElsewhere !== null ? (
+            <p className={styles.emptyHint}>{matchesElsewhere}</p>
+          ) : null}
+        </div>
+      ) : null}
+      {cards.length > 0 ? (
+        <ul className={styles.cards}>
+          {cards.map((card) => (
+            <li key={card.id}>
+              <ApplicationCard card={card} status={status} now={now} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}

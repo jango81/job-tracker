@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  formatNextStepDate,
   formatNextStepLabel,
   getNextStepTone,
   type NextStepTone,
@@ -69,6 +70,16 @@ describe('next-step tone and label', () => {
     const step = new Date(2026, 11, 31, 23, 59);
     expect(getNextStepTone(step, now)).toBe('overdue');
     expect(formatNextStepLabel(step, now)).toBe('Overdue · Dec 31');
+  });
+});
+
+describe('formatNextStepDate', () => {
+  it.each([
+    ['a date in the past', new Date(2026, 10, 6, 12, 0), 'Nov 6'],
+    ['a date within a week', new Date(2026, 10, 13, 12, 0), 'Nov 13'],
+    ['a date far away', new Date(2026, 11, 18, 12, 0), 'Dec 18'],
+  ])('shows %s as the plain date', (_name, date, label) => {
+    expect(formatNextStepDate(date)).toBe(label);
   });
 });
 

@@ -1,0 +1,101 @@
+/* Every block is the width of the content it stands for; the sizes are approximate on purpose. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.block {
+  display: block;
+  background: var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* The pulse is only for users who did not ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .block {
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Under the title, where the count of active applications will be. */
+.subtitle {
+  width: 160px;
+  height: 14px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  width: 112px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+}
+
+/* The columns are clipped rather than scrolled here: the skeleton must never widen the page. */
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.column {
+  display: flex;
+  flex: 0 0 248px;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--surface2);
+}
+
+.columnHeader {
+  width: 60%;
+  height: 16px;
+}
+
+.card {
+  height: 72px;
+  border-radius: var(--radius-lg);
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  padding: var(--space-2) 0;
+}
+
+.tab {
+  flex: none;
+  width: 104px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

@@ -1,0 +1,60 @@
+/* The card sits between the account and the pages of the menu. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: var(--space-3) 14px;
+  border-radius: 14px;
+  background: var(--surface2);
+}
+
+.title {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-chip);
+  font-weight: 600;
+}
+
+/* The dot is drawn with the pill's text color, so it needs no color of its own. */
+.pill::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pill[data-tone='overdue'] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pill[data-tone='soon'] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}

@@ -1,0 +1,72 @@
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 12px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 14px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--duration);
+}
+
+.tile:hover {
+  background: var(--surface2);
+}
+
+.tile[aria-current] {
+  background: var(--accent-soft);
+}
+
+.tile:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.iconTile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.tile[aria-current] .iconTile {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The sublabel under a title (a count) is small and muted. */
+.sublabel {
+  font-size: 12px;
+  color: var(--muted);
+}

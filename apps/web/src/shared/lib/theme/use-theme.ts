@@ -2,11 +2,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 import {
   THEME_STORAGE_KEY,
   applyTheme,
+  clearStoredTheme,
   getDarkMediaQuery,
   getEffectiveTheme,
   readStoredTheme,
+  readThemeChoice,
   storeTheme,
   type Theme,
+  type ThemeChoice,
 } from './theme';
 
 // Same-tab changes do not fire the `storage` event, so toggles notify here.
@@ -43,9 +46,19 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/** The effective theme and a toggle that stores the opposite as the user's choice. */
-export function useTheme(): { theme: Theme; toggleTheme: () => void } {
+/**
+ * The effective theme, the user's choice (`system` until they pick a theme) and two ways to change
+ * it. `toggleTheme` stores the opposite of the effective theme; `setChoice` stores a theme or, for
+ * `system`, removes the saved value so the system preference applies again.
+ */
+export function useTheme(): {
+  theme: Theme;
+  choice: ThemeChoice;
+  toggleTheme: () => void;
+  setChoice: (choice: ThemeChoice) => void;
+} {
   const theme = useSyncExternalStore(subscribe, getEffectiveTheme);
+  const choice = useSyncExternalStore(subscribe, readThemeChoice);
 
   const toggleTheme = useCallback(() => {
     const next: Theme = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
@@ -54,5 +67,15 @@ export function useTheme(): { theme: Theme; toggleTheme: () => void } {
     notify();
   }, []);
 
-  return { theme, toggleTheme };
+  const setChoice = useCallback((next: ThemeChoice) => {
+    if (next === 'system') {
+      clearStoredTheme();
+    } else {
+      storeTheme(next);
+    }
+    applyTheme(getEffectiveTheme());
+    notify();
+  }, []);
+
+  return { theme, choice, toggleTheme, setChoice };
 }

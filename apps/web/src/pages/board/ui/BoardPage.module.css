@@ -1,0 +1,90 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The heading on the left, the search on the right; the search wraps under the heading when narrow. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: 700;
+}
+
+/* The heading takes the focus after a retry succeeds; it is not a control, so it shows no ring. */
+.title:focus {
+  outline: none;
+}
+
+/* The search, then the New application button; they wrap together under the heading when narrow. */
+.tools {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-left: auto;
+}
+
+/*
+ * Below 768 px the floating New button covers the bottom of the page. The space keeps the last card,
+ * and the bottom of a "No matches" panel, clear of it.
+ */
+@media (max-width: 767px) {
+  .page {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--font-size-page-title);
+  }
+}
+
+.count {
+  margin: 0;
+  color: var(--muted);
+}
+
+/*
+ * The columns sit in a row and scroll sideways here when they do not fit, so the page never does.
+ * Positioned, so it also clips absolutely positioned children: the hidden text of an off-screen
+ * column would otherwise widen the page.
+ *
+ * The thin scrollbar is from the design. It uses the standard properties: once they are set,
+ * Chromium ignores `::-webkit-scrollbar` rules.
+ */
+.columns {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.columns:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}

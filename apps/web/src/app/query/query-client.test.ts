@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ContractError,
   ProblemDetailsError,
@@ -63,5 +63,100 @@ describe('createQueryClient', () => {
 describe('shouldRetryQuery for an ended token session', () => {
   it('does not retry an answer of a token session that has ended', () => {
     expect(shouldRetryQuery(0, new SessionEndedError())).toBe(false);
+  });
+});
+
+describe('logQueryError', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('logs one error after the last retry, not one per attempt', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const queryClient = createQueryClient();
+
+    await expect(
+      queryClient.fetchQuery({
+        queryKey: ['board'],
+        queryFn: () => Promise.reject(problem(500)),
+        retry: 2,
+        retryDelay: 0,
+      }),
+    ).rejects.toBeInstanceOf(ProblemDetailsError);
+
+    expect(error).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith(
+      'query failed',
+      expect.objectContaining({ query: 'board', status: 500 }),
+    );
+  });
+
+  it('logs a failed refetch as a warning while the cached data stays on screen', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(['board'], { columns: [] });
+
+    await expect(
+      queryClient.fetchQuery({
+        queryKey: ['board'],
+        queryFn: () => Promise.reject(problem(503)),
+        retry: false,
+        staleTime: 0,
+      }),
+    ).rejects.toBeInstanceOf(ProblemDetailsError);
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      'query refetch failed, cached data kept',
+      expect.objectContaining({ query: 'board', status: 503 }),
+    );
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a contract break', () => new ContractError('GET /board', [])],
+    ['an ended token session', () => new SessionEndedError()],
+    ['a 404 answer', () => problem(404)],
+  ])(
+    'does not log %s, which is logged elsewhere or expected',
+    async (_, makeError) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const queryClient = createQueryClient();
+
+      await expect(
+        queryClient.fetchQuery({
+          queryKey: ['board'],
+          queryFn: () => Promise.reject(makeError()),
+        }),
+      ).rejects.toThrow();
+
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the message, the response body and the rest of the query key out of the log', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const queryClient = createQueryClient();
+    const secret = 'recruiter.jane@example.com';
+
+    await expect(
+      queryClient.fetchQuery({
+        queryKey: ['board', { email: secret }],
+        queryFn: () =>
+          Promise.reject(new Error(`request for ${secret} failed`)),
+        retry: false,
+      }),
+    ).rejects.toThrow();
+
+    expect(error).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith('query failed', expect.any(Object));
+    expect(JSON.stringify(error.mock.calls)).not.toContain(secret);
+    expect(error.mock.calls[0]?.[1]).toStrictEqual({
+      query: 'board',
+      errorName: 'Error',
+    });
   });
 });

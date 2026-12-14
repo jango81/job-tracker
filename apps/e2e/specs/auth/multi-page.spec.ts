@@ -1,3 +1,4 @@
+import { accountRegion } from '../../support/app-shell.ts';
 import { expect, test } from '../../support/fixtures.ts';
 
 /** Refresh calls one test may make across all its pages (see playwright.config.ts). */
@@ -18,12 +19,14 @@ test.describe('multiple pages of one browser context', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByText(user.email)).toBeVisible();
+    const account = await accountRegion(page);
+    await expect(account.getByText(user.email)).toBeVisible();
     const other = await context.newPage();
     await other.goto('/');
-    await expect(other.getByText(user.email)).toBeVisible();
+    const otherAccount = await accountRegion(other);
+    await expect(otherAccount.getByText(user.email)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await account.getByRole('button', { name: 'Sign out' }).click();
 
     await expect(page).toHaveURL(/\/login$/);
     await expect(other).toHaveURL(/\/login$/);

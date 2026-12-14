@@ -1,0 +1,105 @@
+import { useCallback, useId } from 'react';
+import {
+  APPLICATION_STATUSES,
+  APPLICATION_STATUS_LABELS,
+  type ApplicationStatus,
+} from '@/entities/application';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui';
+import {
+  describeStageMatches,
+  type FilteredColumn,
+  stagesWithMatches,
+} from '../model/filter-board';
+import { horizontalScrollTo } from '../model/tab-scroll';
+import { EmptyBoard } from './EmptyBoard';
+import { StageCards } from './StageCards';
+import { StageDot } from './StageDot';
+import styles from './StageTabs.module.css';
+
+export interface StageTabsProps {
+  /** The stages in status order: the unfiltered count and the cards that pass the filters. */
+  columns: readonly FilteredColumn[];
+  /** The stage whose panel is shown. */
+  stage: ApplicationStatus;
+  onStageChange: (stage: ApplicationStatus) => void;
+  /** True when the board holds no application: the start panel replaces the empty stage. */
+  empty: boolean;
+  /** The current time, for the next-step labels of the cards. */
+  now: Date;
+}
+
+/**
+ * The mobile board: one tab per stage with its count, and one panel with the cards of the selected
+ * stage. The panel is the only one rendered, so the tabs do not point at a missing panel for the
+ * unselected stages.
+ */
+export function StageTabs({
+  columns,
+  stage,
+  onStageChange,
+  empty,
+  now,
+}: StageTabsProps) {
+  const selected = columns.find((column) => column.status === stage);
+  const panelId = useId();
+
+  // Scrolls the row so the selected tab shows. It runs when the selected tab mounts: on the first
+  // render and on every change of the stage. Only the row scrolls sideways, never the page.
+  const revealSelected = useCallback((tab: HTMLButtonElement | null) => {
+    if (tab === null || tab.parentElement === null) return;
+    const list = tab.parentElement;
+    list.scrollLeft = horizontalScrollTo(list, tab);
+  }, []);
+
+  return (
+    <Tabs
+      value={stage}
+      onValueChange={(value) => {
+        // The trigger values are the statuses; anything else is ignored.
+        const next = APPLICATION_STATUSES.find((status) => status === value);
+        if (next !== undefined) onStageChange(next);
+      }}
+    >
+      <TabsList variant="pills" aria-label="Stages" className={styles.tabs}>
+        {columns.map((column) => {
+          const label = APPLICATION_STATUS_LABELS[column.status];
+          const applications =
+            column.count === 1 ? 'application' : 'applications';
+          return (
+            <TabsTrigger
+              key={column.status}
+              value={column.status}
+              ref={column.status === stage ? revealSelected : undefined}
+              // The name carries the count, as the filter chips do.
+              aria-label={`${label} ${column.count} ${applications}`}
+              // Only the selected tab has a panel to point at; the others name none.
+              aria-controls={column.status === stage ? panelId : undefined}
+            >
+              <StageDot status={column.status} />
+              <span>{label}</span>
+              <span className={styles.count}>{column.count}</span>
+            </TabsTrigger>
+          );
+        })}
+      </TabsList>
+      {selected !== undefined ? (
+        <TabsContent id={panelId} value={stage} className={styles.panel}>
+          {empty ? (
+            <EmptyBoard />
+          ) : (
+            <StageCards
+              status={selected.status}
+              count={selected.count}
+              cards={selected.cards}
+              now={now}
+              emptyHint="Use New to add one."
+              matchesElsewhere={describeStageMatches(
+                stagesWithMatches(columns, stage),
+              )}
+            />
+          )}
+        </TabsContent>
+      ) : null}
+    </Tabs>
+  );
+}

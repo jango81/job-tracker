@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { AppShell } from '@/widgets/app-shell';
 import { RedirectIfSignedIn } from './components/RedirectIfSignedIn';
 import { RequireSession } from './components/RequireSession';
 import { RootLayout } from './components/RootLayout';
@@ -32,44 +33,55 @@ export const routes: RouteObject[] = [
         Component: RequireSession,
         children: [
           {
-            path: '/',
-            lazy: async () => {
-              const { BoardPage } = await import('@/pages/board');
-              return { Component: BoardPage };
-            },
+            // The app shell frames the signed-in pages: the sidebar or the mobile menu, and `main`.
+            Component: AppShell,
+            children: [
+              {
+                path: '/',
+                lazy: async () => {
+                  const { BoardPage } = await import('@/pages/board');
+                  return { Component: BoardPage };
+                },
+              },
+              {
+                path: '/applications/new',
+                lazy: async () => {
+                  const { ApplicationFormPage } =
+                    await import('@/pages/application-form');
+                  return {
+                    Component: () => <ApplicationFormPage mode="create" />,
+                  };
+                },
+              },
+              {
+                path: '/applications/:id',
+                lazy: async () => {
+                  const { ApplicationDetailPage } =
+                    await import('@/pages/application-detail');
+                  return { Component: ApplicationDetailPage };
+                },
+              },
+              {
+                path: '/applications/:id/edit',
+                lazy: async () => {
+                  const { ApplicationFormPage } =
+                    await import('@/pages/application-form');
+                  return {
+                    Component: () => <ApplicationFormPage mode="edit" />,
+                  };
+                },
+              },
+              {
+                path: '/contacts',
+                lazy: async () => {
+                  const { ContactsPage } = await import('@/pages/contacts');
+                  return { Component: ContactsPage };
+                },
+              },
+            ],
           },
           {
-            path: '/applications/new',
-            lazy: async () => {
-              const { ApplicationFormPage } =
-                await import('@/pages/application-form');
-              return { Component: () => <ApplicationFormPage mode="create" /> };
-            },
-          },
-          {
-            path: '/applications/:id',
-            lazy: async () => {
-              const { ApplicationDetailPage } =
-                await import('@/pages/application-detail');
-              return { Component: ApplicationDetailPage };
-            },
-          },
-          {
-            path: '/applications/:id/edit',
-            lazy: async () => {
-              const { ApplicationFormPage } =
-                await import('@/pages/application-form');
-              return { Component: () => <ApplicationFormPage mode="edit" /> };
-            },
-          },
-          {
-            path: '/contacts',
-            lazy: async () => {
-              const { ContactsPage } = await import('@/pages/contacts');
-              return { Component: ContactsPage };
-            },
-          },
-          {
+            // Outside the shell: the not-found page renders its own `main` and has no navigation.
             path: '*',
             lazy: async () => {
               const { NotFoundPage } = await import('@/pages/not-found');

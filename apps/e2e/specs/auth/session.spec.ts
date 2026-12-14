@@ -1,3 +1,4 @@
+import { accountRegion } from '../../support/app-shell.ts';
 import { expect, test } from '../../support/fixtures.ts';
 
 test.describe('session', () => {
@@ -8,7 +9,8 @@ test.describe('session', () => {
     await page.reload();
 
     await expect(page.getByRole('heading', { name: 'Board' })).toBeVisible();
-    await expect(page.getByText(user.email)).toBeVisible();
+    const account = await accountRegion(page);
+    await expect(account.getByText(user.email)).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -28,9 +30,10 @@ test.describe('session', () => {
     user,
   }) => {
     await page.goto('/');
-    await expect(page.getByText(user.email)).toBeVisible();
+    const account = await accountRegion(page);
+    await expect(account.getByText(user.email)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await account.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(
       page.getByRole('heading', { name: 'Welcome back' }),

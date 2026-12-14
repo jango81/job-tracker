@@ -1,0 +1,31 @@
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.dot[data-status='wishlist'] {
+  background: var(--stage-wishlist);
+}
+
+.dot[data-status='applied'] {
+  background: var(--stage-applied);
+}
+
+.dot[data-status='screening'] {
+  background: var(--stage-screening);
+}
+
+.dot[data-status='interview'] {
+  background: var(--stage-interview);
+}
+
+.dot[data-status='offer'] {
+  background: var(--stage-offer);
+}
+
+.dot[data-status='rejected'] {
+  background: var(--stage-rejected);
+}

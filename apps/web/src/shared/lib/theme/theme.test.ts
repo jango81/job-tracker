@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   THEME_STORAGE_KEY,
   applyTheme,
+  clearStoredTheme,
   readStoredTheme,
+  readThemeChoice,
   resolveTheme,
   storeTheme,
 } from './theme';
@@ -71,6 +73,39 @@ describe('storeTheme', () => {
     });
 
     expect(() => storeTheme('dark')).not.toThrow();
+  });
+});
+
+describe('readThemeChoice', () => {
+  it('returns system when nothing valid is stored', () => {
+    expect(readThemeChoice()).toBe('system');
+
+    localStorage.setItem(THEME_STORAGE_KEY, 'sepia');
+    expect(readThemeChoice()).toBe('system');
+  });
+
+  it('returns the stored theme', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
+
+    expect(readThemeChoice()).toBe('light');
+  });
+});
+
+describe('clearStoredTheme', () => {
+  it('removes the saved choice', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+
+    clearStoredTheme();
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it('does not throw when storage throws', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    expect(() => clearStoredTheme()).not.toThrow();
   });
 });
 

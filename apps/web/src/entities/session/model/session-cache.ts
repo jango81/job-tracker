@@ -3,6 +3,7 @@ import {
   type Mutation,
   type QueryClient,
 } from '@tanstack/react-query';
+import { clearUserStorage } from '@/shared/lib';
 import { authenticateMutationKey, sessionKeys } from '../api/session.keys';
 
 export interface ClearOtherUserDataOptions {
@@ -14,14 +15,16 @@ export interface ClearOtherUserDataOptions {
 }
 
 /**
- * Removes every cached query except the session query, and every cached mutation, so the next
- * user never sees the data of the previous one. Used by sign-in and sign-out. Internal to the
- * slice: `index.ts` does not export it.
+ * Removes every cached query except the session query, every cached mutation and the values this
+ * tab kept for users (the recent searches), so the next user never sees the data of the previous
+ * one. Used by sign-in, sign-out and the end of a session. Internal to the slice: `index.ts` does
+ * not export it.
  */
 export function clearOtherUserData(
   queryClient: QueryClient,
   { keepRunningSignIn = false }: ClearOtherUserDataOptions = {},
 ): void {
+  clearUserStorage();
   const sessionQueryHash = hashKey(sessionKeys.me());
   queryClient.removeQueries({
     predicate: (query) => query.queryHash !== sessionQueryHash,
