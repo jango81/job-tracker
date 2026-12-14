@@ -48,3 +48,44 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+
+/*
+ * Pills: a row of tabs that scrolls sideways when it is too narrow, with no visible scrollbar. The
+ * row keeps its padding inside the scroll area, so a focus ring drawn outside a tab is not cut off.
+ */
+.list[data-variant='pills'] {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 16px;
+  overflow-x: auto;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  scrollbar-width: none;
+}
+
+.list[data-variant='pills']::-webkit-scrollbar {
+  display: none;
+}
+
+/* The tab is 40 px high; the pseudo-element extends the target to 44 px without changing the layout. */
+.list[data-variant='pills'] .trigger {
+  position: relative;
+  flex: none;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+.list[data-variant='pills'] .trigger::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.list[data-variant='pills'] .trigger[data-state='active'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: none;
+}
