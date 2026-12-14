@@ -1,4 +1,4 @@
-import { openAppMenu } from '../support/app-shell.ts';
+import { openAppMenu, usesMobileMenu } from '../support/app-shell.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 // Every test loads the board once in `beforeEach` (one refresh call), within the budget of
@@ -28,7 +28,16 @@ test.describe('app shell', () => {
   test('never scrolls the page sideways, even when the columns do not fit', async ({
     page,
   }) => {
-    await expect(page.getByRole('region', { name: 'Rejected' })).toBeAttached();
+    // Desktop shows every stage as a column region; mobile shows one stage at a time, as tabs.
+    if (usesMobileMenu(page)) {
+      await expect(
+        page.getByRole('tab', { name: /^Rejected / }),
+      ).toBeAttached();
+    } else {
+      await expect(
+        page.getByRole('region', { name: 'Rejected' }),
+      ).toBeAttached();
+    }
 
     const overflow = await page.evaluate(
       () =>

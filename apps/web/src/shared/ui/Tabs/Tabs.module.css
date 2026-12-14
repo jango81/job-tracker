@@ -61,7 +61,8 @@
   overflow-x: auto;
   border-radius: 0;
   border-bottom: 1px solid var(--border);
-  background: transparent;
+  /* Opaque, so content does not show through when the row is sticky. */
+  background: var(--bg);
   scrollbar-width: none;
 }
 
@@ -72,10 +73,15 @@
 /* The tab is 40 px high; the pseudo-element extends the target to 44 px without changing the layout. */
 .list[data-variant='pills'] .trigger {
   position: relative;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 6px;
   min-height: 40px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
+  font-size: var(--font-size-label);
+  white-space: nowrap;
 }
 
 .list[data-variant='pills'] .trigger::before {

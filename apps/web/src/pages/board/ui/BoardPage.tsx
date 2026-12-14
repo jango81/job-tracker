@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useBoard } from '@/entities/application';
+import { useIsDesktop } from '@/shared/lib';
 import { ButtonLink, VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
 import {
@@ -15,13 +16,14 @@ import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
 import { NoMatches } from './NoMatches';
 import { StageColumn } from './StageColumn';
+import { StageTabs } from './StageTabs';
 import styles from './BoardPage.module.css';
 
 /**
  * The board page. The heading stays on screen in every state; the count, the search, the filter
- * chips and the stage columns appear once data exists. Cached data stays visible when a background
- * refetch fails, so the error shows only without data. The columns scroll sideways inside their own
- * region, never the page.
+ * chips and the stage columns (the stage tabs on mobile) appear once data exists. Cached data stays
+ * visible when a background refetch fails, so the error shows only without data. The columns scroll
+ * sideways inside their own region, never the page.
  *
  * A board with no application at all shows the empty state: the search and the chips are hidden,
  * and the URL filters have nothing to narrow.
@@ -32,9 +34,11 @@ export function BoardPage() {
   // The time of the last successful load, so the labels follow the data and a refetch on the
   // next day updates them, even when the board itself did not change.
   const now = new Date(board.dataUpdatedAt);
-  const { query, filter, setQuery, setFilter, clearFilters } =
+  const { query, filter, stage, setQuery, setFilter, setStage, clearFilters } =
     useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
+  // The desktop columns and the mobile stage tabs are separate branches; only one is rendered.
+  const isDesktop = useIsDesktop();
 
   const empty = data !== undefined && isBoardEmpty(data);
   const searchText = query.trim();
@@ -81,7 +85,12 @@ export function BoardPage() {
       <VisuallyHidden aria-live="polite">
         {data === undefined || empty
           ? ''
-          : describeFilterResult(filter, shown, query)}
+          : describeFilterResult(
+              filter,
+              shown,
+              query,
+              isDesktop ? 'desktop' : 'mobile',
+            )}
       </VisuallyHidden>
       {data === undefined && board.isError ? (
         <p role="alert" className={styles.message}>
@@ -94,7 +103,7 @@ export function BoardPage() {
           Loading your board…
         </p>
       ) : null}
-      {empty ? <EmptyBoard /> : null}
+      {empty && isDesktop ? <EmptyBoard /> : null}
       {columns !== undefined && noMatches ? (
         <NoMatches
           query={searchText}
@@ -104,7 +113,16 @@ export function BoardPage() {
           }}
         />
       ) : null}
-      {columns !== undefined && !noMatches ? (
+      {columns !== undefined && !noMatches && !isDesktop ? (
+        <StageTabs
+          columns={columns}
+          stage={stage}
+          onStageChange={setStage}
+          empty={empty}
+          now={now}
+        />
+      ) : null}
+      {columns !== undefined && !noMatches && isDesktop ? (
         <div
           role="region"
           aria-label="Stages"

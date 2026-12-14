@@ -1,0 +1,26 @@
+/* The tab row sticks under the mobile top bar. */
+.tabs {
+  position: sticky;
+  top: var(--top-bar-height);
+  z-index: 5;
+  /* Edge to edge: the page padding is cancelled, so the bottom border spans the screen. */
+  margin-inline: calc(var(--space-4) * -1);
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs {
+    scroll-behavior: auto;
+  }
+}
+
+.count {
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A focused card link is scrolled below both sticky bars, not under them. */
+.panel li a {
+  scroll-margin-block: calc(var(--top-bar-height) + 72px);
+}

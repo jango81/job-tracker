@@ -66,15 +66,28 @@ export function countFilterChips(
   return { all, overdue, soon };
 }
 
-/** The text for the live region. Empty while neither a chip nor the search text narrows the board. */
+/** The layout the board shows: the columns on desktop, the stage tabs on mobile. */
+export type BoardLayout = 'desktop' | 'mobile';
+
+/**
+ * The text for the live region. Empty while neither a chip nor the search text narrows the board.
+ * On mobile only one stage is on screen, so the text counts the matches over all stages instead
+ * of saying they are shown.
+ */
 export function describeFilterResult(
   filter: BoardFilter,
   shown: number,
   query = '',
+  layout: BoardLayout = 'desktop',
 ): string {
   const narrowed = filter !== 'all' || query.trim() !== '';
   if (!narrowed) return '';
   if (shown === 0) return 'No applications match';
+  if (layout === 'mobile') {
+    return shown === 1
+      ? '1 application matches'
+      : `${shown} applications match`;
+  }
   return shown === 1 ? '1 application shown' : `${shown} applications shown`;
 }
 

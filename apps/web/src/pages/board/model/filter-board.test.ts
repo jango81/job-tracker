@@ -160,6 +160,14 @@ describe('describeFilterResult', () => {
   it('says nothing for blank search text without a chip', () => {
     expect(describeFilterResult('all', 5, '   ')).toBe('');
   });
+
+  it.each([
+    [0, 'No applications match'],
+    [1, '1 application matches'],
+    [3, '3 applications match'],
+  ])('counts %i matches on mobile, where one stage is shown', (shown, text) => {
+    expect(describeFilterResult('overdue', shown, '', 'mobile')).toBe(text);
+  });
 });
 
 describe('isBoardEmpty', () => {

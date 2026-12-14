@@ -41,6 +41,7 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 | Typography        | `--font-sans`, `--font-size-body`, `--font-size-label`, `--font-size-chip`, `--font-size-title`, `--font-size-page-title`    | `--font-sans` starts with `Inter Variable`, from `@fontsource-variable/inter` (self-hosted, imported in `global.css`). `--font-size-page-title` is the 24px desktop page title (16px `--font-size-title` on mobile). |
 | Shape and spacing | `--radius-sm` to `--radius-pill`, `--space-1` to `--space-5`                                                                 | Theme-independent.                                                                                                                                                                                                   |
 | Interaction       | `--focus-ring`, `--focus-ring-offset`, `--control-height` (44px), `--duration`                                               | `--duration` becomes `0ms` under `prefers-reduced-motion: reduce`.                                                                                                                                                   |
+| Layout            | `--top-bar-height` (60px)                                                                                                    | The mobile top bar height. The sticky stage tabs of the board sit just below it.                                                                                                                                     |
 
 ### Adding a token
 
@@ -129,6 +130,8 @@ The app shell (`widgets/app-shell`) has two theme controls, and both use `useThe
 Do not call `applyTheme` yourself and do not add a third control with its own state.
 
 The desktop layout is read by `useIsDesktop()`, `subscribeToDesktop(listener)` and `DESKTOP_QUERY` (`(min-width: 768px)`) in `shared/lib/viewport` (`@/shared/lib`). The mobile menu and the mobile search close when it reaches the desktop layout, and focus then goes to the page, because their buttons are hidden there.
+
+The board page renders one of two branches from `useIsDesktop()`: the stage columns on desktop, or `StageTabs` on mobile (`pages/board/ui`). The mobile branch shows one stage at a time: a row of pill tabs with the unfiltered counts (sticky below the top bar, `--top-bar-height`), and one panel with that stage's cards. Only the selected tab names its panel in `aria-controls`. The selected stage lives in the URL as `?stage=` (`applied` is the default and is left out).
 
 ## External dependencies
 
