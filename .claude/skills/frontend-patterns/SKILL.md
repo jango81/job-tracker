@@ -266,7 +266,8 @@ const form = useForm({
 ## 8. Drag and drop
 
 - `DndContext` lives in `pages/board` (the board stays there until a second page needs it); each column is a `useDroppable` and a `SortableContext`; each card is a `useSortable`.
-- Sensors: `PointerSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a short `delay` so scrolling still works; `KeyboardSensor` with `sortableKeyboardCoordinates`.
+- Sensors: `MouseSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a `delay` (250 ms, `tolerance: 5`) so a swipe still scrolls; `KeyboardSensor`. Do not use `PointerSensor`: `pointerdown` fires before `touchstart`, so it takes touches too and `TouchSensor` never runs.
+- Keyboard: a custom coordinate getter (left and right go to the adjacent stage, empty ones included; up and down stay in the stage). Do not use `sortableKeyboardCoordinates`: it picks the nearest card on the whole board, so it jumps between columns and skips empty ones. Only Space picks a card up, because Enter opens the card link.
 - Render the dragged card in a `DragOverlay`, not in place, so it can leave its column without layout jumps; the source card stays as a faded placeholder.
 - Compute the target column and index in `onDragEnd` only; `onDragOver` updates a local preview at most. Call the move mutation once per drop, and do nothing when the card lands where it started.
 - Pass `accessibility.announcements` with texts that use company names and column names ("Picked up Lumo Health. Moved to Interview, position 2 of 3."), not ids.
