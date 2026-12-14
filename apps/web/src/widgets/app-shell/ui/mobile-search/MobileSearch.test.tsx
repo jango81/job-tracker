@@ -13,7 +13,7 @@ import {
   renderMobileSearch,
   SEARCH_NOW,
 } from '../../../../../test/mobile-search';
-import { DESKTOP_QUERY } from '../../model/use-is-desktop';
+import { DESKTOP_QUERY } from '@/shared/lib';
 
 import { MobileSearch } from './MobileSearch';
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
 import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
   BOARD_URL,
@@ -73,6 +74,7 @@ function queryInUrl(search: string): string | null {
 
 describe('BoardPage search', () => {
   beforeEach(() => {
+    installDesktopLayout();
     // Only Date is faked; timers and the network stay real.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
@@ -329,6 +331,10 @@ describe('BoardPage search', () => {
 });
 
 describe('BoardPage announcement before the board has data', () => {
+  beforeEach(() => {
+    installDesktopLayout();
+  });
+
   // The first load answers only when `release` is called, so the loading state stays on screen.
   function holdBoard() {
     let release!: () => void;

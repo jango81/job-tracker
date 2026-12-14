@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react';
 import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
 import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
   BOARD_URL,
@@ -19,6 +20,10 @@ function newApplicationLink() {
 }
 
 describe('BoardPage header', () => {
+  beforeEach(() => {
+    installDesktopLayout();
+  });
+
   it('links the New application button to the form while the board loads', () => {
     server.use(http.get(BOARD_URL, () => new Promise(() => undefined)));
 

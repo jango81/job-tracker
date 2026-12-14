@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 /**
- * The width from which the app shows the desktop sidebar (`widgets/app-shell`, `DESKTOP_QUERY`).
+ * The width from which the app shows the desktop sidebar (`shared/lib/viewport`, `DESKTOP_QUERY`).
  * Below it the account and the sign-out are in the mobile menu, not on the page.
  */
 const DESKTOP_MIN_WIDTH = 768;

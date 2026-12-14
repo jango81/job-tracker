@@ -127,7 +127,7 @@ The app shell (`widgets/app-shell`) has two theme controls, and both use `useThe
 
 Do not call `applyTheme` yourself and do not add a third control with its own state.
 
-The desktop layout is read by `useIsDesktop()`, `subscribeToDesktop(listener)` and `DESKTOP_QUERY` (`(min-width: 768px)`) in `widgets/app-shell/model/use-is-desktop.ts`. The mobile menu and the mobile search close when it reaches the desktop layout, and focus then goes to the page, because their buttons are hidden there.
+The desktop layout is read by `useIsDesktop()`, `subscribeToDesktop(listener)` and `DESKTOP_QUERY` (`(min-width: 768px)`) in `shared/lib/viewport` (`@/shared/lib`). The mobile menu and the mobile search close when it reaches the desktop layout, and focus then goes to the page, because their buttons are hidden there.
 
 ## External dependencies
 

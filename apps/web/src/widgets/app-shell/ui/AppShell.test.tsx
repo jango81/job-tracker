@@ -28,9 +28,12 @@ import { server } from '../../../../test/msw/server';
 import { installMatchMedia } from '../../../../test/match-media';
 import { buildAccessToken } from '../../../../test/access-token';
 import { setAccessToken } from '@/shared/api';
-import { readUserStorage, THEME_STORAGE_KEY } from '@/shared/lib';
+import {
+  DESKTOP_QUERY,
+  readUserStorage,
+  THEME_STORAGE_KEY,
+} from '@/shared/lib';
 import { RECENT_SEARCHES_NAMESPACE } from '../config/mobile-search';
-import { DESKTOP_QUERY } from '../model/use-is-desktop';
 
 const ACCESS_TOKEN = buildAccessToken('access-token');
 const USER = buildUser();

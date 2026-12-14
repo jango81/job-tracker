@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Link } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
 import {
   boardReturns,
   buildBoard,
@@ -70,6 +71,7 @@ async function findChip(name: string) {
 
 describe('BoardPage filters', () => {
   beforeEach(() => {
+    installDesktopLayout();
     // Only Date is faked; timers and the network stay real.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);

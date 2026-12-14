@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
 import {
   boardReturns,
   buildBoard,
@@ -12,6 +13,10 @@ import { BoardPage } from './BoardPage';
 const routes = [{ path: '/', Component: BoardPage }];
 
 describe('BoardPage empty board', () => {
+  beforeEach(() => {
+    installDesktopLayout();
+  });
+
   it('shows the start panel with a link to the form, and keeps the six stage columns', async () => {
     server.use(boardReturns(buildBoard()));
 

@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
 import { problemResponse } from '../../../../test/msw/handlers/auth';
 import {
   BOARD_URL,
@@ -31,6 +32,10 @@ function shortDate(days: number): string {
 }
 
 describe('BoardPage', () => {
+  beforeEach(() => {
+    installDesktopLayout();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });

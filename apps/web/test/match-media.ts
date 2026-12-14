@@ -1,3 +1,5 @@
+import { DESKTOP_QUERY } from '../src/shared/lib/viewport';
+
 type Listener = (event: MediaQueryListEvent) => void;
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -52,4 +54,14 @@ export function installMatchMedia(initialDark = false): {
       notify(query, next);
     },
   };
+}
+
+/**
+ * Installs the stub with the desktop layout on: `DESKTOP_QUERY` matches, so the app renders the
+ * sidebar and the desktop board. Tests that check the mobile layout keep the default stub.
+ */
+export function installDesktopLayout(): ReturnType<typeof installMatchMedia> {
+  const media = installMatchMedia();
+  media.setMatch(DESKTOP_QUERY, true);
+  return media;
 }

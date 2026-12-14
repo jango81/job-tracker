@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
-import { subscribeToDesktop, useIsDesktop } from '../use-is-desktop';
+import { subscribeToDesktop, useIsDesktop } from '@/shared/lib';
 import type { FullScreenReveal } from '@/shared/ui';
 
 const INITIAL_REVEAL: FullScreenReveal = { x: 0, y: 0, radius: 0 };
