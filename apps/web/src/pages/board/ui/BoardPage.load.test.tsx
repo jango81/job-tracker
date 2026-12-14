@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { onlineManager } from '@tanstack/react-query';
+import { onlineManager, useIsFetching } from '@tanstack/react-query';
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
@@ -15,6 +15,19 @@ import { server } from '../../../../test/msw/server';
 import { BoardPage } from './BoardPage';
 
 const routes = [{ path: '/', Component: BoardPage }];
+
+// The board with a line next to it that says when the board query is fetching, so a test can wait
+// until a refetch has reached the screen.
+function BoardWithFetchProbe() {
+  const fetching = useIsFetching({ queryKey: ['board'] });
+  return (
+    <>
+      <p>{fetching > 0 ? 'Board refetching' : 'Board idle'}</p>
+      <BoardPage />
+    </>
+  );
+}
+const probeRoutes = [{ path: '/', Component: BoardWithFetchProbe }];
 
 // A load that never answers, so the first load stays on screen.
 function holdBoard() {
@@ -38,12 +51,14 @@ describe('BoardPage first load', () => {
 
   it('shows no loading status while a background refetch runs over the board on screen', async () => {
     server.use(boardReturns(buildBoard({ applied: [buildBoardCard()] })));
-    const { queryClient } = renderRoutes(routes);
+    const { queryClient } = renderRoutes(probeRoutes);
     expect(await screen.findByText('1 active application')).toBeInTheDocument();
 
     // Answers only after the test ends, so the refetch is still running when it checks.
     holdBoard();
     void queryClient.refetchQueries({ queryKey: ['board'] });
+    // The refetch is on screen only once the probe shows it; the check runs after that.
+    expect(await screen.findByText('Board refetching')).toBeInTheDocument();
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('1 active application')).toBeInTheDocument();
@@ -106,9 +121,11 @@ describe('BoardPage failed first load', () => {
       'We could not load your board',
     );
     expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
 
     await user().click(button);
 
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(requests).toBe(2);
   });
 

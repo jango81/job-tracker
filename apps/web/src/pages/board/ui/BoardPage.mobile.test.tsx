@@ -245,7 +245,9 @@ describe('BoardPage on mobile', () => {
   it('swaps to the desktop columns when the viewport grows and keeps the stage', async () => {
     const media = installMatchMedia();
     server.use(boardReturns(sampleBoard()));
-    renderRoutes(routes, { initialEntries: ['/?stage=interview'] });
+    const { router } = renderRoutes(routes, {
+      initialEntries: ['/?stage=interview'],
+    });
     await screen.findByRole('tab', { name: /^Interview / });
 
     act(() => {
@@ -256,6 +258,17 @@ describe('BoardPage on mobile', () => {
     expect(
       await screen.findByRole('region', { name: 'Interview' }),
     ).toHaveTextContent('Nimbus Labs');
+    expect(router.state.location.search).toBe('?stage=interview');
+
+    // Back to the mobile layout: the tabs open on the same stage.
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, false);
+    });
+
+    expect(
+      await screen.findByRole('tab', { name: /^Interview / }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(panel()).toHaveTextContent('Nimbus Labs');
   });
 });
 
