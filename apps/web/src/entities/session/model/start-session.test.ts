@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
+import { readUserStorage, writeUserStorage } from '@/shared/lib';
 import {
   ME_URL,
   buildUser,
@@ -146,6 +147,17 @@ describe('startSession', () => {
     expect(cache.getAll()).toHaveLength(1);
     expect(cache.getAll()[0]).toBe(signIn);
     expect(signIn.state.status).toBe('pending');
+  });
+});
+
+describe('startSession and the values the tab kept for the earlier user', () => {
+  it('removes them, so another user who signs in on this tab sees none', () => {
+    const earlierUserId = '11111111-2222-4333-8444-555555555555';
+    writeUserStorage('notes', earlierUserId, '["lumo"]');
+
+    startSession(new QueryClient(), buildUser());
+
+    expect(readUserStorage('notes', earlierUserId)).toBeNull();
   });
 });
 

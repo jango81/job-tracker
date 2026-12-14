@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useMe } from '@/entities/session';
 import { Button, FullPageMessage } from '@/shared/ui';
+import { toReturnTarget } from '../return-path';
 
 /**
  * The guard of every route except `/login`. It is the only place that sends an anonymous user to
@@ -22,7 +23,9 @@ export function RequireSession() {
         to="/login"
         replace
         // A sign-out does not pass the page on: the user chose to leave it.
-        state={session.signedOut ? undefined : { from: location }}
+        state={
+          session.signedOut ? undefined : { from: toReturnTarget(location) }
+        }
       />
     );
   }

@@ -17,6 +17,22 @@ const fromStateSchema = z.object({
   }),
 });
 
+/**
+ * The return target that a protected page leaves in the state of the sign-in page. The search text
+ * (`q`) is left out: it belongs to the board of the user who was signed in, and the next user to
+ * sign in on this tab must not land on it. The other parameters and the hash stay.
+ */
+export function toReturnTarget(location: ReturnTarget): ReturnTarget {
+  const params = new URLSearchParams(location.search);
+  params.delete('q');
+  const search = params.toString();
+  return {
+    pathname: location.pathname,
+    search: search === '' ? '' : `?${search}`,
+    hash: location.hash,
+  };
+}
+
 /** Any state that is missing or fails the checks goes to the board (fail closed). */
 function boardTarget(): ReturnTarget {
   return { pathname: '/', search: '', hash: '' };

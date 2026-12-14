@@ -49,6 +49,21 @@ describe('RequireSession', () => {
     expect(screen.queryByText('Not signed in')).not.toBeInTheDocument();
   });
 
+  it('leaves the search text out of the return path, so the next user does not get it, and keeps the other parameters', async () => {
+    server.use(refreshFails());
+
+    const { router } = renderRoutes(guardedRoutes, {
+      initialEntries: ['/?q=Lumo%20Health&filter=soon'],
+    });
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({
+      from: { pathname: '/', search: '?filter=soon', hash: '' },
+    });
+  });
+
   it('shows the account load error on a protected page and keeps the page, then Try again loads it at once', async () => {
     const user = userEvent.setup();
     let refreshRequests = 0;
