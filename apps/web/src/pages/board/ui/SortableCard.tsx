@@ -18,22 +18,45 @@ export interface SortableCardProps {
  * A card that can be picked up by mouse or touch. The drag listeners and the node sit on the list
  * item, so the link stays a plain link and the only focusable element. The drag attributes of dnd
  * kit are left out: they describe a keyboard drag, which the board does not have.
- * During a drag inside the stage, the card slides to make room; the order in the DOM stays as it is.
+ *
+ * While a card is dragged, its list item is invisible and only the copy in the overlay shows. Over
+ * its own stage, the other cards slide to open a gap at the drop slot. Anywhere else, the cards
+ * below it slide up to close the gap. The order in the DOM stays as it is.
  */
 export function SortableCard({ card, status, now }: SortableCardProps) {
-  const { listeners, setNodeRef, transform, transition } = useSortable({
-    id: card.id,
-  });
+  const {
+    active,
+    activeIndex,
+    index,
+    isDragging,
+    listeners,
+    overIndex,
+    setNodeRef,
+    transform,
+    transition,
+  } = useSortable({ id: card.id });
+
+  // dnd kit gives no transform while the dragged card is outside the stage it came from.
+  const draggedHeight = active?.rect.current.initial?.height;
+  const closesGap =
+    activeIndex !== -1 && overIndex === -1 && index > activeIndex;
+
+  let offsetY: string | undefined;
+  if (transform) {
+    offsetY = `${transform.y}px`;
+  } else if (closesGap && draggedHeight !== undefined) {
+    offsetY = `calc(-${draggedHeight}px - var(--card-gap))`;
+  }
 
   return (
     <li
       ref={setNodeRef}
       {...listeners}
       className={styles.item}
+      data-dragging={isDragging || undefined}
       style={{
-        transform: transform
-          ? `translate3d(0, ${transform.y}px, 0)`
-          : undefined,
+        transform:
+          offsetY === undefined ? undefined : `translate3d(0, ${offsetY}, 0)`,
         transition,
       }}
     >

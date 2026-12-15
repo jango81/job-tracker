@@ -26,10 +26,13 @@
   font-size: var(--font-size-chip);
 }
 
+/* `--card-gap` is also read by SortableCard, to close the gap of a card that is dragged away. */
 .cards {
+  --card-gap: 10px;
+
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--card-gap);
   margin: 0;
   padding: 0;
   list-style: none;

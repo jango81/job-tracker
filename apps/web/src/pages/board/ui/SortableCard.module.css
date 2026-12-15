@@ -7,6 +7,14 @@
   user-select: none;
 }
 
+/*
+ * The dragged card leaves the list; its copy in the overlay is the one on screen. Opacity, not
+ * `visibility` or `display`: the card link keeps its focus and dnd kit can still measure the item.
+ */
+.item[data-dragging] {
+  opacity: 0;
+}
+
 /* dnd kit sets the transition inline, so only !important can switch it off. */
 @media (prefers-reduced-motion: reduce) {
   .item {

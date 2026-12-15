@@ -307,7 +307,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Announcements: the texts of `move-announcements.ts` (picked up, over, not over a stage, dropped, stays, not moved, cancelled). Positions count the visible cards, so a filtered board reads its own positions. The default dnd kit instructions are emptied, because they explain a keyboard drag.
   - Positions while filtered: the announcements and the drop index count the visible cards. The real `position` (sent by 16.4) follows from the visible card under the drop, as in `docs/position-algorithm.md`: a card dropped on a visible card takes that card's real index in the full column (within one stage, the card takes the index of the card it is over, after it when moving down and before it when moving up; into another stage, it lands before that card, except in the lower half of that stage's last visible card, which is the end slot). In another stage, the end slot (below its last visible card) takes the number of cards in the full column, so it lands after every card of that stage, hidden ones included. In its own stage, below the last visible card, the card takes the real index of that last visible card, so hidden cards below it stay below: with [A, B, C] and C hidden, dropping A below B gives [B, A, C].
   - The whole card is the drag handle; the link stays the only tab stop and keeps its href. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
-  - The drag copy in the overlay is inert and hidden from assistive technology. No tilt, shadow, source opacity or highlight yet (16.3).
+  - The drag copy in the overlay is inert and hidden from assistive technology. No tilt, shadow or highlight yet (16.3).
   - Stages keep the design's column height (520 px minimum, from the design's board), so the space under the last card is part of the stage's drop area; an empty stage is a real drop area too.
   - Dropping sends no request and writes nothing to the cache until 16.4. Until then the drop announcement says the card was dropped, but the move is not saved: do not merge this branch to `main` before 16.4, and not before 16.6 either, because until then a card cannot be moved from the keyboard.
   - The mobile stage tabs have no drag and drop; the `Move` button comes with 16.6.
@@ -318,6 +318,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [x] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move` (the request itself is sent in 16.4).
 - [x] Tests: a move inside one column.
+  - The dragged card leaves the list: its item is invisible (`opacity: 0`, so its link keeps the focus) and only the overlay copy shows. Over its own stage the gap marks the drop slot; over another stage or outside all stages the cards below it slide up and close the gap.
   - The cards make room inside the stage of the dragged card only, by transform, without animation under `prefers-reduced-motion`. Another stage shows no insertion point: the design only highlights the stage. Whether to add an insertion line is decided in 16.3.
   - The slot follows the pointer's height (`getCardIdAtY`, used by the collision detection), so `over.id` is the single source for the announcements, the room the cards make and the drop. The header means the first slot. In another stage, a gap means the card below it, and the lower half of the last card and the space under it mean the end slot: a stage taller than 520 px has only its padding there. In its own stage, a gap means the neighbor closer to the slot the card started from, and below the last card means the last slot.
   - `getCardMove` (`pages/board/model/card-move.ts`) computes the real `position` of a drop on the full board; 16.4 sends it.
@@ -325,7 +326,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 16.3 Drag overlay and drop visuals
 
-- [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the source card at 45% opacity; the target column gets the `accentSoft` background and an accent outline.
+- [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the target column gets the `accentSoft` background and an accent outline.
   - Open: `BoardSkeleton` columns have no 520 px minimum height, so a short board probably jumps in height when it loads.
   - Open: a stage scrolled out of the visible part of the Stages region can briefly be hit by a pointer drag.
   - Open: during a mouse drag a sideways wheel does not scroll the Stages region, because the overlay under the pointer takes the event (edge auto-scroll works). `pointer-events: none` on the overlay fixed it in an experiment; check the click guard and touch with it.

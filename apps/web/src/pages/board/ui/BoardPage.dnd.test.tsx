@@ -134,9 +134,44 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseMove(link, { clientX: 340, clientY: 200 });
     await announced('Acme Corp is over Applied, position 3 of 3.');
     expect(next.closest('li')?.style.transition).toMatch(/^transform 200ms/);
+  });
+
+  it('takes the dragged card out of the list and brings it back after a cancel', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+    const item = link.closest('li');
+    expect(item).not.toHaveAttribute('data-dragging');
+
+    await pickUpWithMouse(link, 3);
+    // The attribute hides the item in the CSS.
+    expect(item).toHaveAttribute('data-dragging');
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+
+    await waitFor(() => expect(item).not.toHaveAttribute('data-dragging'));
+  });
+
+  it('closes the gap of the dragged card while it is outside its stage', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+    const itemOf = (name: RegExp) =>
+      screen.getByRole('link', { name }).closest('li');
+    // The height of the dragged card and the gap between two cards.
+    const closed = 'translate3d(0, calc(-50px - var(--card-gap)), 0)';
+
+    await pickUpWithMouse(link, 3);
     fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
     await announced('Acme Corp is over Screening, position 1 of 4.');
-    expect(next.closest('li')?.style.transform).toBe('');
+    expect(itemOf(/^Lumo Health/)?.style.transform).toBe(closed);
+    expect(itemOf(/^Northwind/)?.style.transform).toBe(closed);
+    expect(itemOf(/^Birchway/)?.style.transform).toBe('');
+
+    // Between two stages the gap stays closed.
+    fireEvent.mouseMove(link, { clientX: 570, clientY: 60 });
+    await announced('Acme Corp is not over a stage.');
+    expect(itemOf(/^Lumo Health/)?.style.transform).toBe(closed);
+
+    // Back over its own first slot, the gap opens again.
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 60 });
+    await announced('Picked up Acme Corp. Applied, position 1 of 3.');
+    expect(itemOf(/^Lumo Health/)?.style.transform).not.toBe(closed);
   });
 
   it('moves a card to the end of its stage when it is dropped below the last card', async () => {
