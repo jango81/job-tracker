@@ -3,8 +3,29 @@
  * and the iOS callout menu must not open over the card.
  */
 .item {
+  position: relative;
   -webkit-touch-callout: none;
   user-select: none;
+}
+
+/*
+ * The insertion line of a stage the card did not come from. It sits in the gap that the list puts
+ * between the cards (`--card-gap`, see StageCards.module.css), centered on it. It is drawn outside
+ * the item's box, so it takes no layout space and the measured card rects do not move. A border,
+ * not a background, so it stays visible in forced colors.
+ */
+.item[data-insert]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--card-gap) * -0.5 - 1px);
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.item[data-insert='after']::before {
+  top: calc(100% + var(--card-gap) * 0.5 - 1px);
 }
 
 /*

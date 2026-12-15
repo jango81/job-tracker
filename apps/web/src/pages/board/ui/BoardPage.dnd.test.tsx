@@ -76,6 +76,19 @@ function isDropTarget(section: HTMLElement): boolean {
   return section.hasAttribute('data-drop-target');
 }
 
+/** The card items that carry an insertion line, anywhere on the board. */
+function insertionLines(): HTMLElement[] {
+  const region = screen.getByRole('region', { name: 'Stages' });
+  return Array.from(region.querySelectorAll<HTMLElement>('[data-insert]'));
+}
+
+/** The list item of a card, found by its link name. */
+function listItemOf(name: RegExp): HTMLElement {
+  const item = screen.getByRole('link', { name }).closest('li');
+  if (item === null) throw new Error(`No list item for ${name}`);
+  return item;
+}
+
 /** The text of the dnd kit live region, which carries every announcement of a drag. */
 function announced(text: string) {
   return waitFor(() =>
@@ -218,6 +231,73 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseUp(link, { clientX: 340, clientY: 400 });
 
     await announced('Dropped Acme Corp in Applied, position 3 of 3.');
+  });
+
+  it('draws the insertion line before the card in the gap above it, in another stage', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    // The gap between Birchway and Contoso in Screening.
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+
+    expect(listItemOf(/^Contoso/)).toHaveAttribute('data-insert', 'before');
+    expect(insertionLines()).toHaveLength(1);
+  });
+
+  it('draws the insertion line after the last card at the end slot of another stage', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 400 });
+    await announced('Acme Corp is over Screening, position 4 of 4.');
+
+    expect(listItemOf(/^Fabrikam/)).toHaveAttribute('data-insert', 'after');
+    expect(insertionLines()).toHaveLength(1);
+  });
+
+  it('draws no insertion line in the stage the card came from', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 120 });
+    await announced('Acme Corp is over Applied, position 2 of 3.');
+
+    expect(insertionLines()).toEqual([]);
+  });
+
+  it('draws no insertion line over an empty stage, only its highlight', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 940, clientY: 60 });
+    await announced('Acme Corp is over Interview, position 1 of 1.');
+
+    expect(insertionLines()).toEqual([]);
+    expect(stageOf('Interview')).toHaveAttribute('data-drop-target');
+  });
+
+  it('removes the insertion line after a drop and after Escape', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    expect(insertionLines()).toHaveLength(1);
+    fireEvent.mouseUp(link, { clientX: 640, clientY: 95 });
+    await announced('Dropped Acme Corp in Screening, position 2 of 4.');
+    expect(insertionLines()).toEqual([]);
+
+    // A second drag, cancelled with Escape.
+    fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
+    await announced('Picked up Acme Corp. Applied, position 1 of 3.');
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    expect(insertionLines()).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    await announced('Move cancelled.');
+    expect(insertionLines()).toEqual([]);
   });
 
   it('marks the stage under the pointer, over one of its cards', async () => {

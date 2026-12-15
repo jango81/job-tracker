@@ -29,7 +29,9 @@ export function SortableCard({ card, status, now }: SortableCardProps) {
     activeIndex,
     index,
     isDragging,
+    items,
     listeners,
+    over,
     overIndex,
     setNodeRef,
     transform,
@@ -40,6 +42,17 @@ export function SortableCard({ card, status, now }: SortableCardProps) {
   const draggedHeight = active?.rect.current.initial?.height;
   const closesGap =
     activeIndex !== -1 && overIndex === -1 && index > activeIndex;
+
+  // The line where the dragged card would land in another stage: before this card when the pointer
+  // is over it, after the last card when the pointer is over the end slot of the stage. Not in the
+  // stage the card came from, where the gap already shows the slot.
+  const otherStage = active !== null && activeIndex === -1;
+  const overId = over === null ? null : String(over.id);
+  let insert: 'before' | 'after' | undefined;
+  if (otherStage) {
+    if (overId === card.id) insert = 'before';
+    else if (overId === status && index === items.length - 1) insert = 'after';
+  }
 
   let offsetY: string | undefined;
   if (transform) {
@@ -54,6 +67,7 @@ export function SortableCard({ card, status, now }: SortableCardProps) {
       {...listeners}
       className={styles.item}
       data-dragging={isDragging || undefined}
+      data-insert={insert}
       style={{
         transform:
           offsetY === undefined ? undefined : `translate3d(0, ${offsetY}, 0)`,
