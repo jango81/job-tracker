@@ -4,7 +4,13 @@ import {
   buildBoardCard,
   type BoardFixture,
 } from '../../../../test/msw/handlers/board';
-import { getCardIdAtY, getDropTarget, type StageCardIds } from './drop-target';
+import { STAGES_REGION_ID } from './collision-detection';
+import {
+  getCardIdAtY,
+  getDropTarget,
+  isApplicationStatus,
+  type StageCardIds,
+} from './drop-target';
 
 function stagesOf(board: BoardFixture): StageCardIds[] {
   return board.columns.map((column) => ({
@@ -164,5 +170,10 @@ describe('getDropTarget', () => {
 
   it('returns null when the drop id is not on the board', () => {
     expect(getDropTarget(stages, a1.id, 'unknown-card')).toBeNull();
+  });
+
+  it('returns null for the Stages region, which is never a stage or a card', () => {
+    expect(getDropTarget(stages, a1.id, STAGES_REGION_ID)).toBeNull();
+    expect(isApplicationStatus(STAGES_REGION_ID)).toBe(false);
   });
 });

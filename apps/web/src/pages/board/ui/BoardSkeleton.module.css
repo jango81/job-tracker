@@ -53,7 +53,7 @@
 
 /*
  * The columns are clipped rather than scrolled here: the skeleton must never widen the page. The
- * bottom padding matches the Stages region of the board (BoardColumns.module.css).
+ * bottom padding matches the Stages region of the board (StagesRegion.module.css).
  */
 .columns {
   display: flex;

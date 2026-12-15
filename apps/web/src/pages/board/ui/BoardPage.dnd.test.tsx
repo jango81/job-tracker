@@ -1,7 +1,10 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { stubBoardLayout } from '../../../../test/board-layout';
+import {
+  type BoardLayoutOptions,
+  stubBoardLayout,
+} from '../../../../test/board-layout';
 import {
   installDesktopLayout,
   installMatchMedia,
@@ -44,9 +47,12 @@ function fullBoard() {
   });
 }
 
-async function renderDesktopBoard(board = sampleBoard()) {
+async function renderDesktopBoard(
+  board = sampleBoard(),
+  layout: BoardLayoutOptions = {},
+) {
   installDesktopLayout();
-  stubBoardLayout();
+  stubBoardLayout(layout);
   server.use(boardReturns(board));
   const rendered = renderRoutes(routes);
   // The card is on screen once the board has loaded.
@@ -102,6 +108,19 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseMove(link, { clientX: 340, clientY: 120 });
 
     await announced('Acme Corp is over Applied, position 2 of 2.');
+  });
+
+  it('is not over a stage that is scrolled out of the Stages region', async () => {
+    // The region starts at x = 330, so Wishlist (x 0 to 240, scrolled out) is clipped away, while
+    // the pointer at x = 100 is still inside Wishlist's own rect.
+    const { link } = await renderDesktopBoard(sampleBoard(), {
+      regionLeft: 330,
+    });
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 100, clientY: 60 });
+
+    await announced('Acme Corp is not over a stage.');
   });
 
   it('follows the pointer height in another stage, from the header to below the cards', async () => {

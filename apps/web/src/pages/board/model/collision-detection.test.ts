@@ -10,8 +10,9 @@ type CollisionArgs = Parameters<
 const COLUMN_WIDTH = 240;
 
 // Stage "applied" holds card A (top 40) and card B (top 100), each 50 px tall. Stage "screening" is
-// empty space to the right.
+// empty space to the right. The Stages region covers both stages.
 const boxes: Record<string, Box> = {
+  'stages-region': { left: 0, top: 0, width: 600, height: 400 },
   applied: { left: 0, top: 0, width: COLUMN_WIDTH, height: 400 },
   screening: { left: 300, top: 0, width: COLUMN_WIDTH, height: 400 },
   'card-a': { left: 0, top: 40, width: COLUMN_WIDTH, height: 50 },
@@ -120,6 +121,15 @@ describe('createBoardCollisionDetection', () => {
       'card-a',
       'applied',
     ]);
+  });
+
+  it('returns nothing for a stage under the pointer that the Stages region does not cover', () => {
+    // The stage is scrolled out of the region on the left: its rect has the pointer, the region not.
+    const clipped: Record<string, Box> = {
+      'stages-region': { left: 300, top: 0, width: 300, height: 400 },
+    };
+    expect(detect({ x: 100, y: 300 }, dragged, 'card-x', clipped)).toEqual([]);
+    expect(detect({ x: 100, y: 65 }, dragged, 'card-x', clipped)).toEqual([]);
   });
 
   it('gives no card when the cards have scrolled above the pointer', () => {

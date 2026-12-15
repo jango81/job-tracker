@@ -4,8 +4,10 @@ import { vi } from 'vitest';
  * jsdom has no layout, so the drag and drop of the desktop board needs rects from somewhere. This
  * stubs `getBoundingClientRect` from the DOM, using the same geometry for every test: stage n starts
  * at x = 300 n and is 520 px tall (the design height of a column); its cards are stacked 60 px apart
- * from y = 40, each 50 px tall. The drag copy in the overlay gets the rect of the card it copies.
- * Transforms are ignored on purpose: dnd kit measures the droppables without them too.
+ * from y = 40, each 50 px tall. The Stages region covers every stage, from its left edge (x = 0 by
+ * default; pass `regionLeft` to clip the stages on the left). The drag copy in the overlay gets the
+ * rect of the card it copies. Transforms are ignored on purpose: dnd kit measures the droppables
+ * without them too.
  *
  * Installed with `vi.spyOn`, so the stub is restored after each test (`restoreMocks` in the config).
  */
@@ -16,6 +18,12 @@ const STAGE_HEIGHT = 520;
 const CARD_TOP = 40;
 const CARD_SPACING = 60;
 const CARD_HEIGHT = 50;
+const REGION_SELECTOR = '[role="region"][aria-label="Stages"]';
+
+export interface BoardLayoutOptions {
+  /** The left edge of the Stages region. Stages left of it are clipped, as the region clips them. */
+  regionLeft?: number;
+}
 
 interface Box {
   left: number;
@@ -41,6 +49,13 @@ function stageBox(index: number): Box {
   };
 }
 
+/** The region spans from its left edge to the right edge of its last stage. */
+function regionBox(region: Element, left: number): Box {
+  const count = stagesOf(region).length;
+  const right = count === 0 ? left : (count - 1) * STAGE_SPACING + STAGE_WIDTH;
+  return { left, top: 0, width: right - left, height: STAGE_HEIGHT };
+}
+
 function cardBox(stageIndex: number, cardIndex: number): Box {
   return {
     left: stageIndex * STAGE_SPACING,
@@ -50,10 +65,12 @@ function cardBox(stageIndex: number, cardIndex: number): Box {
   };
 }
 
-/** The box of one element of the desktop board: a stage section, a card list item or a drag copy. */
-function boxOf(element: Element): Box {
-  const region = element.closest('[role="region"][aria-label="Stages"]');
+/** The box of one element of the desktop board: the region, a stage section, a card or a drag copy. */
+function boxOf(element: Element, regionLeft: number): Box {
+  const region = element.closest(REGION_SELECTOR);
   if (region !== null) {
+    if (element === region) return regionBox(region, regionLeft);
+
     const stage = element.closest('section');
     if (stage === null) return EMPTY;
     const stageIndex = stagesOf(region).indexOf(stage);
@@ -72,15 +89,17 @@ function boxOf(element: Element): Box {
   const copy = element.closest('[inert]');
   if (copy === null) return EMPTY;
   const source = Array.from(
-    document.querySelectorAll('[role="region"][aria-label="Stages"] li'),
+    document.querySelectorAll(`${REGION_SELECTOR} li`),
   ).find((item) => item.textContent === copy.textContent);
-  return source ? boxOf(source) : EMPTY;
+  return source ? boxOf(source, regionLeft) : EMPTY;
 }
 
-export function stubBoardLayout(): void {
+export function stubBoardLayout({
+  regionLeft = 0,
+}: BoardLayoutOptions = {}): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
     function (this: Element) {
-      const box = boxOf(this);
+      const box = boxOf(this, regionLeft);
       return {
         ...box,
         x: box.left,

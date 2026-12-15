@@ -328,7 +328,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the target column gets the `accentSoft` background and an accent outline.
   - Fixed: the desktop `BoardSkeleton` columns had no 520 px minimum height, so a short board jumped in height when it loaded. The skeleton column now has the stage column's `min-height` and the Stages region's bottom padding; the mobile skeleton uses other blocks and is unchanged.
-  - Open: a stage scrolled out of the visible part of the Stages region can briefly be hit by a pointer drag.
+  - Fixed: a stage scrolled out of the visible part of the Stages region could be hit by a pointer drag, because the detector took any stage whose rect held the pointer, and the region clips its stages. The region is now a droppable (`StagesRegion`, id `stages-region`); the detector returns no collision unless the pointer is inside it. The region is never a collision, and no stage or card has its id.
   - Open: during a mouse drag a sideways wheel does not scroll the Stages region, because the overlay under the pointer takes the event (edge auto-scroll works). `pointer-events: none` on the overlay fixed it in an experiment; check the click guard and touch with it.
 
 ### 16.4 Optimistic move mutation
