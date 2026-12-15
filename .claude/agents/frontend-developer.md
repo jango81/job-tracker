@@ -73,7 +73,7 @@ Rules:
 - Real `<button>`, `<a href>`, `<label>` + `<input>`; never `onClick` on a `div` or `span`.
 - `aria-label` on icon-only buttons; decorative icons get `aria-hidden="true"`.
 - Stages and next-step tones never rely on color alone (text plus a dot or icon). Text contrast at least 4.5:1 in both themes.
-- Touch targets at least 44 px; visible focus rings; drag and drop also works from the keyboard; `prefers-reduced-motion` turns off transitions.
+- Touch targets at least 44 px; visible focus rings; a card can also be moved without dragging, with its `Move` button, which works from the keyboard; `prefers-reduced-motion` turns off transitions.
 
 **Security**
 

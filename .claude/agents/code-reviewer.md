@@ -58,7 +58,7 @@ Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions"), the "Backend r
 
 **Best practices (low)**
 
-- Unclear naming, unexplained magic numbers, TODO/FIXME without context, missing JSDoc where the project requires it, inconsistent formatting, accessibility gaps in UI (labels, keyboard support for drag and drop).
+- Unclear naming, unexplained magic numbers, TODO/FIXME without context, missing JSDoc where the project requires it, inconsistent formatting, accessibility gaps in UI (labels, a keyboard-accessible `Move` button as the alternative to drag and drop).
 
 Do not report style that a formatter or linter already enforces. Report only what you are reasonably confident about; mark uncertain items as questions.
 

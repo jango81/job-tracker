@@ -27,7 +27,7 @@ Build a short test plan from the phase checklist first, then run it. Cover what 
 - **Happy path** of every checklist item.
 - **Validation and errors:** empty and too-long fields, bad links, server errors. Use `browser_route` to make an API call fail (for example the `move` request with a 500) and check the optimistic rollback and the error toast with Retry.
 - **States:** loading, empty board, empty column, not found, no results.
-- **Keyboard:** Tab order, visible focus, Enter/Space/Esc, drag and drop from the keyboard, focus after closing a dialog.
+- **Keyboard:** Tab order, visible focus, Enter/Space/Esc, moving a card with its `Move` button (cards are not dragged from the keyboard), focus after closing a dialog.
 - **Mobile:** `browser_resize` to 390x844; check the layout has no horizontal scroll and the mobile controls work.
 - **Dark theme:** `browser_emulate_media` with `colorScheme: dark`; check that text and states stay readable.
 - **Console and network:** no errors in `browser_console_messages`; no failed or repeated requests in `browser_network_requests` that the user did not cause.

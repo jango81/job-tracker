@@ -266,12 +266,12 @@ const form = useForm({
 ## 8. Drag and drop
 
 - `DndContext` lives in `pages/board` (the board stays there until a second page needs it); each column is a `useDroppable` and a `SortableContext`; each card is a `useSortable`.
-- Sensors: `MouseSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a `delay` (250 ms, `tolerance: 5`) so a swipe still scrolls; `KeyboardSensor`. Do not use `PointerSensor`: `pointerdown` fires before `touchstart`, so it takes touches too and `TouchSensor` never runs.
-- Keyboard: a custom coordinate getter (left and right go to the adjacent stage, empty ones included; up and down stay in the stage). Do not use `sortableKeyboardCoordinates`: it picks the nearest card on the whole board, so it jumps between columns and skips empty ones. Only Space picks a card up, because Enter opens the card link.
+- Sensors: `MouseSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a `delay` (250 ms, `tolerance: 5`) so a swipe still scrolls. Do not use `PointerSensor`: `pointerdown` fires before `touchstart`, so it takes touches too and `TouchSensor` never runs.
+- No `KeyboardSensor`: cards are not dragged from the keyboard. The `Move` button on each card, on desktop and mobile, is the way to move a card without a pointer. Enter on a card opens its link.
 - Render the dragged card in a `DragOverlay`, not in place, so it can leave its column without layout jumps; the source card stays as a faded placeholder.
 - Compute the target column and index in `onDragEnd` only; `onDragOver` updates a local preview at most. Call the move mutation once per drop, and do nothing when the card lands where it started.
 - Pass `accessibility.announcements` with texts that use company names and column names ("Picked up Lumo Health. Moved to Interview, position 2 of 3."), not ids.
-- The mobile `Move` button calls the same mutation hook as drag and drop; the board must never have two code paths for moving.
+- The `Move` button calls the same mutation hook as drag and drop; the board must never have two code paths for moving.
 
 ## 9. Routing and auth
 
@@ -320,5 +320,5 @@ Every data-driven view handles four states, each designed in the mockups:
 5. Is every form react-hook-form + zod, with limits from the entity config and server errors mapped to fields?
 6. Are loading, empty and error states handled as designed?
 7. Do styles use tokens only, work in dark mode and at 390 px?
-8. Does the board keep one code path for moving, with keyboard support and announcements?
+8. Does the board keep one code path for moving, with announcements and a `Move` button that works from the keyboard?
 9. Is date logic pure, with `now` passed in?

@@ -92,7 +92,7 @@ Use React Testing Library queries in this order of preference:
 
 ## Drag and drop
 
-- jsdom has no layout, so pointer dragging can't be tested reliably there. Test the move logic as a pure function, test the mutation hook with MSW, and test moving through the keyboard sensor (focus the card, Space, arrow keys, Space) or the mobile `Move` button in component tests.
+- jsdom has no layout, so pointer dragging there needs stubbed rects (`apps/web/test/board-layout.ts`) and proves only the wiring. Test the move logic as a pure function, test the mutation hook with MSW, and test moving with the `Move` button in component tests. There is no keyboard drag.
 - Real pointer dragging between columns is an e2e check (Playwright `dragTo` or mouse steps).
 
 ## E2E with Playwright
