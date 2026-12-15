@@ -22,3 +22,16 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+
+/* The grabbing cursor is the one of the drag; the cards have no cursor of their own. */
+.columns[data-dragging] {
+  cursor: grabbing;
+}
+
+/*
+ * A dragged card's link takes no pointer events: no hover lift on the cards under the pointer, and
+ * a release does not land on a link.
+ */
+.columns[data-dragging] a {
+  pointer-events: none;
+}

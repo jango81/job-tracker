@@ -20,6 +20,7 @@ import { createDragClickGuard } from '../model/drag-click-guard';
 import { toStageCardIds } from '../model/drop-target';
 import { StageColumn } from './StageColumn';
 import { StagesRegion } from './StagesRegion';
+import styles from './BoardColumns.module.css';
 
 export interface BoardColumnsProps {
   /** The stages in status order, with the cards that pass the filters. */
@@ -84,7 +85,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
       onDragEnd={() => setActiveId(null)}
       onDragCancel={() => setActiveId(null)}
     >
-      <StagesRegion>
+      <StagesRegion dragging={activeId !== null}>
         {columns.map((column) => (
           <StageColumn
             key={column.status}
@@ -95,7 +96,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
           />
         ))}
       </StagesRegion>
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay dropAnimation={null} className={styles.overlay}>
         {dragged ? (
           // A copy of the card. Its link is inert and hidden, so it is neither focused nor read.
           <div inert aria-hidden="true">

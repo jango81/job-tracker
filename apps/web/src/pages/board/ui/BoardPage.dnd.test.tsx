@@ -204,6 +204,29 @@ describe('BoardPage drag and drop with the mouse', () => {
     await announced('Dropped Acme Corp in Applied, position 3 of 3.');
   });
 
+  it('marks the Stages region while a card is dragged, until the drop', async () => {
+    const { link } = await renderDesktopBoard();
+    const region = screen.getByRole('region', { name: 'Stages' });
+    expect(region).not.toHaveAttribute('data-dragging');
+
+    await pickUpWithMouse(link);
+    expect(region).toHaveAttribute('data-dragging');
+
+    fireEvent.mouseUp(link, { clientX: 340, clientY: 70 });
+    await waitFor(() => expect(region).not.toHaveAttribute('data-dragging'));
+  });
+
+  it('clears the Stages region mark when the drag is cancelled with Escape', async () => {
+    const { link } = await renderDesktopBoard();
+    const region = screen.getByRole('region', { name: 'Stages' });
+
+    await pickUpWithMouse(link);
+    expect(region).toHaveAttribute('data-dragging');
+
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => expect(region).not.toHaveAttribute('data-dragging'));
+  });
+
   it('cancels the drag with Escape', async () => {
     const { link } = await renderDesktopBoard();
 
