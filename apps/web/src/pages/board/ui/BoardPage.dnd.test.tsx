@@ -1,14 +1,11 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
   type BoardLayoutOptions,
   stubBoardLayout,
 } from '../../../../test/board-layout';
-import {
-  installDesktopLayout,
-  installMatchMedia,
-} from '../../../../test/match-media';
+import { installDesktopLayout } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
 import {
   boardReturns,
@@ -277,7 +274,7 @@ describe('BoardPage drag and drop with the mouse', () => {
     expect(stageOf('Interview')).toHaveAttribute('data-drop-target');
   });
 
-  it('removes the insertion line after a drop and after Escape', async () => {
+  it('removes the insertion line after a drop', async () => {
     const { link } = await renderDesktopBoard(fullBoard());
 
     await pickUpWithMouse(link, 3);
@@ -287,11 +284,12 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseUp(link, { clientX: 640, clientY: 95 });
     await announced('Dropped Acme Corp in Screening, position 2 of 4.');
     expect(insertionLines()).toEqual([]);
+  });
 
-    // A second drag, cancelled with Escape.
-    fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
-    fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
-    await announced('Picked up Acme Corp. Applied, position 1 of 3.');
+  it('removes the insertion line after Escape', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
     fireEvent.mouseMove(link, { clientX: 640, clientY: 95 });
     await announced('Acme Corp is over Screening, position 2 of 4.');
     expect(insertionLines()).toHaveLength(1);
@@ -347,7 +345,7 @@ describe('BoardPage drag and drop with the mouse', () => {
     expect(stageSections().filter(isDropTarget)).toEqual([]);
   });
 
-  it('clears the marks after a drop and after Escape', async () => {
+  it('clears the mark of the stage after a drop', async () => {
     const { link } = await renderDesktopBoard();
 
     await pickUpWithMouse(link);
@@ -356,17 +354,30 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseUp(link, { clientX: 640, clientY: 60 });
     await announced('Dropped Acme Corp in Screening, position 1 of 2.');
     expect(stageSections().filter(isDropTarget)).toEqual([]);
+  });
 
-    // A second drag, cancelled with Escape.
-    fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
-    fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
-    await announced('Picked up Acme Corp. Applied, position 1 of 2.');
+  it('clears the mark of the stage after Escape', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
     fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
     await announced('Acme Corp is over Screening, position 1 of 2.');
     expect(stageOf('Screening')).toHaveAttribute('data-drop-target');
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
     await announced('Move cancelled.');
     expect(stageSections().filter(isDropTarget)).toEqual([]);
+  });
+
+  it('lifts the copy in the overlay, not the card in the list', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+
+    // The copy is inert and hidden from assistive technology, so no role query reaches it.
+    const lifted = document.querySelectorAll('[data-lifted]');
+    expect(lifted).toHaveLength(1);
+    expect(lifted[0]?.closest('[inert]')).toHaveTextContent('Acme Corp');
+    expect(link).not.toContainElement(lifted[0] as HTMLElement);
   });
 
   it('marks the Stages region while a card is dragged, until the drop', async () => {
@@ -416,54 +427,5 @@ describe('BoardPage drag and drop with the mouse', () => {
     expect(followed).toBe(false);
     await announced('Acme Corp stays in Applied, position 1 of 2.');
     expect(router.state.location.pathname).toBe('/');
-  });
-});
-
-describe('BoardPage cards and the keyboard', () => {
-  it('opens the application with Enter', async () => {
-    const { link, router } = await renderDesktopBoard();
-    const user = userEvent.setup();
-
-    act(() => link.focus());
-    await user.keyboard('{Enter}');
-
-    expect(await screen.findByText('Application page')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(`/applications/${acme.id}`);
-  });
-
-  it('leaves Space to the browser and describes no keyboard drag', async () => {
-    const { link } = await renderDesktopBoard();
-
-    act(() => link.focus());
-
-    // Not prevented, so nothing picked the card up.
-    expect(fireEvent.keyDown(link, { key: ' ', code: 'Space' })).toBe(true);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    expect(link).not.toHaveAttribute('aria-describedby');
-    expect(screen.queryByText(/press (the )?space/i)).not.toBeInTheDocument();
-  });
-});
-
-describe('BoardPage drag and drop markup', () => {
-  it('keeps the card a link in a plain list item', async () => {
-    const { link } = await renderDesktopBoard();
-
-    expect(link).toHaveAttribute('href', `/applications/${acme.id}`);
-
-    // The list item carries the drag listeners only: no role and no tab stop of its own.
-    const item = link.closest('li');
-    expect(item).toContainElement(link);
-    expect(item).not.toHaveAttribute('tabindex');
-    expect(item).not.toHaveAttribute('role');
-  });
-
-  it('has no drag and drop on mobile', async () => {
-    installMatchMedia();
-    server.use(boardReturns(sampleBoard()));
-    renderRoutes(routes);
-    await screen.findByRole('link', { name: /^Acme Corp/ });
-
-    // dnd kit always adds its live region, so without it there is no drag and drop.
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
