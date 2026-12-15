@@ -104,6 +104,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
               card={dragged.card}
               status={dragged.status}
               now={now}
+              lifted
             />
           </div>
         ) : null}

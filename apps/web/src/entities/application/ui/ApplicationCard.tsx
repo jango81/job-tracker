@@ -14,6 +14,8 @@ export type ApplicationCardProps = {
   status: ApplicationStatus;
   /** The current time. Passed in so the next-step label is relative to it. */
   now: Date;
+  /** The copy in the drag overlay: the accent border, the drag shadow and a tilt. */
+  lifted?: boolean;
 };
 
 function contactsLabel(count: number): string {
@@ -31,12 +33,13 @@ export const ApplicationCard = memo(function ApplicationCard({
   card,
   status,
   now,
+  lifted,
 }: ApplicationCardProps) {
   const nextStep = getCardNextStep(card, status, now);
 
   return (
     <Link to={`/applications/${card.id}`} className={styles.link}>
-      <div className={styles.card}>
+      <div className={styles.card} data-lifted={lifted || undefined}>
         <div className={styles.top}>
           <span className={styles.avatar} aria-hidden="true">
             {getInitials(card.company)}

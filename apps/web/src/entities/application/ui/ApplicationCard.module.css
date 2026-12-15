@@ -96,6 +96,16 @@
   }
 }
 
+/*
+ * The copy in the drag overlay. As specific as the hover rules and placed after them, so the lifted
+ * look wins. The tilt is static, so it stays under reduced motion.
+ */
+.link .card[data-lifted] {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-drag);
+  transform: rotate(2deg);
+}
+
 @media (max-width: 767px) {
   .link,
   .card {
