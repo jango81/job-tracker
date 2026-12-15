@@ -5,6 +5,7 @@ import { vi } from 'vitest';
  * stubs `getBoundingClientRect` from the DOM, using the same geometry for every test: stage n starts
  * at x = 300 n and is 520 px tall (the design height of a column); its cards are stacked 60 px apart
  * from y = 40, each 50 px tall. The drag copy in the overlay gets the rect of the card it copies.
+ * Transforms are ignored on purpose: dnd kit measures the droppables without them too.
  *
  * Installed with `vi.spyOn`, so the stub is restored after each test (`restoreMocks` in the config).
  */

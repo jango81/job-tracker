@@ -1,5 +1,8 @@
 import { useDroppable } from '@dnd-kit/core';
-import { SortableContext } from '@dnd-kit/sortable';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
@@ -62,7 +65,10 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           <Plus size={16} aria-hidden="true" />
         </Link>
       </header>
-      <SortableContext items={cards.map((card) => card.id)}>
+      <SortableContext
+        items={cards.map((card) => card.id)}
+        strategy={verticalListSortingStrategy}
+      >
         <StageCards
           status={status}
           count={count}

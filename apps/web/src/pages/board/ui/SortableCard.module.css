@@ -6,3 +6,10 @@
   -webkit-touch-callout: none;
   user-select: none;
 }
+
+/* dnd kit sets the transition inline, so only !important can switch it off. */
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none !important;
+  }
+}

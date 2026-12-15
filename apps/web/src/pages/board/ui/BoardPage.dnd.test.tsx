@@ -117,6 +117,23 @@ describe('BoardPage drag and drop with the mouse', () => {
     await announced('Acme Corp is over Screening, position 4 of 4.');
   });
 
+  it('makes room inside the stage while the card is over another slot', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+    const next = screen.getByRole('link', { name: /^Lumo Health/ });
+
+    await pickUpWithMouse(link, 3);
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 120 });
+    await announced('Acme Corp is over Applied, position 2 of 3.');
+
+    // The style is the only trace: the DOM order stays the same during a drag.
+    expect(next.closest('li')).toHaveStyle({
+      transform: 'translate3d(0, -60px, 0)',
+    });
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 4.');
+    expect(next.closest('li')?.style.transform).toBe('');
+  });
+
   it('moves a card to the end of its stage when it is dropped below the last card', async () => {
     const { link } = await renderDesktopBoard(fullBoard());
 
