@@ -320,6 +320,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [ ] Tests: a move inside one column.
   - The cards make room inside the stage of the dragged card only, by transform, without animation under `prefers-reduced-motion`. Another stage shows no insertion point: the design only highlights the stage. Whether to add an insertion line is decided in 16.3.
   - The slot follows the pointer's height (`getCardIdAtY`, used by the collision detection), so `over.id` is the single source for the announcements, the room the cards make and the drop. The header means the first slot. In another stage, a gap means the card below it, and the lower half of the last card and the space under it mean the end slot: a stage taller than 520 px has only its padding there. In its own stage, a gap means the neighbor closer to the slot the card started from, and below the last card means the last slot.
+  - `getCardMove` (`pages/board/model/card-move.ts`) computes the real `position` of a drop on the full board; 16.4 sends it.
   - Open: profile whether `ApplicationCard` needs `memo` (here or in 16.3), with the React Profiler, before adding it.
 
 ### 16.3 Drag overlay and drop visuals
