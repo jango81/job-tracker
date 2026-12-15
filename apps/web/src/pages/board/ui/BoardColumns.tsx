@@ -17,6 +17,7 @@ import { createBoardCollisionDetection } from '../model/collision-detection';
 import type { FilteredColumn } from '../model/filter-board';
 import { createMoveAnnouncements } from '../model/move-announcements';
 import { createDragClickGuard } from '../model/drag-click-guard';
+import { toStageCardIds } from '../model/drop-target';
 import { StageColumn } from './StageColumn';
 import styles from './BoardColumns.module.css';
 
@@ -55,13 +56,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
     [columns],
   );
   const collisionDetection = useMemo(
-    () =>
-      createBoardCollisionDetection(
-        columns.map(({ status, cards }) => ({
-          status,
-          cardIds: cards.map((card) => card.id),
-        })),
-      ),
+    () => createBoardCollisionDetection(toStageCardIds(columns)),
     [columns],
   );
   const [clickGuard] = useState(() => createDragClickGuard());

@@ -26,10 +26,39 @@ describe('getCardIdAtY', () => {
     { where: 'on a card', y: 140, expected: 'b' },
     { where: 'in a gap', y: 95, expected: 'b' },
     { where: 'on the upper half of the last card', y: 190, expected: 'c' },
+    {
+      where: 'exactly on the midpoint of the last card',
+      y: 200,
+      expected: 'c',
+    },
     { where: 'on the lower half of the last card', y: 210, expected: null },
     { where: 'below the last card', y: 300, expected: null },
   ])('gives $expected $where of another stage', ({ y, expected }) => {
     expect(getCardIdAtY(cards, 'x', y)).toBe(expected);
+  });
+
+  it.each([
+    { where: 'above its midpoint', y: 20, expected: 'only' },
+    { where: 'exactly on its midpoint', y: 65, expected: 'only' },
+    { where: 'below its midpoint', y: 70, expected: null },
+    { where: 'far below', y: 300, expected: null },
+  ])(
+    'gives $expected to another stage with one card, $where',
+    ({ y, expected }) => {
+      const only = [{ id: 'only', top: 40, bottom: 90 }];
+
+      expect(getCardIdAtY(only, 'x', y)).toBe(expected);
+    },
+  );
+
+  it.each([
+    { where: 'above it', y: 20 },
+    { where: 'on it', y: 70 },
+    { where: 'far below it', y: 300 },
+  ])('keeps the only card of its own stage, $where', ({ y }) => {
+    const only = [{ id: 'only', top: 40, bottom: 90 }];
+
+    expect(getCardIdAtY(only, 'only', y)).toBe('only');
   });
 
   it.each([

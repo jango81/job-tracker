@@ -9,6 +9,19 @@ export interface StageCardIds {
   cardIds: readonly string[];
 }
 
+/** The card ids of each stage, in board order, from the stages the board renders. */
+export function toStageCardIds(
+  stages: readonly {
+    status: ApplicationStatus;
+    cards: readonly { id: string }[];
+  }[],
+): StageCardIds[] {
+  return stages.map(({ status, cards }) => ({
+    status,
+    cardIds: cards.map((card) => card.id),
+  }));
+}
+
 /**
  * Where a dragged card would land. `index` is the position among the visible cards of the stage
  * (0-based) and `total` is the number of slots in that stage, so `index + 1 of total` is the
@@ -39,8 +52,8 @@ export interface CardSpan {
 
 /**
  * The card whose slot the pointer is at, for a pointer at height `y` in a stage with these cards.
- * `null` means the end slot of another stage. The slot only ever grows with `y`, so it does not
- * jump in the gaps between the cards, above the first card or below the last one.
+ * `null` means the end slot of another stage. Each slot covers the card and the gap above it, so
+ * the header and the gaps between the cards never jump to another slot.
  *
  * In another stage, a gap means the card below it, and the lower half of the last card is already
  * the end slot: a full stage has almost no space under that card. In its own stage, a gap means the
@@ -85,8 +98,9 @@ function stageSlots(
  * `overId` is a card id or a stage id (the status). Over a card in another stage, the dragged
  * card goes before that card. Over a card in its own stage, the card takes that card's index: after
  * it when moving down, before it when moving up (`[A, B, C]` with A over C is position 3 of 3).
- * Over the stage itself, the card goes to the end of another stage; inside its own stage it keeps
- * its slot, which only happens while its cards are not measured (see `getCardIdAtY`).
+ * Over the stage itself, the card goes to the end of another stage. Inside its own stage it keeps
+ * its slot: a fallback for when no card of the stage has a measured rect, because the collision
+ * detection otherwise picks the card (see `getCardIdAtY`).
  */
 export function getDropTarget(
   stages: readonly StageCardIds[],

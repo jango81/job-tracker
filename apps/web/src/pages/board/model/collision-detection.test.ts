@@ -39,9 +39,10 @@ function detect(
   pointerCoordinates: { x: number; y: number },
   collisionRect: Box,
   activeId = 'card-x',
+  rectOverrides: Record<string, Box> = {},
 ): string[] {
   const droppableRects = new Map(
-    Object.entries(boxes).map(([id, box]) => [
+    Object.entries({ ...boxes, ...rectOverrides }).map(([id, box]) => [
       id,
       { ...box, right: box.left + box.width, bottom: box.top + box.height },
     ]),
@@ -97,5 +98,38 @@ describe('createBoardCollisionDetection', () => {
 
   it('returns only the stage when the stage is empty', () => {
     expect(detect({ x: 400, y: 100 }, dragged)).toEqual(['screening']);
+  });
+
+  it('ignores the x position inside a stage, beside a narrower card', () => {
+    const narrow: Record<string, Box> = {
+      'card-a': { left: 20, top: 40, width: 200, height: 50 },
+    };
+
+    expect(detect({ x: 5, y: 65 }, dragged, 'card-x', narrow)).toEqual([
+      'card-a',
+      'applied',
+    ]);
+    expect(detect({ x: 220, y: 65 }, dragged, 'card-x', narrow)).toEqual([
+      'card-a',
+      'applied',
+    ]);
+  });
+
+  it('points at the card the drag started from when the pointer is in its own gap', () => {
+    expect(detect({ x: 100, y: 95 }, dragged, 'card-a')).toEqual([
+      'card-a',
+      'applied',
+    ]);
+  });
+
+  it('gives no card when the cards have scrolled above the pointer', () => {
+    // The same detector, called after a scroll: no card is below the pointer any more.
+    const scrolled: Record<string, Box> = {
+      'card-a': { left: 0, top: -200, width: COLUMN_WIDTH, height: 50 },
+      'card-b': { left: 0, top: -140, width: COLUMN_WIDTH, height: 50 },
+    };
+    expect(detect({ x: 100, y: 65 }, dragged, 'card-x', scrolled)).toEqual([
+      'applied',
+    ]);
   });
 });

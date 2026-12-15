@@ -4,7 +4,7 @@ import {
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
-import { type DropTarget, getDropTarget } from './drop-target';
+import { type DropTarget, getDropTarget, toStageCardIds } from './drop-target';
 
 /** One stage with the visible cards in it, in board order. */
 export interface AnnouncementStage {
@@ -58,10 +58,7 @@ function isSameSlot(a: DropTarget, b: DropTarget): boolean {
 export function createMoveAnnouncements(
   stages: readonly AnnouncementStage[],
 ): Announcements {
-  const cardIds = stages.map((stage) => ({
-    status: stage.status,
-    cardIds: stage.cards.map((card) => card.id),
-  }));
+  const cardIds = toStageCardIds(stages);
   const companies = new Map(
     stages.flatMap((stage) =>
       stage.cards.map((card) => [card.id, card.company] as const),
