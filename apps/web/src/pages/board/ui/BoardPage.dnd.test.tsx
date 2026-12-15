@@ -129,6 +129,11 @@ describe('BoardPage drag and drop with the mouse', () => {
     expect(next.closest('li')).toHaveStyle({
       transform: 'translate3d(0, -60px, 0)',
     });
+    // The shift animates: dnd kit drops the transition when the item list changes identity.
+    expect(next.closest('li')?.style.transition).toMatch(/^transform 200ms/);
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 200 });
+    await announced('Acme Corp is over Applied, position 3 of 3.');
+    expect(next.closest('li')?.style.transition).toMatch(/^transform 200ms/);
     fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
     await announced('Acme Corp is over Screening, position 1 of 4.');
     expect(next.closest('li')?.style.transform).toBe('');

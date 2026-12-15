@@ -4,7 +4,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { Link } from 'react-router';
 import {
   APPLICATION_STATUS_LABELS,
@@ -38,6 +38,9 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
   const { setNodeRef } = useDroppable({ id: status });
+  // dnd kit turns off the shift animation when the item list changes identity, and this component
+  // re-renders on every pointer move over a new slot. The memo keeps the array the same between them.
+  const itemIds = useMemo(() => cards.map((card) => card.id), [cards]);
 
   return (
     <section
@@ -65,10 +68,7 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           <Plus size={16} aria-hidden="true" />
         </Link>
       </header>
-      <SortableContext
-        items={cards.map((card) => card.id)}
-        strategy={verticalListSortingStrategy}
-      >
+      <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
         <StageCards
           status={status}
           count={count}
