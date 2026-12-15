@@ -327,7 +327,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 16.3 Drag overlay and drop visuals
 
 - [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the target column gets the `accentSoft` background and an accent outline.
-  - Open: `BoardSkeleton` columns have no 520 px minimum height, so a short board probably jumps in height when it loads.
+  - Fixed: the desktop `BoardSkeleton` columns had no 520 px minimum height, so a short board jumped in height when it loaded. The skeleton column now has the stage column's `min-height` and the Stages region's bottom padding; the mobile skeleton uses other blocks and is unchanged.
   - Open: a stage scrolled out of the visible part of the Stages region can briefly be hit by a pointer drag.
   - Open: during a mouse drag a sideways wheel does not scroll the Stages region, because the overlay under the pointer takes the event (edge auto-scroll works). `pointer-events: none` on the overlay fixed it in an experiment; check the click guard and touch with it.
 
