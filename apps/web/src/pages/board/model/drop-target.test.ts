@@ -4,7 +4,7 @@ import {
   buildBoardCard,
   type BoardFixture,
 } from '../../../../test/msw/handlers/board';
-import { getDropTarget, type StageCardIds } from './drop-target';
+import { getCardIdAtY, getDropTarget, type StageCardIds } from './drop-target';
 
 function stagesOf(board: BoardFixture): StageCardIds[] {
   return board.columns.map((column) => ({
@@ -12,6 +12,51 @@ function stagesOf(board: BoardFixture): StageCardIds[] {
     cardIds: column.cards.map((card) => card.id),
   }));
 }
+
+describe('getCardIdAtY', () => {
+  // Gaps at 90-100 and 150-160; C is taller than the others.
+  const cards = [
+    { id: 'a', top: 40, bottom: 90 },
+    { id: 'b', top: 100, bottom: 150 },
+    { id: 'c', top: 160, bottom: 240 },
+  ];
+
+  it.each([
+    { where: 'above the first card', y: 20, expected: 'a' },
+    { where: 'on a card', y: 140, expected: 'b' },
+    { where: 'in a gap', y: 95, expected: 'b' },
+    { where: 'on the upper half of the last card', y: 190, expected: 'c' },
+    { where: 'on the lower half of the last card', y: 210, expected: null },
+    { where: 'below the last card', y: 300, expected: null },
+  ])('gives $expected $where of another stage', ({ y, expected }) => {
+    expect(getCardIdAtY(cards, 'x', y)).toBe(expected);
+  });
+
+  it.each([
+    { where: 'above the first card', active: 'b', y: 20, expected: 'a' },
+    { where: 'on a card', active: 'a', y: 120, expected: 'b' },
+    { where: 'in the gap above itself', active: 'b', y: 95, expected: 'b' },
+    { where: 'in the gap below itself', active: 'b', y: 155, expected: 'b' },
+    { where: 'in a gap further down', active: 'a', y: 155, expected: 'b' },
+    { where: 'in a gap further up', active: 'c', y: 95, expected: 'b' },
+    {
+      where: 'on the lower half of the last',
+      active: 'a',
+      y: 230,
+      expected: 'c',
+    },
+    { where: 'below the last card', active: 'a', y: 300, expected: 'c' },
+  ])(
+    'gives $expected to $active $where of its own stage',
+    ({ active, y, expected }) => {
+      expect(getCardIdAtY(cards, active, y)).toBe(expected);
+    },
+  );
+
+  it('gives the end slot of a stage without cards', () => {
+    expect(getCardIdAtY([], 'x', 100)).toBeNull();
+  });
+});
 
 describe('getDropTarget', () => {
   const [a1, a2, a3] = [buildBoardCard(), buildBoardCard(), buildBoardCard()];

@@ -303,7 +303,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [x] dnd kit with mouse and touch sensors; screen reader announcements for pick up, move and drop.
   - Sensors: `MouseSensor` with a 5 px distance, so a click still opens the card; `TouchSensor` with a 250 ms delay and 5 px tolerance, so a swipe still scrolls. There is no `PointerSensor`, because it takes touches too.
   - No keyboard drag, on purpose: it needs its own arrow-key targets, page scrolling and cancel rules, which is too much for what it gives. Moving a card without a pointer is the job of the `Move` button (16.6), on desktop too. Enter opens the card link; Escape cancels a mouse drag.
-  - Collision: the droppables under the pointer. A card wins over its stage.
+  - Collision: the stage under the pointer, then the card whose slot the pointer is at (16.2). A card wins over its stage.
   - Announcements: the texts of `move-announcements.ts` (picked up, over, not over a stage, dropped, stays, not moved, cancelled). Positions count the visible cards, so a filtered board reads its own positions. The default dnd kit instructions are emptied, because they explain a keyboard drag.
   - Positions while filtered: the announcements and the drop index count the visible cards. The real `position` (sent by 16.4) follows from the visible card under the drop, as in `docs/position-algorithm.md`: a card dropped on a visible card takes that card's real index in the full column (within one stage, the card takes the index of the card it is over, after it when moving down and before it when moving up; into another stage, it lands before that card). The end slot of a stage (below its last visible card) takes the number of cards in the full column, so it lands after every card of that stage, hidden ones included.
   - The whole card is the drag handle; the link stays the only tab stop and keeps its href. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
@@ -318,7 +318,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [ ] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move`.
 - [ ] Tests: a move inside one column.
-  - Open: when only the stage is hit (a gap between cards, or the column header), the slot is still the end slot, so the position jumps (for example from 1 to 4). Choose the slot from the pointer's y instead.
+  - The slot follows the pointer's height (`getCardIdAtY`, used by the collision detection), so `over.id` is the single source for the announcements, the room the cards make and the drop. The header means the first slot. In another stage, a gap means the card below it, and the lower half of the last card and the space under it mean the end slot: a stage taller than 520 px has only its padding there. In its own stage, a gap means the neighbor closer to the slot the card started from, and below the last card means the last slot.
   - Open: profile whether `ApplicationCard` needs `memo` (here or in 16.3), with the React Profiler, before adding it.
 
 ### 16.3 Drag overlay and drop visuals

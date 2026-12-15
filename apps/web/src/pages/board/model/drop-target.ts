@@ -30,6 +30,42 @@ export function isApplicationStatus(
   );
 }
 
+/** The vertical extent of one card on screen. */
+export interface CardSpan {
+  id: string;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The card whose slot the pointer is at, for a pointer at height `y` in a stage with these cards.
+ * `null` means the end slot of another stage. The slot only ever grows with `y`, so it does not
+ * jump in the gaps between the cards, above the first card or below the last one.
+ *
+ * In another stage, a gap means the card below it, and the lower half of the last card is already
+ * the end slot: a full stage has almost no space under that card. In its own stage, a gap means the
+ * neighbor closer to the slot the card started from, and below the last card means the last slot.
+ */
+export function getCardIdAtY(
+  cards: readonly CardSpan[],
+  activeId: string,
+  y: number,
+): string | null {
+  const activeIndex = cards.findIndex((card) => card.id === activeId);
+  const nextIndex = cards.findIndex((card) => card.bottom >= y);
+  const next = cards[nextIndex];
+
+  if (activeIndex === -1) {
+    if (!next) return null;
+    const inLowerHalf = y > (next.top + next.bottom) / 2;
+    return nextIndex === cards.length - 1 && inLowerHalf ? null : next.id;
+  }
+
+  if (!next) return cards.at(-1)?.id ?? null;
+  const inGapBelowSource = nextIndex > activeIndex && y < next.top;
+  return (inGapBelowSource ? cards[nextIndex - 1] : next)?.id ?? null;
+}
+
 /**
  * The number of slots a dragged card can take in a stage. Inside its own stage the card already
  * takes one of the slots; in any other stage it adds one more, so it can go at the end.
@@ -50,7 +86,7 @@ function stageSlots(
  * card goes before that card. Over a card in its own stage, the card takes that card's index: after
  * it when moving down, before it when moving up (`[A, B, C]` with A over C is position 3 of 3).
  * Over the stage itself, the card goes to the end of another stage; inside its own stage it keeps
- * its slot.
+ * its slot, which only happens while its cards are not measured (see `getCardIdAtY`).
  */
 export function getDropTarget(
   stages: readonly StageCardIds[],

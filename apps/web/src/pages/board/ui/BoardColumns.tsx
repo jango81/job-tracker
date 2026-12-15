@@ -13,7 +13,7 @@ import {
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
-import { boardCollisionDetection } from '../model/collision-detection';
+import { createBoardCollisionDetection } from '../model/collision-detection';
 import type { FilteredColumn } from '../model/filter-board';
 import { createMoveAnnouncements } from '../model/move-announcements';
 import { createDragClickGuard } from '../model/drag-click-guard';
@@ -54,6 +54,16 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
     () => createMoveAnnouncements(columns),
     [columns],
   );
+  const collisionDetection = useMemo(
+    () =>
+      createBoardCollisionDetection(
+        columns.map(({ status, cards }) => ({
+          status,
+          cardIds: cards.map((card) => card.id),
+        })),
+      ),
+    [columns],
+  );
   const [clickGuard] = useState(() => createDragClickGuard());
   useEffect(() => () => clickGuard.dispose(), [clickGuard]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -68,7 +78,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={boardCollisionDetection}
+      collisionDetection={collisionDetection}
       accessibility={{
         announcements,
         // dnd kit's default text explains a keyboard drag, which the board does not have.

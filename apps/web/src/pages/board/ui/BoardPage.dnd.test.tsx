@@ -32,10 +32,22 @@ function sampleBoard() {
   });
 }
 
-async function renderDesktopBoard() {
+/** Three cards in Applied and three in Screening, so the gaps and the end slots can be told apart. */
+function fullBoard() {
+  return buildBoard({
+    applied: [acme, lumo, buildBoardCard({ company: 'Northwind' })],
+    screening: [
+      birchway,
+      buildBoardCard({ company: 'Contoso' }),
+      buildBoardCard({ company: 'Fabrikam' }),
+    ],
+  });
+}
+
+async function renderDesktopBoard(board = sampleBoard()) {
   installDesktopLayout();
   stubBoardLayout();
-  server.use(boardReturns(sampleBoard()));
+  server.use(boardReturns(board));
   const rendered = renderRoutes(routes);
   // The card is on screen once the board has loaded.
   const link = await screen.findByRole('link', { name: /^Acme Corp/ });
@@ -50,13 +62,13 @@ function announced(text: string) {
 }
 
 /** Presses the mouse on the card and moves it past the 5 px that start a drag. */
-async function pickUpWithMouse(link: HTMLElement) {
+async function pickUpWithMouse(link: HTMLElement, stageSize = 2) {
   // fireEvent, not user-event: user-event dispatches its own click after the release, at a time
   // the test does not control. Applied is the second column (Wishlist comes first and is empty), so
   // its cards start at x = 300; Screening starts at x = 600 and Interview at x = 900.
   fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
   fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
-  await announced('Picked up Acme Corp. Applied, position 1 of 2.');
+  await announced(`Picked up Acme Corp. Applied, position 1 of ${stageSize}.`);
 }
 
 describe('BoardPage drag and drop with the mouse', () => {
@@ -90,6 +102,30 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseMove(link, { clientX: 340, clientY: 120 });
 
     await announced('Acme Corp is over Applied, position 2 of 2.');
+  });
+
+  it('follows the pointer height in another stage, from the header to below the cards', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    // The header, the gap between the first two cards, and the space below the last card.
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 10 });
+    await announced('Acme Corp is over Screening, position 1 of 4.');
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 400 });
+    await announced('Acme Corp is over Screening, position 4 of 4.');
+  });
+
+  it('moves a card to the end of its stage when it is dropped below the last card', async () => {
+    const { link } = await renderDesktopBoard(fullBoard());
+
+    await pickUpWithMouse(link, 3);
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 400 });
+    await announced('Acme Corp is over Applied, position 3 of 3.');
+    fireEvent.mouseUp(link, { clientX: 340, clientY: 400 });
+
+    await announced('Dropped Acme Corp in Applied, position 3 of 3.');
   });
 
   it('cancels the drag with Escape', async () => {

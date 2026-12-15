@@ -1,13 +1,35 @@
 import { type CollisionDetection, pointerWithin } from '@dnd-kit/core';
-import { isApplicationStatus } from './drop-target';
+import {
+  type CardSpan,
+  getCardIdAtY,
+  isApplicationStatus,
+  type StageCardIds,
+} from './drop-target';
 
 /**
- * The droppables under the pointer. A card wins over the stage it sits in, so the card is the first
- * collision and the one a drop lands on.
+ * Finds the stage under the pointer, and in it the card whose slot the pointer is at. That card is
+ * the first collision, so `over.id` alone decides the slot: the announcements, the cards that make
+ * room and the drop cannot disagree. The stage comes first only for the end slot of another stage.
  */
-export const boardCollisionDetection: CollisionDetection = (args) => {
-  return [...pointerWithin(args)].sort(
-    (a, b) =>
-      Number(isApplicationStatus(a.id)) - Number(isApplicationStatus(b.id)),
-  );
-};
+export function createBoardCollisionDetection(
+  stages: readonly StageCardIds[],
+): CollisionDetection {
+  return (args) => {
+    const stageHit = pointerWithin(args).find(({ id }) =>
+      isApplicationStatus(id),
+    );
+    const stage = stages.find(({ status }) => status === stageHit?.id);
+    if (!stageHit || !stage || !args.pointerCoordinates) return [];
+
+    const spans = stage.cardIds.flatMap((id): CardSpan[] => {
+      const rect = args.droppableRects.get(id);
+      return rect ? [{ id, top: rect.top, bottom: rect.bottom }] : [];
+    });
+    const cardId = getCardIdAtY(
+      spans,
+      String(args.active.id),
+      args.pointerCoordinates.y,
+    );
+    return cardId === null ? [stageHit] : [{ id: cardId }, stageHit];
+  };
+}
