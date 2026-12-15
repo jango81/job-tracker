@@ -1,4 +1,5 @@
 import { UserRound } from 'lucide-react';
+import { memo } from 'react';
 import { Link } from 'react-router';
 import { getInitials } from '@/shared/lib';
 import { DateChip } from '@/shared/ui';
@@ -22,8 +23,15 @@ function contactsLabel(count: number): string {
 /**
  * One application on the board. The whole card is a single link to the detail page, so its
  * accessible name is the company, role, next step and contact count.
+ *
+ * Memoized because a drag re-renders the board's card items, and the cards were over half of that
+ * work (measured in phase 16.2). Keep the props stable: a new `now` renders every card again.
  */
-export function ApplicationCard({ card, status, now }: ApplicationCardProps) {
+export const ApplicationCard = memo(function ApplicationCard({
+  card,
+  status,
+  now,
+}: ApplicationCardProps) {
   const nextStep = getCardNextStep(card, status, now);
 
   return (
@@ -52,4 +60,4 @@ export function ApplicationCard({ card, status, now }: ApplicationCardProps) {
       </div>
     </Link>
   );
-}
+});

@@ -316,18 +316,19 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 16.2 Sortable cards and drop position
 
-- [ ] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move`.
-- [ ] Tests: a move inside one column.
+- [x] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move` (the request itself is sent in 16.4).
+- [x] Tests: a move inside one column.
   - The cards make room inside the stage of the dragged card only, by transform, without animation under `prefers-reduced-motion`. Another stage shows no insertion point: the design only highlights the stage. Whether to add an insertion line is decided in 16.3.
   - The slot follows the pointer's height (`getCardIdAtY`, used by the collision detection), so `over.id` is the single source for the announcements, the room the cards make and the drop. The header means the first slot. In another stage, a gap means the card below it, and the lower half of the last card and the space under it mean the end slot: a stage taller than 520 px has only its padding there. In its own stage, a gap means the neighbor closer to the slot the card started from, and below the last card means the last slot.
   - `getCardMove` (`pages/board/model/card-move.ts`) computes the real `position` of a drop on the full board; 16.4 sends it.
-  - Open: profile whether `ApplicationCard` needs `memo` (here or in 16.3), with the React Profiler, before adding it.
+  - `ApplicationCard` is wrapped in `memo`. Profiled with the React Profiler on a production build, 100 cards (40 in one stage), 4x CPU slowdown: without it the cards were 50 to 62% of the commit time and the p95 commit was 75 ms over a long stage and 71 ms across stages; with it no card renders during those drags and the p95 is 22 and 16 ms. Picking up and dropping a card still has a p95 of 58 ms (97 ms before), and that time is not spent in the cards.
 
 ### 16.3 Drag overlay and drop visuals
 
 - [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the source card at 45% opacity; the target column gets the `accentSoft` background and an accent outline.
   - Open: `BoardSkeleton` columns have no 520 px minimum height, so a short board probably jumps in height when it loads.
   - Open: a stage scrolled out of the visible part of the Stages region can briefly be hit by a pointer drag.
+  - Open: during a mouse drag a sideways wheel does not scroll the Stages region, because the overlay under the pointer takes the event (edge auto-scroll works). `pointer-events: none` on the overlay fixed it in an experiment; check the click guard and touch with it.
 
 ### 16.4 Optimistic move mutation
 
