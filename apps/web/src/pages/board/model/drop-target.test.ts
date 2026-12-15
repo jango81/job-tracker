@@ -9,8 +9,37 @@ import {
   getCardIdAtY,
   getDropTarget,
   isApplicationStatus,
+  isOverStage,
   type StageCardIds,
 } from './drop-target';
+
+describe('isOverStage', () => {
+  const [a1, a2] = [buildBoardCard(), buildBoardCard()];
+  const o1 = buildBoardCard();
+  const applied: StageCardIds = {
+    status: 'applied',
+    cardIds: [a1.id, a2.id],
+  };
+  const offer: StageCardIds = { status: 'offer', cardIds: [o1.id] };
+
+  it('is true for the id of the stage', () => {
+    expect(isOverStage(applied, 'applied')).toBe(true);
+  });
+
+  it('is true for a card of the stage', () => {
+    expect(isOverStage(applied, a2.id)).toBe(true);
+  });
+
+  it('is false for a card of another stage', () => {
+    expect(isOverStage(applied, o1.id)).toBe(false);
+  });
+
+  it('is false for an unknown id and for the Stages region', () => {
+    expect(isOverStage(applied, 'unknown-card')).toBe(false);
+    expect(isOverStage(applied, STAGES_REGION_ID)).toBe(false);
+    expect(isOverStage(offer, 'applied')).toBe(false);
+  });
+});
 
 function stagesOf(board: BoardFixture): StageCardIds[] {
   return board.columns.map((column) => ({

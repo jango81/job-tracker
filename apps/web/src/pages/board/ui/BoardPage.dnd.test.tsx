@@ -60,6 +60,22 @@ async function renderDesktopBoard(
   return { ...rendered, link };
 }
 
+/** The section of one stage, found by its heading. */
+function stageOf(name: string): HTMLElement {
+  const section = screen.getByRole('heading', { name }).closest('section');
+  if (section === null) throw new Error(`No stage section named ${name}`);
+  return section;
+}
+
+function stageSections(): HTMLElement[] {
+  const region = screen.getByRole('region', { name: 'Stages' });
+  return Array.from(region.querySelectorAll('section'));
+}
+
+function isDropTarget(section: HTMLElement): boolean {
+  return section.hasAttribute('data-drop-target');
+}
+
 /** The text of the dnd kit live region, which carries every announcement of a drag. */
 function announced(text: string) {
   return waitFor(() =>
@@ -202,6 +218,75 @@ describe('BoardPage drag and drop with the mouse', () => {
     fireEvent.mouseUp(link, { clientX: 340, clientY: 400 });
 
     await announced('Dropped Acme Corp in Applied, position 3 of 3.');
+  });
+
+  it('marks the stage under the pointer, over one of its cards', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    // Birchway is the first card of Screening: the pointer is over the card, not the empty stage.
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+
+    expect(stageOf('Screening')).toHaveAttribute('data-drop-target');
+    expect(stageOf('Interview')).not.toHaveAttribute('data-drop-target');
+    expect(stageOf('Wishlist')).not.toHaveAttribute('data-drop-target');
+  });
+
+  it('marks the stage under the pointer over its empty space', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 940, clientY: 60 });
+    await announced('Acme Corp is over Interview, position 1 of 1.');
+
+    expect(stageOf('Interview')).toHaveAttribute('data-drop-target');
+    expect(stageOf('Screening')).not.toHaveAttribute('data-drop-target');
+  });
+
+  it('marks the stage the card came from only while the card is over it', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    expect(stageSections().filter(isDropTarget)).toEqual([stageOf('Applied')]);
+
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    expect(stageSections().filter(isDropTarget)).toEqual([
+      stageOf('Screening'),
+    ]);
+  });
+
+  it('marks no stage in the gap between two stages', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 570, clientY: 60 });
+    await announced('Acme Corp is not over a stage.');
+
+    expect(stageSections().filter(isDropTarget)).toEqual([]);
+  });
+
+  it('clears the marks after a drop and after Escape', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    fireEvent.mouseUp(link, { clientX: 640, clientY: 60 });
+    await announced('Dropped Acme Corp in Screening, position 1 of 2.');
+    expect(stageSections().filter(isDropTarget)).toEqual([]);
+
+    // A second drag, cancelled with Escape.
+    fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
+    await announced('Picked up Acme Corp. Applied, position 1 of 2.');
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    expect(stageOf('Screening')).toHaveAttribute('data-drop-target');
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+    await announced('Move cancelled.');
+    expect(stageSections().filter(isDropTarget)).toEqual([]);
   });
 
   it('marks the Stages region while a card is dragged, until the drop', async () => {

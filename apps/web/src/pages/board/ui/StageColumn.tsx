@@ -12,6 +12,7 @@ import {
   type BoardCard,
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
+import { isOverStage, type StageCardIds } from '../model/drop-target';
 import styles from './StageColumn.module.css';
 import { SortableCard } from './SortableCard';
 import { StageCards } from './StageCards';
@@ -37,16 +38,24 @@ export interface StageColumnProps {
 export function StageColumn({ status, count, cards, now }: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
-  const { setNodeRef } = useDroppable({ id: status });
+  const { setNodeRef, over } = useDroppable({ id: status });
   // dnd kit turns off the shift animation when the item list changes identity, and this component
   // re-renders on every pointer move over a new slot. The memo keeps the array the same between them.
   const itemIds = useMemo(() => cards.map((card) => card.id), [cards]);
+  const stageIds = useMemo<StageCardIds>(
+    () => ({ status, cardIds: itemIds }),
+    [status, itemIds],
+  );
+  // The target is the stage that `over` lies in. The collision puts the card first, so the stage's own
+  // droppable is not `over` while a card is; this reads `over` for the whole stage.
+  const isTarget = over !== null && isOverStage(stageIds, String(over.id));
 
   return (
     <section
       ref={setNodeRef}
       aria-labelledby={headingId}
       className={styles.column}
+      data-drop-target={isTarget || undefined}
     >
       <header className={styles.header}>
         <StageDot status={status} />

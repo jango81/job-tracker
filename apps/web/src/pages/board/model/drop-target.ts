@@ -43,6 +43,14 @@ export function isApplicationStatus(
   );
 }
 
+/**
+ * True when the droppable `overId` lies in `stage`: its own id (the status) or one of its cards. A
+ * card of another stage, the Stages region and unknown ids are not in it.
+ */
+export function isOverStage(stage: StageCardIds, overId: string): boolean {
+  return overId === stage.status || stage.cardIds.includes(overId);
+}
+
 /** The vertical extent of one card on screen. */
 export interface CardSpan {
   id: string;
