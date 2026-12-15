@@ -21,7 +21,8 @@ export interface SortableCardProps {
  *
  * While a card is dragged, its list item is invisible and only the copy in the overlay shows. Over
  * its own stage, the other cards slide to open a gap at the drop slot. Anywhere else, the cards
- * below it slide up to close the gap. The order in the DOM stays as it is.
+ * below it slide up to close the gap. In a stage the dragged card did not come from, the card at the
+ * drop slot draws an insertion line and nothing moves. The order in the DOM stays as it is.
  */
 export function SortableCard({ card, status, now }: SortableCardProps) {
   const {

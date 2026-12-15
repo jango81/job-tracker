@@ -29,8 +29,8 @@
 }
 
 /*
- * A dragged card's link takes no pointer events: no hover lift on the cards under the pointer, and
- * a release does not land on a link.
+ * While a card is dragged, no link in the region takes pointer events: the cards under the pointer
+ * get no hover lift, and a release does not land on a link.
  */
 .columns[data-dragging] a {
   pointer-events: none;
