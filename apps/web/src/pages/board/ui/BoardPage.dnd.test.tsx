@@ -1,0 +1,169 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { stubBoardLayout } from '../../../../test/board-layout';
+import {
+  installDesktopLayout,
+  installMatchMedia,
+} from '../../../../test/match-media';
+import { renderRoutes } from '../../../../test/render';
+import {
+  boardReturns,
+  buildBoard,
+  buildBoardCard,
+} from '../../../../test/msw/handlers/board';
+import { server } from '../../../../test/msw/server';
+import { BoardPage } from './BoardPage';
+
+const routes = [
+  { path: '/', Component: BoardPage },
+  { path: '/applications/:id', Component: () => <p>Application page</p> },
+];
+
+// Applied holds Acme Corp (first) and Lumo Health; Screening holds Birchway; Interview is empty.
+const acme = buildBoardCard({ company: 'Acme Corp' });
+const lumo = buildBoardCard({ company: 'Lumo Health' });
+const birchway = buildBoardCard({ company: 'Birchway' });
+
+function sampleBoard() {
+  return buildBoard({
+    applied: [acme, lumo],
+    screening: [birchway],
+  });
+}
+
+async function renderDesktopBoard() {
+  installDesktopLayout();
+  stubBoardLayout();
+  server.use(boardReturns(sampleBoard()));
+  const rendered = renderRoutes(routes);
+  // The card is on screen once the board has loaded.
+  const link = await screen.findByRole('link', { name: /^Acme Corp/ });
+  return { ...rendered, link };
+}
+
+/** The text of the dnd kit live region, which carries every announcement of a drag. */
+function announced(text: string) {
+  return waitFor(() =>
+    expect(screen.getByRole('status')).toHaveTextContent(text),
+  );
+}
+
+/** Presses the mouse on the card and moves it past the 5 px that start a drag. */
+async function pickUpWithMouse(link: HTMLElement) {
+  // fireEvent, not user-event: user-event dispatches its own click after the release, at a time
+  // the test does not control. Applied is the second column (Wishlist comes first and is empty), so
+  // its cards start at x = 300; Screening starts at x = 600 and Interview at x = 900.
+  fireEvent.mouseDown(link, { button: 0, clientX: 340, clientY: 60 });
+  fireEvent.mouseMove(link, { clientX: 340, clientY: 70 });
+  await announced('Picked up Acme Corp. Applied, position 1 of 2.');
+}
+
+describe('BoardPage drag and drop with the mouse', () => {
+  it('opens the application on a plain click', async () => {
+    const { link, router } = await renderDesktopBoard();
+    const user = userEvent.setup();
+
+    await user.click(link);
+
+    expect(await screen.findByText('Application page')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/applications/${acme.id}`);
+  });
+
+  it('announces each stage the card is over, an empty stage included, and the drop', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    fireEvent.mouseMove(link, { clientX: 940, clientY: 60 });
+    await announced('Acme Corp is over Interview, position 1 of 1.');
+    fireEvent.mouseUp(link, { clientX: 940, clientY: 60 });
+
+    await announced('Dropped Acme Corp in Interview, position 1 of 1.');
+  });
+
+  it('announces a move down inside its stage', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 340, clientY: 120 });
+
+    await announced('Acme Corp is over Applied, position 2 of 2.');
+  });
+
+  it('cancels the drag with Escape', async () => {
+    const { link } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseMove(link, { clientX: 640, clientY: 60 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+
+    await announced(
+      'Move cancelled. Acme Corp is back in Applied, position 1 of 2.',
+    );
+  });
+
+  it('does not follow the link when a mouse drag ends on the card', async () => {
+    const { link, router } = await renderDesktopBoard();
+
+    await pickUpWithMouse(link);
+    fireEvent.mouseUp(link, { clientX: 340, clientY: 70 });
+    // The browser clicks the link right after the release; the guard must cancel that click.
+    const followed = fireEvent.click(link, { detail: 1 });
+
+    expect(followed).toBe(false);
+    await announced('Acme Corp stays in Applied, position 1 of 2.');
+    expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+describe('BoardPage cards and the keyboard', () => {
+  it('opens the application with Enter', async () => {
+    const { link, router } = await renderDesktopBoard();
+    const user = userEvent.setup();
+
+    act(() => link.focus());
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByText('Application page')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/applications/${acme.id}`);
+  });
+
+  it('leaves Space to the browser and describes no keyboard drag', async () => {
+    const { link } = await renderDesktopBoard();
+
+    act(() => link.focus());
+
+    // Not prevented, so nothing picked the card up.
+    expect(fireEvent.keyDown(link, { key: ' ', code: 'Space' })).toBe(true);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(link).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/press (the )?space/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('BoardPage drag and drop markup', () => {
+  it('keeps the card a link in a plain list item', async () => {
+    const { link } = await renderDesktopBoard();
+
+    expect(link).toHaveAttribute('href', `/applications/${acme.id}`);
+
+    // The list item carries the drag listeners only: no role and no tab stop of its own.
+    const item = link.closest('li');
+    expect(item).toContainElement(link);
+    expect(item).not.toHaveAttribute('tabindex');
+    expect(item).not.toHaveAttribute('role');
+  });
+
+  it('has no drag and drop on mobile', async () => {
+    installMatchMedia();
+    server.use(boardReturns(sampleBoard()));
+    renderRoutes(routes);
+    await screen.findByRole('link', { name: /^Acme Corp/ });
+
+    // dnd kit always adds its live region, so without it there is no drag and drop.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

@@ -1,0 +1,8 @@
+/*
+ * A card is dragged by press and hold on touch screens: the text must not turn into a selection,
+ * and the iOS callout menu must not open over the card.
+ */
+.item {
+  -webkit-touch-callout: none;
+  user-select: none;
+}

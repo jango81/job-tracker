@@ -18,7 +18,7 @@ import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
 import { NewApplicationLink } from './NewApplicationLink';
 import { NoMatches } from './NoMatches';
-import { StageColumn } from './StageColumn';
+import { BoardColumns } from './BoardColumns';
 import { StageTabs } from './StageTabs';
 import styles from './BoardPage.module.css';
 
@@ -161,22 +161,7 @@ export function BoardPage() {
         />
       ) : null}
       {columns !== undefined && !noMatches && isDesktop ? (
-        <div
-          role="region"
-          aria-label="Stages"
-          tabIndex={0}
-          className={styles.columns}
-        >
-          {columns.map((column) => (
-            <StageColumn
-              key={column.status}
-              status={column.status}
-              count={column.count}
-              cards={column.cards}
-              now={now}
-            />
-          ))}
-        </div>
+        <BoardColumns columns={columns} now={now} />
       ) : null}
       {floatingNewShown ? (
         <NewApplicationLink variant="floating" stage={stage} />

@@ -1,3 +1,5 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext } from '@dnd-kit/sortable';
 import { Plus } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
@@ -8,6 +10,7 @@ import {
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
 import styles from './StageColumn.module.css';
+import { SortableCard } from './SortableCard';
 import { StageCards } from './StageCards';
 import { StageDot } from './StageDot';
 
@@ -23,15 +26,22 @@ export interface StageColumnProps {
 
 /**
  * One stage of the board: its name, the number of applications, a link to create an application
- * in this stage, and its cards. Each card is an `ApplicationCard` (a link to its detail page);
- * the sortable wrappers for drag and drop come with phase 16.
+ * in this stage, and its cards. The stage is a drop target (its id is the status), and each card is
+ * a sortable item, so a card can be dragged from one stage to another or within its own stage. The
+ * stage keeps its full height (see the CSS), so the space under the last card is a drop target too.
+ * Desktop only: the mobile stage tabs render the cards without drag and drop.
  */
 export function StageColumn({ status, count, cards, now }: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
+  const { setNodeRef } = useDroppable({ id: status });
 
   return (
-    <section aria-labelledby={headingId} className={styles.column}>
+    <section
+      ref={setNodeRef}
+      aria-labelledby={headingId}
+      className={styles.column}
+    >
       <header className={styles.header}>
         <StageDot status={status} />
         <h2 id={headingId} className={styles.name}>
@@ -52,13 +62,18 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           <Plus size={16} aria-hidden="true" />
         </Link>
       </header>
-      <StageCards
-        status={status}
-        count={count}
-        cards={cards}
-        now={now}
-        emptyHint="Drag a card here, or add one."
-      />
+      <SortableContext items={cards.map((card) => card.id)}>
+        <StageCards
+          status={status}
+          count={count}
+          cards={cards}
+          now={now}
+          emptyHint="Drag a card here, or add one."
+          renderItem={(card) => (
+            <SortableCard card={card} status={status} now={now} />
+          )}
+        />
+      </SortableContext>
     </section>
   );
 }

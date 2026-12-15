@@ -4,11 +4,7 @@ import {
   buildBoardCard,
   type BoardFixture,
 } from '../../../../test/msw/handlers/board';
-import {
-  getDropTarget,
-  getDropTargetId,
-  type StageCardIds,
-} from './drop-target';
+import { getDropTarget, type StageCardIds } from './drop-target';
 
 function stagesOf(board: BoardFixture): StageCardIds[] {
   return board.columns.map((column) => ({
@@ -94,51 +90,5 @@ describe('getDropTarget', () => {
 
   it('returns null when the drop id is not on the board', () => {
     expect(getDropTarget(stages, a1.id, 'unknown-card')).toBeNull();
-  });
-});
-
-describe('getDropTargetId', () => {
-  const [a1, a2] = [buildBoardCard(), buildBoardCard()];
-  const [s1] = [buildBoardCard()];
-  const stages = stagesOf(buildBoard({ applied: [a1, a2], screening: [s1] }));
-
-  it('returns the card at the target index', () => {
-    expect(getDropTargetId(stages, { status: 'applied', index: 1 })).toBe(
-      a2.id,
-    );
-  });
-
-  it('returns the stage for the end slot of a stage', () => {
-    expect(getDropTargetId(stages, { status: 'screening', index: 1 })).toBe(
-      'screening',
-    );
-  });
-
-  it('returns the stage for slot 0 of an empty stage', () => {
-    expect(getDropTargetId(stages, { status: 'offer', index: 0 })).toBe(
-      'offer',
-    );
-  });
-
-  it.each([
-    ['a negative index', { status: 'applied' as const, index: -1 }],
-    ['an index past the end slot', { status: 'applied' as const, index: 3 }],
-  ])('returns null for %s', (_name, target) => {
-    expect(getDropTargetId(stages, target)).toBeNull();
-  });
-
-  it('returns null for a stage that is not on the board', () => {
-    expect(
-      getDropTargetId([{ status: 'applied', cardIds: [] }], {
-        status: 'offer',
-        index: 0,
-      }),
-    ).toBeNull();
-  });
-
-  it('gives back the droppable id that getDropTarget was given', () => {
-    const target = getDropTarget(stages, a1.id, s1.id);
-
-    expect(target && getDropTargetId(stages, target)).toBe(s1.id);
   });
 });

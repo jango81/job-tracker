@@ -9,10 +9,7 @@ import {
   buildBoard,
   buildBoardCard,
 } from '../../../../test/msw/handlers/board';
-import {
-  createMoveAnnouncements,
-  MOVE_INSTRUCTIONS,
-} from './move-announcements';
+import { createMoveAnnouncements } from './move-announcements';
 
 /**
  * dnd kit passes its full event objects; the announcements read only `active.id` and `over.id`,
@@ -128,12 +125,6 @@ describe('move announcements', () => {
 
     expect(onFiltered.onDragStart?.(eventOf<DragStartEvent>(acme.id))).toBe(
       'Picked up Acme Corp. Applied, position 1 of 2.',
-    );
-  });
-
-  it('gives the instructions for keyboard use', () => {
-    expect(MOVE_INSTRUCTIONS).toBe(
-      'Press Enter to open the application. Press Space to pick it up, the arrow keys to move it, Space to drop it, or Escape to cancel.',
     );
   });
 });

@@ -34,7 +34,7 @@ export function isApplicationStatus(
  * The number of slots a dragged card can take in a stage. Inside its own stage the card already
  * takes one of the slots; in any other stage it adds one more, so it can go at the end.
  */
-export function stageSlots(
+function stageSlots(
   stage: StageCardIds,
   sourceStatus: ApplicationStatus,
 ): number {
@@ -46,9 +46,11 @@ export function stageSlots(
 /**
  * The drop target under the droppable `overId`, or `null` when either id is unknown.
  *
- * `overId` is a card id or a stage id (the status). Over a card, the card's index is the target
- * (the dragged card goes before it). Over the stage itself, the card goes to the end of another
- * stage; inside its own stage it keeps its current slot.
+ * `overId` is a card id or a stage id (the status). Over a card in another stage, the dragged
+ * card goes before that card. Over a card in its own stage, the card takes that card's index: after
+ * it when moving down, before it when moving up (`[A, B, C]` with A over C is position 3 of 3).
+ * Over the stage itself, the card goes to the end of another stage; inside its own stage it keeps
+ * its slot.
  */
 export function getDropTarget(
   stages: readonly StageCardIds[],
@@ -84,22 +86,4 @@ export function getDropTarget(
     }
   }
   return null;
-}
-
-/**
- * The droppable id that a target sits on, the reverse of `getDropTarget`: the card currently at
- * the target index, or the stage itself for the end slot. `null` when the index is out of range
- * or the stage is unknown.
- */
-export function getDropTargetId(
-  stages: readonly StageCardIds[],
-  target: Pick<DropTarget, 'status' | 'index'>,
-): string | null {
-  const stage = stages.find((candidate) => candidate.status === target.status);
-  if (!stage || target.index < 0 || target.index > stage.cardIds.length) {
-    return null;
-  }
-  return target.index < stage.cardIds.length
-    ? (stage.cardIds[target.index] ?? null)
-    : stage.status;
 }

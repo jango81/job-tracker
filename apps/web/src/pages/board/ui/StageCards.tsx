@@ -1,4 +1,5 @@
 import { SquarePlus } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
 import {
   APPLICATION_STATUS_LABELS,
   ApplicationCard,
@@ -19,6 +20,11 @@ export interface StageCardsProps {
   emptyHint: string;
   /** Mobile only: the line that names the other stages with matches, under "No matches". */
   matchesElsewhere?: string | null;
+  /**
+   * Renders the list item of one card. Without it the card is a plain list item; the desktop
+   * board passes a sortable item so the cards can be dragged.
+   */
+  renderItem?: (card: BoardCard) => ReactNode;
 }
 
 /**
@@ -32,6 +38,7 @@ export function StageCards({
   now,
   emptyHint,
   matchesElsewhere = null,
+  renderItem,
 }: StageCardsProps) {
   const label = APPLICATION_STATUS_LABELS[status];
 
@@ -54,11 +61,15 @@ export function StageCards({
       ) : null}
       {cards.length > 0 ? (
         <ul className={styles.cards}>
-          {cards.map((card) => (
-            <li key={card.id}>
-              <ApplicationCard card={card} status={status} now={now} />
-            </li>
-          ))}
+          {cards.map((card) =>
+            renderItem ? (
+              <Fragment key={card.id}>{renderItem(card)}</Fragment>
+            ) : (
+              <li key={card.id}>
+                <ApplicationCard card={card} status={status} now={now} />
+              </li>
+            ),
+          )}
         </ul>
       ) : null}
     </>

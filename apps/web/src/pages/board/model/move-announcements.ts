@@ -6,10 +6,6 @@ import {
 } from '@/entities/application';
 import { type DropTarget, getDropTarget } from './drop-target';
 
-/** The screen reader text for a card that is moved from the keyboard or a pointer. */
-export const MOVE_INSTRUCTIONS =
-  'Press Enter to open the application. Press Space to pick it up, the arrow keys to move it, Space to drop it, or Escape to cancel.';
-
 /** One stage with the visible cards in it, in board order. */
 export interface AnnouncementStage {
   status: ApplicationStatus;
@@ -21,32 +17,32 @@ function slotText(target: DropTarget): string {
 }
 
 /** Also used when the card is back over its own slot, so the text never says "is over" for it. */
-export function pickedUpText(company: string, source: DropTarget): string {
+function pickedUpText(company: string, source: DropTarget): string {
   return `Picked up ${company}. ${slotText(source)}`;
 }
 
-export function overStageText(company: string, target: DropTarget): string {
+function overStageText(company: string, target: DropTarget): string {
   return `${company} is over ${slotText(target)}`;
 }
 
-export function notOverStageText(company: string): string {
+function notOverStageText(company: string): string {
   return `${company} is not over a stage.`;
 }
 
-export function droppedText(company: string, target: DropTarget): string {
+function droppedText(company: string, target: DropTarget): string {
   return `Dropped ${company} in ${slotText(target)}`;
 }
 
 /** A drop on the slot the card started from. */
-export function stayedText(company: string, source: DropTarget): string {
+function stayedText(company: string, source: DropTarget): string {
   return `${company} stays in ${slotText(source)}`;
 }
 
-export function notMovedText(company: string): string {
+function notMovedText(company: string): string {
   return `${company} was not moved.`;
 }
 
-export function cancelledText(company: string, source: DropTarget): string {
+function cancelledText(company: string, source: DropTarget): string {
   return `Move cancelled. ${company} is back in ${slotText(source)}`;
 }
 
