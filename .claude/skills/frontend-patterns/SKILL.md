@@ -316,7 +316,7 @@ Every data-driven view handles four states, each designed in the mockups:
 1. Is each file in the right layer and slice, imported through public APIs?
 2. Does every request go through the shared axios instance and parse its response with zod?
 3. Do query hooks use the key factory and pass the `signal`? No server data copied into `useState`?
-4. Do optimistic mutations cancel, snapshot, roll back, notify and invalidate?
+4. Do optimistic mutations cancel, write, roll back, notify and invalidate?
 5. Is every form react-hook-form + zod, with limits from the entity config and server errors mapped to fields?
 6. Are loading, empty and error states handled as designed?
 7. Do styles use tokens only, work in dark mode and at 390 px?

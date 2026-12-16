@@ -14,6 +14,7 @@ import {
   type ApplicationStatus,
   type Board,
 } from '@/entities/application';
+import { endSession } from '@/entities/session';
 import { endTokenSession } from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { ToastProvider } from '@/shared/ui';
@@ -91,6 +92,20 @@ function companies(board: Board | undefined, status: ApplicationStatus) {
   return board?.columns
     .find((column) => column.status === status)
     ?.cards.map((card) => card.company);
+}
+
+/**
+ * The Retry button of the failure toast, once it can be clicked: Radix lets the pointer through the
+ * toast region until a commit after the one that shows the first toast.
+ */
+async function findRetry() {
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('region', { name: /Notifications/ }),
+    ).not.toHaveStyle({ pointerEvents: 'none' }),
+  );
+  return retry;
 }
 
 describe('useMoveApplication', () => {
@@ -209,7 +224,7 @@ describe('useMoveApplication', () => {
     const { move, cached } = await renderMove();
     server.use(moveFails());
     move(acmeToScreening);
-    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const retry = await findRetry();
     server.use(
       moveSucceeds(async (request) => {
         bodies.push(await request.json());
@@ -312,6 +327,76 @@ describe('useMoveApplication', () => {
     second.open();
   });
 
+  it('puts the card back in its last saved place when two moves of it fail', async () => {
+    const { move, cached } = await renderMove();
+    // The board load fails too, so only the rollback can correct the cache.
+    server.use(
+      moveFails(),
+      http.get(BOARD_URL, () => unavailableResponse(BOARD_URL)),
+    );
+
+    move(acmeToScreening);
+    move({ ...acmeToScreening, status: 'offer' });
+
+    expect(
+      await screen.findByText(
+        "The save to Offer failed, so it's back in Applied.",
+      ),
+    ).toBeInTheDocument();
+    expect(cached()).toEqual(sampleBoard());
+  });
+
+  it('puts the card back where the earlier move saved it when only the newer one fails', async () => {
+    let requests = 0;
+    const { move, cached } = await renderMove();
+    server.use(
+      http.patch(MOVE_URL, ({ request }) => {
+        requests += 1;
+        return requests === 1
+          ? HttpResponse.json({})
+          : unavailableResponse(new URL(request.url).pathname);
+      }),
+      http.get(BOARD_URL, () => unavailableResponse(BOARD_URL)),
+    );
+
+    move(acmeToScreening);
+    move({ ...acmeToScreening, status: 'offer' });
+
+    expect(
+      await screen.findByText(
+        "The save to Offer failed, so it's back in Screening.",
+      ),
+    ).toBeInTheDocument();
+    expect(companies(cached(), 'screening')).toEqual(['Acme Corp', 'Birchway']);
+  });
+
+  it('never sends a waiting move after the session ended', async () => {
+    const first = gate();
+    const sent: string[] = [];
+    const { queryClient, move, cached } = await renderMove();
+    server.use(
+      http.patch(MOVE_URL, async ({ params }) => {
+        sent.push(String(params.id));
+        await first.opened;
+        return HttpResponse.json({});
+      }),
+    );
+    move(acmeToScreening);
+    move({ id: lumo.id, company: lumo.company, status: 'offer', position: 0 });
+    await waitFor(() => expect(sent).toEqual([acme.id]));
+    const [running] = queryClient.getMutationCache().getAll();
+
+    act(() => endSession(queryClient));
+    first.open();
+    // The answer is refused, because it belongs to the ended session.
+    await waitFor(() => expect(running?.state.status).toBe('error'));
+    // A waiting move would go out in the tasks right after the running one settles.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(sent).toEqual([acme.id]);
+    expect(cached()).toBeUndefined();
+  });
+
   it('changes nothing when the session ended before the save failed', async () => {
     const save = gate();
     const started = vi.fn();
@@ -344,7 +429,7 @@ describe('useMoveApplication', () => {
     const { move, cached, queryClient } = await renderMove();
     server.use(moveFails());
     move(acmeToScreening);
-    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const retry = await findRetry();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
     act(() => endTokenSession());

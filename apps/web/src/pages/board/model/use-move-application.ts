@@ -24,7 +24,10 @@ export interface MoveApplicationVariables extends CardMove {
 }
 
 interface MoveContext {
-  /** Where the card was before the move, or null when it was not on the cached board. */
+  /**
+   * The place to put the card back to, or null when it was not on the cached board. It is where the
+   * card was before the move; when an earlier move of the card fails, that move hands its own over.
+   */
   from: CardMove | null;
   /** The token session of the move. An answer that comes after it ended must change nothing. */
   epoch: number;
@@ -43,6 +46,8 @@ const moveMutationKey = ['move-application'] as const;
  *
  * The moves share one scope: each changes the cache at once, but the requests go out one by one, in
  * the order of the drops, because the position of a move assumes that the ones before it are saved.
+ * When one of them fails, a later card can land one slot off; the board load after the last move
+ * then shows the order of the server.
  */
 export function useMoveApplication(): (move: MoveApplicationVariables) => void {
   const queryClient = useQueryClient();
@@ -77,8 +82,13 @@ export function useMoveApplication(): (move: MoveApplicationVariables) => void {
       // The cache was cleared with the session: it may already belong to another user.
       if (context?.epoch !== getSessionEpoch()) return;
       logger.error('card move failed', toErrorLogContext(error));
-      // The user has moved the card on since, so its place and its result are those of that move.
-      if (hasNewerMove(queryClient, variables)) return;
+      // The user has moved the card on since, so that move decides its place and shows the result.
+      // Its own start was never saved, so it must go back to the start of this one.
+      const next = findNextMove(queryClient, variables);
+      if (next) {
+        next.from = context.from;
+        return;
+      }
 
       const { from, epoch } = context;
       // Only this card goes back. A snapshot of the board would also undo the moves of other cards
@@ -131,20 +141,21 @@ function findPlace(board: Board, id: string): CardMove | null {
 }
 
 /**
- * Whether another move of the same card is waiting. It is always a newer one: the moves settle in
- * the order they were made.
+ * The context of the next waiting move of the same card. A waiting move is always newer, and the
+ * first one found is the next: the moves settle in the order they were made.
  */
-function hasNewerMove(
+function findNextMove(
   queryClient: QueryClient,
   variables: MoveApplicationVariables,
-): boolean {
-  return queryClient
+): MoveContext | undefined {
+  const next = queryClient
     .getMutationCache()
     .findAll({ mutationKey: moveMutationKey, status: 'pending' })
-    .some(({ state }) => {
+    .find(({ state }) => {
       const other = state.variables as MoveApplicationVariables | undefined;
       return other !== variables && other?.id === variables.id;
     });
+  return next?.state.context as MoveContext | undefined;
 }
 
 function describeFailure(to: CardMove, from: CardMove | null): string {
