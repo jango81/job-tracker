@@ -276,7 +276,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Tab counts are unfiltered, like the column counts. A stage whose cards a chip or the search hides shows "No matches"; with no match in any stage, NoMatches replaces the tabs and the panel, as on desktop.
   - On the empty board the tabs stay with zero counts, and the panel holds only the start panel.
   - The floating `New` button (named "New application") opens the form in the open stage (`?stage=`), and follows a tab change. It shows with data and after a failed first load; it is hidden while loading and on the empty board. The page has bottom padding so no card or panel sits under it.
-  - The empty-stage hint "Use New to add one." is to be revisited with `Move` in 16.6.
+  - The empty-stage hint on mobile is "Use Move on a card to bring it here." (16.6); the desktop column keeps "Drag a card here, or add one.".
   - The live region says "{n} applications match" on mobile, because only one stage is on screen.
   - When the open stage shows "No matches" and other stages have matches, the panel names them in status order: "Matches in Screening." or "Matches in Applied, Screening and Interview.". Mobile only; the desktop columns keep the plain "No matches".
 - [x] Tests: mobile tabs.
@@ -306,13 +306,14 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Collision: the stage under the pointer, then the card whose slot the pointer is at (16.2). A card wins over its stage. On another stage's card the drop lands before that card, except in the lower half of its last card, which is the end slot.
   - Announcements: the texts of `move-announcements.ts` (picked up, over, not over a stage, dropped, stays, not moved, cancelled). Positions count the visible cards, so a filtered board reads its own positions. The default dnd kit instructions are emptied, because they explain a keyboard drag.
   - Positions while filtered: the announcements and the drop index count the visible cards. The real `position` (sent by 16.4) follows from the visible card under the drop, as in `docs/position-algorithm.md`: a card dropped on a visible card takes that card's real index in the full column (within one stage, the card takes the index of the card it is over, after it when moving down and before it when moving up; into another stage, it lands before that card, except in the lower half of that stage's last visible card, which is the end slot). In another stage, the end slot (below its last visible card) takes the number of cards in the full column, so it lands after every card of that stage, hidden ones included. In its own stage, below the last visible card, the card takes the real index of that last visible card, so hidden cards below it stay below: with [A, B, C] and C hidden, dropping A below B gives [B, A, C].
-  - The whole card is the drag handle; the link stays the only tab stop and keeps its href. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
+  - The whole card is the drag handle; the link keeps its href and is the first tab stop of the card. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
   - The drag copy in the overlay is inert and hidden from assistive technology. Its lifted look is described in 16.3.
+  - The `Move` button (16.6) sits next to the link and does not start a drag, so the card has two tab stops: the link, then `Move`.
   - Stages keep the design's column height (520 px minimum, from the design's board), so the space under the last card is part of the stage's drop area; an empty stage is a real drop area too.
-  - A drop is saved since 16.4. Do not merge this branch to `main` before 16.6, because until then a card cannot be moved from the keyboard.
-  - The mobile stage tabs have no drag and drop; the `Move` button comes with 16.6.
+  - A drop is saved since 16.4.
+  - The mobile stage tabs have no drag and drop; the `Move` button (16.6) is how a card moves there.
 - [x] Tests: the movement rules and mouse dragging.
-  - The model is unit-tested (drop target, collision, announcements, click guard). `BoardPage.dnd.test.tsx` covers the mouse paths on the desktop board, with the layout stubbed from the DOM (`test/board-layout.ts`). Touch dragging is not covered by a test.
+  - The model is unit-tested (drop target, collision, announcements, click guard). `BoardPage.dnd.test.tsx` covers the mouse paths on the desktop board, with the layout stubbed from the DOM (`test/board-layout.ts`). For touch, only the pick-up after the 250 ms hold is tested (16.6), not the dragging.
 
 ### 16.2 Sortable cards and drop position
 
@@ -356,18 +357,25 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [x] Pending card: 80% opacity. A rolled-back card gets a red border that fades after 2 s.
   - There is no "Saving…" label, unlike the design: next to the date chip and the contact count it does not fit one line of a desktop stage, so most drops would make the card grow and push the cards below it.
   - `useMoveApplication` returns `move` and `moveStates` (card id to `saving` or `rolled-back`). Saving comes from `useMutationState`, so a move that waits for an earlier one counts too. The mark of a rolled-back card lives in `useRolledBackCards`, one timer per card; a new move or Retry removes it at once.
-  - The mobile stage tabs show the same states, for the `Move` button of 16.6. The copy in the drag overlay shows neither.
-  - The fade is the border transition of the card, so with reduced motion the border goes away at once.
+  - The state is set as `data-move-state` on the card's root element, which holds the link and the `Move` button of 16.6. On mobile that root is the card's frame, so the red border goes around the frame and the `Move` strip too, and a saving card dims only the link part, so the strip stays at full strength. The copy in the drag overlay shows neither.
+  - The fade is the border transition of the frame (of the card on desktop), so with reduced motion the border goes away at once.
   - While a card is dimmed, its muted text and date chip are below 4.5:1 in the light theme (computed, 3.6 to 4.2:1). Accepted, because it lasts only as long as the save.
   - Leaving the board during a save loses the red border of a failure; the toast still shows.
 - [x] Tests: saving from the drop to the answer, a failed save, Retry, queued moves and the 2 s.
 
 ### 16.6 Move button and stage picker
 
-- [ ] The `Move` button on a card, on mobile and on desktop, opens a stage picker (a `Dialog`, styled as a bottom sheet on mobile) and moves the card to the end of the chosen column through the same mutation.
-  - On desktop it is the way to move a card from the keyboard or with a screen reader, so it is always in the tab order and has an accessible name with the company. It sits next to the card link, not inside it, and pressing it does not start a drag.
-  - It does not reorder cards inside a column; that stays with drag and drop.
-- [ ] Tests: move a card with the `Move` button from the keyboard on desktop; focus after the picker closes and after the card has changed column.
+- [x] The `Move` button on a card, on mobile and on desktop, opens a stage picker and moves the card to the end of the chosen stage through the same mutation.
+  - Placement: the button sits next to the card link, not inside it, and its press never starts a drag (the mouse and touch presses are stopped before dnd kit sees them). It has an accessible name with the company ("Move {company} to another stage"). On desktop it is a button on the card, always in the tab order. On mobile it is a 48 px strip at the right edge of the card's frame, with the link on the left. The icon is Lucide `ArrowLeftRight`; the design draws its own glyph, a deviation kept for now.
+  - The picker is a `Dialog` (`StagePicker`, `pages/board/ui`): centred on desktop, a bottom sheet below 768 px. Its title is "Move {company}" and its description says the card goes to the end of the stage. It lists the six stages in status order. The current stage carries "Current" and is `aria-disabled` rather than disabled, so it stays focusable and the row can say why it does nothing.
+  - Choosing a stage closes the picker and moves the card to the end of that stage. The position is the number of cards in that column on the full board (`getMoveToStageEnd`), hidden cards included. The move does not reorder cards inside a column; that stays with drag and drop.
+  - The picker keeps only the card id. Its card and its stage are read from the board on every render, so a refetch that moves the card keeps the picker open and moves "Current" to the new stage. If the card leaves the board, the picker closes and stays closed when the card comes back.
+  - Focus when the picker opens: the first stage that is not current. When it closes, the focus goes back to the card's `Move` button, or on mobile to the selected stage tab, or to the heading.
+  - Focus rule for a card that changes column or a layout change (`use-stage-picker.ts`): the card whose `Move` button had the focus is remembered. When a board change or a layout change takes that button away and leaves the focus on the page body, the focus goes to the same card's `Move` button in its new place, else to the selected tab, else to the heading. A focus the user moved elsewhere stays. The rule runs after every render of the board, so it also covers the layout crossing 768 px. It does not fight the dialog: the dialog holds the focus while open, and `returnFocus` uses the same fallbacks. The memory is cleared by any focus elsewhere, by any Tab key and by any pointer press. A press that leaves the focus where it is (a swipe on touch, for example) also clears it; this is accepted, so a card that loses its `Move` button after such a press is not restored.
+  - Announcement: a move from the picker sets "Moved {company} to the end of {stage}." in a polite live region. The text is emptied when a picker opens, so the same move is announced again. After a failed save the text stays, because the error toast reports the failure; this is accepted.
+  - Empty stage on mobile: "Use Move on a card to bring it here." (15.7). Desktop keeps "Drag a card here, or add one.".
+  - Manual checks still open: long company names in the picker title and on the card; the tilt of a lifted card; a touch long press on a card; the bottom sheet on a short screen; the screen reader order of the link and the `Move` button.
+- [x] Tests: move a card with the `Move` button from the keyboard on desktop; the picker on both layouts, the current stage and the position; the focus after the picker closes, after a failed save, after a card changes column (including a refetch with the focus lost on the page) and after the layout changes; the live region and its reset; a press on `Move` does not start a drag, with mouse and touch.
 
 ### 16.7 E2E
 
