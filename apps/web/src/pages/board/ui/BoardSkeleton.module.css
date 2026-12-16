@@ -1,6 +1,8 @@
 /* Every block is the width of the content it stands for; the sizes are approximate on purpose. */
 .skeleton {
   display: flex;
+  /* Fills the page like the board, so the columns below get the height of the stages. */
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
@@ -57,20 +59,21 @@
  */
 .columns {
   display: flex;
-  align-items: flex-start;
+  flex: 1 0 320px;
+  align-items: stretch;
   gap: var(--space-3);
   overflow: hidden;
   min-width: 0;
   padding-bottom: var(--space-2);
 }
 
-/* The height of a stage column (StageColumn.module.css), so the board does not change height when it loads. */
+/* As tall as a stage column (StagesRegion.module.css), so the board does not change height when it loads. */
 .column {
   display: flex;
   flex: 0 0 248px;
   flex-direction: column;
   gap: var(--space-3);
-  min-height: 520px;
+  min-height: 0;
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--surface2);

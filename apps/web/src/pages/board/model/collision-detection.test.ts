@@ -142,4 +142,29 @@ describe('createBoardCollisionDetection', () => {
       'applied',
     ]);
   });
+
+  describe('in a stage that scrolled its cards', () => {
+    // The list shows y = 40 to 200. Card A is scrolled up, under the stage header, and card B is the
+    // first one on screen. Card C lies below the list.
+    const scrolled: Record<string, Box> = {
+      'applied-cards': { left: 0, top: 40, width: COLUMN_WIDTH, height: 160 },
+      'card-a': { left: 0, top: -20, width: COLUMN_WIDTH, height: 50 },
+      'card-b': { left: 0, top: 40, width: COLUMN_WIDTH, height: 150 },
+      'card-c': { left: 0, top: 195, width: COLUMN_WIDTH, height: 50 },
+    };
+
+    it('returns the first card on screen over the header, not a card scrolled under it', () => {
+      expect(detect({ x: 100, y: 10 }, dragged, 'card-x', scrolled)).toEqual([
+        'card-b',
+        'applied',
+      ]);
+    });
+
+    it('returns the last card on screen below the list, not the end of the stage', () => {
+      expect(detect({ x: 100, y: 390 }, dragged, 'card-x', scrolled)).toEqual([
+        'card-c',
+        'applied',
+      ]);
+    });
+  });
 });

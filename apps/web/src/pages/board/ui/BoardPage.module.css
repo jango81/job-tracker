@@ -53,7 +53,15 @@
   }
 }
 
+/*
+ * On desktop the page fills the window and the stages take the height that is left, so a long stage
+ * scrolls its own cards and not the page.
+ */
 @media (min-width: 768px) {
+  .page {
+    min-height: var(--page-fill-height);
+  }
+
   .title {
     font-size: var(--font-size-page-title);
   }

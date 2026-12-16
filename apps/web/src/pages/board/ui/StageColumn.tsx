@@ -12,6 +12,7 @@ import {
   type BoardCard,
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
+import { stageListId } from '../model/collision-detection';
 import { isOverStage, type StageCardIds } from '../model/drop-target';
 import type { CardMoveStates } from '../model/use-move-application';
 import styles from './StageColumn.module.css';
@@ -37,7 +38,8 @@ export interface StageColumnProps {
  * One stage of the board: its name, the number of applications, a link to create an application
  * in this stage, and its cards. The stage is a drop target (its id is the status), and each card is
  * a sortable item, so a card can be dragged from one stage to another or within its own stage. The
- * stage keeps its full height (see the CSS), so the space under the last card is a drop target too.
+ * stages are all as tall as the Stages region and each scrolls its own cards, so the space under the
+ * last card is a drop target too.
  * Desktop only: the mobile stage tabs render the cards without drag and drop.
  */
 export function StageColumn({
@@ -51,6 +53,8 @@ export function StageColumn({
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
   const { setNodeRef, over } = useDroppable({ id: status });
+  // Never a drop target itself: the collision detection reads the visible part of the list from it.
+  const { setNodeRef: setListRef } = useDroppable({ id: stageListId(status) });
   // dnd kit turns off the shift animation when the item list changes identity, and this component
   // re-renders on every pointer move over a new slot. The memo keeps the array the same between them.
   const itemIds = useMemo(() => cards.map((card) => card.id), [cards]);
@@ -97,6 +101,7 @@ export function StageColumn({
           now={now}
           moveStates={moveStates}
           onMoveClick={onMoveClick}
+          listRef={setListRef}
           emptyHint="Drag a card here, or add one."
           renderItem={(card) => (
             <SortableCard

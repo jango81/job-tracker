@@ -3,9 +3,10 @@ import { vi } from 'vitest';
 /**
  * jsdom has no layout, so the drag and drop of the desktop board needs rects from somewhere. This
  * stubs `getBoundingClientRect` from the DOM, using the same geometry for every test: stage n starts
- * at x = 300 n and is 520 px tall (the design height of a column); its cards are stacked 60 px apart
+ * at x = 300 n and is 520 px tall; its cards are stacked 60 px apart
  * from y = 40, each 50 px tall. The Stages region covers every stage, from its left edge (x = 0 by
- * default; pass `regionLeft` to clip the stages on the left). The drag copy in the overlay gets the
+ * default; pass `regionLeft` to clip the stages on the left). The card list of a stage fills it from the
+ * first card down. The drag copy in the overlay gets the
  * rect of the card it copies. Transforms are ignored on purpose: dnd kit measures the droppables
  * without them too.
  *
@@ -76,6 +77,14 @@ function boxOf(element: Element, regionLeft: number): Box {
     const stageIndex = stagesOf(region).indexOf(stage);
     if (stageIndex === -1) return EMPTY;
     if (element === stage) return stageBox(stageIndex);
+
+    if (element.tagName === 'UL') {
+      return {
+        ...stageBox(stageIndex),
+        top: CARD_TOP,
+        height: STAGE_HEIGHT - CARD_TOP,
+      };
+    }
 
     const item = element.closest('li');
     if (item === null || item.parentElement === null) return EMPTY;

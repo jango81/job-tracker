@@ -1,5 +1,5 @@
 import { SquarePlus } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, type Ref } from 'react';
 import {
   APPLICATION_STATUS_LABELS,
   ApplicationCard,
@@ -30,6 +30,8 @@ export interface StageCardsProps {
    * board passes a sortable item so the cards can be dragged.
    */
   renderItem?: (card: BoardCard) => ReactNode;
+  /** Gets the list of cards, which is the scroll area of the stage on desktop. */
+  listRef?: Ref<HTMLUListElement>;
 }
 
 /**
@@ -46,6 +48,7 @@ export function StageCards({
   emptyHint,
   matchesElsewhere = null,
   renderItem,
+  listRef,
 }: StageCardsProps) {
   const label = APPLICATION_STATUS_LABELS[status];
 
@@ -67,7 +70,7 @@ export function StageCards({
         </div>
       ) : null}
       {cards.length > 0 ? (
-        <ul className={styles.cards}>
+        <ul ref={listRef} className={styles.cards}>
           {cards.map((card) =>
             renderItem ? (
               <Fragment key={card.id}>{renderItem(card)}</Fragment>

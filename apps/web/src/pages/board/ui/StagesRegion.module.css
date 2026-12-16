@@ -9,7 +9,12 @@
 .columns {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  /*
+   * Takes the height that the page has left, and at least 320px. The basis is a length, not the
+   * content, so a long stage never makes the region taller. The stages stretch to one height.
+   */
+  flex: 1 0 320px;
+  align-items: stretch;
   gap: var(--space-3);
   min-width: 0;
   overflow-x: auto;
