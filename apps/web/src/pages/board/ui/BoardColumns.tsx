@@ -36,6 +36,8 @@ export interface BoardColumnsProps {
   moveStates: CardMoveStates;
   /** Called with the target place when a drop changes the place of a card. */
   onMove: (move: MoveApplicationVariables) => void;
+  /** Opens the stage picker of a card, from its `Move` button. */
+  onMoveClick: (id: string) => void;
 }
 
 /**
@@ -50,6 +52,7 @@ export function BoardColumns({
   now,
   moveStates,
   onMove,
+  onMoveClick,
 }: BoardColumnsProps) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -115,6 +118,7 @@ export function BoardColumns({
             cards={column.cards}
             now={now}
             moveStates={moveStates}
+            onMoveClick={onMoveClick}
           />
         ))}
       </StagesRegion>
@@ -128,6 +132,7 @@ export function BoardColumns({
               status={dragged.status}
               now={now}
               lifted
+              onMoveClick={onMoveClick}
             />
           </div>
         ) : null}

@@ -17,6 +17,7 @@ describe('StageCards', () => {
           cards={[acme, lumo]}
           now={new Date('2026-11-09T10:00:00Z')}
           moveStates={new Map([[acme.id, 'saving']])}
+          onMoveClick={() => {}}
           emptyHint="Use New to add one."
         />
       </MemoryRouter>,

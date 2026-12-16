@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildBoardCard } from '../../../../test/msw/handlers/board';
 import { StageColumn, type StageColumnProps } from './StageColumn';
 
@@ -8,11 +8,18 @@ import { StageColumn, type StageColumnProps } from './StageColumn';
 const NOW = new Date('2026-11-09T10:00:00Z');
 
 function renderColumn(
-  props: Omit<StageColumnProps, 'now' | 'moveStates'> & { now?: Date },
+  props: Omit<StageColumnProps, 'now' | 'moveStates' | 'onMoveClick'> & {
+    now?: Date;
+  },
 ) {
   return render(
     <MemoryRouter>
-      <StageColumn now={NOW} moveStates={new Map()} {...props} />
+      <StageColumn
+        now={NOW}
+        moveStates={new Map()}
+        onMoveClick={vi.fn()}
+        {...props}
+      />
     </MemoryRouter>,
   );
 }

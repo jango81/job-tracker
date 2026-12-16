@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BoardCard } from '../api/board.schema';
 import type { ApplicationStatus } from '../config/application-status';
 import { ApplicationCard, type CardMoveState } from './ApplicationCard';
@@ -44,7 +45,12 @@ function buildCard(overrides: Partial<BoardCard> = {}): BoardCard {
 function renderCard(card: BoardCard, status: ApplicationStatus = 'applied') {
   return render(
     <MemoryRouter>
-      <ApplicationCard card={card} status={status} now={NOW} />
+      <ApplicationCard
+        card={card}
+        status={status}
+        now={NOW}
+        onMoveClick={vi.fn()}
+      />
     </MemoryRouter>,
   );
 }
@@ -115,6 +121,39 @@ describe('ApplicationCard', () => {
 
     expect(screen.getByText('LH')).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('names the Move button by the company and keeps it out of the link', () => {
+    renderCard(buildCard());
+
+    const button = screen.getByRole('button', {
+      name: 'Move Lumo Health to another stage',
+    });
+    expect(
+      screen.getByRole('link', { name: /^Lumo Health/ }),
+    ).not.toContainElement(button);
+  });
+
+  it('reports the card id when Move is pressed, without opening the card', async () => {
+    const user = userEvent.setup();
+    const onMoveClick = vi.fn();
+    const card = buildCard();
+    render(
+      <MemoryRouter>
+        <ApplicationCard
+          card={card}
+          status="applied"
+          now={NOW}
+          onMoveClick={onMoveClick}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Move Lumo Health to another stage' }),
+    );
+
+    expect(onMoveClick).toHaveBeenCalledExactlyOnceWith(card.id);
+  });
 });
 
 describe('ApplicationCard after a move', () => {
@@ -126,6 +165,7 @@ describe('ApplicationCard after a move', () => {
           status="applied"
           now={NOW}
           moveState={moveState}
+          onMoveClick={vi.fn()}
         />
       </MemoryRouter>,
     );

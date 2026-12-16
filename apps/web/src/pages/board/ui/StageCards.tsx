@@ -19,6 +19,8 @@ export interface StageCardsProps {
   now: Date;
   /** What to show on the cards that are being saved or were just put back, by card id. */
   moveStates: CardMoveStates;
+  /** Opens the stage picker of a card, from its `Move` button. */
+  onMoveClick: (id: string) => void;
   /** The hint under the title of the empty panel, shown when the stage has no applications. */
   emptyHint: string;
   /** Mobile only: the line that names the other stages with matches, under "No matches". */
@@ -40,6 +42,7 @@ export function StageCards({
   cards,
   now,
   moveStates,
+  onMoveClick,
   emptyHint,
   matchesElsewhere = null,
   renderItem,
@@ -69,12 +72,13 @@ export function StageCards({
             renderItem ? (
               <Fragment key={card.id}>{renderItem(card)}</Fragment>
             ) : (
-              <li key={card.id}>
+              <li key={card.id} data-card-id={card.id}>
                 <ApplicationCard
                   card={card}
                   status={status}
                   now={now}
                   moveState={moveStates.get(card.id)}
+                  onMoveClick={onMoveClick}
                 />
               </li>
             ),

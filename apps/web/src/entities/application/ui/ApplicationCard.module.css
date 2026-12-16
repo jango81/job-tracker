@@ -1,3 +1,14 @@
+/*
+ * The root holds the link and the Move button side by side. On mobile the root is the frame of the
+ * whole row, so the border of a move state goes around the Move strip too.
+ */
+.root {
+  position: relative;
+  min-width: 0;
+  /* On mobile the frame is here, so the red border of a failed move fades here. */
+  transition: border-color var(--duration) ease;
+}
+
 .link {
   display: block;
   min-width: 0;
@@ -27,6 +38,8 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  /* Keeps the text clear of the Move button in the top-right corner. */
+  padding-right: 30px;
   min-width: 0;
 }
 
@@ -81,31 +94,63 @@
   font-size: var(--font-size-chip);
 }
 
-/* On the card, not on the link, so the focus ring keeps its full strength. */
-.card[data-move-state='saving'] {
+/* The Move button: a 44px target in the top-right corner, next to the link. */
+.move {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform var(--duration) ease;
+}
+
+.move:hover {
+  color: var(--text);
+}
+
+/* Inset, because the region around the board clips an outline that reaches past the card. */
+.move:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+/* Dims the card, not the Move button: its focus ring and its icon keep full strength. */
+.root[data-move-state='saving'] .card {
   opacity: 0.8;
 }
 
-/* Only where a pointer can hover: a tap would leave the card highlighted. */
-@media (hover: hover) {
-  .link:hover .card {
+/*
+ * The hover lift is on the children, not on the root: the pointer stays on the root while the card
+ * and its button move, so it never loses them at the bottom edge. The overlay copy never lifts.
+ */
+@media (hover: hover) and (min-width: 768px) {
+  .root:hover .card {
     border-color: var(--border-strong);
     box-shadow: var(--shadow-card-hover);
   }
 }
 
-/* The inner card moves, not the link, so the pointer never loses the link at its edge. */
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .link:hover .card {
+@media (hover: hover) and (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .root:not([data-lifted]):hover .card,
+  .root:not([data-lifted]):hover .move {
     transform: translateY(-2px);
   }
 }
 
 /*
  * A card put back after a failed save. As specific as the hover rules and placed after them, so the
- * border stays red under the pointer. It fades by the transition of `.card` when the state ends.
+ * border stays red under the pointer. It fades by the border transition when the state ends.
  */
-.link .card[data-move-state='rolled-back'] {
+.root[data-move-state='rolled-back'] .card {
   border-color: var(--danger);
 }
 
@@ -113,16 +158,18 @@
  * The copy in the drag overlay. As specific as the hover rules and placed after them, so the lifted
  * look wins. The tilt is static, so it stays under reduced motion.
  */
-.link .card[data-lifted] {
-  border-color: var(--accent);
-  box-shadow: var(--shadow-drag);
+.root[data-lifted] {
   transform: rotate(2deg);
 }
 
+.root[data-lifted] .card {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-drag);
+}
+
 @media (max-width: 767px) {
-  .link,
-  .card {
-    border-radius: var(--radius-xl);
+  .link {
+    border-radius: 0;
   }
 
   .company {
@@ -132,5 +179,59 @@
   /* On mobile the count sits right after the chip. */
   .contacts {
     margin-left: 0;
+  }
+
+  /*
+   * On mobile the root is the frame of the row, as in the design: one border, one surface and one
+   * shadow around the card and the Move strip. The card inside it has none of its own.
+   */
+  .root {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+
+  .root[data-move-state='rolled-back'] {
+    border-color: var(--danger);
+  }
+
+  .link {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .top {
+    padding-right: 0;
+  }
+
+  /* A full-height strip on the right, with a left border, as in the design. */
+  .move {
+    position: static;
+    flex: none;
+    width: 48px;
+    height: auto;
+    border: 0;
+    border-left: 1px solid var(--border);
+    border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+    transition: border-color var(--duration) ease;
+  }
+
+  .move svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .root[data-move-state='rolled-back'] .move {
+    border-left-color: var(--danger);
   }
 }

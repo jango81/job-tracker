@@ -1,4 +1,5 @@
 import type { ApplicationStatus, Board } from '@/entities/application';
+import { findCard } from './find-card';
 import type { DropTarget, StageCardIds } from './drop-target';
 
 /** Where a card goes on the full board: its stage and its final zero-based index in that stage. */
@@ -17,9 +18,7 @@ export function getMoveToStageEnd(
   id: string,
   status: ApplicationStatus,
 ): CardMove | null {
-  const from = board.columns.find((column) =>
-    column.cards.some((card) => card.id === id),
-  );
+  const from = findCard(board.columns, id);
   const to = board.columns.find((column) => column.status === status);
   if (!from || !to || from.status === status) return null;
   return { status, position: to.cards.length };

@@ -20,7 +20,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A focused card link is scrolled below both sticky bars, not under them. */
-.panel li a {
+/* A focused card link or Move button is scrolled below both sticky bars, not under them. */
+.panel li a,
+.panel li button {
   scroll-margin-block: calc(var(--top-bar-height) + 72px);
 }

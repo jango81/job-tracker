@@ -29,6 +29,8 @@ export interface StageColumnProps {
   now: Date;
   /** What to show on the cards that are being saved or were just put back, by card id. */
   moveStates: CardMoveStates;
+  /** Opens the stage picker of a card, from its `Move` button. */
+  onMoveClick: (id: string) => void;
 }
 
 /**
@@ -44,6 +46,7 @@ export function StageColumn({
   cards,
   now,
   moveStates,
+  onMoveClick,
 }: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
@@ -93,6 +96,7 @@ export function StageColumn({
           cards={cards}
           now={now}
           moveStates={moveStates}
+          onMoveClick={onMoveClick}
           emptyHint="Drag a card here, or add one."
           renderItem={(card) => (
             <SortableCard
@@ -100,6 +104,7 @@ export function StageColumn({
               status={status}
               now={now}
               moveState={moveStates.get(card.id)}
+              onMoveClick={onMoveClick}
             />
           )}
         />

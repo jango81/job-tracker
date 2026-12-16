@@ -15,8 +15,8 @@ export interface StagesRegionProps {
  * does not fit. It is the boundary of the drop targets: a stage scrolled out of the visible part is
  * clipped by it, so the collision detection ignores it. Renders inside the `DndContext` of the board.
  *
- * While a card is dragged, the links inside get no pointer events: a release never lands on a link,
- * and the cards show no hover state.
+ * While a card is dragged, the links and the cards inside get no pointer events: a release never lands
+ * on a link or a Move button, and the cards show no hover state.
  */
 export function StagesRegion({ children, dragging }: StagesRegionProps) {
   const { setNodeRef } = useDroppable({ id: STAGES_REGION_ID });

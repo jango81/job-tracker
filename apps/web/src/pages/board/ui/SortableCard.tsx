@@ -15,12 +15,15 @@ export interface SortableCardProps {
   now: Date;
   /** Set while a move of the card is being saved, and for a moment after a failed one. */
   moveState?: CardMoveState;
+  /** Opens the stage picker of the card, from its `Move` button. */
+  onMoveClick: (id: string) => void;
 }
 
 /**
  * A card that can be picked up by mouse or touch. The drag listeners and the node sit on the list
- * item, so the link stays a plain link and the only focusable element. The drag attributes of dnd
- * kit are left out: they describe a keyboard drag, which the board does not have.
+ * item. The card link and the `Move` button are its focusable elements; a press on the button does
+ * not start a drag. The drag attributes of dnd kit are left out: they describe a keyboard drag, which
+ * the board does not have.
  *
  * While a card is dragged, its list item is invisible and only the copy in the overlay shows. Over
  * its own stage, the other cards slide to open a gap at the drop slot. Anywhere else, the cards
@@ -32,6 +35,7 @@ export function SortableCard({
   status,
   now,
   moveState,
+  onMoveClick,
 }: SortableCardProps) {
   const {
     active,
@@ -74,6 +78,7 @@ export function SortableCard({
     <li
       ref={setNodeRef}
       {...listeners}
+      data-card-id={card.id}
       className={styles.item}
       data-dragging={isDragging || undefined}
       data-insert={insert}
@@ -88,6 +93,7 @@ export function SortableCard({
         status={status}
         now={now}
         moveState={moveState}
+        onMoveClick={onMoveClick}
       />
     </li>
   );

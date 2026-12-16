@@ -1,4 +1,4 @@
-import { useCallback, useId } from 'react';
+import { type RefObject, useCallback, useId } from 'react';
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
@@ -29,6 +29,10 @@ export interface StageTabsProps {
   now: Date;
   /** What to show on the cards that are being saved or were just put back, by card id. */
   moveStates: CardMoveStates;
+  /** Opens the stage picker of a card, from its `Move` button. */
+  onMoveClick: (id: string) => void;
+  /** Gets the selected tab, so the board can return the focus to it after a move from the picker. */
+  selectedTabRef: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -43,6 +47,8 @@ export function StageTabs({
   empty,
   now,
   moveStates,
+  onMoveClick,
+  selectedTabRef,
 }: StageTabsProps) {
   const selected = columns.find((column) => column.status === stage);
   const panelId = useId();
@@ -54,6 +60,14 @@ export function StageTabs({
     const list = tab.parentElement;
     list.scrollLeft = horizontalScrollTo(list, tab);
   }, []);
+  // The selected tab is also kept in the ref the board owns, for the focus after the stage picker.
+  const attachSelectedTab = useCallback(
+    (tab: HTMLButtonElement | null) => {
+      selectedTabRef.current = tab;
+      revealSelected(tab);
+    },
+    [selectedTabRef, revealSelected],
+  );
 
   return (
     <Tabs
@@ -73,7 +87,7 @@ export function StageTabs({
             <TabsTrigger
               key={column.status}
               value={column.status}
-              ref={column.status === stage ? revealSelected : undefined}
+              ref={column.status === stage ? attachSelectedTab : undefined}
               // The name carries the count, as the filter chips do.
               aria-label={`${label} ${column.count} ${applications}`}
               // Only the selected tab has a panel to point at; the others name none.
@@ -97,6 +111,7 @@ export function StageTabs({
               cards={selected.cards}
               now={now}
               moveStates={moveStates}
+              onMoveClick={onMoveClick}
               emptyHint="Use New to add one."
               matchesElsewhere={describeStageMatches(
                 stagesWithMatches(columns, stage),

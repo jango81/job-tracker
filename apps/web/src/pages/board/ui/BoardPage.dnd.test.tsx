@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { logger } from '@/shared/lib';
@@ -616,5 +622,68 @@ describe('BoardPage saving a dropped card', () => {
     );
     expect(companiesIn('Screening')).not.toContain('Acme Corp');
     expect(moveStateOf(/^Acme Corp/)).toBe('rolled-back');
+  });
+});
+
+/** Lets the pending state updates and announcements of the last event run, as a frame would. */
+function settle() {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+}
+
+describe('BoardPage Move button and the drag', () => {
+  it('does not start a drag from a mouse press on the Move button, while a press on the card does', async () => {
+    await renderDesktopBoard();
+    const button = screen.getByRole('button', {
+      name: 'Move Acme Corp to another stage',
+    });
+
+    // The press and the move on the Move button, with the mouse still down.
+    fireEvent.mouseDown(button, { button: 0, clientX: 340, clientY: 60 });
+    fireEvent.mouseMove(button, { clientX: 340, clientY: 70 });
+    await settle();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(listItemOf(/^Acme Corp/)).not.toHaveAttribute('data-dragging');
+    fireEvent.mouseUp(button, { clientX: 340, clientY: 70 });
+
+    // Control: the same press and move on the card link start a drag.
+    const link = screen.getByRole('link', { name: /^Acme Corp/ });
+    await pickUpWithMouse(link);
+    fireEvent.mouseUp(link, { clientX: 340, clientY: 70 });
+    await announced('Acme Corp stays in Applied, position 1 of 2.');
+  });
+
+  it('does not start a drag from a touch on the Move button, while a touch on the card does', async () => {
+    await renderDesktopBoard();
+    const button = screen.getByRole('button', {
+      name: 'Move Acme Corp to another stage',
+    });
+    const link = screen.getByRole('link', { name: /^Acme Corp/ });
+    // The touch sensor waits 250 ms before it starts a drag, so the timer is driven by hand.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.touchStart(button, {
+        touches: [{ clientX: 340, clientY: 60 }],
+      });
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(listItemOf(/^Acme Corp/)).not.toHaveAttribute('data-dragging');
+      fireEvent.touchEnd(button);
+
+      // Control: the same hold on the card link starts a drag.
+      fireEvent.touchStart(link, {
+        touches: [{ clientX: 340, clientY: 60 }],
+      });
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Picked up Acme Corp. Applied, position 1 of 2.',
+      );
+      fireEvent.touchEnd(link);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
