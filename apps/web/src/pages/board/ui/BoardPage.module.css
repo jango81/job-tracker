@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-/* The heading on the left, the search on the right; the search wraps under the heading when narrow. */
+/* The heading on the left, the search on the right; the tools wrap under the heading when narrow. */
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -15,7 +15,7 @@
 
 .heading {
   display: flex;
-  flex: 1 1 240px;
+  flex: 1 1 180px;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -32,11 +32,13 @@
   outline: none;
 }
 
-/* The search, then the New application button; they wrap together under the heading when narrow. */
+/*
+ * The search, then the New application button, always in one row: the search shrinks when it is narrow,
+ * and the two wrap together under the heading.
+ */
 .tools {
   display: flex;
   flex: 0 1 auto;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-width: 0;

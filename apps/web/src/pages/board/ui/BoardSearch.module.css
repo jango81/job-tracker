@@ -1,7 +1,9 @@
 /* The wrapper carries the focus ring, so the ring goes around the whole field. */
 .field {
   display: flex;
-  flex: 0 1 280px;
+  /* A width, not a flex basis: the header sizes the row of tools by it, so the New button fits too. */
+  flex: 0 1 auto;
+  width: 280px;
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
