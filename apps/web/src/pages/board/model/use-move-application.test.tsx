@@ -527,6 +527,20 @@ describe('useMoveApplication', () => {
     await waitFor(() => expect(moveState(acme.id)).toBeUndefined());
   });
 
+  it('shows a card that was put back as saving when it is moved again', async () => {
+    const save = gate();
+    const { move, moveState } = await renderMove();
+    server.use(moveFails());
+    move(acmeToScreening);
+    await waitFor(() => expect(moveState(acme.id)).toBe('rolled-back'));
+    server.use(moveSucceeds(() => save.opened));
+
+    move({ ...acmeToScreening, status: 'offer' });
+
+    expect(moveState(acme.id)).toBe('saving');
+    save.open();
+  });
+
   it('keeps a card saving when an earlier move of it fails and a newer one waits', async () => {
     const second = gate();
     let requests = 0;
