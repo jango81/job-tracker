@@ -424,6 +424,49 @@ describe('useMoveApplication', () => {
     expect(screen.queryByText("Couldn't move Acme Corp.")).toBeNull();
   });
 
+  it('does not retry a move after a newer move of the same card', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    const { queryClient, move } = await renderMove();
+    server.use(moveFails());
+    move(acmeToScreening);
+    const retry = await findRetry();
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+      }),
+    );
+    move({ ...acmeToScreening, status: 'offer' });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    await user.click(retry);
+
+    expect(queryClient.isMutating()).toBe(0);
+    expect(bodies).toEqual([{ status: 'offer', position: 0 }]);
+    expect(screen.queryByText("Couldn't move Acme Corp.")).toBeNull();
+  });
+
+  it('still retries a move after a newer move of another card', async () => {
+    const user = userEvent.setup();
+    const sent: string[] = [];
+    const { queryClient, move } = await renderMove();
+    server.use(moveFails());
+    move(acmeToScreening);
+    const retry = await findRetry();
+    server.use(
+      http.patch(MOVE_URL, ({ params }) => {
+        sent.push(String(params.id));
+        return HttpResponse.json({});
+      }),
+    );
+    move({ id: lumo.id, company: lumo.company, status: 'offer', position: 0 });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    await user.click(retry);
+
+    await waitFor(() => expect(sent).toEqual([lumo.id, acme.id]));
+  });
+
   it('does not retry from a toast that outlived its session', async () => {
     const user = userEvent.setup();
     const { move, cached, queryClient } = await renderMove();

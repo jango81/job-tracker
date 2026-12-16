@@ -102,7 +102,9 @@ export function useMoveApplication(): (move: MoveApplicationVariables) => void {
           label: 'Retry',
           onClick: () => {
             // The toast outlives the session that showed it.
-            if (epoch === getSessionEpoch()) mutate(variables);
+            if (epoch !== getSessionEpoch()) return;
+            // An old toast must not undo what the user did with the card since.
+            if (isLatestMove(queryClient, variables)) mutate(variables);
           },
         },
       });
@@ -156,6 +158,22 @@ function findNextMove(
       return other !== variables && other?.id === variables.id;
     });
   return next?.state.context as MoveContext | undefined;
+}
+
+/**
+ * Whether the card has not been moved again since this move, saved or not. The mutation cache keeps
+ * the settled moves in the order they were made, for longer than a toast stays.
+ */
+function isLatestMove(
+  queryClient: QueryClient,
+  variables: MoveApplicationVariables,
+): boolean {
+  const latest = queryClient
+    .getMutationCache()
+    .findAll({ mutationKey: moveMutationKey })
+    .map(({ state }) => state.variables as MoveApplicationVariables | undefined)
+    .findLast((other) => other?.id === variables.id);
+  return latest === undefined || latest === variables;
 }
 
 function describeFailure(to: CardMove, from: CardMove | null): string {

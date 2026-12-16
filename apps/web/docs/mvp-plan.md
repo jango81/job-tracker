@@ -345,6 +345,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - The toast closes after 8 s, like every error toast. The design keeps it until it is dismissed, but the toast lives above the router, so a company name could stay on screen after a sign-out.
   - Offline, a move fails at once (`networkMode: 'always'`). The default would hold the request until the connection returns, and a reload would lose it.
   - A move whose session has ended changes nothing: no rollback, no toast, no board load, and Retry does nothing.
+  - Retry in an old toast does nothing once the same card has been moved again, so it cannot undo the newer move.
   - A drop that keeps the card in its place sends no request.
   - The hook lives in `pages/board`, its only user. Make it a feature when the detail page needs it (18.2).
 - [x] Tests: optimistic update, rollback on an API error, retry.
