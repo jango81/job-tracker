@@ -238,7 +238,7 @@ describe('BoardPage on mobile', () => {
       within(panel()).getByText('No applications in Offer'),
     ).toBeInTheDocument();
     expect(
-      within(panel()).getByText('Use New to add one.'),
+      within(panel()).getByText('Use Move on a card to bring it here.'),
     ).toBeInTheDocument();
   });
 

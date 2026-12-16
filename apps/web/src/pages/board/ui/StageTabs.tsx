@@ -112,7 +112,7 @@ export function StageTabs({
               now={now}
               moveStates={moveStates}
               onMoveClick={onMoveClick}
-              emptyHint="Use New to add one."
+              emptyHint="Use Move on a card to bring it here."
               matchesElsewhere={describeStageMatches(
                 stagesWithMatches(columns, stage),
               )}
