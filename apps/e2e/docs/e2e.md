@@ -1,12 +1,12 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts): the specs
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, board helpers (`board.ts`), the `500` answer (`problem-details.ts`)
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts): the specs
 
 ## Commands
 
@@ -114,13 +114,20 @@ On the mobile layout the account (the email and Sign out) and the page links are
 
 [`app-shell.spec.ts`](../specs/app-shell.spec.ts) covers the navigation to Contacts and that the page never scrolls sideways on both projects, and on mobile the menu closing after a navigation, by a swipe and by a press on the scrim; on desktop it checks that the menu button is hidden. Each test loads the board once.
 
-[`board-load.spec.ts`](../specs/board-load.spec.ts) answers `GET /board` with a `500` until the error shows, then lets the request through: pressing Try again loads the board and moves the focus to the heading. It loads the page once, on both projects.
+[`board-load.spec.ts`](../specs/board-load.spec.ts) answers `GET /board` with a `500` (`fulfillInternalError` from [`problem-details.ts`](../support/problem-details.ts)) until the error shows, then lets the request through: pressing Try again loads the board and moves the focus to the heading. It loads the page once, on both projects.
 
 ### Board data
 
 [`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column.
 
 [`board.spec.ts`](../specs/board.spec.ts) covers the empty board of a new user and the next-step filter chips on both projects. On desktop it also covers each application in its column with its next-step label, and the search field together with a filter chip; on mobile, the stage tabs and the search layer of the top bar (the search field of the board is hidden there while it is empty). The next-step labels depend on the date, so the spec fixes the browser's `Date` with `page.clock.setFixedTime` and its time zone with `timezoneId: 'UTC'`, and the expected labels are literals. The api keeps the real time. Each test loads the board once.
+
+[`board-move.spec.ts`](../specs/board-move.spec.ts) covers moving cards. On desktop: a mouse drag to another stage, a reorder inside one stage, a move with the `Move` button using the keyboard, and a failed move with its rollback and Retry. On mobile: a move with the `Move` button and the stage picker. Every test ends with a reload that checks the saved place, so it loads the page twice. The helpers are in [`board.ts`](../support/board.ts):
+
+- `saveMove` runs the step that sends the move and waits for a successful `PATCH .../move` response. Without this wait, the reload could come before the save.
+- `dragCardWithMouse` waits for the dnd kit announcement that names the expected slot before it releases the mouse, so the card drops on the slot the test chose.
+
+The failed-move test answers the move with `fulfillInternalError` and holds the board load that follows. While it is held, only the local rollback can put the card back, so the test does not pass just because the board was loaded again.
 
 ## Rate limits
 

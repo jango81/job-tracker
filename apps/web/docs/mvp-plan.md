@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -379,7 +379,10 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 16.7 E2E
 
-- [ ] E2E: drag a card to another column and reload, and it stays there; reorder inside a column; on desktop move a card with the `Move` button, using only the keyboard; with the `move` request routed to a `500` the card returns to its column and the toast's Retry moves it again; on mobile the `Move` stage picker.
+- [x] E2E: drag a card to another column and reload, and it stays there; reorder inside a column; on desktop move a card with the `Move` button, using only the keyboard; with the `move` request routed to a `500` the card returns to its column and the toast's Retry moves it again; on mobile the `Move` stage picker.
+  - The tests are in `apps/e2e/specs/board-move.spec.ts`, described in `apps/e2e/docs/e2e.md`.
+  - The failed-move test holds the board load that follows the `500`, so only the local rollback can put the card back.
+  - Not covered by e2e, so still manual checks: touch dragging, and the wheel during a drag (16.3).
 
 ## 17. Application form
 
