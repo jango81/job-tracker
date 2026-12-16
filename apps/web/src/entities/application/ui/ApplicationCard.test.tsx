@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { BoardCard } from '../api/board.schema';
 import type { ApplicationStatus } from '../config/application-status';
-import { ApplicationCard } from './ApplicationCard';
+import { ApplicationCard, type CardMoveState } from './ApplicationCard';
 
 // A fixed instant. The next-step dates are built from its local calendar day
 // (local noon, `days` days away), so every expectation holds in any time zone.
@@ -114,6 +114,37 @@ describe('ApplicationCard', () => {
     renderCard(buildCard());
 
     expect(screen.getByText('LH')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('ApplicationCard after a move', () => {
+  function renderMoved(moveState?: CardMoveState) {
+    render(
+      <MemoryRouter>
+        <ApplicationCard
+          card={buildCard()}
+          status="applied"
+          now={NOW}
+          moveState={moveState}
+        />
+      </MemoryRouter>,
+    );
+    // The attribute is the only trace of the opacity and the border: the tests load no CSS.
+    return screen.getByText('Lumo Health').closest('[data-move-state]');
+  }
+
+  it.each(['saving', 'rolled-back'] as const)(
+    'marks a card that is %s',
+    (moveState) => {
+      expect(renderMoved(moveState)).toHaveAttribute(
+        'data-move-state',
+        moveState,
+      );
+    },
+  );
+
+  it('does not mark a card that was not moved', () => {
+    expect(renderMoved()).toBeNull();
   });
 });
 

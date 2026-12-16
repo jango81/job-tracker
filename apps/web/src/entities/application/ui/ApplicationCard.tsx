@@ -8,6 +8,9 @@ import type { ApplicationStatus } from '../config/application-status';
 import { getCardNextStep } from '../model/application-next-step';
 import styles from './ApplicationCard.module.css';
 
+/** What the last move of a card left to show: its save is running, or it failed and was undone. */
+export type CardMoveState = 'saving' | 'rolled-back';
+
 export type ApplicationCardProps = {
   card: BoardCard;
   /** The stage the card is in. A rejected application shows its next step neutrally. */
@@ -16,6 +19,8 @@ export type ApplicationCardProps = {
   now: Date;
   /** The copy in the drag overlay: the accent border, the drag shadow and a tilt. */
   lifted?: boolean;
+  /** Dims the card while a move of it is being saved; a red border for a moment after a failed one. */
+  moveState?: CardMoveState;
 };
 
 function contactsLabel(count: number): string {
@@ -34,12 +39,17 @@ export const ApplicationCard = memo(function ApplicationCard({
   status,
   now,
   lifted,
+  moveState,
 }: ApplicationCardProps) {
   const nextStep = getCardNextStep(card, status, now);
 
   return (
     <Link to={`/applications/${card.id}`} className={styles.link}>
-      <div className={styles.card} data-lifted={lifted || undefined}>
+      <div
+        className={styles.card}
+        data-lifted={lifted || undefined}
+        data-move-state={moveState}
+      >
         <div className={styles.top}>
           <span className={styles.avatar} aria-hidden="true">
             {getInitials(card.company)}

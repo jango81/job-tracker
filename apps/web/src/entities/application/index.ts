@@ -1,4 +1,4 @@
-export { ApplicationCard } from './ui/ApplicationCard';
+export { ApplicationCard, type CardMoveState } from './ui/ApplicationCard';
 export { applicationKeys } from './api/application.keys';
 export { useBoard } from './api/use-board';
 export type { Board, BoardCard } from './api/board.schema';

@@ -81,6 +81,11 @@
   font-size: var(--font-size-chip);
 }
 
+/* On the card, not on the link, so the focus ring keeps its full strength. */
+.card[data-move-state='saving'] {
+  opacity: 0.8;
+}
+
 /* Only where a pointer can hover: a tap would leave the card highlighted. */
 @media (hover: hover) {
   .link:hover .card {
@@ -94,6 +99,14 @@
   .link:hover .card {
     transform: translateY(-2px);
   }
+}
+
+/*
+ * A card put back after a failed save. As specific as the hover rules and placed after them, so the
+ * border stays red under the pointer. It fades by the transition of `.card` when the state ends.
+ */
+.link .card[data-move-state='rolled-back'] {
+  border-color: var(--danger);
 }
 
 /*
