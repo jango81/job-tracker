@@ -1,6 +1,75 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** The card or the search result of a company: one link whose name starts with the company. */
 export function card(scope: Page | Locator, company: string): Locator {
   return scope.getByRole('link', { name: new RegExp(`^${company} `) });
+}
+
+/** One stage column of the desktop board, by its name (the stage label). */
+export function stageColumn(page: Page, stage: string): Locator {
+  return page.getByRole('region', { name: stage, exact: true });
+}
+
+/** A point on the page, in CSS pixels of the viewport. */
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+/**
+ * A point in the middle of `locator` horizontally, and `yFraction` of the way down it (0 is the top
+ * edge, 1 the bottom edge). The locator must be visible: a missing box fails the test.
+ */
+export async function pointIn(
+  locator: Locator,
+  yFraction: number,
+): Promise<Spot> {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error(
+      'The element has no box on the page, so it cannot be dragged to.',
+    );
+  }
+  return { x: box.x + box.width / 2, y: box.y + box.height * yFraction };
+}
+
+const MOVE_PATH = /\/api\/v1\/applications\/[^/]+\/move$/;
+
+/**
+ * Waits for the save of a card move: the first `PATCH .../move` response of the page, which must be
+ * a success. Call it before the action that sends the move, and await the result after that action,
+ * so a reload cannot abort the save and a failed save fails here.
+ */
+export function waitForMoveSave(page: Page): Promise<void> {
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === 'PATCH' &&
+      MOVE_PATH.test(new URL(candidate.url()).pathname),
+  );
+  return response.then((saved) => {
+    expect(saved.status(), 'saving the card move').toBeLessThan(300);
+  });
+}
+
+/**
+ * Drags a card with the mouse and drops it at `drop`. The mouse moves in steps: the first 5 px start
+ * the drag (the MouseSensor activation distance). Before the release it waits for the dnd kit
+ * announcement that names the slot under the pointer, so the release happens on the slot the test
+ * chose. The announcement is a live region; the text is `announced`, the full sentence.
+ */
+export async function dragCardWithMouse(
+  page: Page,
+  source: Locator,
+  drop: Spot,
+  announced: string,
+): Promise<void> {
+  const from = await pointIn(source, 0.5);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 10, { steps: 4 });
+  await page.mouse.move(drop.x, drop.y, { steps: 20 });
+  await expect(page.getByRole('status').filter({ hasText: announced }), {
+    message: 'the pointer is over the expected slot',
+  }).toHaveCount(1);
+  await page.mouse.up();
 }
