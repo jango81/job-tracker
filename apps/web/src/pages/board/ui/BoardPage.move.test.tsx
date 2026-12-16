@@ -1,9 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Board, applicationKeys } from '@/entities/application';
-import { DESKTOP_QUERY } from '@/shared/lib';
+import { DESKTOP_QUERY, logger } from '@/shared/lib';
 import {
   installDesktopLayout,
   installMatchMedia,
@@ -15,6 +15,7 @@ import {
   boardReturns,
   buildBoard,
   buildBoardCard,
+  moveFails,
 } from '../../../../test/msw/handlers/board';
 import { server } from '../../../../test/msw/server';
 import { renderRoutes } from '../../../../test/render';
@@ -278,5 +279,130 @@ describe('BoardPage Move button on mobile', () => {
     expect(
       screen.getByRole('dialog', { name: 'Move Acme Corp' }),
     ).toHaveAttribute('data-placement', 'center');
+  });
+});
+
+describe('BoardPage focus when a card changes column', () => {
+  it('returns the card and the focus to its Move button when the save fails', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await renderDesktopBoard();
+    // The failure waits until the test releases it, so the moved card can be seen first.
+    let release: () => void = () => {};
+    const failed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(moveFails(() => failed));
+    const user = userEvent.setup();
+    await user.click(moveButton('Acme Corp'));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Move Acme Corp',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Screening' }));
+
+    // The card is in its new column while the save runs, and the focus is on its Move button there.
+    const screening = screen.getByRole('region', { name: 'Screening' });
+    await waitFor(() =>
+      expect(
+        within(screening).getByRole('button', {
+          name: 'Move Acme Corp to another stage',
+        }),
+      ).toHaveFocus(),
+    );
+
+    await act(async () => {
+      release();
+    });
+
+    expect(
+      await screen.findByText("Couldn't move Acme Corp."),
+    ).toBeInTheDocument();
+    const applied = screen.getByRole('region', { name: 'Applied' });
+    expect(
+      await within(applied).findByRole('link', { name: /^Acme Corp/ }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(moveButton('Acme Corp')).toHaveFocus());
+  });
+
+  it('keeps a focus the user moved elsewhere when the save fails', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await renderDesktopBoard();
+    // The failure waits until the test releases it, so the focus can move while the save runs.
+    let release: () => void = () => {};
+    const failed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(moveFails(() => failed));
+    const user = userEvent.setup();
+    await user.click(moveButton('Acme Corp'));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Move Acme Corp',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Screening' }));
+
+    act(() => moveButton('Lumo Health').focus());
+    await act(async () => {
+      release();
+    });
+
+    expect(
+      await screen.findByText("Couldn't move Acme Corp."),
+    ).toBeInTheDocument();
+    const applied = screen.getByRole('region', { name: 'Applied' });
+    expect(
+      await within(applied).findByRole('link', { name: /^Acme Corp/ }),
+    ).toBeInTheDocument();
+    expect(moveButton('Lumo Health')).toHaveFocus();
+  });
+
+  it('keeps the focus on the Move button of a card that a refetch moves to another column', async () => {
+    const { queryClient } = await renderDesktopBoard();
+    act(() => moveButton('Acme Corp').focus());
+
+    server.use(
+      boardReturns(
+        buildBoard({ applied: [lumo], screening: [birchway, acme] }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: applicationKeys.board() });
+    });
+
+    const screening = screen.getByRole('region', { name: 'Screening' });
+    await waitFor(() =>
+      expect(
+        within(screening).getByRole('button', {
+          name: 'Move Acme Corp to another stage',
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('does not remember a button the user left with a press', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = await renderDesktopBoard();
+    act(() => moveButton('Acme Corp').focus());
+    // A press outside the board: the focus goes to the page, and the card's button is forgotten.
+    await user.click(document.body);
+
+    server.use(
+      boardReturns(
+        buildBoard({ applied: [lumo], screening: [birchway, acme] }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: applicationKeys.board() });
+    });
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('does not pull the focus into the cards when the mobile stage changes', async () => {
+    await renderMobileBoard();
+    const user = userEvent.setup();
+    act(() => moveButton('Acme Corp').focus());
+
+    await user.click(screen.getByRole('tab', { name: /^Screening / }));
+
+    expect(screen.getByRole('tab', { name: /^Screening / })).toHaveFocus();
   });
 });

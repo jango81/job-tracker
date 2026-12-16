@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type ApplicationStatus, useBoard } from '@/entities/application';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
-import { getMoveToStageEnd } from '../model/card-move';
 import {
   countFilterChips,
   describeFilterResult,
@@ -11,7 +10,6 @@ import {
   isBoardEmpty,
 } from '../model/filter-board';
 import { getBoardLoadState } from '../model/board-load-state';
-import { movedToStageText } from '../model/move-announcements';
 import { useBoardFilters } from '../model/use-board-filters';
 import { useMoveApplication } from '../model/use-move-application';
 import { useStagePicker } from '../model/use-stage-picker';
@@ -64,62 +62,8 @@ export function BoardPage() {
     }
   }, [data]);
 
-  // The stage picker of the Move buttons. Its card is read from the board, so it closes when the card
-  // leaves the board.
-  const {
-    picked,
-    open: openStagePicker,
-    close: closeStagePicker,
-  } = useStagePicker(data);
-  const [announcement, setAnnouncement] = useState('');
-  // The card whose picker was opened last: its Move button gets the focus back when the picker closes.
-  const pickerCardRef = useRef<string | null>(null);
-  // The card of a move from the picker. Its Move button is in the new column only once the board shows
-  // the new order, so the focus moves there with the first board change after the choice.
-  const pendingMoveFocusRef = useRef<string | null>(null);
-  const selectedTabRef = useRef<HTMLButtonElement | null>(null);
-
-  const focusAfterPicker = useCallback((cardId: string | null) => {
-    const moveButton =
-      cardId === null
-        ? null
-        : document.querySelector<HTMLButtonElement>(
-            `li[data-card-id="${cardId}"] button`,
-          );
-    // The card's Move button, else the selected stage tab on mobile, else the heading.
-    (moveButton ?? selectedTabRef.current ?? headingRef.current)?.focus();
-  }, []);
-
-  useEffect(() => {
-    const cardId = pendingMoveFocusRef.current;
-    if (data === undefined || cardId === null) return;
-    pendingMoveFocusRef.current = null;
-    // Only when the focus was lost with the old place of the card. Focus the user moved stays.
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
-      focusAfterPicker(cardId);
-    }
-  }, [data, focusAfterPicker]);
-
-  const openPicker = useCallback(
-    (id: string) => {
-      pickerCardRef.current = id;
-      setAnnouncement('');
-      openStagePicker(id);
-    },
-    [openStagePicker],
-  );
-
-  function chooseStage(status: ApplicationStatus) {
-    if (picked === null || data === undefined) return;
-    const place = getMoveToStageEnd(data, picked.id, status);
-    closeStagePicker();
-    // The current stage is disabled in the picker, so this only guards a stale choice.
-    if (place === null) return;
-    pendingMoveFocusRef.current = picked.id;
-    setAnnouncement(movedToStageText(picked.company, status));
-    move({ id: picked.id, company: picked.company, ...place });
-  }
+  // The stage picker of the Move buttons and the focus that goes with it (see the hook).
+  const picker = useStagePicker(data, move, headingRef);
   // The desktop columns and the mobile stage tabs are separate branches; only one is rendered.
   const isDesktop = useIsDesktop();
 
@@ -195,7 +139,7 @@ export function BoardPage() {
             )}
       </VisuallyHidden>
       {/* Always mounted, so the move from the stage picker is announced. Cleared when the picker opens. */}
-      <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+      <VisuallyHidden aria-live="polite">{picker.announcement}</VisuallyHidden>
       {loadFailed ? (
         <BoardLoadError
           errorUpdateCount={board.errorUpdateCount}
@@ -228,8 +172,8 @@ export function BoardPage() {
           empty={empty}
           now={now}
           moveStates={moveStates}
-          onMoveClick={openPicker}
-          selectedTabRef={selectedTabRef}
+          onMoveClick={picker.open}
+          selectedTabRef={picker.selectedTabRef}
         />
       ) : null}
       {data !== undefined &&
@@ -242,18 +186,15 @@ export function BoardPage() {
           now={now}
           moveStates={moveStates}
           onMove={move}
-          onMoveClick={openPicker}
+          onMoveClick={picker.open}
         />
       ) : null}
       <StagePicker
-        card={picked}
+        card={picker.picked}
         placement={isDesktop ? 'center' : 'bottom-sheet'}
-        onClose={closeStagePicker}
-        onChoose={chooseStage}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          focusAfterPicker(pickerCardRef.current);
-        }}
+        onClose={picker.close}
+        onChoose={picker.choose}
+        onCloseAutoFocus={picker.returnFocus}
       />
       {floatingNewShown ? (
         <NewApplicationLink variant="floating" stage={stage} />
