@@ -1,3 +1,4 @@
+import { fulfillInternalError } from '../support/problem-details.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 const BOARD_PATH = '/api/v1/board';
@@ -16,17 +17,7 @@ test.describe('board load', () => {
         await route.continue();
         return;
       }
-      await route.fulfill({
-        status: 500,
-        contentType: 'application/problem+json',
-        body: JSON.stringify({
-          type: 'https://job-tracker.example/errors/internal-error',
-          title: 'Internal error',
-          status: 500,
-          instance: BOARD_PATH,
-          requestId: 'e2e-board-load',
-        }),
-      });
+      await fulfillInternalError(route);
     });
 
     await page.goto('/');
