@@ -309,7 +309,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - The whole card is the drag handle; the link stays the only tab stop and keeps its href. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
   - The drag copy in the overlay is inert and hidden from assistive technology. Its lifted look is described in 16.3.
   - Stages keep the design's column height (520 px minimum, from the design's board), so the space under the last card is part of the stage's drop area; an empty stage is a real drop area too.
-  - Dropping sends no request and writes nothing to the cache until 16.4. Until then the drop announcement says the card was dropped, but the move is not saved: do not merge this branch to `main` before 16.4, and not before 16.6 either, because until then a card cannot be moved from the keyboard.
+  - A drop is saved since 16.4. Do not merge this branch to `main` before 16.6, because until then a card cannot be moved from the keyboard.
   - The mobile stage tabs have no drag and drop; the `Move` button comes with 16.6.
 - [x] Tests: the movement rules and mouse dragging.
   - The model is unit-tested (drop target, collision, announcements, click guard). `BoardPage.dnd.test.tsx` covers the mouse paths on the desktop board, with the layout stubbed from the DOM (`test/board-layout.ts`). Touch dragging is not covered by a test.
@@ -332,14 +332,23 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Fixed: during a mouse drag a sideways wheel did not scroll the Stages region, because dnd kit's fixed overlay wrapper took the pointer. The overlay now has `pointer-events: none` (`BoardColumns.module.css`); the drop is still computed from the pointer position. While a card is dragged the region shows the grabbing cursor (`data-dragging`) and its links take no pointer events, so the cards get no hover lift and a release does not land on a link. The click guard is unchanged.
   - Manual check still open: the wheel over the region during a mouse drag, and touch dragging with the overlay in front. jsdom has no wheel scrolling or layout, so no test proves either.
   - The insertion line: in a stage the card did not come from, the item the pointer is over gets `data-insert="before"` (a 2 px accent line in the gap above it, centered on `--card-gap`), and the last item gets `data-insert="after"` when the pointer is over the end slot. It is an absolutely positioned pseudo-element on the list item, so it takes no layout space and the measured rects do not move; a 52 px slot block would shift the cards and move the rects that choose the slot. The line is a border, so it shows in forced colors, and it is not animated. An empty stage shows only its highlight.
-  - The overlay copy is the card with `lifted`: an accent border, `--shadow-drag` and a static 2° tilt, set on the card and not on the inert wrapper that dnd kit measures. The tilt is not animated, so it stays under reduced motion. There is no drop animation (`dropAnimation={null}`) until 16.4: dnd kit would slide the copy back to the card's old slot, but a drop does not move the card yet. The optimistic move of 16.4 places the card at once.
+  - The overlay copy is the card with `lifted`: an accent border, `--shadow-drag` and a static 2° tilt, set on the card and not on the inert wrapper that dnd kit measures. The tilt is not animated, so it stays under reduced motion. There is no drop animation (`dropAnimation={null}`): the optimistic move of 16.4 places the card at once.
   - The target stage has `data-drop-target` (accent-soft background, 2 px dashed accent outline inside the edge). It is derived in each `StageColumn` from the `over` of its own droppable with `isOverStage`: the stage's id or one of its cards, so the card under the pointer, which the collision puts first, still marks its stage. The stage the card came from is marked too while the card is over it, because a drop there reorders it. The tint is faint in both themes, so the outline carries the state. Between stages, and after a drop or Escape, no stage is marked.
 
 ### 16.4 Optimistic move mutation
 
-- [ ] `useMoveApplication`: `onMutate` cancels `['board']` queries, snapshots the cache and moves the card locally (same renumbering as the API); `onError` restores the snapshot and shows the toast "Couldn't move {company}. The save to {to} failed, so it's back in {from}." with Retry and Dismiss; `onSettled` invalidates `['board']`.
-- [ ] Tests: optimistic update, rollback on an API error, retry.
-  - Open: after a drop the transforms are removed at once and the cards slide back over 200 ms. If `onMutate` awaits `cancelQueries` before it writes the cache, the cards would probably slide back and then jump (inferred, not tested). The optimistic order is applied in the same commit as the drop.
+- [x] `useMoveApplication`: `onMutate` cancels `['board']` queries and moves the card locally (same renumbering as the API); `onError` puts the card back and shows the toast "Couldn't move {company}. The save to {to} failed, so it's back in {from}." with Retry and Dismiss; `onSettled` invalidates `['board']`.
+  - The new order is in the same commit as the drop. Two things are needed: `onMutate` writes the cache without awaiting `cancelQueries`, and the hook renders its caller in the same batch, because TanStack Query notifies its observers a moment later. Without either, React commits the old order first, with the transforms already removed. So the hook is called in `BoardPage`, next to `useBoard`.
+  - Only the failed card goes back, not a snapshot of the whole board: a snapshot would also undo the moves of other cards that are still being saved. When a newer move of the same card is waiting, the failed one changes nothing and shows no toast.
+  - Moves share a mutation scope: each shows at once, and the requests go out one by one in the order of the drops. Only the last move loads the board again.
+  - A failed reorder inside one stage says "The new order wasn't saved, so it's back in its old place."
+  - The toast closes after 8 s, like every error toast. The design keeps it until it is dismissed, but the toast lives above the router, so a company name could stay on screen after a sign-out.
+  - Offline, a move fails at once (`networkMode: 'always'`). The default would hold the request until the connection returns, and a reload would lose it.
+  - A move whose session has ended changes nothing: no rollback, no toast, no board load, and Retry does nothing.
+  - A drop that keeps the card in its place sends no request.
+  - The hook lives in `pages/board`, its only user. Make it a feature when the detail page needs it (18.2).
+- [x] Tests: optimistic update, rollback on an API error, retry.
+  - Manual check still open: that the cards do not slide back after a drop. jsdom has no layout, so the tests prove only the order in the commit.
 
 ### 16.5 Pending and rollback card states
 

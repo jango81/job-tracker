@@ -154,17 +154,16 @@ export function useMoveApplication() {
   return useMutation({
     mutationKey: ['move-application'],
     mutationFn: (vars: MoveVars) => moveApplication(vars),
-    onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: applicationKeys.board() });
-      const previous = queryClient.getQueryData<Board>(applicationKeys.board());
-      queryClient.setQueryData<Board>(applicationKeys.board(), (board) =>
-        board ? moveCardLocally(board, vars) : board,
-      );
-      return { previous };
+    scope: { id: 'move-application' }, // one request at a time, in the order of the drops
+    onMutate: ({ id, ...target }) => {
+      // No await before the write: the drop and the new order must be one commit.
+      void queryClient.cancelQueries({ queryKey: applicationKeys.board() });
+      const from = findPlace(queryClient, id);
+      writeMove(queryClient, id, target); // setQueryData with moveCardLocally
+      return { from };
     },
     onError: (_error, vars, context) => {
-      if (context?.previous)
-        queryClient.setQueryData(applicationKeys.board(), context.previous);
+      if (context?.from) writeMove(queryClient, vars.id, context.from);
       notifyMoveFailed(vars); // toast with Retry; Retry calls mutate(vars) again
     },
     onSettled: () => {
@@ -179,9 +178,10 @@ export function useMoveApplication() {
 }
 ```
 
-- `cancelQueries` first: an in-flight refetch would otherwise land after the optimistic update and undo it.
+- `cancelQueries` first: an in-flight refetch would otherwise land after the optimistic update and undo it. It stops the refetch without being awaited.
+- A synchronous cache write is not enough for a drop: observers are notified later, so the hook also renders its caller, the component that calls `useBoard`. The full version, with the session and newer-move checks, is `pages/board/model/use-move-application.ts`.
 - `moveCardLocally` is a pure function in `model`, with the same renumbering rules as the API (`docs/position-algorithm.md`), and has its own unit tests.
-- The snapshot is the whole board, so rollback is exact.
+- Rollback moves only the failed card back. A snapshot of the whole board would also undo other moves that are still being saved; the refetch after the last move corrects the rest.
 - Pending state for the UI ("Saving…") comes from `useMutationState` filtered by `mutationKey` and the card id, not from local flags.
 
 ## 5. Forms
