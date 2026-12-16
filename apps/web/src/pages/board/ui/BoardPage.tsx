@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
@@ -37,8 +37,12 @@ export function BoardPage() {
   const data = board.data;
   const { move, moveStates } = useMoveApplication();
   // The time of the last successful load or move, so the labels follow the data and a refetch on the
-  // next day updates them, even when the board itself did not change.
-  const now = new Date(board.dataUpdatedAt);
+  // next day updates them, even when the board itself did not change. The memo keeps the object the
+  // same between them: a new one would render every memoized card again.
+  const now = useMemo(
+    () => new Date(board.dataUpdatedAt),
+    [board.dataUpdatedAt],
+  );
   const { query, filter, stage, setQuery, setFilter, setStage, clearFilters } =
     useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
