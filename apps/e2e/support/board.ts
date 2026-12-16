@@ -5,13 +5,18 @@ export function card(scope: Page | Locator, company: string): Locator {
   return scope.getByRole('link', { name: new RegExp(`^${company} `) });
 }
 
+/** The cards of one stage column of the desktop board or of a mobile stage panel, in order. */
+export function cardsIn(scope: Locator): Locator {
+  return scope.getByRole('listitem').getByRole('link');
+}
+
 /** One stage column of the desktop board, by its name (the stage label). */
 export function stageColumn(page: Page, stage: string): Locator {
   return page.getByRole('region', { name: stage, exact: true });
 }
 
 /** A point on the page, in CSS pixels of the viewport. */
-export interface Spot {
+interface Spot {
   x: number;
   y: number;
 }
@@ -33,22 +38,33 @@ export async function pointIn(
   return { x: box.x + box.width / 2, y: box.y + box.height * yFraction };
 }
 
-const MOVE_PATH = /\/api\/v1\/applications\/[^/]+\/move$/;
+/** The api request that saves a card move, by its path. Also usable with `page.route`. */
+export const MOVE_REQUEST = /\/api\/v1\/applications\/[^/]+\/move$/;
+
+/** How long a move may take to be sent and answered before the test fails. */
+const SAVE_TIMEOUT_MS = 10_000;
 
 /**
- * Waits for the save of a card move: the first `PATCH .../move` response of the page, which must be
- * a success. Call it before the action that sends the move, and await the result after that action,
- * so a reload cannot abort the save and a failed save fails here.
+ * Runs `action` (the step that sends a card move) and waits for the save it sends: the first
+ * `PATCH .../move` response of the page, which must be a success. The wait is registered before the
+ * action runs, so the answer cannot be missed, and both are awaited together: when the action fails,
+ * that error is the one reported, and a drop that sends nothing fails after `SAVE_TIMEOUT_MS`.
  */
-export function waitForMoveSave(page: Page): Promise<void> {
-  const response = page.waitForResponse(
-    (candidate) =>
-      candidate.request().method() === 'PATCH' &&
-      MOVE_PATH.test(new URL(candidate.url()).pathname),
-  );
-  return response.then((saved) => {
-    expect(saved.status(), 'saving the card move').toBeLessThan(300);
-  });
+export async function saveMove(
+  page: Page,
+  action: () => Promise<void>,
+): Promise<void> {
+  const saved = page
+    .waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'PATCH' &&
+        MOVE_REQUEST.test(candidate.url()),
+      { timeout: SAVE_TIMEOUT_MS },
+    )
+    .then((response) => {
+      expect(response.status(), 'saving the card move').toBeLessThan(300);
+    });
+  await Promise.all([saved, action()]);
 }
 
 /**
