@@ -13,7 +13,7 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 13  | API client and authentication       | `feature/web-auth`               | ✅   |
 | 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
 | 15  | Board view                          | `feature/web-board`              | ✅   |
-| 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ⬜   |
+| 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ✅   |
 | 17  | Application form                    | `feature/web-application-form`   | ⬜   |
 | 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
 | 19  | Contacts page                       | `feature/web-contacts-page`      | ⬜   |
