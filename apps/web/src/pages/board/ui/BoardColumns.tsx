@@ -1,4 +1,5 @@
 import {
+  type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
   DndContext,
@@ -11,22 +12,29 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ApplicationCard,
   type ApplicationStatus,
+  type Board,
   type BoardCard,
 } from '@/entities/application';
+import { getCardMove } from '../model/card-move';
 import { createBoardCollisionDetection } from '../model/collision-detection';
 import type { FilteredColumn } from '../model/filter-board';
 import { createMoveAnnouncements } from '../model/move-announcements';
 import { createDragClickGuard } from '../model/drag-click-guard';
-import { toStageCardIds } from '../model/drop-target';
+import { getDropTarget, toStageCardIds } from '../model/drop-target';
+import type { MoveApplicationVariables } from '../model/use-move-application';
 import { StageColumn } from './StageColumn';
 import { StagesRegion } from './StagesRegion';
 import styles from './BoardColumns.module.css';
 
 export interface BoardColumnsProps {
+  /** The full board that `columns` were filtered from, to find the real position of a drop. */
+  board: Board;
   /** The stages in status order, with the cards that pass the filters. */
   columns: readonly FilteredColumn[];
   /** The current time, for the next-step labels of the cards. */
   now: Date;
+  /** Called with the target place when a drop changes the place of a card. */
+  onMove: (move: MoveApplicationVariables) => void;
 }
 
 function findCard(
@@ -43,9 +51,15 @@ function findCard(
 /**
  * The desktop stages with drag and drop by mouse or touch, announced as it goes. There is no
  * keyboard drag: the `Move` button of phase 16.6 is the way to move a card without a pointer.
- * Dropping does not move the card yet: the move is saved in phase 16.4.
+ * A drop that changes the place of a card calls `onMove`, which must change the board at once: dnd
+ * kit drops its transforms in the same commit.
  */
-export function BoardColumns({ columns, now }: BoardColumnsProps) {
+export function BoardColumns({
+  board,
+  columns,
+  now,
+  onMove,
+}: BoardColumnsProps) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, {
@@ -71,6 +85,23 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
     setActiveId(String(active.id));
   }
 
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    setActiveId(null);
+    const id = String(active.id);
+    const source = findCard(columns, id);
+    if (!source || !over) return;
+    const visible = toStageCardIds(columns);
+    const target = getDropTarget(visible, id, String(over.id));
+    if (!target) return;
+    const move = getCardMove(
+      visible,
+      toStageCardIds(board.columns),
+      id,
+      target,
+    );
+    if (move) onMove({ id, company: source.card.company, ...move });
+  }
+
   return (
     <DndContext
       sensors={sensors}
@@ -81,8 +112,7 @@ export function BoardColumns({ columns, now }: BoardColumnsProps) {
         screenReaderInstructions: { draggable: '' },
       }}
       onDragStart={handleDragStart}
-      // Nothing is saved on a drop: no request and no cache write until phase 16.4.
-      onDragEnd={() => setActiveId(null)}
+      onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
       <StagesRegion dragging={activeId !== null}>

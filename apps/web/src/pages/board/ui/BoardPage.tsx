@@ -11,6 +11,7 @@ import {
 } from '../model/filter-board';
 import { getBoardLoadState } from '../model/board-load-state';
 import { useBoardFilters } from '../model/use-board-filters';
+import { useMoveApplication } from '../model/use-move-application';
 import { BoardSearch } from './BoardSearch';
 import { BoardLoadError } from './BoardLoadError';
 import { BoardSkeleton } from './BoardSkeleton';
@@ -34,7 +35,8 @@ import styles from './BoardPage.module.css';
 export function BoardPage() {
   const board = useBoard();
   const data = board.data;
-  // The time of the last successful load, so the labels follow the data and a refetch on the
+  const moveApplication = useMoveApplication();
+  // The time of the last successful load or move, so the labels follow the data and a refetch on the
   // next day updates them, even when the board itself did not change.
   const now = new Date(board.dataUpdatedAt);
   const { query, filter, stage, setQuery, setFilter, setStage, clearFilters } =
@@ -160,8 +162,16 @@ export function BoardPage() {
           now={now}
         />
       ) : null}
-      {columns !== undefined && !noMatches && isDesktop ? (
-        <BoardColumns columns={columns} now={now} />
+      {data !== undefined &&
+      columns !== undefined &&
+      !noMatches &&
+      isDesktop ? (
+        <BoardColumns
+          board={data}
+          columns={columns}
+          now={now}
+          onMove={moveApplication}
+        />
       ) : null}
       {floatingNewShown ? (
         <NewApplicationLink variant="floating" stage={stage} />

@@ -20,7 +20,7 @@ export interface CardMove {
  * can point at another slot.
  *
  * Returns `null` when the drop leaves the card where it is, or when the stage or the slot card is
- * not on the full board. Nothing calls this yet: the board sends the move in phase 16.4.
+ * not on the full board.
  */
 export function getCardMove(
   visible: readonly StageCardIds[],

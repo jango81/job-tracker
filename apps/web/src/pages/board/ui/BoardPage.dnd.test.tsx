@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { logger } from '@/shared/lib';
 import {
   type BoardLayoutOptions,
   stubBoardLayout,
@@ -11,6 +12,8 @@ import {
   boardReturns,
   buildBoard,
   buildBoardCard,
+  moveFails,
+  moveSucceeds,
 } from '../../../../test/msw/handlers/board';
 import { server } from '../../../../test/msw/server';
 import { BoardPage } from './BoardPage';
@@ -47,11 +50,13 @@ function fullBoard() {
 async function renderDesktopBoard(
   board = sampleBoard(),
   layout: BoardLayoutOptions = {},
+  initialEntries = ['/'],
 ) {
   installDesktopLayout();
   stubBoardLayout(layout);
-  server.use(boardReturns(board));
-  const rendered = renderRoutes(routes);
+  // The drops of the drag tests are saved; a test about the save adds its own handler.
+  server.use(boardReturns(board), moveSucceeds());
+  const rendered = renderRoutes(routes, { initialEntries });
   // The card is on screen once the board has loaded.
   const link = await screen.findByRole('link', { name: /^Acme Corp/ });
   return { ...rendered, link };
@@ -427,5 +432,168 @@ describe('BoardPage drag and drop with the mouse', () => {
     expect(followed).toBe(false);
     await announced('Acme Corp stays in Applied, position 1 of 2.');
     expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+/** The companies of a stage in the order on screen. */
+function companiesIn(name: string): string[] {
+  const companies = [
+    'Acme Corp',
+    'Lumo Health',
+    'Northwind',
+    'Birchway',
+    'Contoso',
+    'Fabrikam',
+  ];
+  return within(stageOf(name))
+    .queryAllByRole('listitem')
+    .map(
+      (item) =>
+        companies.find((company) => item.textContent?.includes(company)) ?? '?',
+    );
+}
+
+/** Collects the bodies of the move requests and holds their answers until `release` is called. */
+function holdMoves() {
+  const bodies: unknown[] = [];
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    moveSucceeds(async (request) => {
+      bodies.push(await request.json());
+      await released;
+    }),
+  );
+  return { bodies, release: () => release() };
+}
+
+/** The card that every test here drags, wherever it is on the board. */
+function dragged(): HTMLElement {
+  return screen.getByRole('link', { name: /^Acme Corp/ });
+}
+
+/** Renders the board with the move requests held, and picks up Acme Corp. */
+async function startHeldDrag(
+  board: ReturnType<typeof buildBoard>,
+  initialEntries?: string[],
+) {
+  const { link, queryClient } = await renderDesktopBoard(
+    board,
+    {},
+    initialEntries,
+  );
+  const moves = holdMoves();
+  const applied = board.columns.find(({ status }) => status === 'applied');
+  await pickUpWithMouse(link, applied?.cards.length);
+  return { ...moves, queryClient };
+}
+
+describe('BoardPage saving a dropped card', () => {
+  it('shows the card in its new stage in the same commit as the drop', async () => {
+    const { bodies, release } = await startHeldDrag(fullBoard());
+
+    fireEvent.mouseMove(dragged(), { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    fireEvent.mouseUp(dragged(), { clientX: 640, clientY: 95 });
+
+    // No waiting here, on purpose: a later commit would paint the old order first.
+    expect(companiesIn('Applied')).toEqual(['Lumo Health', 'Northwind']);
+    expect(companiesIn('Screening')).toEqual([
+      'Birchway',
+      'Acme Corp',
+      'Contoso',
+      'Fabrikam',
+    ]);
+    await waitFor(() =>
+      expect(bodies).toEqual([{ status: 'screening', position: 1 }]),
+    );
+    release();
+  });
+
+  it('reorders a card inside its stage', async () => {
+    const { bodies, release } = await startHeldDrag(fullBoard());
+
+    fireEvent.mouseMove(dragged(), { clientX: 340, clientY: 120 });
+    await announced('Acme Corp is over Applied, position 2 of 3.');
+    fireEvent.mouseUp(dragged(), { clientX: 340, clientY: 120 });
+
+    expect(companiesIn('Applied')).toEqual([
+      'Lumo Health',
+      'Acme Corp',
+      'Northwind',
+    ]);
+    await waitFor(() =>
+      expect(bodies).toEqual([{ status: 'applied', position: 1 }]),
+    );
+    release();
+  });
+
+  it('sends the position on the full board while the board is filtered', async () => {
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const step = { nextStepAt: soon, nextStepLabel: 'Call' };
+    // Contoso has no next step, so the filter hides it above Fabrikam.
+    const board = buildBoard({
+      applied: [buildBoardCard({ company: 'Acme Corp', ...step })],
+      screening: [
+        buildBoardCard({ company: 'Contoso' }),
+        buildBoardCard({ company: 'Fabrikam', ...step }),
+      ],
+    });
+    const { bodies, release } = await startHeldDrag(board, ['/?filter=soon']);
+    expect(companiesIn('Screening')).toEqual(['Fabrikam']);
+
+    fireEvent.mouseMove(dragged(), { clientX: 640, clientY: 50 });
+    await announced('Acme Corp is over Screening, position 1 of 2.');
+    fireEvent.mouseUp(dragged(), { clientX: 640, clientY: 50 });
+
+    expect(companiesIn('Screening')).toEqual(['Acme Corp', 'Fabrikam']);
+    await waitFor(() =>
+      expect(bodies).toEqual([{ status: 'screening', position: 1 }]),
+    );
+    release();
+  });
+
+  it.each([
+    ['on its own slot', 340, 'Picked up Acme Corp. Applied, position 1 of 3.'],
+    ['outside the stages', 570, 'Acme Corp is not over a stage.'],
+  ])('sends nothing for a drop %s', async (_name, clientX, text) => {
+    const { bodies, queryClient } = await startHeldDrag(fullBoard());
+
+    fireEvent.mouseMove(dragged(), { clientX, clientY: 60 });
+    await announced(text);
+    fireEvent.mouseUp(dragged(), { clientX, clientY: 60 });
+
+    expect(queryClient.getMutationCache().getAll()).toEqual([]);
+    expect(bodies).toEqual([]);
+    expect(companiesIn('Applied')).toEqual([
+      'Acme Corp',
+      'Lumo Health',
+      'Northwind',
+    ]);
+  });
+
+  it('returns the card to its stage when the save fails', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await startHeldDrag(fullBoard());
+    server.use(moveFails());
+
+    fireEvent.mouseMove(dragged(), { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    fireEvent.mouseUp(dragged(), { clientX: 640, clientY: 95 });
+    expect(companiesIn('Screening')).toContain('Acme Corp');
+
+    expect(
+      await screen.findByText("Couldn't move Acme Corp."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(companiesIn('Applied')).toEqual([
+        'Acme Corp',
+        'Lumo Health',
+        'Northwind',
+      ]),
+    );
+    expect(companiesIn('Screening')).not.toContain('Acme Corp');
   });
 });
