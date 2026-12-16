@@ -113,8 +113,10 @@
   transition: transform var(--duration) ease;
 }
 
-.move:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .move:hover {
+    color: var(--text);
+  }
 }
 
 /* Inset, because the region around the board clips an outline that reaches past the card. */

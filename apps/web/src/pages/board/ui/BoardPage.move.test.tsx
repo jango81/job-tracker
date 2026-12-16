@@ -1,4 +1,10 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -396,13 +402,155 @@ describe('BoardPage focus when a card changes column', () => {
     expect(document.body).toHaveFocus();
   });
 
-  it('does not pull the focus into the cards when the mobile stage changes', async () => {
-    await renderMobileBoard();
-    const user = userEvent.setup();
+  it('does not pull the focus back into the cards after the stage changed and the focus was lost', async () => {
+    const { queryClient } = await renderMobileBoard();
+    // Focus goes to the tab by the keyboard path, with no pointer press, so only the focus memory can
+    // be left to act on it.
+    act(() => moveButton('Acme Corp').focus());
+    act(() => screen.getByRole('tab', { name: /^Screening / }).focus());
+    expect(screen.getByRole('tab', { name: /^Screening / })).toHaveFocus();
+    // The focus is lost to the page, then a refetch moves the card into the open stage.
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    server.use(
+      boardReturns(
+        buildBoard({ applied: [lumo], screening: [birchway, acme] }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: applicationKeys.board() });
+    });
+
+    const panel = screen.getByRole('tabpanel');
+    expect(
+      await within(panel).findByRole('link', { name: /^Acme Corp/ }),
+    ).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+});
+
+describe('BoardPage focus after a layout change, the announcement and the picker', () => {
+  it('moves the focus to the selected tab at once when the layout turns mobile and the card button goes', async () => {
+    const media = installDesktopLayout();
+    server.use(...liveBoard(sampleBoard()).handlers);
+    renderRoutes(routes, { initialEntries: ['/?stage=screening'] });
+    await screen.findByRole('link', { name: /^Acme Corp/ });
     act(() => moveButton('Acme Corp').focus());
 
-    await user.click(screen.getByRole('tab', { name: /^Screening / }));
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, false);
+    });
 
-    expect(screen.getByRole('tab', { name: /^Screening / })).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /^Screening / })).toHaveFocus(),
+    );
+  });
+
+  it('puts the move in a polite live region', async () => {
+    const user = userEvent.setup();
+    await renderDesktopBoard();
+    await user.click(moveButton('Acme Corp'));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Move Acme Corp',
+    });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Screening' }));
+
+    const announcement = await screen.findByText(
+      'Moved Acme Corp to the end of Screening.',
+    );
+    expect(announcement.closest('[aria-live]')).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
+  });
+
+  it('empties the announcement when the picker opens again, so the same move is announced again', async () => {
+    const user = userEvent.setup();
+    await renderDesktopBoard();
+    await user.click(moveButton('Acme Corp'));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Move Acme Corp',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Screening' }));
+    const announcement = await screen.findByText(
+      'Moved Acme Corp to the end of Screening.',
+    );
+
+    await user.click(moveButton('Acme Corp'));
+    await screen.findByRole('dialog', { name: 'Move Acme Corp' });
+    expect(announcement).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'Interview' }));
+    await waitFor(() =>
+      expect(announcement).toHaveTextContent(
+        'Moved Acme Corp to the end of Interview.',
+      ),
+    );
+
+    await user.click(moveButton('Acme Corp'));
+    await screen.findByRole('dialog', { name: 'Move Acme Corp' });
+    expect(announcement).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'Screening' }));
+    await waitFor(() =>
+      expect(announcement).toHaveTextContent(
+        'Moved Acme Corp to the end of Screening.',
+      ),
+    );
+  });
+
+  it('keeps the picker open when a refetch moves its card, and marks the new stage as current', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = await renderDesktopBoard();
+    await user.click(moveButton('Acme Corp'));
+    await screen.findByRole('dialog', { name: 'Move Acme Corp' });
+    expect(screen.getByRole('button', { name: /^Applied/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+
+    server.use(
+      boardReturns(
+        buildBoard({ applied: [lumo], screening: [birchway, acme] }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: applicationKeys.board() });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /^Screening/ }),
+      ).toHaveAttribute('aria-disabled', 'true'),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Move Acme Corp' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /^Applied/ }),
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('does not restore the focus after a Tab left the Move button and the focus ended on the page', async () => {
+    const { queryClient } = await renderDesktopBoard();
+    act(() => moveButton('Acme Corp').focus());
+    // A Tab that leaves the page: the keydown reaches the button, then the focus goes out of the document.
+    fireEvent.keyDown(moveButton('Acme Corp'), { key: 'Tab' });
+    act(() => moveButton('Acme Corp').blur());
+    expect(document.body).toHaveFocus();
+
+    server.use(
+      boardReturns(
+        buildBoard({ applied: [lumo], screening: [birchway, acme] }),
+      ),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: applicationKeys.board() });
+    });
+
+    const screening = screen.getByRole('region', { name: 'Screening' });
+    expect(
+      await within(screening).findByRole('link', { name: /^Acme Corp/ }),
+    ).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
   });
 });

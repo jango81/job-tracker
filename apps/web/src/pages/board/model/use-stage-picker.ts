@@ -51,8 +51,12 @@ function moveButtonCardId(target: EventTarget | null): string | null {
  * focus is remembered. When a board change takes that button away and the focus is lost (body), the
  * focus goes to the same card's Move button in its new place, else to the selected tab, else to the
  * heading. A focus the user moved elsewhere stays. The memory is cleared by any focus elsewhere and
- * by any pointer press or Tab key, so a button the user left is never remembered. Nothing relies on a
- * blur event, because browsers differ on whether a removed element fires one.
+ * by any Tab key, so a button the user left is never remembered. Nothing relies on a blur event,
+ * because browsers differ on whether a removed element fires one.
+ *
+ * Any pointer press clears the memory, even one that leaves the focus where it is (a swipe on touch,
+ * for example). This is accepted: a card that loses its Move button while the focus is already lost
+ * after such a press is not restored, and the focus stays where the user put it.
  */
 export function useStagePicker(
   board: Board | undefined,
@@ -109,8 +113,10 @@ export function useStagePicker(
     };
   }, []);
 
+  // After every render of the owner, not only after a board change: the Move button also goes away
+  // when the layout crosses 768px, or when a filter or a new time hides its card. It returns at once
+  // when nothing is remembered. A dialog holds the focus while it is open, so this does not run then.
   useEffect(() => {
-    if (board === undefined) return;
     const remembered = focusedCardRef.current;
     if (remembered === null) return;
     // Only when the focus was lost with the old place of the card. A focus the user moved stays.
@@ -118,7 +124,7 @@ export function useStagePicker(
     if (active === null || active === document.body) {
       focusCardOrFallback(remembered);
     }
-  }, [board, focusCardOrFallback]);
+  });
 
   const open = useCallback((id: string) => {
     pickerCardRef.current = id;
