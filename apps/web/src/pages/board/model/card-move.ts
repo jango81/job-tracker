@@ -1,10 +1,28 @@
-import type { ApplicationStatus } from '@/entities/application';
+import type { ApplicationStatus, Board } from '@/entities/application';
 import type { DropTarget, StageCardIds } from './drop-target';
 
 /** Where a card goes on the full board: its stage and its final zero-based index in that stage. */
 export interface CardMove {
   status: ApplicationStatus;
   position: number;
+}
+
+/**
+ * The move of the `Move` button: the card goes to the end of `status`, counted on the full board.
+ * Returns `null` when the card is not on the board, when `status` is not a stage of the board, or
+ * when the card is already in that stage (the button does nothing there).
+ */
+export function getMoveToStageEnd(
+  board: Board,
+  id: string,
+  status: ApplicationStatus,
+): CardMove | null {
+  const from = board.columns.find((column) =>
+    column.cards.some((card) => card.id === id),
+  );
+  const to = board.columns.find((column) => column.status === status);
+  if (!from || !to || from.status === status) return null;
+  return { status, position: to.cards.length };
 }
 
 /**

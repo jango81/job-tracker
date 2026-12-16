@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type CardMove, getCardMove } from './card-move';
+import {
+  buildBoard,
+  buildBoardCard,
+} from '../../../../test/msw/handlers/board';
+import type { Board } from '@/entities/application';
+import { type CardMove, getCardMove, getMoveToStageEnd } from './card-move';
 import type { StageCardIds } from './drop-target';
 
 // Applied holds a, b and c; h1, h2 and h3 are hidden by a filter. Screening has two cards, both
@@ -183,5 +188,52 @@ describe('getCardMove on a filtered board', () => {
     });
 
     expect(move).toBeNull();
+  });
+});
+
+describe('getMoveToStageEnd', () => {
+  const acme = buildBoardCard({ company: 'Acme Corp' });
+  const lumo = buildBoardCard({ company: 'Lumo Health' });
+  const orbit = buildBoardCard({ company: 'Orbit Tech' });
+
+  it('puts the card at the end of another stage, after its cards', () => {
+    const board = buildBoard({
+      applied: [acme, lumo],
+      interview: [orbit],
+    });
+
+    expect(getMoveToStageEnd(board, acme.id, 'interview')).toEqual({
+      status: 'interview',
+      position: 1,
+    });
+  });
+
+  it('puts the card at position 0 of an empty stage', () => {
+    const board = buildBoard({ applied: [acme] });
+
+    expect(getMoveToStageEnd(board, acme.id, 'offer')).toEqual({
+      status: 'offer',
+      position: 0,
+    });
+  });
+
+  it('gives no move when the card is already in that stage', () => {
+    const board = buildBoard({ applied: [acme, lumo] });
+
+    expect(getMoveToStageEnd(board, acme.id, 'applied')).toBeNull();
+  });
+
+  it('gives no move when the card is not on the board', () => {
+    const board = buildBoard({ applied: [acme] });
+
+    expect(getMoveToStageEnd(board, 'unknown-card', 'interview')).toBeNull();
+  });
+
+  it('gives no move when the target stage is not on the board', () => {
+    const board: Board = {
+      columns: [{ status: 'applied', cards: [acme] }],
+    };
+
+    expect(getMoveToStageEnd(board, acme.id, 'interview')).toBeNull();
   });
 });

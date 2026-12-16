@@ -9,14 +9,10 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ApplicationCard,
-  type ApplicationStatus,
-  type Board,
-  type BoardCard,
-} from '@/entities/application';
+import { ApplicationCard, type Board } from '@/entities/application';
 import { getCardMove } from '../model/card-move';
 import { createBoardCollisionDetection } from '../model/collision-detection';
+import { findCard } from '../model/find-card';
 import type { FilteredColumn } from '../model/filter-board';
 import { createMoveAnnouncements } from '../model/move-announcements';
 import { createDragClickGuard } from '../model/drag-click-guard';
@@ -40,17 +36,6 @@ export interface BoardColumnsProps {
   moveStates: CardMoveStates;
   /** Called with the target place when a drop changes the place of a card. */
   onMove: (move: MoveApplicationVariables) => void;
-}
-
-function findCard(
-  columns: readonly FilteredColumn[],
-  id: string,
-): { card: BoardCard; status: ApplicationStatus } | null {
-  for (const column of columns) {
-    const card = column.cards.find((candidate) => candidate.id === id);
-    if (card) return { card, status: column.status };
-  }
-  return null;
 }
 
 /**

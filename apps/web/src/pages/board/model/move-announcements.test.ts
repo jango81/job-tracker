@@ -9,7 +9,10 @@ import {
   buildBoard,
   buildBoardCard,
 } from '../../../../test/msw/handlers/board';
-import { createMoveAnnouncements } from './move-announcements';
+import {
+  createMoveAnnouncements,
+  movedToStageText,
+} from './move-announcements';
 
 /**
  * dnd kit passes its full event objects; the announcements read only `active.id` and `over.id`,
@@ -125,6 +128,14 @@ describe('move announcements', () => {
 
     expect(onFiltered.onDragStart?.(eventOf<DragStartEvent>(acme.id))).toBe(
       'Picked up Acme Corp. Applied, position 1 of 2.',
+    );
+  });
+});
+
+describe('movedToStageText', () => {
+  it('names the card and the stage it went to', () => {
+    expect(movedToStageText('Acme Corp', 'interview')).toBe(
+      'Moved Acme Corp to the end of Interview.',
     );
   });
 });

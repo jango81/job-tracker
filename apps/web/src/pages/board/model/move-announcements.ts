@@ -50,6 +50,14 @@ function isSameSlot(a: DropTarget, b: DropTarget): boolean {
   return a.status === b.status && a.index === b.index;
 }
 
+/** Announced after the `Move` button puts a card at the end of a stage. */
+export function movedToStageText(
+  company: string,
+  status: ApplicationStatus,
+): string {
+  return `Moved ${company} to the end of ${APPLICATION_STATUS_LABELS[status]}.`;
+}
+
 /**
  * The dnd kit announcements for the board. The company names and the stage labels are read from
  * `stages`, so the text names the card and the stage, not the ids. Positions count the visible
