@@ -91,6 +91,12 @@ function listItemOf(name: RegExp): HTMLElement {
   return item;
 }
 
+/** What a card shows of its last move. The attribute sets the opacity or the border in the CSS. */
+function moveStateOf(name: RegExp): string | undefined {
+  return listItemOf(name).querySelector<HTMLElement>('[data-move-state]')
+    ?.dataset.moveState;
+}
+
 /** The text of the dnd kit live region, which carries every announcement of a drag. */
 function announced(text: string) {
   return waitFor(() =>
@@ -512,6 +518,20 @@ describe('BoardPage saving a dropped card', () => {
     release();
   });
 
+  it('marks the card as saving from the drop until the answer', async () => {
+    const { release } = await startHeldDrag(fullBoard());
+
+    fireEvent.mouseMove(dragged(), { clientX: 640, clientY: 95 });
+    await announced('Acme Corp is over Screening, position 2 of 4.');
+    fireEvent.mouseUp(dragged(), { clientX: 640, clientY: 95 });
+
+    // No waiting here, on purpose: the mark is in the same commit as the new place.
+    expect(moveStateOf(/^Acme Corp/)).toBe('saving');
+    expect(moveStateOf(/^Birchway/)).toBeUndefined();
+    release();
+    await waitFor(() => expect(moveStateOf(/^Acme Corp/)).toBeUndefined());
+  });
+
   it('reorders a card inside its stage', async () => {
     const { bodies, release } = await startHeldDrag(fullBoard());
 
@@ -595,5 +615,6 @@ describe('BoardPage saving a dropped card', () => {
       ]),
     );
     expect(companiesIn('Screening')).not.toContain('Acme Corp');
+    expect(moveStateOf(/^Acme Corp/)).toBe('rolled-back');
   });
 });

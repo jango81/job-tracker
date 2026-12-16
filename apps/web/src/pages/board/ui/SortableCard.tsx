@@ -3,6 +3,7 @@ import {
   ApplicationCard,
   type ApplicationStatus,
   type BoardCard,
+  type CardMoveState,
 } from '@/entities/application';
 import styles from './SortableCard.module.css';
 
@@ -12,6 +13,8 @@ export interface SortableCardProps {
   status: ApplicationStatus;
   /** The current time, for the next-step label of the card. */
   now: Date;
+  /** Set while a move of the card is being saved, and for a moment after a failed one. */
+  moveState?: CardMoveState;
 }
 
 /**
@@ -24,7 +27,12 @@ export interface SortableCardProps {
  * below it slide up to close the gap. In a stage the dragged card did not come from, the card at the
  * drop slot draws an insertion line and nothing moves. The order in the DOM stays as it is.
  */
-export function SortableCard({ card, status, now }: SortableCardProps) {
+export function SortableCard({
+  card,
+  status,
+  now,
+  moveState,
+}: SortableCardProps) {
   const {
     active,
     activeIndex,
@@ -75,7 +83,12 @@ export function SortableCard({ card, status, now }: SortableCardProps) {
         transition,
       }}
     >
-      <ApplicationCard card={card} status={status} now={now} />
+      <ApplicationCard
+        card={card}
+        status={status}
+        now={now}
+        moveState={moveState}
+      />
     </li>
   );
 }

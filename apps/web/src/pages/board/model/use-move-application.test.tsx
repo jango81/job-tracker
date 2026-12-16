@@ -75,7 +75,7 @@ async function renderMove() {
     );
   }
   const { result } = renderHook(
-    () => ({ board: useBoard(), move: useMoveApplication() }),
+    () => ({ board: useBoard(), ...useMoveApplication() }),
     { wrapper },
   );
   await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
@@ -84,6 +84,7 @@ async function renderMove() {
     move: (variables: Parameters<typeof result.current.move>[0]) =>
       act(() => result.current.move(variables)),
     cached: () => queryClient.getQueryData<Board>(applicationKeys.board()),
+    moveState: (id: string) => result.current.moveStates.get(id),
     boardLoads: () => boardLoads,
   };
 }
@@ -400,7 +401,7 @@ describe('useMoveApplication', () => {
   it('changes nothing when the session ended before the save failed', async () => {
     const save = gate();
     const started = vi.fn();
-    const { queryClient, move, cached } = await renderMove();
+    const { queryClient, move, cached, moveState } = await renderMove();
     server.use(
       moveFails(async () => {
         started();
@@ -422,6 +423,7 @@ describe('useMoveApplication', () => {
 
     expect(cached()).toEqual(nextBoard);
     expect(screen.queryByText("Couldn't move Acme Corp.")).toBeNull();
+    await waitFor(() => expect(moveState(acme.id)).toBeUndefined());
   });
 
   it('does not retry a move after a newer move of the same card', async () => {
@@ -480,6 +482,73 @@ describe('useMoveApplication', () => {
 
     expect(queryClient.isMutating()).toBe(0);
     expect(cached()).toEqual(sampleBoard());
+  });
+
+  it('marks every card with a running or waiting move as saving, until it is saved', async () => {
+    const first = gate();
+    const second = gate();
+    const sent: string[] = [];
+    const { move, moveState } = await renderMove();
+    server.use(
+      http.patch(MOVE_URL, async ({ params }) => {
+        sent.push(String(params.id));
+        await (sent.length === 1 ? first.opened : second.opened);
+        return HttpResponse.json({});
+      }),
+    );
+
+    move(acmeToScreening);
+    move({ id: lumo.id, company: lumo.company, status: 'offer', position: 0 });
+
+    expect(moveState(acme.id)).toBe('saving');
+    expect(moveState(lumo.id)).toBe('saving');
+    expect(moveState(birchway.id)).toBeUndefined();
+    first.open();
+    await waitFor(() => expect(moveState(acme.id)).toBeUndefined());
+    expect(moveState(lumo.id)).toBe('saving');
+    second.open();
+    await waitFor(() => expect(moveState(lumo.id)).toBeUndefined());
+  });
+
+  it('marks a card that was put back, and shows it as saving again on Retry', async () => {
+    const user = userEvent.setup();
+    const save = gate();
+    const { move, moveState } = await renderMove();
+    server.use(moveFails());
+
+    move(acmeToScreening);
+    await waitFor(() => expect(moveState(acme.id)).toBe('rolled-back'));
+    const retry = await findRetry();
+    server.use(moveSucceeds(() => save.opened));
+    await user.click(retry);
+
+    expect(moveState(acme.id)).toBe('saving');
+    save.open();
+    await waitFor(() => expect(moveState(acme.id)).toBeUndefined());
+  });
+
+  it('keeps a card saving when an earlier move of it fails and a newer one waits', async () => {
+    const second = gate();
+    let requests = 0;
+    const { move, moveState } = await renderMove();
+    server.use(
+      http.patch(MOVE_URL, async ({ request }) => {
+        requests += 1;
+        if (requests === 1) {
+          return unavailableResponse(new URL(request.url).pathname);
+        }
+        await second.opened;
+        return HttpResponse.json({});
+      }),
+    );
+
+    move(acmeToScreening);
+    move({ ...acmeToScreening, status: 'offer' });
+    // The second request goes out only after the first move has settled.
+    await waitFor(() => expect(requests).toBe(2));
+
+    expect(moveState(acme.id)).toBe('saving');
+    second.open();
   });
 
   it('fails at once without a connection', async () => {

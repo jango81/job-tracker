@@ -182,7 +182,7 @@ export function useMoveApplication() {
 - A synchronous cache write is not enough for a drop: observers are notified later, so the hook also renders its caller, the component that calls `useBoard`. The full version, with the session and newer-move checks, is `pages/board/model/use-move-application.ts`.
 - `moveCardLocally` is a pure function in `model`, with the same renumbering rules as the API (`docs/position-algorithm.md`), and has its own unit tests.
 - Rollback moves only the failed card back. A snapshot of the whole board would also undo other moves that are still being saved; the refetch after the last move corrects the rest.
-- Pending state for the UI ("Saving…") comes from `useMutationState` filtered by `mutationKey` and the card id, not from local flags.
+- Pending state for the UI (the dimmed card) comes from `useMutationState` filtered by `mutationKey`, not from local flags. The short mark of a rolled-back card is local state of the move hook (`use-rolled-back-cards.ts`): a failed mutation stays in the cache, so it cannot tell when the mark ends.
 
 ## 5. Forms
 

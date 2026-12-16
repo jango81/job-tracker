@@ -1,5 +1,6 @@
 import {
   useMutation,
+  useMutationState,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
@@ -8,6 +9,7 @@ import {
   APPLICATION_STATUS_LABELS,
   applicationKeys,
   type Board,
+  type CardMoveState,
 } from '@/entities/application';
 import { getSessionEpoch, toErrorLogContext } from '@/shared/api';
 import { logger } from '@/shared/lib';
@@ -15,12 +17,21 @@ import { useToast } from '@/shared/ui';
 import { moveApplication } from '../api/move-application';
 import type { CardMove } from './card-move';
 import { moveCardLocally } from './move-card-locally';
+import { useRolledBackCards } from './use-rolled-back-cards';
 
 /** A card and the place it goes to on the full board. */
 export interface MoveApplicationVariables extends CardMove {
   id: string;
   /** Names the card in the failure toast. */
   company: string;
+}
+
+/** The cards whose last move still shows, by card id. The other cards are not in it. */
+export type CardMoveStates = ReadonlyMap<string, CardMoveState>;
+
+export interface MoveApplication {
+  move: (move: MoveApplicationVariables) => void;
+  moveStates: CardMoveStates;
 }
 
 interface MoveContext {
@@ -41,17 +52,27 @@ const moveMutationKey = ['move-application'] as const;
  *
  * Call it in the component that calls `useBoard`. TanStack Query tells its observers about a cache
  * write a moment later, so on its own a drop would paint the old order first (dnd kit has already
- * removed its transforms) and the new order after it. The returned function therefore also renders
+ * removed its transforms) and the new order after it. The returned `move` therefore also renders
  * the calling component, and the new order is in the same commit as the drop.
  *
  * The moves share one scope: each changes the cache at once, but the requests go out one by one, in
  * the order of the drops, because the position of a move assumes that the ones before it are saved.
  * When one of them fails, a later card can land one slot off; the board load after the last move
  * then shows the order of the server.
+ *
+ * A card is `saving` while a move of it runs or waits, and `rolled-back` for a moment after it was put
+ * back.
  */
-export function useMoveApplication(): (move: MoveApplicationVariables) => void {
+export function useMoveApplication(): MoveApplication {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const rolledBack = useRolledBackCards();
+  // Only the ids, so the board renders when a move starts or settles and not on its other changes.
+  const savingIds = useMutationState({
+    filters: { mutationKey: moveMutationKey, status: 'pending' },
+    select: ({ state }) =>
+      (state.variables as MoveApplicationVariables | undefined)?.id,
+  });
   const [, renderNow] = useReducer((count: number) => count + 1, 0);
 
   const { mutate } = useMutation<
@@ -71,6 +92,7 @@ export function useMoveApplication(): (move: MoveApplicationVariables) => void {
     onMutate: ({ id, ...target }) => {
       const queryKey = applicationKeys.board();
       void queryClient.cancelQueries({ queryKey });
+      rolledBack.clear(id);
       const board = queryClient.getQueryData<Board>(queryKey);
       writeMove(queryClient, id, target);
       return {
@@ -93,7 +115,10 @@ export function useMoveApplication(): (move: MoveApplicationVariables) => void {
       const { from, epoch } = context;
       // Only this card goes back. A snapshot of the board would also undo the moves of other cards
       // that are still being saved.
-      if (from) writeMove(queryClient, variables.id, from);
+      if (from) {
+        writeMove(queryClient, variables.id, from);
+        rolledBack.show(variables.id);
+      }
       toast.show({
         tone: 'error',
         title: `Couldn't move ${variables.company}.`,
@@ -121,9 +146,20 @@ export function useMoveApplication(): (move: MoveApplicationVariables) => void {
     },
   });
 
-  return (move) => {
-    mutate(move);
-    renderNow();
+  const moveStates = new Map<string, CardMoveState>();
+  for (const id of savingIds) {
+    if (id !== undefined) moveStates.set(id, 'saving');
+  }
+  // After the saving cards: a move still counts as pending while its failure is handled. A newer
+  // move has already removed the mark.
+  for (const id of rolledBack.ids) moveStates.set(id, 'rolled-back');
+
+  return {
+    move: (move) => {
+      mutate(move);
+      renderNow();
+    },
+    moveStates,
   };
 }
 

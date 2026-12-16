@@ -353,7 +353,14 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 16.5 Pending and rollback card states
 
-- [ ] Pending card: "Saving…" label and 80% opacity. A rolled-back card gets a red border that fades after 2 s.
+- [x] Pending card: 80% opacity. A rolled-back card gets a red border that fades after 2 s.
+  - There is no "Saving…" label, unlike the design: next to the date chip and the contact count it does not fit one line of a desktop stage, so most drops would make the card grow and push the cards below it.
+  - `useMoveApplication` returns `move` and `moveStates` (card id to `saving` or `rolled-back`). Saving comes from `useMutationState`, so a move that waits for an earlier one counts too. The mark of a rolled-back card lives in `useRolledBackCards`, one timer per card; a new move or Retry removes it at once.
+  - The mobile stage tabs show the same states, for the `Move` button of 16.6. The copy in the drag overlay shows neither.
+  - The fade is the border transition of the card, so with reduced motion the border goes away at once.
+  - While a card is dimmed, its muted text and date chip are below 4.5:1 in the light theme (computed, 3.6 to 4.2:1). Accepted, because it lasts only as long as the save.
+  - Leaving the board during a save loses the red border of a failure; the toast still shows.
+- [x] Tests: saving from the drop to the answer, a failed save, Retry, queued moves and the 2 s.
 
 ### 16.6 Move button and stage picker
 

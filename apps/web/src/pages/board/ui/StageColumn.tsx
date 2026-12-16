@@ -13,6 +13,7 @@ import {
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
 import { isOverStage, type StageCardIds } from '../model/drop-target';
+import type { CardMoveStates } from '../model/use-move-application';
 import styles from './StageColumn.module.css';
 import { SortableCard } from './SortableCard';
 import { StageCards } from './StageCards';
@@ -26,6 +27,8 @@ export interface StageColumnProps {
   cards: readonly BoardCard[];
   /** The current time, for the next-step labels of the cards. */
   now: Date;
+  /** What to show on the cards that are being saved or were just put back, by card id. */
+  moveStates: CardMoveStates;
 }
 
 /**
@@ -35,7 +38,13 @@ export interface StageColumnProps {
  * stage keeps its full height (see the CSS), so the space under the last card is a drop target too.
  * Desktop only: the mobile stage tabs render the cards without drag and drop.
  */
-export function StageColumn({ status, count, cards, now }: StageColumnProps) {
+export function StageColumn({
+  status,
+  count,
+  cards,
+  now,
+  moveStates,
+}: StageColumnProps) {
   const headingId = useId();
   const label = APPLICATION_STATUS_LABELS[status];
   const { setNodeRef, over } = useDroppable({ id: status });
@@ -83,9 +92,15 @@ export function StageColumn({ status, count, cards, now }: StageColumnProps) {
           count={count}
           cards={cards}
           now={now}
+          moveStates={moveStates}
           emptyHint="Drag a card here, or add one."
           renderItem={(card) => (
-            <SortableCard card={card} status={status} now={now} />
+            <SortableCard
+              card={card}
+              status={status}
+              now={now}
+              moveState={moveStates.get(card.id)}
+            />
           )}
         />
       </SortableContext>

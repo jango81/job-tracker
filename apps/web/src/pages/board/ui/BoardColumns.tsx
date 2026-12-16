@@ -21,7 +21,10 @@ import type { FilteredColumn } from '../model/filter-board';
 import { createMoveAnnouncements } from '../model/move-announcements';
 import { createDragClickGuard } from '../model/drag-click-guard';
 import { getDropTarget, toStageCardIds } from '../model/drop-target';
-import type { MoveApplicationVariables } from '../model/use-move-application';
+import type {
+  CardMoveStates,
+  MoveApplicationVariables,
+} from '../model/use-move-application';
 import { StageColumn } from './StageColumn';
 import { StagesRegion } from './StagesRegion';
 import styles from './BoardColumns.module.css';
@@ -33,6 +36,8 @@ export interface BoardColumnsProps {
   columns: readonly FilteredColumn[];
   /** The current time, for the next-step labels of the cards. */
   now: Date;
+  /** What to show on the cards that are being saved or were just put back, by card id. */
+  moveStates: CardMoveStates;
   /** Called with the target place when a drop changes the place of a card. */
   onMove: (move: MoveApplicationVariables) => void;
 }
@@ -58,6 +63,7 @@ export function BoardColumns({
   board,
   columns,
   now,
+  moveStates,
   onMove,
 }: BoardColumnsProps) {
   const sensors = useSensors(
@@ -123,12 +129,14 @@ export function BoardColumns({
             count={column.count}
             cards={column.cards}
             now={now}
+            moveStates={moveStates}
           />
         ))}
       </StagesRegion>
       <DragOverlay dropAnimation={null} className={styles.overlay}>
         {dragged ? (
-          // A copy of the card. Its link is inert and hidden, so it is neither focused nor read.
+          // A copy of the card. Its link is inert and hidden, so it is neither focused nor read. It
+          // gets no move state: the lifted look replaces it until the drop.
           <div inert aria-hidden="true">
             <ApplicationCard
               card={dragged.card}

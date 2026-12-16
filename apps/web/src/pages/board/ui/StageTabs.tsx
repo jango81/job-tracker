@@ -11,6 +11,7 @@ import {
   stagesWithMatches,
 } from '../model/filter-board';
 import { horizontalScrollTo } from '../model/tab-scroll';
+import type { CardMoveStates } from '../model/use-move-application';
 import { EmptyBoard } from './EmptyBoard';
 import { StageCards } from './StageCards';
 import { StageDot } from './StageDot';
@@ -26,6 +27,8 @@ export interface StageTabsProps {
   empty: boolean;
   /** The current time, for the next-step labels of the cards. */
   now: Date;
+  /** What to show on the cards that are being saved or were just put back, by card id. */
+  moveStates: CardMoveStates;
 }
 
 /**
@@ -39,6 +42,7 @@ export function StageTabs({
   onStageChange,
   empty,
   now,
+  moveStates,
 }: StageTabsProps) {
   const selected = columns.find((column) => column.status === stage);
   const panelId = useId();
@@ -92,6 +96,7 @@ export function StageTabs({
               count={selected.count}
               cards={selected.cards}
               now={now}
+              moveStates={moveStates}
               emptyHint="Use New to add one."
               matchesElsewhere={describeStageMatches(
                 stagesWithMatches(columns, stage),

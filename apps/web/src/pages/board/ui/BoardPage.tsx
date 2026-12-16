@@ -35,7 +35,7 @@ import styles from './BoardPage.module.css';
 export function BoardPage() {
   const board = useBoard();
   const data = board.data;
-  const moveApplication = useMoveApplication();
+  const { move, moveStates } = useMoveApplication();
   // The time of the last successful load or move, so the labels follow the data and a refetch on the
   // next day updates them, even when the board itself did not change.
   const now = new Date(board.dataUpdatedAt);
@@ -160,6 +160,7 @@ export function BoardPage() {
           onStageChange={setStage}
           empty={empty}
           now={now}
+          moveStates={moveStates}
         />
       ) : null}
       {data !== undefined &&
@@ -170,7 +171,8 @@ export function BoardPage() {
           board={data}
           columns={columns}
           now={now}
-          onMove={moveApplication}
+          moveStates={moveStates}
+          onMove={move}
         />
       ) : null}
       {floatingNewShown ? (

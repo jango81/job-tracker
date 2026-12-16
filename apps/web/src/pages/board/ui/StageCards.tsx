@@ -6,6 +6,7 @@ import {
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
+import type { CardMoveStates } from '../model/use-move-application';
 import styles from './StageCards.module.css';
 
 export interface StageCardsProps {
@@ -16,6 +17,8 @@ export interface StageCardsProps {
   cards: readonly BoardCard[];
   /** The current time, for the next-step labels of the cards. */
   now: Date;
+  /** What to show on the cards that are being saved or were just put back, by card id. */
+  moveStates: CardMoveStates;
   /** The hint under the title of the empty panel, shown when the stage has no applications. */
   emptyHint: string;
   /** Mobile only: the line that names the other stages with matches, under "No matches". */
@@ -36,6 +39,7 @@ export function StageCards({
   count,
   cards,
   now,
+  moveStates,
   emptyHint,
   matchesElsewhere = null,
   renderItem,
@@ -66,7 +70,12 @@ export function StageCards({
               <Fragment key={card.id}>{renderItem(card)}</Fragment>
             ) : (
               <li key={card.id}>
-                <ApplicationCard card={card} status={status} now={now} />
+                <ApplicationCard
+                  card={card}
+                  status={status}
+                  now={now}
+                  moveState={moveStates.get(card.id)}
+                />
               </li>
             ),
           )}
