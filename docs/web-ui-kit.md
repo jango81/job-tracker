@@ -62,13 +62,16 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 
 ### shared/lib
 
-| Module                              | Purpose                                        | Main exports                                                                                                                                                                                   | Depends on                   |
-| ----------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `apps/web/src/shared/lib/theme`     | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, types `Theme` and `ThemeChoice` (the module index); helpers such as `applyTheme` are internal to the module                                                   | `localStorage`, `matchMedia` |
-| `apps/web/src/shared/lib/next-step` | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, `formatNextStepDate(date)` (plain date, such as `Nov 6`), type `NextStepTone` (`overdue`, `soon`, `later`, `none`) | `Intl.DateTimeFormat`        |
-| `apps/web/src/shared/lib/initials`  | Up to two initials for a text avatar           | `getInitials(text)`: first letter or digit of the first two words, uppercased; falls back to the first character when no word has one                                                          | none                         |
+| Module                               | Purpose                                        | Main exports                                                                                                                                                                                     | Depends on                   |
+| ------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| `apps/web/src/shared/lib/theme`      | Theme state and persistence                    | `useTheme`, `THEME_STORAGE_KEY`, types `Theme` and `ThemeChoice` (the module index); helpers such as `applyTheme` are internal to the module                                                     | `localStorage`, `matchMedia` |
+| `apps/web/src/shared/lib/next-step`  | Tone and label of the next step date for cards | `getNextStepTone(nextStepAt, now)`, `formatNextStepLabel(nextStepAt, now)`, `formatNextStepDate(date)` (plain date, such as `Nov 6`), type `NextStepTone` (`overdue`, `soon`, `later`, `none`)   | `Intl.DateTimeFormat`        |
+| `apps/web/src/shared/lib/initials`   | Up to two initials for a text avatar           | `getInitials(text)`: first letter or digit of the first two words, uppercased; falls back to the first character when no word has one                                                            | none                         |
+| `apps/web/src/shared/lib/date-input` | Local date and time values of the form inputs  | `toDateTimeInputs(date)` gives `{ date: 'YYYY-MM-DD', time: 'HH:mm' or '' }`; `fromDateTimeInputs(date, time)` gives a `Date` or `null` (built from local parts, never `new Date('YYYY-MM-DD')`) | none                         |
 
 `next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
+
+`date-input` follows the same local calendar. The API has no "has time" flag, so a next step without a time is stored as local midnight: `toDateTimeInputs` gives an empty time for local 00:00:00.000, and a deliberate 00:00 reads back as the date only. This is an accepted limitation.
 
 ### shared/ui
 
