@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FetchStatus } from '@tanstack/react-query';
 import { ProblemDetailsError } from '@/shared/api';
 
 /**
@@ -18,4 +19,60 @@ export function describeLoadFailure(error: unknown): 'not-found' | 'error' {
     error.errorType === 'application-not-found'
     ? 'not-found'
     : 'error';
+}
+
+export type ApplicationLoadFailure = 'not-found' | 'error';
+
+/** The parts of an application query result that decide what the edit page shows. */
+export interface ApplicationLoadStatus {
+  /** Whether the application is there, from this load or an earlier one. */
+  hasData: boolean;
+  isError: boolean;
+  error: unknown;
+  fetchStatus: FetchStatus;
+}
+
+export interface ApplicationLoadState {
+  /** Shows the form: the application is there. A failed background refetch does not hide it. */
+  form: boolean;
+  /** Shows the loading placeholder: no application yet, and no failure shown. */
+  skeleton: boolean;
+  /**
+   * The failure to show while there is no application. Sticky: TanStack Query clears the error and
+   * the paused state when a load runs again, so the page keeps the failure it showed before.
+   */
+  failure: ApplicationLoadFailure | null;
+  /** A retry of the failed load is running: the panel stays, and its button is busy. */
+  retrying: boolean;
+}
+
+/**
+ * The state of the edit page's load. A load that fails, or cannot run (paused, offline), shows its
+ * failure until the application is there. `failureShownBefore` is the failure the page showed on its
+ * previous render.
+ */
+export function getApplicationLoadState(
+  status: ApplicationLoadStatus,
+  failureShownBefore: ApplicationLoadFailure | null,
+): ApplicationLoadState {
+  if (status.hasData) {
+    return { form: true, skeleton: false, failure: null, retrying: false };
+  }
+  const failure = failureNow(status) ?? failureShownBefore;
+  return {
+    form: false,
+    skeleton: failure === null,
+    failure,
+    retrying: failure !== null && status.fetchStatus === 'fetching',
+  };
+}
+
+function failureNow(
+  status: ApplicationLoadStatus,
+): ApplicationLoadFailure | null {
+  if (status.isError) {
+    return describeLoadFailure(status.error);
+  }
+  // A load that cannot run offline has no error yet, but it will never show the application alone.
+  return status.fetchStatus === 'paused' ? 'error' : null;
 }

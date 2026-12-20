@@ -1,6 +1,7 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { onlineManager } from '@tanstack/react-query';
+import { http, HttpResponse, type HttpHandler } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   APPLICATION_URL,
@@ -11,6 +12,7 @@ import {
   updateFails,
   updateSucceeds,
 } from '../../../../test/msw/handlers/application';
+import { applicationKeys } from '@/entities/application';
 import { installDesktopLayout } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
@@ -248,5 +250,89 @@ describe('EditApplicationLoader', () => {
         name: 'We could not load this application',
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('EditApplicationLoader after the application has loaded', () => {
+  beforeEach(() => {
+    server.use(applicationReturns(SAVED));
+  });
+
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it.each([
+    { where: 'a server error', handler: (): HttpHandler => applicationFails() },
+    { where: 'a 404', handler: (): HttpHandler => applicationNotFound() },
+  ])(
+    'keeps the form and the typed values when a background refetch gets ',
+    async ({ handler }) => {
+      const user = userEvent.setup();
+      const { queryClient } = renderEditAt(EDIT_PATH);
+      const role = await screen.findByRole('textbox', { name: 'Role' });
+      await user.clear(role);
+      await user.type(role, 'Backend Developer');
+
+      server.use(handler());
+      await act(async () => {
+        await queryClient.refetchQueries({
+          queryKey: applicationKeys.detail(APPLICATION_ID),
+        });
+      });
+
+      expect(screen.getByRole('textbox', { name: 'Role' })).toHaveValue(
+        'Backend Developer',
+      );
+      expect(
+        screen.queryByRole('heading', {
+          name: 'We could not load this application',
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'Application not found' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('keeps the same form and the saved values when the application is refetched after a save', async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    server.use(
+      applicationReturns(SAVED, () => {
+        reads += 1;
+      }),
+      updateSucceeds(SAVED),
+    );
+    renderEditAt(EDIT_PATH);
+    const role = await screen.findByRole('textbox', { name: 'Role' });
+    await user.clear(role);
+    await user.type(role, 'Backend Developer');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // The first read was the load; the save invalidates the detail, so the second read is the refetch.
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole('textbox', { name: 'Role' })).toBe(role);
+    expect(role).toHaveValue('Backend Developer');
+  });
+
+  it('shows the load error with a way back, not the placeholder, when the first load cannot run offline', async () => {
+    onlineManager.setOnline(false);
+    renderEditAt(EDIT_PATH);
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'We could not load this application',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'Loading application' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to board' })).toHaveAttribute(
+      'href',
+      '/',
+    );
   });
 });
