@@ -60,7 +60,7 @@ describe('BoardPage first load', () => {
     // The refetch is on screen only once the probe shows it; the check runs after that.
     expect(await screen.findByText('Board refetching')).toBeInTheDocument();
 
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading your board…')).not.toBeInTheDocument();
     expect(screen.getByText('1 active application')).toBeInTheDocument();
   });
 });

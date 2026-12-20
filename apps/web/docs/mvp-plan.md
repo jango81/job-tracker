@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -13,7 +13,7 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 13  | API client and authentication       | `feature/web-auth`               | ✅   |
 | 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
 | 15  | Board view                          | `feature/web-board`              | ✅   |
-| 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ⬜   |
+| 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ✅   |
 | 17  | Application form                    | `feature/web-application-form`   | ⬜   |
 | 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
 | 19  | Contacts page                       | `feature/web-contacts-page`      | ⬜   |
@@ -35,7 +35,7 @@ The design is implemented in `apps/web`; phase 11 replaces the default Vite + Re
 | Contacts            | Searchable list of contacts with a detail panel                                                                                                                                    |
 | Components & states | Status badge, date chip, card and column states, contact item, timeline, form field, buttons, toast                                                                                |
 
-On mobile the board shows one stage at a time (stage tabs), each card has a `Move` button instead of drag and drop, and `New` is a floating action button.
+On mobile the board shows one stage at a time (stage tabs), each card is moved with its `Move` button instead of drag and drop (the desktop cards have the button too), and `New` is a floating action button.
 
 ## Frontend conventions
 
@@ -276,7 +276,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Tab counts are unfiltered, like the column counts. A stage whose cards a chip or the search hides shows "No matches"; with no match in any stage, NoMatches replaces the tabs and the panel, as on desktop.
   - On the empty board the tabs stay with zero counts, and the panel holds only the start panel.
   - The floating `New` button (named "New application") opens the form in the open stage (`?stage=`), and follows a tab change. It shows with data and after a failed first load; it is hidden while loading and on the empty board. The page has bottom padding so no card or panel sits under it.
-  - The empty-stage hint "Use New to add one." is to be revisited with `Move` in 16.6.
+  - The empty-stage hint on mobile is "Use Move on a card to bring it here." (16.6); the desktop column keeps "Drag a card here, or add one.".
   - The live region says "{n} applications match" on mobile, because only one stage is on screen.
   - When the open stage shows "No matches" and other stages have matches, the panel names them in status order: "Matches in Screening." or "Matches in Applied, Screening and Interview.". Mobile only; the desktop columns keep the plain "No matches".
 - [x] Tests: mobile tabs.
@@ -298,35 +298,91 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 16.1 Dependencies and sensors
 
-- [ ] Dependencies: `@dnd-kit/core` and `@dnd-kit/sortable` (peers accepting React 19).
-- [ ] dnd kit with pointer, touch and keyboard sensors. Keyboard: Space picks up, arrows move, Space drops; screen reader announcements for pick up, move and drop.
-- [ ] Tests: keyboard moving.
+- [x] Dependencies: `@dnd-kit/core` and `@dnd-kit/sortable` (peers accepting React 19).
+  - `@dnd-kit/sortable` is used for the cards only; the stages are plain droppables with the status as their id, and a card's droppable id is its UUID.
+- [x] dnd kit with mouse and touch sensors; screen reader announcements for pick up, move and drop.
+  - Sensors: `MouseSensor` with a 5 px distance, so a click still opens the card; `TouchSensor` with a 250 ms delay and 5 px tolerance, so a swipe still scrolls. There is no `PointerSensor`, because it takes touches too.
+  - No keyboard drag, on purpose: it needs its own arrow-key targets, page scrolling and cancel rules, which is too much for what it gives. Moving a card without a pointer is the job of the `Move` button (16.6), on desktop too. Enter opens the card link; Escape cancels a mouse drag.
+  - Collision: the stage under the pointer, then the card whose slot the pointer is at (16.2). A card wins over its stage. On another stage's card the drop lands before that card, except in the lower half of its last card, which is the end slot.
+  - Announcements: the texts of `move-announcements.ts` (picked up, over, not over a stage, dropped, stays, not moved, cancelled). Positions count the visible cards, so a filtered board reads its own positions. The default dnd kit instructions are emptied, because they explain a keyboard drag.
+  - Positions while filtered: the announcements and the drop index count the visible cards. The real `position` (sent by 16.4) follows from the visible card under the drop, as in `docs/position-algorithm.md`: a card dropped on a visible card takes that card's real index in the full column (within one stage, the card takes the index of the card it is over, after it when moving down and before it when moving up; into another stage, it lands before that card, except in the lower half of that stage's last visible card, which is the end slot). In another stage, the end slot (below its last visible card) takes the number of cards in the full column, so it lands after every card of that stage, hidden ones included. In its own stage, below the last visible card, the card takes the real index of that last visible card, so hidden cards below it stay below: with [A, B, C] and C hidden, dropping A below B gives [B, A, C].
+  - The whole card is the drag handle; the link keeps its href and is the first tab stop of the card. The drag listeners sit on the list item, with no role of its own. A mouse or touch drag stops the click that the release leaves behind (`drag-click-guard.ts`) for 50 ms after the release, so the link is not followed; a new press cancels that guard at once. Clicks without a pointer (`detail` 0, from Enter or assistive technology) always pass, so a guard that never saw its release cannot block them.
+  - The drag copy in the overlay is inert and hidden from assistive technology. Its lifted look is described in 16.3.
+  - The `Move` button (16.6) sits next to the link and does not start a drag, so the card has two tab stops: the link, then `Move`.
+  - All stages have the same height: the board fills the window (at least 320 px for the stages), and each stage scrolls its own cards under a fixed header. This replaces the 520 px minimum height of the design. The space under the last card is part of the stage's drop area; an empty stage is a real drop area too. The drop slot is looked up in the visible part of the list only (`stageListId` in `collision-detection.ts`), so a card scrolled under the header is never the target, and dnd kit scrolls the list when a card is held near its edge.
+  - A drop is saved since 16.4.
+  - The mobile stage tabs have no drag and drop; the `Move` button (16.6) is how a card moves there.
+- [x] Tests: the movement rules and mouse dragging.
+  - The model is unit-tested (drop target, collision, announcements, click guard). `BoardPage.dnd.test.tsx` covers the mouse paths on the desktop board, with the layout stubbed from the DOM (`test/board-layout.ts`). For touch, only the pick-up after the 250 ms hold is tested (16.6), not the dragging.
 
 ### 16.2 Sortable cards and drop position
 
-- [ ] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move`.
-- [ ] Tests: a move inside one column.
+- [x] Cards are sortable inside a column and droppable across columns; the drop index becomes `position` in `PATCH /applications/:id/move` (the request itself is sent in 16.4).
+- [x] Tests: a move inside one column.
+  - The dragged card leaves the list: its item is invisible (`opacity: 0`, so its link keeps the focus) and only the overlay copy shows. Over its own stage the gap marks the drop slot; over another stage or outside all stages the cards below it slide up and close the gap.
+  - The cards make room inside the stage of the dragged card only, by transform, without animation under `prefers-reduced-motion`. Another stage shows an insertion line before the card the pointer is over, or after the last card at its end slot; the line is drawn in 16.3.
+  - The slot follows the pointer's height (`getCardIdAtY`, used by the collision detection), so `over.id` is the single source for the announcements, the room the cards make and the drop. The header means the first slot on screen. In another stage, a gap means the card below it, and the lower half of the last card and the space under it mean the end slot: a stage whose cards fill it has only its padding there, after scrolling to its end. In its own stage, a gap means the neighbor closer to the slot the card started from, and below the last card means the last slot.
+  - `getCardMove` (`pages/board/model/card-move.ts`) computes the real `position` of a drop on the full board; 16.4 sends it.
+  - `ApplicationCard` is wrapped in `memo`. Profiled with the React Profiler on a production build, 100 cards (40 in one stage), 4x CPU slowdown: without it the cards were 50 to 62% of the commit time and the p95 commit was 75 ms over a long stage and 71 ms across stages; with it no card renders during those drags and the p95 is 22 and 16 ms. Picking up and dropping a card still has a p95 of 58 ms (97 ms before), and that time is not spent in the cards.
 
 ### 16.3 Drag overlay and drop visuals
 
-- [ ] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the source card at 45% opacity; the target column gets the `accentSoft` background and an accent outline.
+- [x] `DragOverlay`: the lifted copy with an accent border, a large shadow and a 2° tilt; the target column gets the `accentSoft` background and an accent outline.
+  - Fixed: the desktop `BoardSkeleton` columns had no 520 px minimum height, so a short board jumped in height when it loaded. Since the stages share one height, the skeleton columns fill the page the same way. Before that, the skeleton column got the stage column's `min-height` and the Stages region's bottom padding; the mobile skeleton uses other blocks and is unchanged.
+  - Fixed: a stage scrolled out of the visible part of the Stages region could be hit by a pointer drag, because the detector took any stage whose rect held the pointer, and the region clips its stages. The region is now a droppable (`StagesRegion`, id `stages-region`); the detector returns no collision unless the pointer is inside it. The region is never a collision, and no stage or card has its id.
+  - Fixed: during a mouse drag a sideways wheel did not scroll the Stages region, because dnd kit's fixed overlay wrapper took the pointer. The overlay now has `pointer-events: none` (`BoardColumns.module.css`); the drop is still computed from the pointer position. While a card is dragged the region shows the grabbing cursor (`data-dragging`) and its links take no pointer events, so the cards get no hover lift and a release does not land on a link. The click guard is unchanged.
+  - Manual check still open: the wheel over the region during a mouse drag, and touch dragging with the overlay in front. jsdom has no wheel scrolling or layout, so no test proves either.
+  - The insertion line: in a stage the card did not come from, the item the pointer is over gets `data-insert="before"` (a 2 px accent line in the gap above it, centered on `--card-gap`), and the last item gets `data-insert="after"` when the pointer is over the end slot. It is an absolutely positioned pseudo-element on the list item, so it takes no layout space and the measured rects do not move; a 52 px slot block would shift the cards and move the rects that choose the slot. The line is a border, so it shows in forced colors, and it is not animated. An empty stage shows only its highlight.
+  - The overlay copy is the card with `lifted`: an accent border, `--shadow-drag` and a static 2° tilt, set on the card and not on the inert wrapper that dnd kit measures. The tilt is not animated, so it stays under reduced motion. There is no drop animation (`dropAnimation={null}`): the optimistic move of 16.4 places the card at once.
+  - The target stage has `data-drop-target` (accent-soft background, 2 px dashed accent outline inside the edge). It is derived in each `StageColumn` from the `over` of its own droppable with `isOverStage`: the stage's id or one of its cards, so the card under the pointer, which the collision puts first, still marks its stage. The stage the card came from is marked too while the card is over it, because a drop there reorders it. The tint is faint in both themes, so the outline carries the state. Between stages, and after a drop or Escape, no stage is marked.
 
 ### 16.4 Optimistic move mutation
 
-- [ ] `useMoveApplication`: `onMutate` cancels `['board']` queries, snapshots the cache and moves the card locally (same renumbering as the API); `onError` restores the snapshot and shows the toast "Couldn't move {company}. The save to {to} failed, so it's back in {from}." with Retry and Dismiss; `onSettled` invalidates `['board']`.
-- [ ] Tests: optimistic update, rollback on an API error, retry.
+- [x] `useMoveApplication`: `onMutate` cancels `['board']` queries and moves the card locally (same renumbering as the API); `onError` puts the card back and shows the toast "Couldn't move {company}. The save to {to} failed, so it's back in {from}." with Retry and Dismiss; `onSettled` invalidates `['board']`.
+  - The new order is in the same commit as the drop. Two things are needed: `onMutate` writes the cache without awaiting `cancelQueries`, and the hook renders its caller in the same batch, because TanStack Query notifies its observers a moment later. Without either, React commits the old order first, with the transforms already removed. So the hook is called in `BoardPage`, next to `useBoard`.
+  - Only the failed card goes back, not a snapshot of the whole board: a snapshot would also undo the moves of other cards that are still being saved. When a newer move of the same card is waiting, the failed one shows no toast and hands its start over, so if the newer one fails too, the card goes back to its last saved place. After several failures the order inside a stage can be off until the board loads again.
+  - Moves share a mutation scope: each shows at once, and the requests go out one by one in the order of the drops. Only the last move loads the board again.
+  - A failed reorder inside one stage says "The new order wasn't saved, so it's back in its old place."
+  - The toast closes after 8 s, like every error toast. The design keeps it until it is dismissed, but the toast lives above the router, so a company name could stay on screen after a sign-out.
+  - Offline, a move fails at once (`networkMode: 'always'`). The default would hold the request until the connection returns, and a reload would lose it.
+  - A move whose session has ended changes nothing: no rollback, no toast, no board load, and Retry does nothing.
+  - Retry in an old toast does nothing once the same card has been moved again, so it cannot undo the newer move.
+  - A drop that keeps the card in its place sends no request.
+  - The hook lives in `pages/board`, its only user. Make it a feature when the detail page needs it (18.2).
+- [x] Tests: optimistic update, rollback on an API error, retry.
+  - Manual check still open: that the cards do not slide back after a drop. jsdom has no layout, so the tests prove only the order in the commit.
 
 ### 16.5 Pending and rollback card states
 
-- [ ] Pending card: "Saving…" label and 80% opacity. A rolled-back card gets a red border that fades after 2 s.
+- [x] Pending card: 80% opacity. A rolled-back card gets a red border that fades after 2 s.
+  - There is no "Saving…" label, unlike the design: next to the date chip and the contact count it does not fit one line of a desktop stage, so most drops would make the card grow and push the cards below it.
+  - `useMoveApplication` returns `move` and `moveStates` (card id to `saving` or `rolled-back`). Saving comes from `useMutationState`, so a move that waits for an earlier one counts too. The mark of a rolled-back card lives in `useRolledBackCards`, one timer per card; a new move or Retry removes it at once.
+  - The state is set as `data-move-state` on the card's root element, which holds the link and the `Move` button of 16.6. On mobile that root is the card's frame, so the red border goes around the frame and the `Move` strip too, and a saving card dims only the link part, so the strip stays at full strength. The copy in the drag overlay shows neither.
+  - The fade is the border transition of the frame (of the card on desktop), so with reduced motion the border goes away at once.
+  - While a card is dimmed, its muted text and date chip are below 4.5:1 in the light theme (computed, 3.6 to 4.2:1). Accepted, because it lasts only as long as the save.
+  - Leaving the board during a save loses the red border of a failure; the toast still shows.
+- [x] Tests: saving from the drop to the answer, a failed save, Retry, queued moves and the 2 s.
 
-### 16.6 Mobile stage picker
+### 16.6 Move button and stage picker
 
-- [ ] Mobile: the `Move` button on a card opens a stage picker (a `Dialog` styled as a bottom sheet) and moves the card to the end of the chosen column through the same mutation.
+- [x] The `Move` button on a card, on mobile and on desktop, opens a stage picker and moves the card to the end of the chosen stage through the same mutation.
+  - Placement: the button sits next to the card link, not inside it, and its press never starts a drag (the mouse and touch presses are stopped before dnd kit sees them). It has an accessible name with the company ("Move {company} to another stage"). On desktop it is a button on the card, always in the tab order. On mobile it is a 48 px strip at the right edge of the card's frame, with the link on the left. The icon is Lucide `ArrowLeftRight`; the design draws its own glyph, a deviation kept for now.
+  - The picker is a `Dialog` (`StagePicker`, `pages/board/ui`): centred on desktop, a bottom sheet below 768 px. Its title is "Move {company}" and its description says the card goes to the end of the stage. It lists the six stages in status order. The current stage carries "Current" and is `aria-disabled` rather than disabled, so it stays focusable and the row can say why it does nothing.
+  - Choosing a stage closes the picker and moves the card to the end of that stage. The position is the number of cards in that column on the full board (`getMoveToStageEnd`), hidden cards included. The move does not reorder cards inside a column; that stays with drag and drop.
+  - The picker keeps only the card id. Its card and its stage are read from the board on every render, so a refetch that moves the card keeps the picker open and moves "Current" to the new stage. If the card leaves the board, the picker closes and stays closed when the card comes back.
+  - Focus when the picker opens: the first stage that is not current. When it closes, the focus goes back to the card's `Move` button, or on mobile to the selected stage tab, or to the heading.
+  - Focus rule for a card that changes column or a layout change (`use-stage-picker.ts`): the card whose `Move` button had the focus is remembered. When a board change or a layout change takes that button away and leaves the focus on the page body, the focus goes to the same card's `Move` button in its new place, else to the selected tab, else to the heading. A focus the user moved elsewhere stays. The rule runs after every render of the board, so it also covers the layout crossing 768 px. It does not fight the dialog: the dialog holds the focus while open, and `returnFocus` uses the same fallbacks. The memory is cleared by any focus elsewhere, by any Tab key and by any pointer press. A press that leaves the focus where it is (a swipe on touch, for example) also clears it; this is accepted, so a card that loses its `Move` button after such a press is not restored.
+  - Announcement: a move from the picker sets "Moved {company} to the end of {stage}." in a polite live region. The text is emptied when a picker opens, so the same move is announced again. After a failed save the text stays, because the error toast reports the failure; this is accepted.
+  - Empty stage on mobile: "Use Move on a card to bring it here." (15.7). Desktop keeps "Drag a card here, or add one.".
+  - Manual checks still open: long company names in the picker title and on the card; the tilt of a lifted card; a touch long press on a card; the bottom sheet on a short screen; the screen reader order of the link and the `Move` button.
+- [x] Tests: move a card with the `Move` button from the keyboard on desktop; the picker on both layouts, the current stage and the position; the focus after the picker closes, after a failed save, after a card changes column (including a refetch with the focus lost on the page) and after the layout changes; the live region and its reset; a press on `Move` does not start a drag, with mouse and touch.
 
 ### 16.7 E2E
 
-- [ ] E2E: drag a card to another column and reload, and it stays there; reorder inside a column; move a card with the keyboard; with the `move` request routed to a `500` the card returns to its column and the toast's Retry moves it again; on mobile the `Move` stage picker.
+- [x] E2E: drag a card to another column and reload, and it stays there; reorder inside a column; on desktop move a card with the `Move` button, using only the keyboard; with the `move` request routed to a `500` the card returns to its column and the toast's Retry moves it again; on mobile the `Move` stage picker.
+  - The tests are in `apps/e2e/specs/board-move.spec.ts`, described in `apps/e2e/docs/e2e.md`.
+  - The failed-move test holds the board load that follows the `500`, so only the local rollback can put the card back.
+  - Not covered by e2e, so still manual checks: touch dragging, and the wheel during a drag (16.3).
 
 ## 17. Application form
 

@@ -1,0 +1,44 @@
+/*
+ * The columns sit in a row and scroll sideways here when they do not fit, so the page never does.
+ * Positioned, so it also clips absolutely positioned children: the hidden text of an off-screen
+ * column would otherwise widen the page.
+ *
+ * The thin scrollbar is from the design. It uses the standard properties: once they are set,
+ * Chromium ignores `::-webkit-scrollbar` rules.
+ */
+.columns {
+  position: relative;
+  display: flex;
+  /*
+   * Takes the height that the page has left, and at least 320px. The basis is a length, not the
+   * content, so a long stage never makes the region taller. The stages stretch to one height.
+   */
+  flex: 1 0 320px;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.columns:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* The grabbing cursor is the one of the drag; the cards have no cursor of their own. */
+.columns[data-dragging] {
+  cursor: grabbing;
+}
+
+/*
+ * While a card is dragged, no link and no list item in the region takes pointer events: the cards
+ * under the pointer get no hover lift, a release does not land on a link, and the Move button of a
+ * card gets no press.
+ */
+.columns[data-dragging] a,
+.columns[data-dragging] li {
+  pointer-events: none;
+}

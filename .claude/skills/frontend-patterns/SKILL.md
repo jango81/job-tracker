@@ -154,17 +154,16 @@ export function useMoveApplication() {
   return useMutation({
     mutationKey: ['move-application'],
     mutationFn: (vars: MoveVars) => moveApplication(vars),
-    onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: applicationKeys.board() });
-      const previous = queryClient.getQueryData<Board>(applicationKeys.board());
-      queryClient.setQueryData<Board>(applicationKeys.board(), (board) =>
-        board ? moveCardLocally(board, vars) : board,
-      );
-      return { previous };
+    scope: { id: 'move-application' }, // one request at a time, in the order of the drops
+    onMutate: ({ id, ...target }) => {
+      // No await before the write: the drop and the new order must be one commit.
+      void queryClient.cancelQueries({ queryKey: applicationKeys.board() });
+      const from = findPlace(queryClient, id);
+      writeMove(queryClient, id, target); // setQueryData with moveCardLocally
+      return { from };
     },
     onError: (_error, vars, context) => {
-      if (context?.previous)
-        queryClient.setQueryData(applicationKeys.board(), context.previous);
+      if (context?.from) writeMove(queryClient, vars.id, context.from);
       notifyMoveFailed(vars); // toast with Retry; Retry calls mutate(vars) again
     },
     onSettled: () => {
@@ -179,10 +178,11 @@ export function useMoveApplication() {
 }
 ```
 
-- `cancelQueries` first: an in-flight refetch would otherwise land after the optimistic update and undo it.
+- `cancelQueries` first: an in-flight refetch would otherwise land after the optimistic update and undo it. It stops the refetch without being awaited.
+- A synchronous cache write is not enough for a drop: observers are notified later, so the hook also renders its caller, the component that calls `useBoard`. The full version, with the session and newer-move checks, is `pages/board/model/use-move-application.ts`.
 - `moveCardLocally` is a pure function in `model`, with the same renumbering rules as the API (`docs/position-algorithm.md`), and has its own unit tests.
-- The snapshot is the whole board, so rollback is exact.
-- Pending state for the UI ("Saving…") comes from `useMutationState` filtered by `mutationKey` and the card id, not from local flags.
+- Rollback moves only the failed card back. A snapshot of the whole board would also undo other moves that are still being saved; the refetch after the last move corrects the rest.
+- Pending state for the UI (the dimmed card) comes from `useMutationState` filtered by `mutationKey`, not from local flags. The short mark of a rolled-back card is local state of the move hook (`use-rolled-back-cards.ts`): a failed mutation stays in the cache, so it cannot tell when the mark ends.
 
 ## 5. Forms
 
@@ -266,11 +266,12 @@ const form = useForm({
 ## 8. Drag and drop
 
 - `DndContext` lives in `pages/board` (the board stays there until a second page needs it); each column is a `useDroppable` and a `SortableContext`; each card is a `useSortable`.
-- Sensors: `PointerSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a short `delay` so scrolling still works; `KeyboardSensor` with `sortableKeyboardCoordinates`.
+- Sensors: `MouseSensor` with a small `activationConstraint` (`distance: 5`) so a click still opens the card; `TouchSensor` with a `delay` (250 ms, `tolerance: 5`) so a swipe still scrolls. Do not use `PointerSensor`: `pointerdown` fires before `touchstart`, so it takes touches too and `TouchSensor` never runs.
+- No `KeyboardSensor`: cards are not dragged from the keyboard. The `Move` button on each card, on desktop and mobile, is the way to move a card without a pointer. Enter on a card opens its link.
 - Render the dragged card in a `DragOverlay`, not in place, so it can leave its column without layout jumps; the source card stays as a faded placeholder.
 - Compute the target column and index in `onDragEnd` only; `onDragOver` updates a local preview at most. Call the move mutation once per drop, and do nothing when the card lands where it started.
 - Pass `accessibility.announcements` with texts that use company names and column names ("Picked up Lumo Health. Moved to Interview, position 2 of 3."), not ids.
-- The mobile `Move` button calls the same mutation hook as drag and drop; the board must never have two code paths for moving.
+- The `Move` button calls the same mutation hook as drag and drop; the board must never have two code paths for moving.
 
 ## 9. Routing and auth
 
@@ -315,9 +316,9 @@ Every data-driven view handles four states, each designed in the mockups:
 1. Is each file in the right layer and slice, imported through public APIs?
 2. Does every request go through the shared axios instance and parse its response with zod?
 3. Do query hooks use the key factory and pass the `signal`? No server data copied into `useState`?
-4. Do optimistic mutations cancel, snapshot, roll back, notify and invalidate?
+4. Do optimistic mutations cancel, write, roll back, notify and invalidate?
 5. Is every form react-hook-form + zod, with limits from the entity config and server errors mapped to fields?
 6. Are loading, empty and error states handled as designed?
 7. Do styles use tokens only, work in dark mode and at 390 px?
-8. Does the board keep one code path for moving, with keyboard support and announcements?
+8. Does the board keep one code path for moving, with announcements and a `Move` button that works from the keyboard?
 9. Is date logic pure, with `now` passed in?

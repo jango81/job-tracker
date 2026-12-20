@@ -94,7 +94,7 @@ describe('BoardPage', () => {
     release();
 
     expect(await screen.findByText('No applications yet')).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading your board…')).not.toBeInTheDocument();
   });
 
   it('shows the failed first load with a Try again button when the board fails to load', async () => {

@@ -56,7 +56,8 @@ function ratio(theme: Theme, fg: string, bg: string): number {
 }
 
 const stages = ['wishlist', 'applied', 'screening', 'interview', 'offer'];
-const grounds = ['bg', 'surface', 'surface2'];
+// The stage grounds: a stage column is surface2, and accent-soft while it is the drop target.
+const grounds = ['bg', 'surface', 'surface2', 'accent-soft'];
 
 describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
   it.each([
@@ -69,6 +70,8 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
     ['danger', 'bg'],
     ['danger', 'surface'],
     ['accent', 'surface'],
+    ['accent', 'bg'],
+    ['accent', 'surface2'],
     ['accent-fg', 'accent'],
     ['accent', 'accent-soft'],
     ['text', 'accent-soft'],
@@ -79,7 +82,7 @@ describe.each<Theme>(['light', 'dark'])('tokens.css contrast (%s)', (theme) => {
     expect(ratio(theme, fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  // Rejected is a documented exception in the light theme only (about 2.2:1
+  // Rejected is a documented exception in the light theme only (about 2.1:1
   // to 2.5:1): the design value is kept because the dot always sits next to
   // the stage name, so color is never the only signal. In the dark theme it
   // passes like the others.

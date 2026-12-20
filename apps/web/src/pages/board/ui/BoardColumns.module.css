@@ -1,0 +1,8 @@
+/*
+ * dnd kit's overlay wrapper is fixed over the page. Without this it takes the pointer, so a sideways
+ * wheel during a mouse drag would not scroll the Stages region under it. The drop is still computed
+ * from the pointer position, not from the element under it.
+ */
+.overlay {
+  pointer-events: none;
+}

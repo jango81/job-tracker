@@ -1,0 +1,52 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The row is a 44px target, the minimum touch size. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .row:hover:not([aria-disabled='true']) {
+    background: var(--surface2);
+  }
+}
+
+/* The current stage: the same text color as the rest, but it does nothing when pressed. */
+.row[aria-disabled='true'] {
+  cursor: default;
+}
+
+.row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.current {
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+}

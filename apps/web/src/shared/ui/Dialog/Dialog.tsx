@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Dialog as RadixDialog } from 'radix-ui';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import styles from './Dialog.module.css';
 
 export type DialogPlacement = 'center' | 'bottom-sheet';
@@ -25,6 +25,13 @@ export type DialogProps = {
   placement?: DialogPlacement;
   /** Accessible name of the close button. */
   closeLabel?: string;
+  /** The element that gets focus when the dialog opens. Defaults to the first focusable element. */
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  /**
+   * Runs when the dialog has closed and focus is about to return. Call `preventDefault()` to put
+   * focus somewhere else.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function Dialog({
@@ -38,6 +45,8 @@ export function Dialog({
   trigger,
   placement = 'center',
   closeLabel = 'Close',
+  initialFocusRef,
+  onCloseAutoFocus,
 }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -49,6 +58,13 @@ export function Dialog({
         <RadixDialog.Content
           className={styles.content}
           data-placement={placement}
+          onOpenAutoFocus={(event) => {
+            if (initialFocusRef) {
+              event.preventDefault();
+              initialFocusRef.current?.focus();
+            }
+          }}
+          onCloseAutoFocus={onCloseAutoFocus}
           // Without a description Radix expects an explicit opt-out; with one,
           // the prop must stay absent so Radix can wire the description.
           {...(description ? {} : { 'aria-describedby': undefined })}

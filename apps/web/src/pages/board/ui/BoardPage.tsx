@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBoard } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
@@ -11,6 +11,8 @@ import {
 } from '../model/filter-board';
 import { getBoardLoadState } from '../model/board-load-state';
 import { useBoardFilters } from '../model/use-board-filters';
+import { useMoveApplication } from '../model/use-move-application';
+import { useStagePicker } from '../model/use-stage-picker';
 import { BoardSearch } from './BoardSearch';
 import { BoardLoadError } from './BoardLoadError';
 import { BoardSkeleton } from './BoardSkeleton';
@@ -18,7 +20,8 @@ import { EmptyBoard } from './EmptyBoard';
 import { NextStepFilter } from './NextStepFilter';
 import { NewApplicationLink } from './NewApplicationLink';
 import { NoMatches } from './NoMatches';
-import { StageColumn } from './StageColumn';
+import { BoardColumns } from './BoardColumns';
+import { StagePicker } from './StagePicker';
 import { StageTabs } from './StageTabs';
 import styles from './BoardPage.module.css';
 
@@ -34,9 +37,14 @@ import styles from './BoardPage.module.css';
 export function BoardPage() {
   const board = useBoard();
   const data = board.data;
-  // The time of the last successful load, so the labels follow the data and a refetch on the
-  // next day updates them, even when the board itself did not change.
-  const now = new Date(board.dataUpdatedAt);
+  const { move, moveStates } = useMoveApplication();
+  // The time of the last successful load or move, so the labels follow the data and a refetch on the
+  // next day updates them, even when the board itself did not change. The memo keeps the object the
+  // same between them: a new one would render every memoized card again.
+  const now = useMemo(
+    () => new Date(board.dataUpdatedAt),
+    [board.dataUpdatedAt],
+  );
   const { query, filter, stage, setQuery, setFilter, setStage, clearFilters } =
     useBoardFilters();
   const allChipRef = useRef<HTMLButtonElement>(null);
@@ -53,6 +61,9 @@ export function BoardPage() {
       headingRef.current?.focus();
     }
   }, [data]);
+
+  // The stage picker of the Move buttons and the focus that goes with it (see the hook).
+  const picker = useStagePicker(data, move, headingRef);
   // The desktop columns and the mobile stage tabs are separate branches; only one is rendered.
   const isDesktop = useIsDesktop();
 
@@ -127,6 +138,8 @@ export function BoardPage() {
               isDesktop ? 'desktop' : 'mobile',
             )}
       </VisuallyHidden>
+      {/* Always mounted, so the move from the stage picker is announced. Cleared when the picker opens. */}
+      <VisuallyHidden aria-live="polite">{picker.announcement}</VisuallyHidden>
       {loadFailed ? (
         <BoardLoadError
           errorUpdateCount={board.errorUpdateCount}
@@ -158,26 +171,31 @@ export function BoardPage() {
           onStageChange={setStage}
           empty={empty}
           now={now}
+          moveStates={moveStates}
+          onMoveClick={picker.open}
+          selectedTabRef={picker.selectedTabRef}
         />
       ) : null}
-      {columns !== undefined && !noMatches && isDesktop ? (
-        <div
-          role="region"
-          aria-label="Stages"
-          tabIndex={0}
-          className={styles.columns}
-        >
-          {columns.map((column) => (
-            <StageColumn
-              key={column.status}
-              status={column.status}
-              count={column.count}
-              cards={column.cards}
-              now={now}
-            />
-          ))}
-        </div>
+      {data !== undefined &&
+      columns !== undefined &&
+      !noMatches &&
+      isDesktop ? (
+        <BoardColumns
+          board={data}
+          columns={columns}
+          now={now}
+          moveStates={moveStates}
+          onMove={move}
+          onMoveClick={picker.open}
+        />
       ) : null}
+      <StagePicker
+        card={picker.picked}
+        placement={isDesktop ? 'center' : 'bottom-sheet'}
+        onClose={picker.close}
+        onChoose={picker.choose}
+        onCloseAutoFocus={picker.returnFocus}
+      />
       {floatingNewShown ? (
         <NewApplicationLink variant="floating" stage={stage} />
       ) : null}

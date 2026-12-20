@@ -1,9 +1,9 @@
-import type { Locator, Page } from '@playwright/test';
 import { usesMobileMenu } from '../support/app-shell.ts';
 import {
   createApplications,
   type NewApplication,
 } from '../support/applications.ts';
+import { card } from '../support/board.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 // The next-step labels depend on today's date, so the browser's clock and time zone are fixed.
@@ -31,11 +31,6 @@ const APPLIED: readonly NewApplication[] = [
   },
   { company: 'Lumo Health', role: 'Data Analyst', status: 'applied' },
 ];
-
-/** The card or the search result of a company: one link whose name starts with the company. */
-function card(scope: Page | Locator, company: string): Locator {
-  return scope.getByRole('link', { name: new RegExp(`^${company} `) });
-}
 
 test.describe('board', () => {
   test.beforeEach(async ({ page }) => {

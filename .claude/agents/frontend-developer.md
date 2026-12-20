@@ -57,7 +57,7 @@ Rules:
 **Data**
 
 - Server state lives only in TanStack Query; no global store for API data. Use the query keys from the frontend MVP plan. Query hooks live in the `api` segment of the owning entity.
-- Mutations that change the board are optimistic: `onMutate` cancels queries and snapshots the cache, `onError` restores the snapshot and tells the user, `onSettled` invalidates.
+- Mutations that change the board are optimistic: `onMutate` cancels queries and writes the cache without awaiting, `onError` puts only the failed card back (not a snapshot of the board) and tells the user, `onSettled` invalidates after the last move.
 - All requests go through the single axios instance in `@/shared/api`; never import `axios` or call `fetch` anywhere else, and never create a second instance. Auth headers, token refresh and error mapping live only in its interceptors. Query functions pass TanStack Query's `signal` to the request.
 - Errors are `ProblemDetails`; map validation errors to fields by their JSON Pointer. Components never read raw `AxiosError` objects.
 
@@ -73,7 +73,7 @@ Rules:
 - Real `<button>`, `<a href>`, `<label>` + `<input>`; never `onClick` on a `div` or `span`.
 - `aria-label` on icon-only buttons; decorative icons get `aria-hidden="true"`.
 - Stages and next-step tones never rely on color alone (text plus a dot or icon). Text contrast at least 4.5:1 in both themes.
-- Touch targets at least 44 px; visible focus rings; drag and drop also works from the keyboard; `prefers-reduced-motion` turns off transitions.
+- Touch targets at least 44 px; visible focus rings; a card can also be moved without dragging, with its `Move` button, which works from the keyboard; `prefers-reduced-motion` turns off transitions.
 
 **Security**
 
@@ -93,7 +93,7 @@ Rules:
 
 - Slice and segment folders: kebab-case (`move-application`, `ui`).
 - Components: PascalCase, one component per file, with its CSS Module next to it (`ApplicationCard.tsx`, `ApplicationCard.module.css`).
-- Hooks: camelCase starting with `use` (`useMoveApplication.ts`). Other files: kebab-case (`next-step-tone.ts`).
+- Hooks and other non-component files: kebab-case (`use-move-application.ts`, `next-step-tone.ts`).
 - Tests sit next to the file they test: `ApplicationCard.test.tsx`, `next-step-tone.test.ts`.
 
 ## Patterns and tests

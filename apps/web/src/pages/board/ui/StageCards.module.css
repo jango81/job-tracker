@@ -26,11 +26,36 @@
   font-size: var(--font-size-chip);
 }
 
+/* `--card-gap` is also read by SortableCard, to close the gap of a card that is dragged away. */
 .cards {
+  --card-gap: 10px;
+
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--card-gap);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/*
+ * On desktop the cards scroll inside their stage, under its fixed header. The padding keeps the focus
+ * ring, the hover shadow and the insertion line of the first and the last card from being clipped;
+ * the negative margin takes it back, so the cards stay where they were.
+ */
+@media (min-width: 768px) {
+  .cards {
+    flex: 1 1 0;
+    min-height: 0;
+    margin: calc(var(--space-2) * -1);
+    padding: var(--space-2);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  /* The cards keep their height; the list scrolls instead of squeezing them. */
+  .cards > li {
+    flex: none;
+  }
 }

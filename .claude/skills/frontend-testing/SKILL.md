@@ -77,7 +77,7 @@ Use React Testing Library queries in this order of preference:
 
 ## What to test in Job Tracker, first
 
-1. **Optimistic move:** the card appears in the target column immediately; on a `500` it returns to its original column and the error toast with Retry appears; Retry sends the request again; on success the board matches the server. Control the response timing (a deferred promise in the handler) to assert the "Saving…" state before the server answers.
+1. **Optimistic move:** the card appears in the target column immediately; on a `500` it returns to its original column and the error toast with Retry appears; Retry sends the request again; on success the board matches the server. Control the response timing (a deferred promise in the handler) to assert the saving state of the card before the server answers.
 2. **Auth refresh:** a `401` triggers one refresh and one retry; two parallel `401`s share one refresh; a failed refresh sends the user to `/login`; `/auth/*` calls are never retried.
 3. **Next-step logic:** `getNextStepTone` and the date labels at the boundaries: yesterday 23:59, today 00:00, +2 days 23:59, +3 days 00:00, no date, a time zone where the UTC date differs from the local one.
 4. **Forms:** required fields, limits from the entity config, the link rule, server `400` errors mapped to fields by pointer, values kept after a failed save, focus on the first invalid field.
@@ -92,7 +92,7 @@ Use React Testing Library queries in this order of preference:
 
 ## Drag and drop
 
-- jsdom has no layout, so pointer dragging can't be tested reliably there. Test the move logic as a pure function, test the mutation hook with MSW, and test moving through the keyboard sensor (focus the card, Space, arrow keys, Space) or the mobile `Move` button in component tests.
+- jsdom has no layout, so pointer dragging there needs stubbed rects (`apps/web/test/board-layout.ts`) and proves only the wiring. Test the move logic as a pure function, test the mutation hook with MSW, and test moving with the `Move` button in component tests. There is no keyboard drag.
 - Real pointer dragging between columns is an e2e check (Playwright `dragTo` or mouse steps).
 
 ## E2E with Playwright

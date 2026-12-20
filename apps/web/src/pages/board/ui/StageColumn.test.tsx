@@ -1,16 +1,25 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildBoardCard } from '../../../../test/msw/handlers/board';
 import { StageColumn, type StageColumnProps } from './StageColumn';
 
 // A fixed time for the next-step labels; the labels themselves are tested in the card.
 const NOW = new Date('2026-11-09T10:00:00Z');
 
-function renderColumn(props: Omit<StageColumnProps, 'now'> & { now?: Date }) {
+function renderColumn(
+  props: Omit<StageColumnProps, 'now' | 'moveStates' | 'onMoveClick'> & {
+    now?: Date;
+  },
+) {
   return render(
     <MemoryRouter>
-      <StageColumn now={NOW} {...props} />
+      <StageColumn
+        now={NOW}
+        moveStates={new Map()}
+        onMoveClick={vi.fn()}
+        {...props}
+      />
     </MemoryRouter>,
   );
 }
