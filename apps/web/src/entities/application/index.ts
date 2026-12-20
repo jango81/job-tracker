@@ -1,5 +1,14 @@
 export { ApplicationCard, type CardMoveState } from './ui/ApplicationCard';
+export { StageDot } from './ui/StageDot';
 export { applicationKeys } from './api/application.keys';
+export {
+  createApplication,
+  updateApplication,
+  type ApplicationFields,
+  type CreateApplicationBody,
+  type UpdateApplicationBody,
+} from './api/application.requests';
+export type { Application } from './api/application.schema';
 export { useBoard } from './api/use-board';
 export type { Board, BoardCard } from './api/board.schema';
 export { getCardNextStep } from './model/application-next-step';
@@ -15,4 +24,3 @@ export {
   type ApplicationStatus,
   isApplicationStatus,
 } from './config/application-status';
-export { StageDot } from './ui/StageDot';

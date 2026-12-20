@@ -1,8 +1,48 @@
 import { api, parseResponse } from '@/shared/api';
+import type { ApplicationStatus } from '../config/application-status';
+import { applicationSchema, type Application } from './application.schema';
 import { boardSchema, type Board } from './board.schema';
+
+/**
+ * The fields of a create or an update body (`CreateApplicationDto` and `UpdateApplicationDto`).
+ * Optional fields are `null` when empty; the API trims them and rejects blank required text.
+ */
+export interface ApplicationFields {
+  company: string;
+  role: string;
+  vacancyUrl: string | null;
+  nextStepAt: string | null;
+  nextStepLabel: string | null;
+  notes: string | null;
+}
+
+/** `POST` body. The API defaults `status` to `wishlist`, so the client always sends it. */
+export interface CreateApplicationBody extends ApplicationFields {
+  status: ApplicationStatus;
+}
+
+/** `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). */
+export type UpdateApplicationBody = ApplicationFields;
 
 /** The whole board of the signed-in user, or a `ContractError` / `ProblemDetailsError`. */
 export async function fetchBoard(signal?: AbortSignal): Promise<Board> {
   const res = await api.get('/board', { signal });
   return parseResponse(boardSchema, res.data, 'GET /board');
+}
+
+/** Creates an application in the stage given in the body; the answer is the new application. */
+export async function createApplication(
+  body: CreateApplicationBody,
+): Promise<Application> {
+  const res = await api.post('/applications', body);
+  return parseResponse(applicationSchema, res.data, 'POST /applications');
+}
+
+/** Updates the fields of an application; the stage does not change here. */
+export async function updateApplication(
+  id: string,
+  body: UpdateApplicationBody,
+): Promise<Application> {
+  const res = await api.patch(`/applications/${id}`, body);
+  return parseResponse(applicationSchema, res.data, 'PATCH /applications/:id');
 }

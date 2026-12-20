@@ -1,0 +1,56 @@
+import { http, HttpResponse, type HttpHandler } from 'msw';
+import type { Application } from '../../../src/entities/application/api/application.schema';
+import { type RequestObserver, unavailableResponse } from './auth';
+
+/**
+ * Application handlers and fixtures for MSW. Every response matches
+ * `apps/api/src/applications/dto/application-response.dto.ts`, so a fixture fails the same zod
+ * schema as a real response would.
+ *
+ * `instance` is the request path without the query, as the API sends it (`/api/v1/...`).
+ */
+
+export const APPLICATIONS_URL = '/api/v1/applications';
+
+let nextApplicationNumber = 1;
+
+/** A saved application; ids are valid UUIDs, unique within one test file. */
+export function buildApplication(
+  overrides: Partial<Application> = {},
+): Application {
+  const number = nextApplicationNumber;
+  nextApplicationNumber += 1;
+  return {
+    id: `10000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    company: 'Acme Corp',
+    role: 'Backend Developer',
+    vacancyUrl: null,
+    status: 'applied',
+    position: 0,
+    nextStepAt: null,
+    nextStepLabel: null,
+    notes: null,
+    createdAt: '2026-11-07T10:15:30.000Z',
+    updatedAt: '2026-11-07T10:15:30.000Z',
+    ...overrides,
+  };
+}
+
+/** Answers `POST /applications` with 201 and the given application. */
+export function createSucceeds(
+  application: Application = buildApplication(),
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.post(APPLICATIONS_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json(application, { status: 201 });
+  });
+}
+
+/** Answers `POST /applications` as the API does while it cannot serve the request. */
+export function createFails(onRequest?: RequestObserver): HttpHandler {
+  return http.post(APPLICATIONS_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return unavailableResponse(new URL(request.url).pathname);
+  });
+}

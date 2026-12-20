@@ -1,0 +1,222 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse, type HttpHandler } from 'msw';
+import { describe, expect, it } from 'vitest';
+import {
+  APPLICATIONS_URL,
+  buildApplication,
+  createFails,
+  createSucceeds,
+} from '../../../../test/msw/handlers/application';
+import { installDesktopLayout } from '../../../../test/match-media';
+import { renderRoutes } from '../../../../test/render';
+import { server } from '../../../../test/msw/server';
+import { ApplicationFormPage } from './ApplicationFormPage';
+
+function renderCreateForm(path = '/applications/new') {
+  return renderRoutes(
+    [
+      { path: '/', element: <h1>Board</h1> },
+      {
+        path: '/applications/new',
+        element: <ApplicationFormPage mode="create" />,
+      },
+    ],
+    { initialEntries: [path] },
+  );
+}
+
+/** Records the body of each `POST /applications`, parsed as JSON. */
+function captureBodies(): { bodies: unknown[]; handler: HttpHandler } {
+  const bodies: unknown[] = [];
+  const handler = http.post(APPLICATIONS_URL, async ({ request }) => {
+    bodies.push(await request.json());
+    return HttpResponse.json(buildApplication(), { status: 201 });
+  });
+  return { bodies, handler };
+}
+
+async function fillCompanyAndRole(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(
+    await screen.findByRole('textbox', { name: 'Company' }),
+    'Lumo Health',
+  );
+  await user.type(
+    screen.getByRole('textbox', { name: 'Role' }),
+    'Software Engineer',
+  );
+}
+
+describe('ApplicationForm', () => {
+  it('preselects the stage given in the URL', async () => {
+    renderCreateForm('/applications/new?stage=interview');
+
+    expect(
+      await screen.findByRole('combobox', { name: 'Stage' }),
+    ).toHaveTextContent('Interview');
+  });
+
+  it('preselects Applied when the stage in the URL is unknown', async () => {
+    renderCreateForm('/applications/new?stage=bogus');
+
+    expect(
+      await screen.findByRole('combobox', { name: 'Stage' }),
+    ).toHaveTextContent('Applied');
+  });
+
+  it('sends the typed fields and the stage of the form, with blank optional fields as null', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm('/applications/new?stage=applied');
+
+    await fillCompanyAndRole(user);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      company: 'Lumo Health',
+      role: 'Software Engineer',
+      vacancyUrl: null,
+      status: 'applied',
+      nextStepAt: null,
+      nextStepLabel: null,
+      notes: null,
+    });
+  });
+
+  it('sends the stage the user picks in the Stage select', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+
+    await fillCompanyAndRole(user);
+    await user.click(screen.getByRole('combobox', { name: 'Stage' }));
+    await user.click(await screen.findByRole('option', { name: 'Offer' }));
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ status: 'offer' });
+  });
+
+  it('sends the next step as the local date and time, as an instant', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+
+    await fillCompanyAndRole(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Next step' }),
+      'Technical interview',
+    );
+    await user.type(screen.getByLabelText('Next step date'), '2026-11-20');
+    await user.type(screen.getByLabelText('Next step time'), '14:30');
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      nextStepLabel: 'Technical interview',
+      nextStepAt: new Date(2026, 10, 20, 14, 30).toISOString(),
+    });
+  });
+
+  it('shows the save button as busy while the save is pending, and sends one request', async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let requests = 0;
+    server.use(
+      http.post(APPLICATIONS_URL, async () => {
+        requests += 1;
+        await gate;
+        return HttpResponse.json(buildApplication(), { status: 201 });
+      }),
+    );
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+
+    const button = screen.getByRole('button', { name: 'Add to board' });
+    await user.click(button);
+
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await user.click(button);
+    release();
+
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+    expect(requests).toBe(1);
+  });
+
+  it('keeps the entered values and shows an alert when the save fails', async () => {
+    const user = userEvent.setup();
+    server.use(createFails());
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not save the application. Try again.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Company' })).toHaveValue(
+      'Lumo Health',
+    );
+    expect(screen.getByRole('textbox', { name: 'Role' })).toHaveValue(
+      'Software Engineer',
+    );
+  });
+
+  it('shows the same alert when the answer does not match the contract', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(APPLICATIONS_URL, () =>
+        HttpResponse.json({ unexpected: true }, { status: 201 }),
+      ),
+    );
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not save the application. Try again.',
+    );
+  });
+
+  it('shows no alert after a successful save; navigation comes with the save flow', async () => {
+    const user = userEvent.setup();
+    server.use(createSucceeds());
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Add to board' }),
+      ).not.toHaveAttribute('aria-busy'),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('ApplicationForm on desktop', () => {
+  it('shows Cancel next to Add to board, both at the end of the form', async () => {
+    installDesktopLayout();
+    renderCreateForm();
+
+    const form = (
+      await screen.findByRole('textbox', { name: 'Company' })
+    ).closest('form') as HTMLFormElement;
+    expect(within(form).getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(
+      within(form).getByRole('button', { name: 'Add to board' }),
+    ).toBeInTheDocument();
+  });
+});
