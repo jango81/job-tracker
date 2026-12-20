@@ -14,12 +14,13 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 | `code-reviewer`      | Quality review of the diff                                        | No                           |
 | `security-reviewer`  | Security review of the diff                                       | No                           |
 | `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                           |
-| `qa-tester`          | Manual testing of a feature in a real browser (Playwright MCP)    | No                           |
+| `qa-tester`          | Manual testing in a real browser (Playwright MCP), user-triggered | No                           |
 | `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)              |
 
 ## General rules
 
-- **Skip agents for trivial work**: typos, one-line fixes, renames, config tweaks. Do them in the main session.
+- **The main session never edits files by hand**: it orchestrates. Every change, trivial ones included, goes to the matching subagent with a full brief; review findings go back to it as fix requests.
+- **`qa-tester` runs only on the user's decision**: never start it on your own.
 - **Plan first** when a task touches more than ~3 files, adds an entity or migration, or changes an API contract. Show the plan to the user and wait for approval before implementing.
 - **Stay in scope**: never ask an agent to work outside its domain. Split cross-domain tasks (e.g. a health endpoint for Docker: `backend-developer` adds the endpoint, `devops-engineer` wires the healthcheck).
 - **Run reviewers in parallel**: `code-reviewer`, `security-reviewer` and `fsd-reviewer` are read-only and independent; launch them in the same turn. `fsd-reviewer` runs on every change in `apps/web`.
@@ -59,8 +60,8 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 3. `code-reviewer` + `fsd-reviewer` in parallel; add `security-reviewer` if a trigger area is touched (auth, tokens, user-supplied links or free text, dependencies).
 4. `frontend-developer` fixes findings (max two rounds).
 5. `doc-updater` if routes, frontend architecture or setup changed.
-6. `qa-tester` last, as the final check of the finished phase. Start it only when every reviewer's verdict is Approve or Approve with warnings, all fixable findings are fixed, and lint, type check, unit and e2e tests pass. It is the most token-heavy agent: run it once per phase, never between review rounds. Skip it for changes with no visible behavior.
-7. If `qa-tester` finds bugs: `frontend-developer` adds a test that reproduces each bug, then fixes it; `code-reviewer` (+ `fsd-reviewer`) checks only the fix diff; `qa-tester` re-checks only the failed scenarios (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request.
+6. `qa-tester` is optional and runs only when the user decides it is needed. Never start it on your own; at the end of the phase you may mention that it is available, then wait for the user. When the user asks for it, start it only when every reviewer's verdict is Approve or Approve with warnings, all fixable findings are fixed, and lint, type check, unit and e2e tests pass. It is the most token-heavy agent: run it once per request, never between review rounds. Skip it for changes with no visible behavior.
+7. If `qa-tester` (run at the user's request) finds bugs: `frontend-developer` adds a test that reproduces each bug, then fixes it; `code-reviewer` (+ `fsd-reviewer`) checks only the fix diff; `qa-tester` re-checks only the failed scenarios (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request.
 
 If the feature needs an API change, `backend-developer` does it first in its own branch (workflow 1).
 
