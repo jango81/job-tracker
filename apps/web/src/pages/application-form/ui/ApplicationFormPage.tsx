@@ -1,12 +1,19 @@
-interface ApplicationFormPageProps {
-  mode: 'create' | 'edit';
+import { useLocation } from 'react-router';
+import { boardPathForStage, readFormStage } from '../model/form-stage';
+import { ApplicationForm, type ApplicationFormMode } from './ApplicationForm';
+
+export interface ApplicationFormPageProps {
+  mode: ApplicationFormMode;
 }
 
-const TITLES = {
-  create: 'New application',
-  edit: 'Edit application',
-} as const;
-
+/**
+ * The application form page. Close and Cancel return to the board. A new application returns to the
+ * stage it was opened for; an edit has no stage to keep until the application is loaded.
+ */
 export function ApplicationFormPage({ mode }: ApplicationFormPageProps) {
-  return <h1>{TITLES[mode]}</h1>;
+  const { search } = useLocation();
+  const exitTo =
+    mode === 'create' ? boardPathForStage(readFormStage(search)) : '/';
+
+  return <ApplicationForm mode={mode} exitTo={exitTo} />;
 }

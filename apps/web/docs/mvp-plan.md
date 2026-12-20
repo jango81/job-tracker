@@ -391,7 +391,8 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 17.1 Dependencies and shared form
 
 - [x] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4). Added in task 13.4.
-- [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
+- [x] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
+  - Note: the form page stays inside the app shell (sidebar on desktop, the mobile top bar), so it has no brand and no second `main`. Desktop shows the title, the required-fields note, a Close icon and a Cancel button; mobile shows Cancel and the centered title, with no Close. Close and Cancel go to the board: a new application returns to its `?stage=` (plain `/` for Applied), an edit returns to `/` until 17.2 loads the application. Tests: `pages/application-form/ui/ApplicationFormPage.test.tsx`, `pages/application-form/model/form-stage.test.ts`. The submit button and the fields come in 17.2.
 
 ### 17.2 Fields and stage
 
