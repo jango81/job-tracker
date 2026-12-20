@@ -35,7 +35,9 @@ export async function fetchApplication(
   id: string,
   signal?: AbortSignal,
 ): Promise<Application> {
-  const res = await api.get(`/applications/${id}`, { signal });
+  const res = await api.get(`/applications/${encodeURIComponent(id)}`, {
+    signal,
+  });
   return parseResponse(applicationSchema, res.data, 'GET /applications/:id');
 }
 
@@ -52,6 +54,6 @@ export async function updateApplication(
   id: string,
   body: UpdateApplicationBody,
 ): Promise<Application> {
-  const res = await api.patch(`/applications/${id}`, body);
+  const res = await api.patch(`/applications/${encodeURIComponent(id)}`, body);
   return parseResponse(applicationSchema, res.data, 'PATCH /applications/:id');
 }
