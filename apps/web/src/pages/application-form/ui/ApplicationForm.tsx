@@ -3,6 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
+  type Application,
   type ApplicationStatus,
   StageDot,
 } from '@/entities/application';
@@ -15,16 +16,29 @@ import {
 import {
   createDefaultValues,
   toCreateApplicationBody,
+  toFormValues,
+  toUpdateApplicationBody,
 } from '../model/application-form-values';
 import { useSaveApplication } from '../model/use-save-application';
 import styles from './ApplicationForm.module.css';
 
-export interface ApplicationFormProps {
-  /** The stage a new application starts in: the stage the form was opened for. */
+/** The form of a new application: it starts in the stage the form was opened for. */
+interface CreateApplicationFormProps {
+  mode: 'create';
   stage: ApplicationStatus;
   /** Where Cancel goes on desktop: the board, on the same stage. */
   exitTo: string;
 }
+
+/** The form of a saved application: its values, with no stage field (a move changes the stage). */
+interface EditApplicationFormProps {
+  mode: 'edit';
+  application: Application;
+  exitTo: string;
+}
+
+export type ApplicationFormProps =
+  CreateApplicationFormProps | EditApplicationFormProps;
 
 const STAGE_OPTIONS = APPLICATION_STATUSES.map((status) => ({
   value: status,
@@ -32,11 +46,14 @@ const STAGE_OPTIONS = APPLICATION_STATUSES.map((status) => ({
   icon: <StageDot status={status} />,
 }));
 
+const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
+
 /**
- * The form of a new application. It saves with `POST`, which always carries the stage. Rules and
- * the server error mapping come with the next steps; the form only sends what it holds.
+ * The application form for create and edit. Create saves with `POST`, which always carries the
+ * stage; edit saves with `PATCH`, which never does. Rules and the server error mapping come with
+ * the next steps; the form only sends what it holds.
  */
-export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
+export function ApplicationForm(props: ApplicationFormProps) {
   const isDesktop = useIsDesktop();
   const save = useSaveApplication();
   const form = useForm<ApplicationFormValues>({
@@ -44,11 +61,22 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
     mode: 'onSubmit',
     reValidateMode: 'onChange',
     shouldFocusError: true,
-    defaultValues: createDefaultValues(stage),
+    defaultValues:
+      props.mode === 'create'
+        ? createDefaultValues(props.stage)
+        : toFormValues(props.application),
   });
 
   const submit = form.handleSubmit((values) => {
-    save.mutate({ mode: 'create', body: toCreateApplicationBody(values) });
+    save.mutate(
+      props.mode === 'create'
+        ? { mode: 'create', body: toCreateApplicationBody(values) }
+        : {
+            mode: 'edit',
+            id: props.application.id,
+            body: toUpdateApplicationBody(values),
+          },
+    );
   });
 
   return (
@@ -61,9 +89,9 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
 
       <div className={styles.row}>
         <FormField label="Company" required>
-          {(props) => (
+          {(fieldProps) => (
             <input
-              {...props}
+              {...fieldProps}
               {...form.register('company')}
               required
               autoComplete="organization"
@@ -72,9 +100,9 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
           )}
         </FormField>
         <FormField label="Role" required>
-          {(props) => (
+          {(fieldProps) => (
             <input
-              {...props}
+              {...fieldProps}
               {...form.register('role')}
               required
               autoComplete="off"
@@ -89,9 +117,9 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
           label="Vacancy link"
           hint="Paste the link from the job ad so you can reopen it later."
         >
-          {(props) => (
+          {(fieldProps) => (
             <input
-              {...props}
+              {...fieldProps}
               {...form.register('vacancyUrl')}
               type="url"
               inputMode="url"
@@ -104,57 +132,67 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
       </div>
 
       <div className={styles.row}>
-        <FormField label="Stage">
-          {(props) => (
-            <Controller
-              control={form.control}
-              name="stage"
-              render={({ field }) => (
-                <Select
-                  {...props}
-                  options={STAGE_OPTIONS}
-                  value={field.value}
-                  onValueChange={field.onChange}
-                />
-              )}
-            />
-          )}
-        </FormField>
+        {props.mode === 'create' ? (
+          <FormField label="Stage">
+            {(fieldProps) => (
+              <Controller
+                control={form.control}
+                name="stage"
+                render={({ field }) => (
+                  <Select
+                    {...fieldProps}
+                    options={STAGE_OPTIONS}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  />
+                )}
+              />
+            )}
+          </FormField>
+        ) : null}
         <FormField label="Next step">
-          {(props) => (
+          {(fieldProps) => (
             <input
-              {...props}
+              {...fieldProps}
               {...form.register('nextStepLabel')}
               autoComplete="off"
             />
           )}
         </FormField>
         <FormField label="Next step date">
-          {(props) => (
-            <input {...props} {...form.register('nextStepDate')} type="date" />
+          {(fieldProps) => (
+            <input
+              {...fieldProps}
+              {...form.register('nextStepDate')}
+              type="date"
+            />
           )}
         </FormField>
         <FormField
           label="Next step time"
           hint="Optional. Leave empty for the whole day."
         >
-          {(props) => (
-            <input {...props} {...form.register('nextStepTime')} type="time" />
+          {(fieldProps) => (
+            <input
+              {...fieldProps}
+              {...form.register('nextStepTime')}
+              type="time"
+            />
           )}
         </FormField>
       </div>
 
       <div className={styles.row}>
         <FormField label="Notes">
-          {(props) => (
-            <textarea {...props} {...form.register('notes')} rows={4} />
+          {(fieldProps) => (
+            <textarea {...fieldProps} {...form.register('notes')} rows={4} />
           )}
         </FormField>
       </div>
 
       <div className={styles.footer}>
         {isDesktop ? (
-          <ButtonLink to={exitTo} variant="secondary">
+          <ButtonLink to={props.exitTo} variant="secondary">
             Cancel
           </ButtonLink>
         ) : null}
@@ -163,7 +201,7 @@ export function ApplicationForm({ stage, exitTo }: ApplicationFormProps) {
           loading={save.isPending}
           className={styles.submit}
         >
-          Add to board
+          {SAVE_LABEL[props.mode]}
         </Button>
       </div>
     </form>

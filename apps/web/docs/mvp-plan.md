@@ -396,9 +396,14 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.2 Fields and stage
 
-- [ ] The form reads the `stage` search param (set by the `+` link of a board column), validates it against the six stages and falls back to Applied when it is missing or unknown.
-- [ ] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
-- [ ] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
+- [x] The form reads the `stage` search param (set by the `+` link of a board column), validates it against the six stages and falls back to Applied when it is missing or unknown.
+- [x] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
+- [x] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
+  - Note: the edit form (`/applications/:id/edit`) loads the application first. A non-UUID id is not found without a request; a missing application shows "Application not found" with Back to board; another failure shows "We could not load this application" with Try again. Close and Cancel go to the board on the application's stage. The save is `PATCH` without `status`; the save alert copy is temporary and 17.4 refines it.
+  - Note (midnight, D6): the API has no "has time" flag, so a next step without a time is stored as local midnight. A next step at local 00:00 reads back as the date only, so a deliberate 00:00 shows no time (accepted). Edge case: in a zone whose DST starts at local midnight (for example America/Santiago), that midnight does not exist; the browser gives 01:00, so a date-only next step on that day is stored at 01:00 and reads back with that time. Documented, not handled.
+  - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`; it does not navigate. Navigation after save and the create and edit flow tests are 17.5.
+  - Follow-up for 17.3: a time without a date is not sent (`nextStepAt` is null); 17.3 adds the rule that asks for a date.
+  - Tests: `pages/application-form/model/application-form-values.test.ts`, `model/application-load.test.ts`, `ui/ApplicationForm.test.tsx` (create), `ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
 
 ### 17.3 Validation
 

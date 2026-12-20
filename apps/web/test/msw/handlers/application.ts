@@ -1,6 +1,10 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { Application } from '../../../src/entities/application/api/application.schema';
-import { type RequestObserver, unavailableResponse } from './auth';
+import {
+  problemResponse,
+  type RequestObserver,
+  unavailableResponse,
+} from './auth';
 
 /**
  * Application handlers and fixtures for MSW. Every response matches
@@ -11,6 +15,7 @@ import { type RequestObserver, unavailableResponse } from './auth';
  */
 
 export const APPLICATIONS_URL = '/api/v1/applications';
+export const APPLICATION_URL = '/api/v1/applications/:id';
 
 let nextApplicationNumber = 1;
 
@@ -50,6 +55,56 @@ export function createSucceeds(
 /** Answers `POST /applications` as the API does while it cannot serve the request. */
 export function createFails(onRequest?: RequestObserver): HttpHandler {
   return http.post(APPLICATIONS_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return unavailableResponse(new URL(request.url).pathname);
+  });
+}
+
+/** Answers `GET /applications/:id` with the given application, in the detail shape. */
+export function applicationReturns(
+  application: Application,
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.get(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json({ ...application, contacts: [] });
+  });
+}
+
+/** Answers `GET /applications/:id` with the API's `application-not-found`. */
+export function applicationNotFound(onRequest?: RequestObserver): HttpHandler {
+  return http.get(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(
+      404,
+      'application-not-found',
+      new URL(request.url).pathname,
+    );
+  });
+}
+
+/** Answers `GET /applications/:id` as the API does while it cannot serve the request. */
+export function applicationFails(onRequest?: RequestObserver): HttpHandler {
+  return http.get(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return unavailableResponse(new URL(request.url).pathname);
+  });
+}
+
+/** Answers `PATCH /applications/:id` with the given application. */
+export function updateSucceeds(
+  application: Application,
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.patch(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json(application);
+  });
+}
+
+/** Answers `PATCH /applications/:id` as the API does while it cannot serve the request. */
+export function updateFails(onRequest?: RequestObserver): HttpHandler {
+  return http.patch(APPLICATION_URL, async ({ request }) => {
     await onRequest?.(request);
     return unavailableResponse(new URL(request.url).pathname);
   });

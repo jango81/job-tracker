@@ -71,7 +71,7 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 
 `next-step` compares calendar days in the local time zone (built from local year, month and day), so a 23 or 25 hour DST day still counts as one day. `overdue` is before today, `soon` is today up to two days ahead, `later` is after that. Labels: `Overdue · Nov 6`, `Today`, `Tomorrow`, a weekday plus date within six days, otherwise the date, and `No next step` for `null`. Both functions take `now` as an argument, which keeps them testable.
 
-`date-input` follows the same local calendar. The API has no "has time" flag, so a next step without a time is stored as local midnight: `toDateTimeInputs` gives an empty time for local 00:00:00.000, and a deliberate 00:00 reads back as the date only. This is an accepted limitation.
+`date-input` follows the same local calendar. The API has no "has time" flag, so a next step without a time is stored as local midnight: `toDateTimeInputs` gives an empty time for local 00:00:00.000, and a deliberate 00:00 reads back as the date only. This is an accepted limitation. In a zone whose DST starts at local midnight (for example America/Santiago) that midnight does not exist, so the browser gives 01:00 and a date-only next step on that day reads back with that time; this is not handled.
 
 ### shared/ui
 

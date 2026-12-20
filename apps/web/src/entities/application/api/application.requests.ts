@@ -30,6 +30,15 @@ export async function fetchBoard(signal?: AbortSignal): Promise<Board> {
   return parseResponse(boardSchema, res.data, 'GET /board');
 }
 
+/** One application with its fields, or `ProblemDetailsError` (`application-not-found`) or a `ContractError`. */
+export async function fetchApplication(
+  id: string,
+  signal?: AbortSignal,
+): Promise<Application> {
+  const res = await api.get(`/applications/${id}`, { signal });
+  return parseResponse(applicationSchema, res.data, 'GET /applications/:id');
+}
+
 /** Creates an application in the stage given in the body; the answer is the new application. */
 export async function createApplication(
   body: CreateApplicationBody,

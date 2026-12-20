@@ -1,8 +1,13 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  buildApplication,
+  applicationReturns,
+} from '../../../../test/msw/handlers/application';
 import { installDesktopLayout } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
+import { server } from '../../../../test/msw/server';
 import { ApplicationFormPage } from './ApplicationFormPage';
 
 const EDIT_PATH = '/applications/5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b/edit';
@@ -26,6 +31,15 @@ function renderFormAt(path: string) {
 
 describe('ApplicationFormPage on desktop', () => {
   beforeEach(() => {
+    // The edit page loads the application; the Close and Cancel targets come from its stage.
+    server.use(
+      applicationReturns(
+        buildApplication({
+          id: '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b',
+          status: 'applied',
+        }),
+      ),
+    );
     installDesktopLayout();
   });
 

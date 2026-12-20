@@ -12,6 +12,10 @@ import {
 } from '../../../test/msw/handlers/auth';
 import { preloadPages } from '../../../test/preload-pages';
 import { routes } from './routes';
+import {
+  applicationReturns,
+  buildApplication,
+} from '../../../test/msw/handlers/application';
 import { buildAccessToken } from '../../../test/access-token';
 
 const ACCESS_TOKEN = buildAccessToken('access-token');
@@ -64,12 +68,21 @@ describe('routes', () => {
     { path: '/', heading: 'Board' },
     { path: '/applications/new', heading: 'New application' },
     { path: '/applications/abc', heading: 'Application' },
-    { path: '/applications/abc/edit', heading: 'Edit application' },
+    {
+      path: '/applications/5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b/edit',
+      heading: 'Edit application',
+    },
     { path: '/contacts', heading: 'Contacts' },
   ])(
     'renders the $heading page at $path for a signed-in user',
     async ({ path, heading }) => {
       signIn();
+      // The edit page loads its application, so every row gets one; the other pages ignore it.
+      server.use(
+        applicationReturns(
+          buildApplication({ id: '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b' }),
+        ),
+      );
       renderRoute(path);
 
       expect(
