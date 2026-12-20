@@ -15,3 +15,4 @@ export {
   type ApplicationStatus,
   isApplicationStatus,
 } from './config/application-status';
+export { StageDot } from './ui/StageDot';

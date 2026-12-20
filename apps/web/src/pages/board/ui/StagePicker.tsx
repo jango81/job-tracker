@@ -3,9 +3,9 @@ import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
   type ApplicationStatus,
+  StageDot,
 } from '@/entities/application';
 import { Dialog, type DialogPlacement } from '@/shared/ui';
-import { StageDot } from './StageDot';
 import styles from './StagePicker.module.css';
 
 export interface StagePickerProps {

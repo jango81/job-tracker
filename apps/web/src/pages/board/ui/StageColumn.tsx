@@ -10,6 +10,7 @@ import {
   APPLICATION_STATUS_LABELS,
   type ApplicationStatus,
   type BoardCard,
+  StageDot,
 } from '@/entities/application';
 import { VisuallyHidden } from '@/shared/ui';
 import { stageListId } from '../model/collision-detection';
@@ -18,7 +19,6 @@ import type { CardMoveStates } from '../model/use-move-application';
 import styles from './StageColumn.module.css';
 import { SortableCard } from './SortableCard';
 import { StageCards } from './StageCards';
-import { StageDot } from './StageDot';
 
 export interface StageColumnProps {
   status: ApplicationStatus;

@@ -3,6 +3,7 @@ import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
   type ApplicationStatus,
+  StageDot,
 } from '@/entities/application';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui';
 import {
@@ -14,7 +15,6 @@ import { horizontalScrollTo } from '../model/tab-scroll';
 import type { CardMoveStates } from '../model/use-move-application';
 import { EmptyBoard } from './EmptyBoard';
 import { StageCards } from './StageCards';
-import { StageDot } from './StageDot';
 import styles from './StageTabs.module.css';
 
 export interface StageTabsProps {
