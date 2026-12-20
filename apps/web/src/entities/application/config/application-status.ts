@@ -38,3 +38,13 @@ export const APPLICATION_STATUS_TONES: Readonly<
   offer: 'green',
   rejected: 'muted',
 };
+
+/** True when `value` is one of the stages, which is also the id of its droppable. */
+export function isApplicationStatus(
+  value: unknown,
+): value is ApplicationStatus {
+  return (
+    typeof value === 'string' &&
+    (APPLICATION_STATUSES as readonly string[]).includes(value)
+  );
+}

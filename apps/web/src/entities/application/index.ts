@@ -13,4 +13,5 @@ export {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_TONES,
   type ApplicationStatus,
+  isApplicationStatus,
 } from './config/application-status';

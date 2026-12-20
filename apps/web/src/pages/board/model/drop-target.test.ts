@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isApplicationStatus } from '@/entities/application';
 import {
   buildBoard,
   buildBoardCard,
@@ -8,7 +9,6 @@ import { STAGES_REGION_ID } from './collision-detection';
 import {
   getCardIdAtY,
   getDropTarget,
-  isApplicationStatus,
   isOverStage,
   type StageCardIds,
 } from './drop-target';
