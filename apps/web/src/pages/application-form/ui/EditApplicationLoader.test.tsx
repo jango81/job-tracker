@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { onlineManager } from '@tanstack/react-query';
 import { http, HttpResponse, type HttpHandler } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   APPLICATION_URL,
   applicationFails,
@@ -266,7 +266,7 @@ describe('EditApplicationLoader after the application has loaded', () => {
     { where: 'a server error', handler: (): HttpHandler => applicationFails() },
     { where: 'a 404', handler: (): HttpHandler => applicationNotFound() },
   ])(
-    'keeps the form and the typed values when a background refetch gets ',
+    'keeps the form and the typed values when a background refetch gets $where',
     async ({ handler }) => {
       const user = userEvent.setup();
       const { queryClient } = renderEditAt(EDIT_PATH);
