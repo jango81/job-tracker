@@ -42,6 +42,10 @@ function renderEditAt(path: string) {
         path: '/applications/:id/edit',
         element: <ApplicationFormPage mode="edit" />,
       },
+      {
+        path: '/applications/:id',
+        element: <h1>Application detail</h1>,
+      },
     ],
     { initialEntries: [path] },
   );
@@ -296,23 +300,27 @@ describe('EditApplicationLoader after the application has loaded', () => {
     },
   );
 
-  it('keeps the same form and the saved values when the application is refetched after a save', async () => {
+  it('keeps the same form and the typed values when the application is refetched with new data', async () => {
     const user = userEvent.setup();
     let reads = 0;
+    // The first read is the load; the server answers with a changed role from then on.
     server.use(
-      applicationReturns(SAVED, () => {
+      http.get(APPLICATION_URL, () => {
         reads += 1;
+        const application =
+          reads === 1 ? SAVED : { ...SAVED, role: 'Changed elsewhere' };
+        return HttpResponse.json({ ...application, contacts: [] });
       }),
-      updateSucceeds(SAVED),
     );
-    renderEditAt(EDIT_PATH);
+    const { queryClient } = renderEditAt(EDIT_PATH);
     const role = await screen.findByRole('textbox', { name: 'Role' });
     await user.clear(role);
     await user.type(role, 'Backend Developer');
 
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await queryClient.invalidateQueries({
+      queryKey: applicationKeys.detail(APPLICATION_ID),
+    });
 
-    // The first read was the load; the save invalidates the detail, so the second read is the refetch.
     await waitFor(() => expect(reads).toBe(2));
     expect(screen.getByRole('textbox', { name: 'Role' })).toBe(role);
     expect(role).toHaveValue('Backend Developer');

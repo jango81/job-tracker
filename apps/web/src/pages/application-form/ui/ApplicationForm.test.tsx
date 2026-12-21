@@ -22,6 +22,10 @@ function renderCreateForm(path = '/applications/new') {
         path: '/applications/new',
         element: <ApplicationFormPage mode="create" />,
       },
+      {
+        path: '/applications/:id',
+        element: <h1>Application detail</h1>,
+      },
     ],
     { initialEntries: [path] },
   );
@@ -147,7 +151,10 @@ describe('ApplicationForm', () => {
     await user.click(button);
     release();
 
-    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'));
+    // The save succeeded, so the form leaves for the detail page and stays locked until then.
+    expect(
+      await screen.findByRole('heading', { name: 'Application detail' }),
+    ).toBeInTheDocument();
     expect(requests).toBe(1);
   });
 
@@ -187,7 +194,7 @@ describe('ApplicationForm', () => {
     );
   });
 
-  it('shows no alert after a successful save; navigation comes with the save flow', async () => {
+  it('leaves the form for the detail page after a successful save, with no alert', async () => {
     const user = userEvent.setup();
     server.use(createSucceeds());
     renderCreateForm();
@@ -195,11 +202,9 @@ describe('ApplicationForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add to board' }));
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Add to board' }),
-      ).not.toHaveAttribute('aria-busy'),
-    );
+    expect(
+      await screen.findByRole('heading', { name: 'Application detail' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

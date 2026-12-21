@@ -1,4 +1,6 @@
+import { startTransition, useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { useNavigate, useNavigation } from 'react-router';
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
@@ -58,10 +60,27 @@ const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
  * stage; edit saves with `PATCH`, which never does. The rules live in
  * `model/application-form.schema.ts`. A failed save puts the server's field errors on their fields
  * and shows any other failure as one alert (`model/application-save-errors.ts`).
+ * A saved form replaces itself with the detail page of the application, and stays locked until then.
  */
 export function ApplicationForm(props: ApplicationFormProps) {
   const isDesktop = useIsDesktop();
+  const navigate = useNavigate();
+  const navigation = useNavigation();
   const save = useSaveApplication();
+  // The saved application's id, once the save answers. The form leaves only when the router is idle:
+  // if the user chose another page meanwhile, its chunk is loading and the navigation is pending.
+  // The update is a transition, so the router's pending state commits with it. An urgent update
+  // would render first, still see the idle router, and pull a user who just pressed Cancel away.
+  const [savedId, setSavedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (savedId !== null && navigation.state === 'idle') {
+      // Replace, so Back does not return to the submitted form.
+      navigate(`/applications/${savedId}`, { replace: true });
+    }
+  }, [savedId, navigation.state, navigate]);
+  // Locked from the first save until the form leaves the page: the detail chunk can load slowly,
+  // and a second submit then would create a duplicate.
+  const locked = save.isPending || save.isSuccess;
   const form = useForm<ApplicationFormValues>({
     resolver: applicationFormResolver,
     mode: 'onSubmit',
@@ -115,6 +134,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
               body: toUpdateApplicationBody(values),
             };
       save.mutate(request, {
+        onSuccess: (saved, sent) => {
+          const id = sent.mode === 'edit' ? sent.id : saved.id;
+          startTransition(() => setSavedId(id));
+        },
         onError: (error) => {
           // Field errors go on their fields; the first one in form order gets the focus.
           const { fields } = describeSaveFailure(error, props.mode);
@@ -259,11 +282,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             Cancel
           </ButtonLink>
         ) : null}
-        <Button
-          type="submit"
-          loading={save.isPending}
-          className={styles.submit}
-        >
+        <Button type="submit" loading={locked} className={styles.submit}>
           {SAVE_LABEL[props.mode]}
         </Button>
       </div>

@@ -44,6 +44,10 @@ function renderCreateForm() {
         path: '/applications/new',
         element: <ApplicationFormPage mode="create" />,
       },
+      {
+        path: '/applications/:id',
+        element: <h1>Application detail</h1>,
+      },
     ],
     { initialEntries: ['/applications/new?stage=applied'] },
   );
@@ -227,11 +231,10 @@ describe('ApplicationForm server errors on create', () => {
 
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).toMatchObject({ company: 'Lumo Health Labs' });
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Add to board' }),
-      ).not.toHaveAttribute('aria-busy'),
-    );
+    // The save succeeded: the form leaves for the detail page.
+    expect(
+      await screen.findByRole('heading', { name: 'Application detail' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(COMPANY_MESSAGE)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
