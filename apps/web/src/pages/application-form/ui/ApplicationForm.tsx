@@ -165,8 +165,47 @@ export function ApplicationForm(props: ApplicationFormProps) {
     () => save.reset(),
   );
 
+  // The field that stayed active when the window lost focus. Returning to the window fires focus on
+  // it again, which is not a move: it is skipped once, and every focus clears the record.
+  const activeAtWindowLoss = useRef<HTMLElement | null>(null);
+
+  // The sticky bars cover the bottom (and on mobile the top) of the window. A browser does not
+  // scroll a field that is already partly in the window, so a focused field can stay hidden under a
+  // bar. This scrolls the focused control clear of them, using the scroll margins of the form's
+  // controls. Skipped: the footer (a press there must not move the page before the release, the
+  // lost-click bug), a focus caused by a mouse or touch press (the page must not move between press
+  // and release), and targets outside the form (the Select menu is portalled, but React events bubble
+  // through the portal).
+  const onFormFocus = (event: FocusEvent<HTMLFormElement>) => {
+    const target = event.target;
+    const returnedToWindow = target === activeAtWindowLoss.current;
+    activeAtWindowLoss.current = null;
+    if (returnedToWindow) return;
+    if (!(target instanceof HTMLElement)) return;
+    if (footerRef.current?.contains(target)) return;
+    if (!event.currentTarget.contains(target)) return;
+    if (target.matches(':active')) return;
+    target.scrollIntoView({ block: 'nearest' });
+  };
+
+  // During a move between fields the element is no longer active here; when the window loses focus
+  // it stays active.
+  const onFormBlur = (event: FocusEvent<HTMLFormElement>) => {
+    const target = event.target;
+    activeAtWindowLoss.current =
+      target instanceof HTMLElement && document.activeElement === target
+        ? target
+        : null;
+  };
+
   return (
-    <form className={styles.form} noValidate onSubmit={submit}>
+    <form
+      className={styles.form}
+      noValidate
+      onSubmit={submit}
+      onFocus={onFormFocus}
+      onBlur={onFormBlur}
+    >
       {saveAlert ? (
         <p role="alert" className={styles.alert}>
           {saveAlert}

@@ -9,6 +9,17 @@ import { expect, test } from '../support/fixtures.ts';
 // refresh, see apps/e2e/docs/e2e.md); the other steps stay inside the app.
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
+/** A rendered element's box in window coordinates. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Height of the window in the sticky bar tests: short enough for the form to scroll. */
+const WINDOW_HEIGHT = 560;
+
 const UUID_PATH = /\/applications\/[0-9a-f-]{36}$/;
 
 /**
@@ -317,6 +328,134 @@ test.describe('application form', () => {
 
     await expect(page).toHaveURL(UUID_PATH);
     expect(saves).toEqual(['POST']);
+  });
+
+  test.describe('sticky bars and keyboard focus', () => {
+    /** Opens the form in a window that is too short for it, so the form scrolls. */
+    async function openShortForm(page: Page): Promise<void> {
+      const size = page.viewportSize();
+      if (size === null) {
+        throw new Error(
+          'The project has no viewport, so the window cannot be shortened.',
+        );
+      }
+      await page.setViewportSize({ width: size.width, height: WINDOW_HEIGHT });
+      await page.goto('/applications/new');
+      await expect(
+        page.getByRole('heading', { name: 'New application' }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight > window.innerHeight,
+        ),
+      ).toBe(true);
+    }
+
+    /** The box of a locator, for the geometry checks; the element must be rendered. */
+    async function boxOf(locator: Locator): Promise<Box> {
+      const box = await locator.boundingBox();
+      if (box === null) {
+        throw new Error('The element has no box.');
+      }
+      return box;
+    }
+
+    test('scrolls a keyboard-focused field that the action bar covers clear of the bar', async ({
+      page,
+      user,
+    }) => {
+      void user;
+      await openShortForm(page);
+      const submit = page.getByRole('button', { name: 'Add to board' });
+      await expect(submit).toBeInViewport();
+      const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
+
+      // Scrolls so that Notes is in the window and its top part is under the bar, which a browser
+      // leaves alone when the field is focused.
+      const notesTop = (await boxOf(notes)).y;
+      await page.evaluate(
+        (y) => window.scrollTo(0, y),
+        notesTop - (WINDOW_HEIGHT - 40),
+      );
+      const covered = await boxOf(notes);
+      const barBox = await boxOf(submit.locator('..'));
+      expect(covered.y).toBeLessThan(WINDOW_HEIGHT);
+      expect(covered.y + covered.height).toBeGreaterThan(barBox.y);
+
+      // Shift+Tab from the submit button reaches Notes (through Cancel on desktop).
+      await submit.focus();
+      await page.keyboard.press('Shift+Tab');
+      if (!usesMobileMenu(page)) {
+        await page.keyboard.press('Shift+Tab');
+      }
+      await expect(notes).toBeFocused();
+
+      // The focused field lies wholly above the bar itself (the submit button's parent).
+      const focused = await boxOf(notes);
+      const barFinal = await boxOf(submit.locator('..'));
+      expect(focused.y + focused.height).toBeLessThanOrEqual(barFinal.y);
+    });
+
+    test('keeps the page still while a press focuses a field under the action bar', async ({
+      page,
+      user,
+    }) => {
+      void user;
+      await openShortForm(page);
+      const submit = page.getByRole('button', { name: 'Add to board' });
+      const bar = submit.locator('..');
+      const notes = page.getByRole('textbox', { name: 'Notes', exact: true });
+
+      // Notes starts 440 px into the window: its top part is above the bar, the rest is under it.
+      const notesTop = (await boxOf(notes)).y;
+      await page.evaluate((y) => window.scrollTo(0, y), notesTop - 440);
+      const field = await boxOf(notes);
+      const barBox = await boxOf(bar);
+      const pressY = field.y + 12;
+      expect(pressY).toBeLessThan(barBox.y);
+      expect(field.y + field.height).toBeGreaterThan(barBox.y);
+
+      const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+      const before = await scrollY();
+      // The press focuses the field; the page must not move before the release (the handler
+      // skips a focus from a press, see ApplicationForm.tsx).
+      await page.mouse.move(field.x + field.width / 2, pressY);
+      await page.mouse.down();
+      await expect(notes).toBeFocused();
+      expect(await scrollY()).toBe(before);
+      await page.mouse.up();
+      expect(await scrollY()).toBe(before);
+    });
+
+    test('scrolls a keyboard-focused field that the top bar covers clear of it', async ({
+      page,
+      user,
+    }) => {
+      void user;
+      test.skip(
+        !usesMobileMenu(page),
+        'The top bar is on mobile only; the desktop layout has no top bar.',
+      );
+      await openShortForm(page);
+      const company = page.getByRole('textbox', { name: 'Company' });
+      const role = page.getByRole('textbox', { name: 'Role' });
+      const topBar = await boxOf(page.getByRole('banner'));
+      const topBarBottom = topBar.y + topBar.height;
+
+      // Company is focused at the top of the form, then the window is scrolled so that Role starts
+      // above the window and its lower part is under the top bar. A browser does not scroll such a
+      // partly visible field on focus. Tab moves from Company to Role.
+      await company.focus();
+      const roleTop = (await boxOf(role)).y;
+      await page.evaluate((y) => window.scrollTo(0, y), roleTop + 20);
+      const covered = await boxOf(role);
+      expect(covered.y).toBeLessThan(0);
+      expect(covered.y + covered.height).toBeLessThanOrEqual(topBarBottom);
+
+      await page.keyboard.press('Tab');
+      await expect(role).toBeFocused();
+      expect((await boxOf(role)).y).toBeGreaterThanOrEqual(topBarBottom);
+    });
   });
 
   test.describe('desktop layout', () => {

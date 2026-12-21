@@ -1,7 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse, type HttpHandler } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   APPLICATIONS_URL,
   buildApplication,
@@ -645,5 +651,43 @@ describe('ApplicationForm notes counter', () => {
 
     expect(notes).toHaveValue(pasted);
     expect(notes).toHaveAccessibleDescription('1 character over the limit');
+  });
+});
+
+describe('ApplicationForm focus scrolling', () => {
+  let scrollSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+  });
+
+  it('scrolls a field clear of the sticky bars when it gets focus', async () => {
+    renderCreateForm();
+    const company = await screen.findByRole('textbox', { name: 'Company' });
+    scrollSpy.mockClear();
+
+    act(() => company.focus());
+
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('does not scroll the active field again when the window loses and regains focus', async () => {
+    renderCreateForm();
+    const company = await screen.findByRole('textbox', { name: 'Company' });
+    const role = screen.getByRole('textbox', { name: 'Role' });
+    act(() => company.focus());
+    scrollSpy.mockClear();
+
+    // The window loses focus: the field blurs but stays the active element. Then the window
+    // returns, and the browser fires focus on the field again.
+    fireEvent.blur(company);
+    fireEvent.focus(company);
+
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // The next real move to another field is still scrolled.
+    act(() => role.focus());
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
   });
 });

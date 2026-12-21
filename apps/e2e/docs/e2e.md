@@ -131,17 +131,22 @@ The failed-move test answers the move with `fulfillInternalError` and holds the 
 
 ### Application form
 
-[`application-form.spec.ts`](../specs/application-form.spec.ts) covers the create and edit form. All tests run on both projects, except the Cancel test, which is desktop only: on mobile Cancel is in the header, above the summary.
+[`application-form.spec.ts`](../specs/application-form.spec.ts) covers the create and edit form. All tests run on both projects, except two: the Cancel test is desktop only, because on mobile Cancel is in the header, above the summary, and the top bar test is mobile only, because the desktop layout has no top bar.
 
 - Create an application in a chosen stage and find it on the board in that stage.
 - Required-field and link errors: no request is sent until they are fixed, then one save.
 - Edit an application and see the change on the board (the detail page is still a placeholder).
 - A half-typed next step date is rejected, nothing is sent, and the saved next step is still there after a reload.
 - After a failed submit on a half-typed date, clear the date and click `Add to board`: the form saves. The same with Cancel (desktop only): the board opens.
+- Notes is partly under the sticky action bar and gets the focus with Shift+Tab: it scrolls wholly above the bar.
+- Notes is partly under the sticky action bar and gets the focus from a mouse press: the page does not scroll, neither during the press nor right after the release.
+- Role is partly under the sticky top bar and gets the focus with Tab (mobile only): it scrolls below the top bar.
 
 The spec sets `locale: 'en-US'`, because it types into the segments of the native date input in the order month, day, year, and `timezoneId: 'UTC'`, because it compares the saved date as a calendar date in UTC. A half-typed date sets `validity.badInput` only in a real browser; jsdom never does. Each test loads at most 2 pages, so the rate-limit budget below does not change.
 
-The last two tests protect against a lost click: the blur of the date could remove the error summary and move the footer between mouse down and mouse up. `pressAndHoldOn` presses the mouse on the button, waits for two animation frames so that the blur handler and the React update can finish, and checks that the button did not move and the summary is still visible. The test then releases the mouse. A plain `click()` releases the mouse right after the press, usually before the layout moves, so it would hide the bug.
+The two tests that clear a half-typed date protect against a lost click: the blur of the date could remove the error summary and move the footer between mouse down and mouse up. `pressAndHoldOn` presses the mouse on the button, waits for two animation frames so that the blur handler and the React update can finish, and checks that the button did not move and the summary is still visible. The test then releases the mouse. A plain `click()` releases the mouse right after the press, usually before the layout moves, so it would hide the bug.
+
+The three tests in `sticky bars and keyboard focus` shorten the window to 560 px so that the form scrolls, and first scroll the field until a bar covers part of it. A browser does not scroll a partly visible field on focus, so without the focus handler of the form the field would stay under the bar. The two keyboard tests compare the box of the field with the box of the bar itself, because a covered field still counts as visible. The press test compares the scroll position of the page before the press, while the mouse is held and after the release, because the handler must skip a focus that comes from a press.
 
 ## Rate limits
 
