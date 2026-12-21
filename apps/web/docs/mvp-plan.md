@@ -412,7 +412,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [x] Tests: validation.
   - Note (rules): they mirror the API, including rules not named above: next step at most 200 characters, no user name or password in the link, and no hidden control or bidirectional characters in any text field (notes may have tabs and line breaks). The limits and text patterns are in `entities/application/config` (`application-limits.ts`, `text-patterns.ts`); the rules and messages are in `pages/application-form/model/application-form.schema.ts`.
   - Note (link): the link is checked with patterns, not `z.url()`, which disagrees with the API validator in both directions: it accepts links the API refuses (a space inside, a user name) and refuses some the API accepts (a malformed `xn--` host). The form also refuses a link without slashes after the scheme (`https:example.com`), which the API validator accepts but the database constraint would refuse, and a link with extra slashes or a backslash before the path, because browsers read it as another host. The patterns do not check the host, so a host the API refuses, such as `http://localhost`, passes the client and gets the API's `400` (mapped to the field in 17.4).
-  - Note (date and time): a time without a date is reported on the date field. Impossible and half-typed values are rejected. A half-typed native input reports `''` with `validity.badInput`, so `model/application-form-resolver.ts` passes a malformed value to the schema instead. After the first submit, a change or blur of the date or the time re-checks both (a blur skips a field with a server error, see 17.4).
+  - Note (date and time): a time without a date is reported on the date field. Impossible and half-typed values are rejected. A half-typed native input reports `''` with `validity.badInput`, so `model/application-form-resolver.ts` passes a malformed value to the schema instead. After the first submit, a change or blur of the date or the time re-checks both (a blur skips a field with a server error, see 17.4, and does not re-check at all when the focus moves into the form footer, see 17.6).
   - Note (summary): the summary and the save alert are at the top of the form. The summary wins over a plain save alert; only the mixed alert of 17.4 shows together with it, above it. On desktop they are inside the card; the design has the summary above the card. Unlike the design, the summary has no `role="alert"`, because each field announces its own message. An invalid submit clears the last save error.
   - Note (tests): jsdom always reports `badInput` as false, so the tests stub it with `test/bad-input.ts`; the check in a real browser is in 17.6.
   - Tests: `pages/application-form/model/application-form.schema.test.ts`, `ui/ApplicationForm.test.tsx` (messages, focus, date and time, summary), `ui/EditApplicationLoader.test.tsx` (a half-typed date sends no `PATCH`).
@@ -440,8 +440,14 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.6 E2E
 
-- [ ] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page; a half-typed next step date in a real browser is rejected and does not clear the saved next step.
-- [ ] Manual check (found by reading the code, not reproduced): after a failed submit on a half-typed date, clear the date and click the submit button directly. The blur re-check removes the summary, which may move the button before the click lands, so a second click could be needed. If it reproduces, skip the blur re-check when the focus moves to the submit button.
+- [x] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page; a half-typed next step date in a real browser is rejected and does not clear the saved next step.
+- [x] Manual check (found by reading the code, not reproduced): after a failed submit on a half-typed date, clear the date and click the submit button directly. The blur re-check removes the summary, which may move the button before the click lands, so a second click could be needed. If it reproduces, skip the blur re-check when the focus moves to the submit button.
+  - Note (edit): the edit test checks the saved change on the board, because the detail page is a placeholder until section 18. "See the change on the detail page" is not covered yet; it moved to 18.10.
+  - Note (lost click): the problem was reproduced in Chromium. Between mouse down and mouse up the footer moved up about 106 px on desktop and about 25 px on mobile, so the click was lost and no save was sent. The desktop Cancel link lost its click the same way.
+  - Note (fix): a blur of the date or the time skips the re-check when the focus moves into the form footer (the submit button or the desktop Cancel). Submit validates everything anyway.
+  - Known limit (inferred, not tested in Safari): Safari does not focus a button on click, so the re-check still runs there and the click can still be lost. The e2e suite runs Chromium only.
+  - Not measured: Cancel on mobile. It is in the header, above the summary.
+  - Tests: `apps/e2e/specs/application-form.spec.ts`; `pages/application-form/ui/ApplicationForm.test.tsx` (the summary stays while the mouse is held on the submit button or on Cancel, and the click lands).
 
 ## 18. Application detail
 
@@ -491,6 +497,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 18.10 E2E
 
 - [ ] E2E: reschedule the next step and mark it done; edit notes; add, edit and delete a contact; change the stage and see the new history entry; delete the application and land on the board without it.
+- [ ] E2E: after editing an application, the change is visible on the detail page (moved from 17.6).
 
 ## 19. Contacts page
 

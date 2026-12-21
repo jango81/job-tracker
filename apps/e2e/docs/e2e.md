@@ -1,12 +1,12 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-16
+Last updated: 2026-12-21
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
 - [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, board helpers (`board.ts`), the `500` answer (`problem-details.ts`)
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts): the specs
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts): the specs
 
 ## Commands
 
@@ -118,7 +118,7 @@ On the mobile layout the account (the email and Sign out) and the page links are
 
 ### Board data
 
-[`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column.
+[`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column. An item can set the next step with `nextStepAt` and `nextStepLabel`. The helper returns the ids of the created applications in the same order, so a spec can open `/applications/<id>/edit`.
 
 [`board.spec.ts`](../specs/board.spec.ts) covers the empty board of a new user and the next-step filter chips on both projects. On desktop it also covers each application in its column with its next-step label, and the search field together with a filter chip; on mobile, the stage tabs and the search layer of the top bar (the search field of the board is hidden there while it is empty). The next-step labels depend on the date, so the spec fixes the browser's `Date` with `page.clock.setFixedTime` and its time zone with `timezoneId: 'UTC'`, and the expected labels are literals. The api keeps the real time. Each test loads the board once.
 
@@ -128,6 +128,20 @@ On the mobile layout the account (the email and Sign out) and the page links are
 - `dragCardWithMouse` waits for the dnd kit announcement that names the expected slot before it releases the mouse, so the card drops on the slot the test chose.
 
 The failed-move test answers the move with `fulfillInternalError` and holds the board load that follows. While it is held, only the local rollback can put the card back, so the test does not pass just because the board was loaded again.
+
+### Application form
+
+[`application-form.spec.ts`](../specs/application-form.spec.ts) covers the create and edit form. All tests run on both projects, except the Cancel test, which is desktop only: on mobile Cancel is in the header, above the summary.
+
+- Create an application in a chosen stage and find it on the board in that stage.
+- Required-field and link errors: no request is sent until they are fixed, then one save.
+- Edit an application and see the change on the board (the detail page is still a placeholder).
+- A half-typed next step date is rejected, nothing is sent, and the saved next step is still there after a reload.
+- After a failed submit on a half-typed date, clear the date and click `Add to board`: the form saves. The same with Cancel (desktop only): the board opens.
+
+The spec sets `locale: 'en-US'`, because it types into the segments of the native date input in the order month, day, year, and `timezoneId: 'UTC'`, because it compares the saved date as a calendar date in UTC. A half-typed date sets `validity.badInput` only in a real browser; jsdom never does. Each test loads at most 2 pages, so the rate-limit budget below does not change.
+
+The last two tests protect against a lost click: the blur of the date could remove the error summary and move the footer between mouse down and mouse up. `pressAndHoldOn` presses the mouse on the button, waits for two animation frames so that the blur handler and the React update can finish, and checks that the button did not move and the summary is still visible. The test then releases the mouse. A plain `click()` releases the mouse right after the press, usually before the layout moves, so it would hide the bug.
 
 ## Rate limits
 
