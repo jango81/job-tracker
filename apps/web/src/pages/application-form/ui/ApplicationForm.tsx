@@ -50,8 +50,8 @@ const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
 
 /**
  * The application form for create and edit. Create saves with `POST`, which always carries the
- * stage; edit saves with `PATCH`, which never does. Rules and the server error mapping come with
- * the next steps; the form only sends what it holds.
+ * stage; edit saves with `PATCH`, which never does. The rules live in
+ * `model/application-form.schema.ts`; mapping server errors onto fields comes with the next steps.
  */
 export function ApplicationForm(props: ApplicationFormProps) {
   const isDesktop = useIsDesktop();
@@ -66,6 +66,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
         ? createDefaultValues(props.stage)
         : toFormValues(props.application),
   });
+
+  const { errors } = form.formState;
 
   const submit = form.handleSubmit((values) => {
     save.mutate(
@@ -88,7 +90,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
       ) : null}
 
       <div className={styles.row}>
-        <FormField label="Company" required>
+        <FormField label="Company" required error={errors.company?.message}>
           {(fieldProps) => (
             <input
               {...fieldProps}
@@ -99,7 +101,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             />
           )}
         </FormField>
-        <FormField label="Role" required>
+        <FormField label="Role" required error={errors.role?.message}>
           {(fieldProps) => (
             <input
               {...fieldProps}
@@ -116,6 +118,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         <FormField
           label="Vacancy link"
           hint="Paste the link from the job ad so you can reopen it later."
+          error={errors.vacancyUrl?.message}
         >
           {(fieldProps) => (
             <input
@@ -133,7 +136,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
       <div className={styles.row}>
         {props.mode === 'create' ? (
-          <FormField label="Stage">
+          <FormField label="Stage" error={errors.stage?.message}>
             {(fieldProps) => (
               <Controller
                 control={form.control}
@@ -150,7 +153,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             )}
           </FormField>
         ) : null}
-        <FormField label="Next step">
+        <FormField label="Next step" error={errors.nextStepLabel?.message}>
           {(fieldProps) => (
             <input
               {...fieldProps}
@@ -159,7 +162,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             />
           )}
         </FormField>
-        <FormField label="Next step date">
+        <FormField label="Next step date" error={errors.nextStepDate?.message}>
           {(fieldProps) => (
             <input
               {...fieldProps}
@@ -171,6 +174,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         <FormField
           label="Next step time"
           hint="Optional. Leave empty for the whole day."
+          error={errors.nextStepTime?.message}
         >
           {(fieldProps) => (
             <input
@@ -183,7 +187,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
       </div>
 
       <div className={styles.row}>
-        <FormField label="Notes">
+        <FormField label="Notes" error={errors.notes?.message}>
           {(fieldProps) => (
             <textarea {...fieldProps} {...form.register('notes')} rows={4} />
           )}

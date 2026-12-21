@@ -25,3 +25,8 @@ export {
   type ApplicationStatus,
   isApplicationStatus,
 } from './config/application-status';
+export { APPLICATION_LIMITS } from './config/application-limits';
+export {
+  MULTI_LINE_TEXT_PATTERN,
+  SINGLE_LINE_TEXT_PATTERN,
+} from './config/text-patterns';

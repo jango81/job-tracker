@@ -220,3 +220,78 @@ describe('ApplicationForm on desktop', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('ApplicationForm validation', () => {
+  it('shows both required messages, focuses Company and sends no request when submitted empty', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await screen.findByRole('textbox', { name: 'Company' });
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('Enter the company name.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enter the role title.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Company' })).toHaveFocus();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('shows no message before the first submit, even for an invalid link', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Vacancy link' }),
+      'lumo.example/jobs/1',
+    );
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears a message as soon as the field is corrected after the first submit', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await user.click(
+      await screen.findByRole('button', { name: 'Add to board' }),
+    );
+    expect(
+      await screen.findByText('Enter the company name.'),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Company' }),
+      'Lumo Health',
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Enter the company name.'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Enter the role title.')).toBeInTheDocument();
+  });
+
+  it('focuses the link field and sends no request when the link is not a full https link', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Vacancy link' }),
+      'lumo.example/jobs/1',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('Enter a full link that starts with https://'),
+    ).toBeInTheDocument();
+    const link = screen.getByRole('textbox', { name: 'Vacancy link' });
+    expect(link).toHaveFocus();
+    expect(link).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toHaveLength(0);
+  });
+});
