@@ -373,3 +373,14 @@ describe('EditApplicationLoader next step date', () => {
     expect(patches).toBe(0);
   });
 });
+
+describe('EditApplicationLoader notes counter', () => {
+  it('starts the counter from the length of the saved notes', async () => {
+    server.use(applicationReturns(SAVED));
+    renderEditAt(EDIT_PATH);
+
+    expect(
+      await screen.findByRole('textbox', { name: 'Notes' }),
+    ).toHaveAccessibleDescription('9979 characters left');
+  });
+});

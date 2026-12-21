@@ -614,3 +614,36 @@ describe('ApplicationForm date and time pairing', () => {
     expect(time).toHaveAttribute('aria-invalid', 'true');
   });
 });
+
+describe('ApplicationForm notes counter', () => {
+  it('describes the Notes field with the full allowance when it is empty', async () => {
+    renderCreateForm();
+
+    expect(
+      await screen.findByRole('textbox', { name: 'Notes' }),
+    ).toHaveAccessibleDescription('10000 characters left');
+  });
+
+  it('updates the characters left as the user types', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    const notes = await screen.findByRole('textbox', { name: 'Notes' });
+
+    await user.type(notes, 'Bring the case study.');
+
+    expect(notes).toHaveAccessibleDescription('9979 characters left');
+  });
+
+  it('keeps pasted notes over the limit whole and counts the excess', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    const notes = await screen.findByRole('textbox', { name: 'Notes' });
+    const pasted = 'a'.repeat(10_001);
+
+    await user.click(notes);
+    await user.paste(pasted);
+
+    expect(notes).toHaveValue(pasted);
+    expect(notes).toHaveAccessibleDescription('1 character over the limit');
+  });
+});

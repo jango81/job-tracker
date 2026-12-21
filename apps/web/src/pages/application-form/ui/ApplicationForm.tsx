@@ -22,6 +22,7 @@ import {
 import { describeSaveFailure } from '../model/application-save-errors';
 import { useSaveApplication } from '../model/use-save-application';
 import styles from './ApplicationForm.module.css';
+import { NotesField } from './NotesField';
 import { ValidationSummary } from './ValidationSummary';
 
 type ScheduleField = 'nextStepDate' | 'nextStepTime';
@@ -278,11 +279,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
       </div>
 
       <div className={styles.row}>
-        <FormField label="Notes" error={errors.notes?.message}>
-          {(fieldProps) => (
-            <textarea {...fieldProps} {...form.register('notes')} rows={4} />
-          )}
-        </FormField>
+        <NotesField
+          control={form.control}
+          register={form.register}
+          error={errors.notes?.message}
+        />
       </div>
 
       <div className={styles.footer} ref={footerRef}>
