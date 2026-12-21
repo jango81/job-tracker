@@ -6,6 +6,10 @@ import {
   updateApplication,
   type UpdateApplicationBody,
 } from '@/entities/application';
+import {
+  logUnexpectedSaveFailure,
+  logUnmappedSavePointers,
+} from './application-save-errors';
 
 /** A save of the form: a new application, or the changes of an existing one. */
 export type SaveApplicationRequest =
@@ -24,6 +28,11 @@ export function useSaveApplication() {
       request.mode === 'create'
         ? createApplication(request.body)
         : updateApplication(request.id, request.body),
+    // Once per failed request. The form maps the error itself, in its own mutate call.
+    onError: (error, request) => {
+      logUnmappedSavePointers(error, request.mode);
+      logUnexpectedSaveFailure(error, request.mode);
+    },
     onSuccess: async (_application, request) => {
       await queryClient.invalidateQueries({
         queryKey: applicationKeys.board(),

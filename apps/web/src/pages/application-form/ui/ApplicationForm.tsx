@@ -16,9 +16,16 @@ import {
   toFormValues,
   toUpdateApplicationBody,
 } from '../model/application-form-values';
+import { describeSaveFailure } from '../model/application-save-errors';
 import { useSaveApplication } from '../model/use-save-application';
 import styles from './ApplicationForm.module.css';
 import { ValidationSummary } from './ValidationSummary';
+
+type ScheduleField = 'nextStepDate' | 'nextStepTime';
+const SCHEDULE_FIELDS: readonly ScheduleField[] = [
+  'nextStepDate',
+  'nextStepTime',
+];
 
 /** The form of a new application: it starts in the stage the form was opened for. */
 interface CreateApplicationFormProps {
@@ -49,7 +56,8 @@ const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
 /**
  * The application form for create and edit. Create saves with `POST`, which always carries the
  * stage; edit saves with `PATCH`, which never does. The rules live in
- * `model/application-form.schema.ts`; mapping server errors onto fields comes with the next steps.
+ * `model/application-form.schema.ts`. A failed save puts the server's field errors on their fields
+ * and shows any other failure as one alert (`model/application-save-errors.ts`).
  */
 export function ApplicationForm(props: ApplicationFormProps) {
   const isDesktop = useIsDesktop();
@@ -67,30 +75,58 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
   const { errors, isSubmitted } = form.formState;
 
-  // The date and the time are one schedule. A change or blur of either re-checks both once the
-  // form was submitted, because RHF re-checks only the changed field. Focus stays where it is.
-  const revalidateSchedule = () => {
-    if (isSubmitted) {
-      void form.trigger(['nextStepDate', 'nextStepTime'], {
-        shouldFocus: false,
-      });
+  // The date and the time are one schedule. A change re-checks both once the form was submitted,
+  // because RHF re-checks only the changed field. A blur re-checks only the fields that have no
+  // server error: a blur without an edit must not erase what the server said. Focus stays put.
+  const recheckSchedule = (names: readonly ScheduleField[]) => {
+    if (isSubmitted && names.length > 0) {
+      void form.trigger([...names], { shouldFocus: false });
     }
   };
+  const onScheduleChange = () => recheckSchedule(SCHEDULE_FIELDS);
+  const onScheduleBlur = () =>
+    recheckSchedule(
+      SCHEDULE_FIELDS.filter(
+        (name) => form.getFieldState(name).error?.type !== 'server',
+      ),
+    );
 
   // Derived in render: the count drops as fields are fixed, and the summary goes at zero.
   const invalidCount = Object.keys(errors).length;
+  // The summary wins over a plain save alert. The mixed alert shows with the summary, because it
+  // names problems the fields cannot show. Field-only failures have no alert, so fixing those
+  // fields cannot bring one back.
+  const saveFailure = save.isError
+    ? describeSaveFailure(save.error, props.mode)
+    : null;
+  const saveAlert =
+    saveFailure?.alert && (saveFailure.fields.length > 0 || invalidCount === 0)
+      ? saveFailure.alert
+      : undefined;
 
   const submit = form.handleSubmit(
     (values) => {
-      save.mutate(
+      const request =
         props.mode === 'create'
-          ? { mode: 'create', body: toCreateApplicationBody(values) }
+          ? { mode: 'create' as const, body: toCreateApplicationBody(values) }
           : {
-              mode: 'edit',
+              mode: 'edit' as const,
               id: props.application.id,
               body: toUpdateApplicationBody(values),
-            },
-      );
+            };
+      save.mutate(request, {
+        onError: (error) => {
+          // Field errors go on their fields; the first one in form order gets the focus.
+          const { fields } = describeSaveFailure(error, props.mode);
+          for (const { field, message } of fields) {
+            form.setError(field, { type: 'server', message });
+          }
+          const first = fields[0];
+          if (first) {
+            form.setFocus(first.field);
+          }
+        },
+      });
     },
     // An invalid submit clears the last save error, so it does not come back once the fields are fixed.
     () => save.reset(),
@@ -98,13 +134,12 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
   return (
     <form className={styles.form} noValidate onSubmit={submit}>
-      {invalidCount > 0 ? (
-        <ValidationSummary count={invalidCount} />
-      ) : save.isError ? (
+      {saveAlert ? (
         <p role="alert" className={styles.alert}>
-          We could not save the application. Try again.
+          {saveAlert}
         </p>
       ) : null}
+      {invalidCount > 0 ? <ValidationSummary count={invalidCount} /> : null}
 
       <div className={styles.row}>
         <FormField label="Company" required error={errors.company?.message}>
@@ -161,6 +196,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 render={({ field }) => (
                   <Select
                     {...fieldProps}
+                    ref={field.ref}
                     options={STAGE_OPTIONS}
                     value={field.value}
                     onValueChange={field.onChange}
@@ -184,8 +220,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
             <input
               {...fieldProps}
               {...form.register('nextStepDate', {
-                onChange: revalidateSchedule,
-                onBlur: revalidateSchedule,
+                onChange: onScheduleChange,
+                onBlur: onScheduleBlur,
               })}
               type="date"
             />
@@ -200,8 +236,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
             <input
               {...fieldProps}
               {...form.register('nextStepTime', {
-                onChange: revalidateSchedule,
-                onBlur: revalidateSchedule,
+                onChange: onScheduleChange,
+                onBlur: onScheduleBlur,
               })}
               type="time"
             />

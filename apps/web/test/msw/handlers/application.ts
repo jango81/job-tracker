@@ -1,5 +1,6 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { Application } from '../../../src/entities/application/api/application.schema';
+import type { FieldProblem } from '../../../src/shared/api';
 import {
   problemResponse,
   type RequestObserver,
@@ -107,5 +108,53 @@ export function updateFails(onRequest?: RequestObserver): HttpHandler {
   return http.patch(APPLICATION_URL, async ({ request }) => {
     await onRequest?.(request);
     return unavailableResponse(new URL(request.url).pathname);
+  });
+}
+
+/** Answers `POST /applications` with the API's `validation-error` and the given field problems. */
+export function createRejectedWith(
+  errors: FieldProblem[],
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.post(APPLICATIONS_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(
+      400,
+      'validation-error',
+      new URL(request.url).pathname,
+      {
+        errors,
+      },
+    );
+  });
+}
+
+/** Answers `PATCH /applications/:id` with the API's `validation-error` and the given field problems. */
+export function updateRejectedWith(
+  errors: FieldProblem[],
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.patch(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(
+      400,
+      'validation-error',
+      new URL(request.url).pathname,
+      {
+        errors,
+      },
+    );
+  });
+}
+
+/** Answers `PATCH /applications/:id` with the API's `application-not-found`. */
+export function updateNotFound(onRequest?: RequestObserver): HttpHandler {
+  return http.patch(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(
+      404,
+      'application-not-found',
+      new URL(request.url).pathname,
+    );
   });
 }
