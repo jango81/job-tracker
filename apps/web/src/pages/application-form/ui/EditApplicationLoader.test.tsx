@@ -13,6 +13,7 @@ import {
   updateSucceeds,
 } from '../../../../test/msw/handlers/application';
 import { applicationKeys } from '@/entities/application';
+import { stubBadInput } from '../../../../test/bad-input';
 import { installDesktopLayout } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
@@ -336,17 +337,6 @@ describe('EditApplicationLoader after the application has loaded', () => {
     );
   });
 });
-
-/**
- * Makes an input report a half-typed value. jsdom always reports `badInput` as false, so the test
- * sets it on the input itself.
- */
-function stubBadInput(input: HTMLElement, badInput: boolean) {
-  Object.defineProperty(input, 'validity', {
-    configurable: true,
-    value: { badInput },
-  });
-}
 
 describe('EditApplicationLoader next step date', () => {
   beforeEach(() => {

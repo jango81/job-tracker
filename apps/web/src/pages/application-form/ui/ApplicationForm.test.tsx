@@ -8,6 +8,7 @@ import {
   createFails,
   createSucceeds,
 } from '../../../../test/msw/handlers/application';
+import { stubBadInput } from '../../../../test/bad-input';
 import { installDesktopLayout } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
@@ -295,17 +296,6 @@ describe('ApplicationForm validation', () => {
     expect(bodies).toHaveLength(0);
   });
 });
-
-/**
- * Makes an input report a half-typed value. jsdom always reports `badInput` as false, so the test
- * sets it on the input itself.
- */
-function stubBadInput(input: HTMLElement, badInput: boolean) {
-  Object.defineProperty(input, 'validity', {
-    configurable: true,
-    value: { badInput },
-  });
-}
 
 describe('ApplicationForm next step date and time', () => {
   it('shows the date error on the date input, focuses it and sends no request for a time without a date', async () => {
