@@ -45,6 +45,8 @@
 
 .field textarea {
   padding-block: var(--space-3);
+  /* Keeps the resize handle from dragging the textarea past the form container. */
+  max-width: 100%;
 }
 
 .field :is(input, select, textarea):focus-visible {
