@@ -419,6 +419,59 @@ describe('ApplicationForm next step date and time', () => {
     );
     expect(company).toHaveFocus();
   });
+
+  it('keeps the summary while the mouse is held on the submit button, so the click saves', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const date = screen.getByLabelText('Next step date');
+    stubBadInput(date, true);
+    const submit = screen.getByRole('button', { name: 'Add to board' });
+    await user.click(submit);
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+
+    // The date is complete now. The mouse down on the button moves the focus there and blurs the
+    // date: the summary must stay until the release, or the button moves away from the pointer.
+    stubBadInput(date, false);
+    await user.pointer({ keys: '[MouseLeft>]', target: submit });
+    expect(submit).toHaveFocus();
+    expect(screen.getByText('1 field needs attention')).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    await user.pointer({ keys: '[/MouseLeft]', target: submit });
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  it('keeps the summary while the mouse is held on Cancel, so the click goes back to the board', async () => {
+    installDesktopLayout();
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const date = screen.getByLabelText('Next step date');
+    stubBadInput(date, true);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+
+    // The mouse down on Cancel moves the focus there and blurs the date, as on the submit button.
+    stubBadInput(date, false);
+    const cancel = screen.getByRole('link', { name: 'Cancel' });
+    await user.pointer({ keys: '[MouseLeft>]', target: cancel });
+    expect(cancel).toHaveFocus();
+    expect(screen.getByText('1 field needs attention')).toBeInTheDocument();
+
+    await user.pointer({ keys: '[/MouseLeft]', target: cancel });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Board' }),
+    ).toBeInTheDocument();
+  });
 });
 
 const SAVE_FAILED_TEXT = 'We could not save the application. Try again.';

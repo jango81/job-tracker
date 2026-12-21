@@ -1,4 +1,5 @@
-import { startTransition, useEffect, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate, useNavigation } from 'react-router';
 import {
@@ -92,6 +93,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         : toFormValues(props.application),
   });
 
+  const footerRef = useRef<HTMLDivElement>(null);
   const { errors, isSubmitted } = form.formState;
 
   // The date and the time are one schedule. A change re-checks both once the form was submitted,
@@ -103,12 +105,19 @@ export function ApplicationForm(props: ApplicationFormProps) {
     }
   };
   const onScheduleChange = () => recheckSchedule(SCHEDULE_FIELDS);
-  const onScheduleBlur = () =>
+  const onScheduleBlur = (event: FocusEvent<HTMLInputElement>) => {
+    // Focus moves to Cancel or the submit button in the footer: a click there must land. Both
+    // checks run on submit anyway, and a re-check here would remove the summary and move the footer
+    // before the release.
+    if (footerRef.current?.contains(event.relatedTarget)) {
+      return;
+    }
     recheckSchedule(
       SCHEDULE_FIELDS.filter(
         (name) => form.getFieldState(name).error?.type !== 'server',
       ),
     );
+  };
 
   // Derived in render: the count drops as fields are fixed, and the summary goes at zero.
   const invalidCount = Object.keys(errors).length;
@@ -276,7 +285,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         </FormField>
       </div>
 
-      <div className={styles.footer}>
+      <div className={styles.footer} ref={footerRef}>
         {isDesktop ? (
           <ButtonLink to={props.exitTo} variant="secondary">
             Cancel
