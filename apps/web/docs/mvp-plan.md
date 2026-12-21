@@ -402,14 +402,20 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Note: the edit form (`/applications/:id/edit`) loads the application first. A non-UUID id is not found without a request; a missing application shows "Application not found" with Back to board; another failure shows "We could not load this application" with Try again. Close and Cancel go to the board on the application's stage. The save is `PATCH` without `status`; the save alert copy is temporary and 17.4 refines it.
   - Note (midnight, D6): the API has no "has time" flag, so a next step without a time is stored as local midnight. A next step at local 00:00 reads back as the date only, so a deliberate 00:00 shows no time (accepted). Edge case: in a zone whose DST starts at local midnight (for example America/Santiago), that midnight does not exist; the browser gives 01:00, so a date-only next step on that day is stored at 01:00 and reads back with that time. Documented, not handled.
   - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`; it does not navigate. Navigation after save and the create and edit flow tests are 17.5.
-  - Edge case (DST, not handled): in a zone whose DST starts at 02:00 (a spring-forward gap), a time inside the gap, such as 02:30, does not exist. The browser gives 03:30 and the next step is saved at 03:30. The time is kept on purpose: rejecting it would silently drop the next step until 17.3.
-  - Follow-up for 17.3: (a) a time without a date is not sent (`nextStepAt` is null); 17.3 adds the rule that asks for a date. (b) A malformed date (for example `2026-02-31` or a typed date that the browser does not accept) also maps to `nextStepAt: null`, and on edit that clears a saved next step. The date rule of 17.3 must reject a malformed date before submit, so it never reaches the mapping.
+  - Edge case (DST, not handled): in a zone whose DST starts at 02:00 (a spring-forward gap), a time inside the gap, such as 02:30, does not exist. The browser gives 03:30 and the next step is saved at 03:30. The time is kept on purpose: the 17.3 rules check the time only as a time of day, so they accept it.
+  - Follow-up for 17.3 (both done in 17.3): (a) the mapping turns a time without a date into `nextStepAt: null`; the form now asks for a date instead. (b) The mapping also turns a malformed date (for example `2026-02-31` or a half-typed date) into `nextStepAt: null`, which on edit would clear a saved next step; the form now rejects such a date before submit, so it never reaches the mapping.
   - Tests: `pages/application-form/model/application-form-values.test.ts`, `model/application-load.test.ts`, `ui/ApplicationForm.test.tsx` (create), `ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
 
 ### 17.3 Validation
 
-- [ ] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.
-- [ ] Tests: validation.
+- [x] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.
+- [x] Tests: validation.
+  - Note (rules): they mirror the API, including rules not named above: next step at most 200 characters, no user name or password in the link, and no hidden control or bidirectional characters in any text field (notes may have tabs and line breaks). The limits and text patterns are in `entities/application/config` (`application-limits.ts`, `text-patterns.ts`); the rules and messages are in `pages/application-form/model/application-form.schema.ts`.
+  - Note (link): the link is checked with patterns, not `z.url()`, which disagrees with the API validator in both directions: it accepts links the API refuses (a space inside, a user name) and refuses some the API accepts (a malformed `xn--` host). The form also refuses a link without slashes after the scheme (`https:example.com`), which the API validator accepts but the database constraint would refuse, and a link with extra slashes or a backslash before the path, because browsers read it as another host. The patterns do not check the host, so a host the API refuses, such as `http://localhost`, passes the client and gets the API's `400` (mapped to the field in 17.4).
+  - Note (date and time): a time without a date is reported on the date field. Impossible and half-typed values are rejected. A half-typed native input reports `''` with `validity.badInput`, so `model/application-form-resolver.ts` passes a malformed value to the schema instead. After the first submit, a change or blur of the date or the time re-checks both.
+  - Note (summary): the summary and the save alert share one slot at the top of the form, and the summary wins. On desktop that is inside the card; the design has it above the card. Unlike the design, the summary has no `role="alert"`, because each field announces its own message. An invalid submit clears the last save error.
+  - Note (tests): jsdom always reports `badInput` as false, so the tests stub it with `test/bad-input.ts`; the check in a real browser is in 17.6.
+  - Tests: `pages/application-form/model/application-form.schema.test.ts`, `ui/ApplicationForm.test.tsx` (messages, focus, date and time, summary), `ui/EditApplicationLoader.test.tsx` (a half-typed date sends no `PATCH`).
 
 ### 17.4 Server error mapping
 
@@ -423,7 +429,8 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.6 E2E
 
-- [ ] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page.
+- [ ] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page; a half-typed next step date in a real browser is rejected and does not clear the saved next step.
+- [ ] Manual check (found by reading the code, not reproduced): after a failed submit on a half-typed date, clear the date and click the submit button directly. The blur re-check removes the summary, which may move the button before the click lands, so a second click could be needed. If it reproduces, skip the blur re-check when the focus moves to the submit button.
 
 ## 18. Application detail
 
