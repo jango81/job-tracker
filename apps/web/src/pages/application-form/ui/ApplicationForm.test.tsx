@@ -415,3 +415,122 @@ describe('ApplicationForm next step date and time', () => {
     expect(company).toHaveFocus();
   });
 });
+
+const SAVE_FAILED_TEXT = 'We could not save the application. Try again.';
+
+describe('ApplicationForm error summary', () => {
+  it('says how many fields need attention, in the plural', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await screen.findByRole('textbox', { name: 'Company' });
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('2 fields need attention'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Fix the highlighted fields, then save again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Company' })).toHaveFocus();
+  });
+
+  it('says it in the singular for one field', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Vacancy link' }),
+      'lumo.example/jobs/1',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts down as the fields are fixed, and goes away when none is left', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await screen.findByRole('textbox', { name: 'Company' });
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('2 fields need attention'),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Company' }),
+      'Lumo Health',
+    );
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Role' }),
+      'Software Engineer',
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/fields? needs? attention/),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('is not a live alert: each field announces its own message instead', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await screen.findByRole('textbox', { name: 'Company' });
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    const summary = await screen.findByText('2 fields need attention');
+    expect(summary.closest('[role], [aria-live]')).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+  });
+
+  it('replaces the save alert with the summary on an invalid submit', async () => {
+    const user = userEvent.setup();
+    server.use(createFails());
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(await screen.findByText(SAVE_FAILED_TEXT)).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('textbox', { name: 'Company' }));
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(SAVE_FAILED_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('does not bring the old save alert back once the fields are fixed', async () => {
+    const user = userEvent.setup();
+    server.use(createFails());
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(await screen.findByText(SAVE_FAILED_TEXT)).toBeInTheDocument();
+    await user.clear(screen.getByRole('textbox', { name: 'Company' }));
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('1 field needs attention'),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Company' }),
+      'Lumo Health',
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/fields? needs? attention/),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(SAVE_FAILED_TEXT)).not.toBeInTheDocument();
+  });
+});

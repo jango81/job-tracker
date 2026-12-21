@@ -18,6 +18,7 @@ import {
 } from '../model/application-form-values';
 import { useSaveApplication } from '../model/use-save-application';
 import styles from './ApplicationForm.module.css';
+import { ValidationSummary } from './ValidationSummary';
 
 /** The form of a new application: it starts in the stage the form was opened for. */
 interface CreateApplicationFormProps {
@@ -76,21 +77,30 @@ export function ApplicationForm(props: ApplicationFormProps) {
     }
   };
 
-  const submit = form.handleSubmit((values) => {
-    save.mutate(
-      props.mode === 'create'
-        ? { mode: 'create', body: toCreateApplicationBody(values) }
-        : {
-            mode: 'edit',
-            id: props.application.id,
-            body: toUpdateApplicationBody(values),
-          },
-    );
-  });
+  // Derived in render: the count drops as fields are fixed, and the summary goes at zero.
+  const invalidCount = Object.keys(errors).length;
+
+  const submit = form.handleSubmit(
+    (values) => {
+      save.mutate(
+        props.mode === 'create'
+          ? { mode: 'create', body: toCreateApplicationBody(values) }
+          : {
+              mode: 'edit',
+              id: props.application.id,
+              body: toUpdateApplicationBody(values),
+            },
+      );
+    },
+    // An invalid submit clears the last save error, so it does not come back once the fields are fixed.
+    () => save.reset(),
+  );
 
   return (
     <form className={styles.form} noValidate onSubmit={submit}>
-      {save.isError ? (
+      {invalidCount > 0 ? (
+        <ValidationSummary count={invalidCount} />
+      ) : save.isError ? (
         <p role="alert" className={styles.alert}>
           We could not save the application. Try again.
         </p>
