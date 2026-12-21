@@ -401,7 +401,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 - [x] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
   - Note: the edit form (`/applications/:id/edit`) loads the application first. A non-UUID id is not found without a request; a missing application shows "Application not found" with Back to board; another failure shows "We could not load this application" with Try again. Close and Cancel go to the board on the application's stage. The save is `PATCH` without `status`; the save alerts are described in 17.4.
   - Note (midnight, D6): the API has no "has time" flag, so a next step without a time is stored as local midnight. A next step at local 00:00 reads back as the date only, so a deliberate 00:00 shows no time (accepted). Edge case: in a zone whose DST starts at local midnight (for example America/Santiago), that midnight does not exist; the browser gives 01:00, so a date-only next step on that day is stored at 01:00 and reads back with that time. Documented, not handled.
-  - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`; it does not navigate. Navigation after save and the create and edit flow tests are 17.5.
+  - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`. The navigation after the save and the create and edit flow tests are described in 17.5.
   - Edge case (DST, not handled): in a zone whose DST starts at 02:00 (a spring-forward gap), a time inside the gap, such as 02:30, does not exist. The browser gives 03:30 and the next step is saved at 03:30. The time is kept on purpose: the 17.3 rules check the time only as a time of day, so they accept it.
   - Follow-up for 17.3 (both done in 17.3): (a) the mapping turns a time without a date into `nextStepAt: null`; the form now asks for a date instead. (b) The mapping also turns a malformed date (for example `2026-02-31` or a half-typed date) into `nextStepAt: null`, which on edit would clear a saved next step; the form now rejects such a date before submit, so it never reaches the mapping.
   - Tests: `pages/application-form/model/application-form-values.test.ts`, `model/application-load.test.ts`, `ui/ApplicationForm.test.tsx` (create), `ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
@@ -430,8 +430,13 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.5 Save and navigation
 
-- [ ] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
-- [ ] Tests: create and edit flows.
+- [x] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
+- [x] Tests: create and edit flows.
+  - Note (navigation): the form goes to `/applications/:id`; on create the id comes from the API's answer. It replaces its own history entry, so Back does not return to a submitted form. The detail page is still a placeholder until section 18.
+  - Note (invalidation): the invalidations are started, not awaited, so a slow refetch does not delay the navigation. On edit the `PATCH` answer is first merged into the cached detail, only when it is cached. The refetch is aborted when the form unmounts, so without the merge a reopened edit form would start from the old values and the next save would revert the first one. The merge keeps fields the answer does not have, such as the contacts of section 18.
+  - Note (submit lock): the submit button stays busy after the success until the detail page, a lazy route, replaces the form. A second click or Enter in that time cannot create a duplicate.
+  - Note (leaving): a user who leaves with Cancel while the save is pending stays on the board. This also holds while the page they chose is still loading: the form does not navigate when another navigation is in progress. The save still completes and updates the caches.
+  - Tests: `pages/application-form/ui/ApplicationForm.save-navigation.test.tsx` (create and edit flows, Back, the reopened edit form, submit lock, leaving while saving, also while the chosen page loads), `model/use-save-application.test.tsx` (the merge into the cached detail, and no write when it is not cached), `ui/ApplicationForm.test.tsx` (one request for a second click while saving).
 
 ### 17.6 E2E
 
