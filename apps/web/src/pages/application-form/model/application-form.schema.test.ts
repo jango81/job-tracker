@@ -230,3 +230,94 @@ describe('applicationFormSchema: hidden characters', () => {
     expect(messageFor('role', 'Software\nEngineer')).toBe(HIDDEN_MESSAGE);
   });
 });
+
+describe('applicationFormSchema: next step date and time', () => {
+  /** The first message for one field, given the values to check, or undefined when it is valid. */
+  function messageOf(
+    field: 'nextStepDate' | 'nextStepTime',
+    values: Partial<ApplicationFormValues>,
+  ): string | undefined {
+    const result = applicationFormSchema.safeParse({ ...VALID, ...values });
+    if (result.success) {
+      return undefined;
+    }
+    return result.error.issues.find((issue) => issue.path[0] === field)
+      ?.message;
+  }
+
+  it('asks for a date when a time is set without one', () => {
+    expect(
+      messageOf('nextStepDate', { nextStepDate: '', nextStepTime: '14:30' }),
+    ).toBe('Choose a date for this time.');
+  });
+
+  it('rejects a date that does not exist, such as February 31', () => {
+    expect(messageOf('nextStepDate', { nextStepDate: '2026-02-31' })).toBe(
+      'Enter a full, valid date.',
+    );
+  });
+
+  it('rejects a date with a five-digit year', () => {
+    expect(messageOf('nextStepDate', { nextStepDate: '20261-11-20' })).toBe(
+      'Enter a full, valid date.',
+    );
+  });
+
+  it('accepts a date without a time: the whole day', () => {
+    const result = applicationFormSchema.safeParse({
+      ...VALID,
+      nextStepDate: '2026-11-20',
+      nextStepTime: '',
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it.each(['14:3', '25:00', '14:60', '2:30 PM', '14:30:00'])(
+    'rejects the malformed time %s',
+    (time) => {
+      expect(
+        messageOf('nextStepTime', {
+          nextStepDate: '2026-11-20',
+          nextStepTime: time,
+        }),
+      ).toBe('Enter a full, valid time, or clear it.');
+    },
+  );
+
+  it.each(['00:00', '23:59', '14:30'])('accepts the time %s', (time) => {
+    expect(
+      messageOf('nextStepTime', {
+        nextStepDate: '2026-11-20',
+        nextStepTime: time,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('accepts both the date and the time empty', () => {
+    expect(
+      applicationFormSchema.safeParse({
+        ...VALID,
+        nextStepDate: '',
+        nextStepTime: '',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('reports the date error together with an empty company', () => {
+    const result = applicationFormSchema.safeParse({
+      ...VALID,
+      company: '',
+      nextStepDate: '2026-02-31',
+    });
+
+    expect(result.success).toBe(false);
+    const messages = result.success
+      ? []
+      : result.error.issues.map((issue) => [issue.path[0], issue.message]);
+    expect(messages).toEqual([
+      ['company', 'Enter the company name.'],
+      ['nextStepDate', 'Enter a full, valid date.'],
+    ]);
+  });
+});

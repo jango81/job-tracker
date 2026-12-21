@@ -336,3 +336,42 @@ describe('EditApplicationLoader after the application has loaded', () => {
     );
   });
 });
+
+/**
+ * Makes an input report a half-typed value. jsdom always reports `badInput` as false, so the test
+ * sets it on the input itself.
+ */
+function stubBadInput(input: HTMLElement, badInput: boolean) {
+  Object.defineProperty(input, 'validity', {
+    configurable: true,
+    value: { badInput },
+  });
+}
+
+describe('EditApplicationLoader next step date', () => {
+  beforeEach(() => {
+    server.use(applicationReturns(SAVED));
+  });
+
+  it('sends no PATCH while the saved next step date is half typed', async () => {
+    const user = userEvent.setup();
+    let patches = 0;
+    server.use(
+      updateSucceeds(SAVED, () => {
+        patches += 1;
+      }),
+    );
+    renderEditAt(EDIT_PATH);
+    const date = await screen.findByLabelText('Next step date');
+    await user.clear(date);
+    stubBadInput(date, true);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText('Enter a full, valid date.'),
+    ).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    expect(patches).toBe(0);
+  });
+});

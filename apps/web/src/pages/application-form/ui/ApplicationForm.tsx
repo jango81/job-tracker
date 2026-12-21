@@ -1,4 +1,3 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import {
   APPLICATION_STATUSES,
@@ -9,10 +8,8 @@ import {
 } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { Button, ButtonLink, FormField, Select } from '@/shared/ui';
-import {
-  applicationFormSchema,
-  type ApplicationFormValues,
-} from '../model/application-form.schema';
+import type { ApplicationFormValues } from '../model/application-form.schema';
+import { applicationFormResolver } from '../model/application-form-resolver';
 import {
   createDefaultValues,
   toCreateApplicationBody,
@@ -57,7 +54,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const isDesktop = useIsDesktop();
   const save = useSaveApplication();
   const form = useForm<ApplicationFormValues>({
-    resolver: zodResolver(applicationFormSchema),
+    resolver: applicationFormResolver,
     mode: 'onSubmit',
     reValidateMode: 'onChange',
     shouldFocusError: true,
@@ -67,7 +64,17 @@ export function ApplicationForm(props: ApplicationFormProps) {
         : toFormValues(props.application),
   });
 
-  const { errors } = form.formState;
+  const { errors, isSubmitted } = form.formState;
+
+  // The date and the time are one schedule. A change or blur of either re-checks both once the
+  // form was submitted, because RHF re-checks only the changed field. Focus stays where it is.
+  const revalidateSchedule = () => {
+    if (isSubmitted) {
+      void form.trigger(['nextStepDate', 'nextStepTime'], {
+        shouldFocus: false,
+      });
+    }
+  };
 
   const submit = form.handleSubmit((values) => {
     save.mutate(
@@ -166,7 +173,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
           {(fieldProps) => (
             <input
               {...fieldProps}
-              {...form.register('nextStepDate')}
+              {...form.register('nextStepDate', {
+                onChange: revalidateSchedule,
+                onBlur: revalidateSchedule,
+              })}
               type="date"
             />
           )}
@@ -179,7 +189,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
           {(fieldProps) => (
             <input
               {...fieldProps}
-              {...form.register('nextStepTime')}
+              {...form.register('nextStepTime', {
+                onChange: revalidateSchedule,
+                onBlur: revalidateSchedule,
+              })}
               type="time"
             />
           )}

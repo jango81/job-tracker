@@ -295,3 +295,133 @@ describe('ApplicationForm validation', () => {
     expect(bodies).toHaveLength(0);
   });
 });
+
+/**
+ * Makes an input report a half-typed value. jsdom always reports `badInput` as false, so the test
+ * sets it on the input itself.
+ */
+function stubBadInput(input: HTMLElement, badInput: boolean) {
+  Object.defineProperty(input, 'validity', {
+    configurable: true,
+    value: { badInput },
+  });
+}
+
+describe('ApplicationForm next step date and time', () => {
+  it('shows the date error on the date input, focuses it and sends no request for a time without a date', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.type(screen.getByLabelText('Next step time'), '14:30');
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('Choose a date for this time.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Next step date')).toHaveFocus();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('clears the date error when the time is cleared, and keeps the focus on the time', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const time = screen.getByLabelText('Next step time');
+    await user.type(time, '14:30');
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('Choose a date for this time.'),
+    ).toBeInTheDocument();
+
+    await user.clear(time);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Choose a date for this time.'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(time).toHaveFocus();
+  });
+
+  it('clears the date error when a date is added', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.type(screen.getByLabelText('Next step time'), '14:30');
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('Choose a date for this time.'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Next step date'), '2026-11-20');
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Choose a date for this time.'),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('blocks the save of a half-typed date and focuses the date input', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const date = screen.getByLabelText('Next step date');
+    stubBadInput(date, true);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('Enter a full, valid date.'),
+    ).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('blocks the save of a half-typed time and focuses the time input', async () => {
+    const user = userEvent.setup();
+    const { bodies, handler } = captureBodies();
+    server.use(handler);
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    await user.type(screen.getByLabelText('Next step date'), '2026-11-20');
+    const time = screen.getByLabelText('Next step time');
+    stubBadInput(time, true);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+    expect(
+      await screen.findByText('Enter a full, valid time, or clear it.'),
+    ).toBeInTheDocument();
+    expect(time).toHaveFocus();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('clears the half-typed date error on blur once the input is complete, without moving focus', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const date = screen.getByLabelText('Next step date');
+    stubBadInput(date, true);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('Enter a full, valid date.'),
+    ).toBeInTheDocument();
+
+    stubBadInput(date, false);
+    const company = screen.getByRole('textbox', { name: 'Company' });
+    await user.click(company);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Enter a full, valid date.'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(company).toHaveFocus();
+  });
+});
