@@ -321,3 +321,36 @@ describe('applicationFormSchema: next step date and time', () => {
     ]);
   });
 });
+
+describe('applicationFormSchema: link tricks that browsers read differently', () => {
+  it.each([
+    ['extra slashes before the user name', 'https:///linkedin.com@evil.com'],
+    ['a backslash for the first slash', 'https://\\/linkedin.com@evil.com'],
+    ['extra slashes before the host', 'https:///evil.com'],
+    ['a backslash before the host', 'https://\\evil.com'],
+    [
+      'a backslash before the path, in the host part',
+      'https://evil.com\\.linkedin.com',
+    ],
+    [
+      'a backslash before the user name mark',
+      'https://linkedin.com\\@evil.com',
+    ],
+    ['a backslash at the end of the host part', 'https://evil.com\\'],
+  ])('rejects a link with %s', (_label, value) => {
+    expect(messageFor('vacancyUrl', value)).toBe(
+      'Enter a full link that starts with https://',
+    );
+  });
+
+  it.each([
+    ['a backslash in the path', 'https://evil.com/a\\b'],
+    ['a backslash in the query', 'https://evil.com/path?x=a\\b'],
+    [
+      'an @ after the path has started',
+      'https://jobs.example.com/people/@jane',
+    ],
+  ])('accepts a link with %s, as the API does', (_label, value) => {
+    expect(messageFor('vacancyUrl', value)).toBeUndefined();
+  });
+});

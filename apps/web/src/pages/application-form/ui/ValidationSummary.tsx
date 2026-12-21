@@ -7,7 +7,7 @@ export interface ValidationSummaryProps {
 }
 
 /**
- * Lists how many fields need attention, above the form. It has no `role="alert"` and no live
+ * Lists how many fields need attention, at the top of the form. It has no `role="alert"` and no live
  * region on purpose: each field announces its own message through `FormField`, and a live summary
  * would repeat them every time the count changes.
  */

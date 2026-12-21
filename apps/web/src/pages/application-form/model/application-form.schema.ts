@@ -27,7 +27,12 @@ function rejectHiddenCharacters(pattern: RegExp) {
  * rules mirror the API's `WEB_LINK_PROTOCOLS` check and its link validation.
  */
 function vacancyUrlProblem(value: string): string | undefined {
-  if (!/^https?:\/\/\S/i.test(value)) {
+  // The host must start right after the slashes. Browsers skip extra slashes and read a backslash
+  // as a slash, so `https:///host@evil` and `https://\host@evil` must not pass the credentials check.
+  if (!/^https?:\/\/[^\s\\/?#]/i.test(value)) {
+    return 'Enter a full link that starts with https://';
+  }
+  if (/^https?:\/\/[^/?#\\]*\\/i.test(value)) {
     return 'Enter a full link that starts with https://';
   }
   if (!/^[^\s<>]*$/.test(value)) {

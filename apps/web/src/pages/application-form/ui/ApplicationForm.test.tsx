@@ -534,3 +534,25 @@ describe('ApplicationForm error summary', () => {
     expect(screen.queryByText(SAVE_FAILED_TEXT)).not.toBeInTheDocument();
   });
 });
+
+describe('ApplicationForm date and time pairing', () => {
+  it('keeps the time error when the date is edited after a half-typed time was submitted', async () => {
+    const user = userEvent.setup();
+    renderCreateForm();
+    await fillCompanyAndRole(user);
+    const time = screen.getByLabelText('Next step time');
+    stubBadInput(time, true);
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    expect(
+      await screen.findByText('Enter a full, valid time, or clear it.'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Next step date'), '2026-11-20');
+
+    // The date change re-checks the time as well, so the time is still reported while it is incomplete.
+    expect(
+      await screen.findByText('Enter a full, valid time, or clear it.'),
+    ).toBeInTheDocument();
+    expect(time).toHaveAttribute('aria-invalid', 'true');
+  });
+});

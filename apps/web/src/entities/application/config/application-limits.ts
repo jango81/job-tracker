@@ -1,6 +1,7 @@
 /**
- * Length limits of the application text fields, in characters (code points, as the API counts
- * them). They mirror `apps/api/src/applications/applications.constants.ts`; keep both in step.
+ * Length limits of the application text fields. The limits count code points, as the database
+ * columns do (`varchar(n)`). They mirror `apps/api/src/applications/applications.constants.ts`;
+ * keep both in step.
  */
 export const APPLICATION_LIMITS = {
   companyMax: 200,
