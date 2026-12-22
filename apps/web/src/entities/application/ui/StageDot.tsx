@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from '@/entities/application';
+import type { ApplicationStatus } from '../config/application-status';
 import styles from './StageDot.module.css';
 
 export interface StageDotProps {

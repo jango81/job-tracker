@@ -1,0 +1,7 @@
+/* The loading placeholder keeps the height of a short form, so the page does not jump when it loads. */
+.placeholder {
+  min-height: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--surface2);
+}

@@ -391,32 +391,65 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 17.1 Dependencies and shared form
 
 - [x] Dependencies: `react-hook-form` and `@hookform/resolvers` (v5, the line that supports zod 4). Added in task 13.4.
-- [ ] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
+- [x] One form for create (`/applications/new`, title "New application", button `Add to board`) and edit (`/applications/:id/edit`, "Edit application", `Save changes`). Full page on desktop and mobile, with Close and Cancel.
+  - Note: the form page stays inside the app shell (sidebar on desktop, the mobile top bar), so it has no brand and no second `main`. Desktop shows the title, the required-fields note, a Close icon and a Cancel button; mobile shows Cancel and the centered title, with no Close. Close and Cancel go to the board: a new application returns to its `?stage=` (plain `/` for Applied), an edit returns to the board on the application's stage once the application has loaded (17.2; until then it returns to `/`). Tests: `pages/application-form/ui/ApplicationFormPage.test.tsx`, `pages/application-form/model/form-stage.test.ts`. The submit button and the fields come in 17.2.
+  - Note (sticky action bar): on create and edit the action bar sticks to the bottom of the window. On desktop it holds Cancel and the submit button; on mobile only the submit button, because Cancel is in the page header, which is not sticky. A focus handler in `ui/ApplicationForm.tsx` scrolls a focused field clear of the bar and of the mobile top bar, using the scroll margins in `ui/ApplicationForm.module.css`. It skips a focus caused by a press, so the page does not move between press and release and the click is not lost (see 17.6). Returning to the tab or window does not scroll the page back to the field that was active. Tests: `apps/e2e/specs/application-form.spec.ts` (the bars and a press), `pages/application-form/ui/ApplicationForm.test.tsx` (focus scrolling, the return to the window).
 
 ### 17.2 Fields and stage
 
-- [ ] The form reads the `stage` search param (set by the `+` link of a board column), validates it against the six stages and falls back to Applied when it is missing or unknown.
-- [ ] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
-- [ ] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
+- [x] The form reads the `stage` search param (set by the `+` link of a board column), validates it against the six stages and falls back to Applied when it is missing or unknown.
+- [x] Fields: Company \*, Role \*, Vacancy link, Next step, Next step date and optional time (no time means start of day, shown as the date only; no end time), Notes (at most 10000 characters). Stage is shown on create only: a `Select` that defaults to `Applied` and is sent explicitly, because the API's `POST` defaults to `wishlist`. On edit the stage changes from the detail page or the board, since `PATCH` never changes the status.
+- [x] No contacts fieldset: contacts are managed on the detail page only, which avoids a multi-request save with partial failures.
+  - Note: the edit form (`/applications/:id/edit`) loads the application first. A non-UUID id is not found without a request; a missing application shows "Application not found" with Back to board; another failure shows "We could not load this application" with Try again. Close and Cancel go to the board on the application's stage. The save is `PATCH` without `status`; the save alerts are described in 17.4.
+  - Note (midnight, D6): the API has no "has time" flag, so a next step without a time is stored as local midnight. A next step at local 00:00 reads back as the date only, so a deliberate 00:00 shows no time (accepted). Edge case: in a zone whose DST starts at local midnight (for example America/Santiago), that midnight does not exist; the browser gives 01:00, so a date-only next step on that day is stored at 01:00 and reads back with that time. Documented, not handled.
+  - Note (notes counter): the Notes field shows a live count of the characters left out of 10000, or how many are over the limit, as the `FormField` hint; it counts code points, like the validation. There is no native `maxLength`, so pasted text is never cut and the validation stays the guard (`ui/NotesField.tsx`, `model/notes-counter.ts`).
+  - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`. The navigation after the save and the create and edit flow tests are described in 17.5.
+  - Edge case (DST, not handled): in a zone whose DST starts at 02:00 (a spring-forward gap), a time inside the gap, such as 02:30, does not exist. The browser gives 03:30 and the next step is saved at 03:30. The time is kept on purpose: the 17.3 rules check the time only as a time of day, so they accept it.
+  - Follow-up for 17.3 (both done in 17.3): (a) the mapping turns a time without a date into `nextStepAt: null`; the form now asks for a date instead. (b) The mapping also turns a malformed date (for example `2026-02-31` or a half-typed date) into `nextStepAt: null`, which on edit would clear a saved next step; the form now rejects such a date before submit, so it never reaches the mapping.
+  - Tests: `pages/application-form/model/application-form-values.test.ts`, `model/application-load.test.ts`, `ui/ApplicationForm.test.tsx` (create), `ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
 
 ### 17.3 Validation
 
-- [ ] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.
-- [ ] Tests: validation.
+- [x] The form is built with react-hook-form and `zodResolver`. The zod schema mirrors the API: company and role required, at most 200 characters; link optional, absolute `http`/`https`, at most 2048; notes at most 10000. Errors are shown after the first submit (`mode: 'onSubmit'`, then `reValidateMode: 'onChange'`), inline and in the summary "{n} fields need attention"; focus moves to the first invalid field.
+- [x] Tests: validation.
+  - Note (rules): they mirror the API, including rules not named above: next step at most 200 characters, no user name or password in the link, and no hidden control or bidirectional characters in any text field (notes may have tabs and line breaks). The limits and text patterns are in `entities/application/config` (`application-limits.ts`, `text-patterns.ts`); the rules and messages are in `pages/application-form/model/application-form.schema.ts`.
+  - Note (link): the link is checked with patterns, not `z.url()`, which disagrees with the API validator in both directions: it accepts links the API refuses (a space inside, a user name) and refuses some the API accepts (a malformed `xn--` host). The form also refuses a link without slashes after the scheme (`https:example.com`), which the API validator accepts but the database constraint would refuse, and a link with extra slashes or a backslash before the path, because browsers read it as another host. The patterns do not check the host, so a host the API refuses, such as `http://localhost`, passes the client and gets the API's `400` (mapped to the field in 17.4).
+  - Note (date and time): a time without a date is reported on the date field. Impossible and half-typed values are rejected. A half-typed native input reports `''` with `validity.badInput`, so `model/application-form-resolver.ts` passes a malformed value to the schema instead. After the first submit, a change or blur of the date or the time re-checks both (a blur skips a field with a server error, see 17.4, and does not re-check at all when the focus moves into the form footer, see 17.6).
+  - Note (summary): the summary and the save alert are at the top of the form. The summary wins over a plain save alert; only the mixed alert of 17.4 shows together with it, above it. On desktop they are inside the card; the design has the summary above the card. Unlike the design, the summary has no `role="alert"`, because each field announces its own message. An invalid submit clears the last save error.
+  - Note (tests): jsdom always reports `badInput` as false, so the tests stub it with `test/bad-input.ts`; the check in a real browser is in 17.6.
+  - Tests: `pages/application-form/model/application-form.schema.test.ts`, `ui/ApplicationForm.test.tsx` (messages, focus, date and time, summary), `ui/EditApplicationLoader.test.tsx` (a half-typed date sends no `PATCH`).
 
 ### 17.4 Server error mapping
 
-- [ ] Server `400` errors are mapped to fields by their JSON Pointer with `setError`; anything else becomes a form-level alert.
-- [ ] Tests: server error mapping.
+- [x] Server `400` errors are mapped to fields by their JSON Pointer with `setError`; anything else becomes a form-level alert.
+- [x] Tests: server error mapping.
+  - Note (mapping): a pointer goes to the field of the same name, except `#/nextStepAt`, which goes to the date, and `#/status`, which goes to Stage on create and matches no field on edit. The messages are the form's own, because the server `detail` contains internal property names. Focus moves to the first invalid field in form order. The mapping is in `pages/application-form/model/application-save-errors.ts`.
+  - Note (alerts): a `404` on edit, a `429` and a network failure have their own messages; any other failure shows "We could not save the application. Try again.", also a `400` with no matched pointer. When only some pointers match, the field errors and a mixed alert ("Some details could not be accepted. Check the form and try again.") show together, and that alert stays until the next submit.
+  - Note (next step date): a server error on the date survives a blur without an edit and clears when the date or the time is edited.
+  - Note (logging): unmatched pointers are logged as a count only, never the pointers or their details. Network, unknown and `5xx` failures are logged once per request. Other `4xx` answers, contract errors (the parser already logs them) and the end of the session are not logged here.
+  - Accepted: the fields stay editable while a save is pending, so an edited field can get the error of the submitted value. It clears on the next edit of that field or the next submit.
+  - Tests: `pages/application-form/model/application-save-errors.test.ts` (mapping, alerts, logging), `ui/ApplicationForm.server-errors.test.tsx` (create and edit forms).
 
 ### 17.5 Save and navigation
 
-- [ ] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
-- [ ] Tests: create and edit flows.
+- [x] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
+- [x] Tests: create and edit flows.
+  - Note (navigation): the form goes to `/applications/:id`; on create the id comes from the API's answer. It replaces its own history entry, so Back does not return to a submitted form. The detail page is still a placeholder until section 18.
+  - Note (invalidation): the invalidations are started, not awaited, so a slow refetch does not delay the navigation. On edit the `PATCH` answer is first merged into the cached detail, only when it is cached. The refetch is aborted when the form unmounts, so without the merge a reopened edit form would start from the old values and the next save would revert the first one. The merge keeps fields the answer does not have, such as the contacts of section 18.
+  - Note (submit lock): the submit button stays busy after the success until the detail page, a lazy route, replaces the form. A second click or Enter in that time cannot create a duplicate.
+  - Note (leaving): a user who leaves with Cancel while the save is pending stays on the board. This also holds while the page they chose is still loading: the form does not navigate when another navigation is in progress. The save still completes and updates the caches.
+  - Tests: `pages/application-form/ui/ApplicationForm.save-navigation.test.tsx` (create and edit flows, Back, the reopened edit form, submit lock, leaving while saving, also while the chosen page loads), `model/use-save-application.test.tsx` (the merge into the cached detail, and no write when it is not cached), `ui/ApplicationForm.test.tsx` (one request for a second click while saving).
 
 ### 17.6 E2E
 
-- [ ] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page.
+- [x] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page; a half-typed next step date in a real browser is rejected and does not clear the saved next step.
+- [x] Manual check (found by reading the code, not reproduced): after a failed submit on a half-typed date, clear the date and click the submit button directly. The blur re-check removes the summary, which may move the button before the click lands, so a second click could be needed. If it reproduces, skip the blur re-check when the focus moves to the submit button.
+  - Note (edit): the edit test checks the saved change on the board, because the detail page is a placeholder until section 18. "See the change on the detail page" is not covered yet; it moved to 18.10.
+  - Note (lost click): the problem was reproduced in Chromium. Between mouse down and mouse up the footer moved up about 106 px on desktop and about 25 px on mobile, so the click was lost and no save was sent. The desktop Cancel link lost its click the same way.
+  - Note (fix): a blur of the date or the time skips the re-check when the focus moves into the form footer (the submit button or the desktop Cancel). Submit validates everything anyway.
+  - Known limit (inferred, not tested in Safari): Safari does not focus a button on click, so the re-check still runs there and the click can still be lost. The e2e suite runs Chromium only.
+  - Not measured: Cancel on mobile. It is in the header, above the summary.
+  - Tests: `apps/e2e/specs/application-form.spec.ts`; `pages/application-form/ui/ApplicationForm.test.tsx` (the summary stays while the mouse is held on the submit button or on Cancel, and the click lands).
 
 ## 18. Application detail
 
@@ -466,6 +499,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 18.10 E2E
 
 - [ ] E2E: reschedule the next step and mark it done; edit notes; add, edit and delete a contact; change the stage and see the new history entry; delete the application and land on the board without it.
+- [ ] E2E: after editing an application, the change is visible on the detail page (moved from 17.6).
 
 ## 19. Contacts page
 

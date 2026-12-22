@@ -4,3 +4,4 @@ export * from './next-step';
 export * from './initials';
 export * from './user-session-storage';
 export * from './viewport';
+export * from './date-input';

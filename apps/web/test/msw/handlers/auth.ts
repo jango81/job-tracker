@@ -39,6 +39,7 @@ const PROBLEM_TITLES: Readonly<Record<string, string>> = {
   unauthenticated: 'Authentication required',
   conflict: 'Conflict',
   'rate-limited': 'Too many requests',
+  'application-not-found': 'Application not found',
   'service-unavailable': 'Service unavailable',
   'internal-error': 'Internal server error',
 };
@@ -49,6 +50,7 @@ const PROBLEM_DETAILS: Readonly<Record<string, string>> = {
   // The register answer never echoes the email (`errors.md`, Authentication errors).
   conflict: 'The email address cannot be registered.',
   'rate-limited': 'Too many requests. Try again later.',
+  'application-not-found': 'No application with the given id exists.',
   'service-unavailable': 'A required service is temporarily unavailable.',
   'internal-error': 'An unexpected error occurred.',
 };

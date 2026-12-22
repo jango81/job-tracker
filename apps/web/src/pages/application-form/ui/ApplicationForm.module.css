@@ -1,0 +1,101 @@
+/* The fields stack on mobile; on desktop each row fits as many fields as the width allows. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.row {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.alert {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-weight: 500;
+}
+
+/*
+ * The action bar sticks to the bottom of the window, so Cancel and the submit button stay visible
+ * while a long form scrolls. Mobile: the bar holds only the full-width submit (Cancel is in the
+ * page header), and it spans the full width of the window, so the page padding is cancelled and
+ * put back inside the bar. The bottom padding clears the home indicator.
+ */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-left: calc(-1 * max(var(--space-4), env(safe-area-inset-left, 0px)));
+  margin-right: calc(-1 * max(var(--space-4), env(safe-area-inset-right, 0px)));
+  padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right, 0px))
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0px))
+    max(var(--space-4), env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.submit {
+  width: 100%;
+}
+
+/*
+ * The scroll margins of the form's controls. The focus handler in ApplicationForm.tsx scrolls a
+ * focused control with these margins, so it stays clear of the sticky bars: the action bar at the
+ * bottom and on mobile the sticky top bar at the top, each with a gap of at least 16px.
+ *
+ * The bottom margin is 120px. The action bar is 85px tall on desktop (1px border, 16px top padding,
+ * the 44px button, 24px bottom padding) and 77px on mobile (1px border, 16px top and bottom padding,
+ * the 44px button; the bottom padding also takes the home indicator inset). 120px leaves a gap of
+ * 35px to 43px above the bar, and the inset is added to the margin as it is to the bar.
+ */
+.form :is(input, textarea, [role='combobox']) {
+  scroll-margin-block-start: calc(var(--top-bar-height) + var(--space-4));
+  scroll-margin-block-end: calc(120px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  /* Desktop has no top bar: a small gap above the control. */
+  .form :is(input, textarea, [role='combobox']) {
+    scroll-margin-block-start: var(--space-4);
+  }
+
+  .form {
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--surface);
+  }
+
+  .row {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  /*
+   * Desktop: the form is a card, so the bar spans the card edge to edge. The negative margins cancel
+   * the card padding on the sides and the bottom; the bar's bottom corners follow the card's inner
+   * radius (the radius less the 1px border).
+   */
+  .footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    border-radius: 0 0 calc(var(--radius-2xl) - 1px)
+      calc(var(--radius-2xl) - 1px);
+    background: var(--surface);
+  }
+
+  .submit {
+    width: auto;
+  }
+}

@@ -1,7 +1,4 @@
-import {
-  APPLICATION_STATUSES,
-  type ApplicationStatus,
-} from '@/entities/application';
+import type { ApplicationStatus } from '@/entities/application';
 
 /** The visible cards of one stage, in board order. Ids only, so the logic has no DOM. */
 export interface StageCardIds {
@@ -31,16 +28,6 @@ export interface DropTarget {
   status: ApplicationStatus;
   index: number;
   total: number;
-}
-
-/** True when `value` is one of the stages, which is also the id of its droppable. */
-export function isApplicationStatus(
-  value: unknown,
-): value is ApplicationStatus {
-  return (
-    typeof value === 'string' &&
-    (APPLICATION_STATUSES as readonly string[]).includes(value)
-  );
 }
 
 /**

@@ -9,22 +9,28 @@ export interface NewApplication {
     'wishlist' | 'applied' | 'screening' | 'interview' | 'offer' | 'rejected';
   /** An ISO date-time with an offset. Left out when the application has no next step. */
   nextStepAt?: string;
+  /** The next step's label. Left out when the application has no next step label. */
+  nextStepLabel?: string;
 }
 
 /**
  * Creates applications of `user` through the api, one after another, because each one goes to the
- * end of its column.
+ * end of its column. Returns the ids of the created applications, in the same order.
  */
 export async function createApplications(
   page: Page,
   user: RegisteredUser,
   applications: readonly NewApplication[],
-): Promise<void> {
+): Promise<string[]> {
+  const ids: string[] = [];
   for (const application of applications) {
     const response = await page.request.post('/api/v1/applications', {
       headers: { Authorization: `Bearer ${user.accessToken}` },
       data: application,
     });
     expect(response.status(), `creating ${application.company}`).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    ids.push(id);
   }
+  return ids;
 }

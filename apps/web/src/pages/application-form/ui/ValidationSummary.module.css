@@ -1,0 +1,31 @@
+.summary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--font-size-label);
+}
+
+.icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--danger);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.text {
+  color: var(--text);
+}

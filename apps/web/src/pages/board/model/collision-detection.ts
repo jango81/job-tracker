@@ -1,11 +1,9 @@
 import { type CollisionDetection, pointerWithin } from '@dnd-kit/core';
-import type { ApplicationStatus } from '@/entities/application';
 import {
-  type CardSpan,
-  getCardIdAtY,
+  type ApplicationStatus,
   isApplicationStatus,
-  type StageCardIds,
-} from './drop-target';
+} from '@/entities/application';
+import { type CardSpan, getCardIdAtY, type StageCardIds } from './drop-target';
 
 /** The droppable of the Stages region. It is never a collision: it only says that the pointer is in it. */
 export const STAGES_REGION_ID = 'stages-region';

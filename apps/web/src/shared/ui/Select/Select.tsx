@@ -1,6 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { Select as RadixSelect } from 'radix-ui';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import styles from './Select.module.css';
 
 export type SelectOption = {
@@ -24,6 +24,8 @@ export type SelectProps = {
   'aria-label'?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
+  /** Points at the trigger button, so a form can focus the select. */
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function Select({
@@ -37,6 +39,7 @@ export function Select({
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
+  ref,
 }: SelectProps) {
   return (
     <RadixSelect.Root
@@ -46,6 +49,7 @@ export function Select({
       name={name}
     >
       <RadixSelect.Trigger
+        ref={ref}
         id={id}
         className={styles.trigger}
         aria-label={ariaLabel}
