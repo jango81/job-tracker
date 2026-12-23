@@ -1,5 +1,9 @@
 import { api, parseResponse } from '@/shared/api';
 import type { ApplicationStatus } from '../config/application-status';
+import {
+  applicationHistorySchema,
+  type ApplicationHistory,
+} from './application-history.schema';
 import { applicationSchema, type Application } from './application.schema';
 import { boardSchema, type Board } from './board.schema';
 
@@ -39,6 +43,21 @@ export async function fetchApplication(
     signal,
   });
   return parseResponse(applicationSchema, res.data, 'GET /applications/:id');
+}
+
+/** The status history of one application, oldest first, or `ProblemDetailsError` or a `ContractError`. */
+export async function fetchApplicationHistory(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApplicationHistory> {
+  const res = await api.get(`/applications/${encodeURIComponent(id)}/history`, {
+    signal,
+  });
+  return parseResponse(
+    applicationHistorySchema,
+    res.data,
+    'GET /applications/:id/history',
+  );
 }
 
 /** Creates an application in the stage given in the body; the answer is the new application. */

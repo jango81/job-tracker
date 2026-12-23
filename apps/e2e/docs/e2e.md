@@ -135,7 +135,7 @@ The failed-move test answers the move with `fulfillInternalError` and holds the 
 
 - Create an application in a chosen stage and find it on the board in that stage.
 - Required-field and link errors: no request is sent until they are fixed, then one save.
-- Edit an application and see the change on the board (the detail page is still a placeholder).
+- Edit an application and see the change on the board (the detail page shows only the role, the company and the Applied date until section 18).
 - A half-typed next step date is rejected, nothing is sent, and the saved next step is still there after a reload.
 - After a failed submit on a half-typed date, clear the date and click `Add to board`: the form saves. The same with Cancel (desktop only): the board opens.
 - Notes is partly under the sticky action bar and gets the focus with Shift+Tab: it scrolls wholly above the bar.

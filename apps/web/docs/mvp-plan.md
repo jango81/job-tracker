@@ -14,7 +14,7 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 14  | E2E tests with Playwright           | `test/web-e2e`                   | ✅   |
 | 15  | Board view                          | `feature/web-board`              | ✅   |
 | 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ✅   |
-| 17  | Application form                    | `feature/web-application-form`   | ⬜   |
+| 17  | Application form                    | `feature/web-application-form`   | ✅   |
 | 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
 | 19  | Contacts page                       | `feature/web-contacts-page`      | ⬜   |
 | 20  | Frontend documentation              | `docs/frontend`                  | ⬜   |
@@ -457,7 +457,8 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 18.1 Data and not-found page
 
-- [ ] `useQuery(['application', id])` and `useQuery(['application', id, 'history'])`; a "not found" page for `404 application-not-found`.
+- [x] `useQuery(['application', id])` and `useQuery(['application', id, 'history'])`; a "not found" page for `404 application-not-found`.
+  - Note: both queries run in parallel. The application decides the page; the history only adds "Applied {date}" to the subtitle (the first entry into `applied`, in local time), so while it loads or has failed the subtitle is the company alone. A non-UUID id is not found without a request. A `404 application-not-found` on a background refetch shows not found even with the application still cached (the edit form keeps its form instead); any other failed refetch keeps the page. Try again refetches the application, and the history too if it failed; when the application arrives, focus moves to the heading. The load states are shared with the edit form in `entities/application` (`useApplicationLoad`, `ApplicationLoadError`, `ApplicationNotFound`). Tests: `pages/application-detail/ui/ApplicationDetailPage.test.tsx`, `pages/application-detail/model/applied-date.test.ts`, `entities/application/api/use-application-history.test.tsx`.
 
 ### 18.2 Header and stage change
 

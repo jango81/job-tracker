@@ -1,4 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
+import type { StatusChange } from '../../../src/entities/application/api/application-history.schema';
 import type { Application } from '../../../src/entities/application/api/application.schema';
 import type { FieldProblem } from '../../../src/shared/api';
 import {
@@ -17,8 +18,10 @@ import {
 
 export const APPLICATIONS_URL = '/api/v1/applications';
 export const APPLICATION_URL = '/api/v1/applications/:id';
+export const APPLICATION_HISTORY_URL = '/api/v1/applications/:id/history';
 
 let nextApplicationNumber = 1;
+let nextChangeNumber = 1;
 
 /** A saved application; ids are valid UUIDs, unique within one test file. */
 export function buildApplication(
@@ -38,6 +41,21 @@ export function buildApplication(
     notes: null,
     createdAt: '2026-11-07T10:15:30.000Z',
     updatedAt: '2026-11-07T10:15:30.000Z',
+    ...overrides,
+  };
+}
+
+/** A status change of an application; ids are valid UUIDs, unique within one test file. */
+export function buildStatusChange(
+  overrides: Partial<StatusChange> = {},
+): StatusChange {
+  const number = nextChangeNumber;
+  nextChangeNumber += 1;
+  return {
+    id: `20000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    fromStatus: null,
+    toStatus: 'applied',
+    changedAt: '2026-11-07T10:15:30.000Z',
     ...overrides,
   };
 }
@@ -156,5 +174,24 @@ export function updateNotFound(onRequest?: RequestObserver): HttpHandler {
       'application-not-found',
       new URL(request.url).pathname,
     );
+  });
+}
+
+/** Answers `GET /applications/:id/history` with the given status changes, oldest first. */
+export function historyReturns(
+  items: StatusChange[],
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.get(APPLICATION_HISTORY_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json({ items });
+  });
+}
+
+/** Answers `GET /applications/:id/history` as the API does while it cannot serve the request. */
+export function historyFails(onRequest?: RequestObserver): HttpHandler {
+  return http.get(APPLICATION_HISTORY_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return unavailableResponse(new URL(request.url).pathname);
   });
 }

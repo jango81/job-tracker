@@ -259,7 +259,7 @@ test.describe('application form', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 
-    // The change is checked on the board, because the detail page is a placeholder until section 18.
+    // The change is checked on the board, because the detail page shows only the role, the company and the Applied date until section 18.
     await page.goto('/');
     const applied = await stageOnBoard(page, 'Applied');
     await expect(card(applied, 'Acme Corp')).toContainText('Platform Engineer');

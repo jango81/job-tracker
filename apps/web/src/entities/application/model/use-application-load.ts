@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApplication } from '../api/use-application';
 import {
   type ApplicationLoadFailure,
+  describeLoadFailure,
   getApplicationLoadState,
 } from './application-load';
 
@@ -31,6 +32,10 @@ export function useApplicationLoad(id: string) {
   return {
     application: query.data,
     load,
+    // The latest load answered application-not-found. Unlike `load.failure`, it also holds while the
+    // cached application is shown; the edit form ignores it, so it keeps its form.
+    notFoundNow:
+      query.isError && describeLoadFailure(query.error) === 'not-found',
     retry: () => {
       void query.refetch();
     },
