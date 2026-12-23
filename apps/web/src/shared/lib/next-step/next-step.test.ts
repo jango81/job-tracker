@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  formatNextStepCountdown,
+  formatNextStepDateLine,
+  formatNextStepTile,
   formatShortDate,
   formatNextStepLabel,
   getNextStepTone,
@@ -153,4 +156,93 @@ describe.each([
       expect(formatNextStepLabel(new Date(step), new Date(now))).toBe(label);
     },
   );
+});
+
+describe('formatNextStepCountdown', () => {
+  it.each([
+    ['yesterday 23:59', new Date(2026, 10, 9, 23, 59), 'Overdue'],
+    ['a week ago', new Date(2026, 10, 3, 12, 0), 'Overdue'],
+    ['today 00:00', new Date(2026, 10, 10, 0, 0), 'Today'],
+    ['today 23:59', new Date(2026, 10, 10, 23, 59), 'Today'],
+    ['tomorrow 00:00', new Date(2026, 10, 11, 0, 0), 'Tomorrow'],
+    ['+2 days', new Date(2026, 10, 12, 12, 0), 'In 2 days'],
+    ['+6 days', new Date(2026, 10, 16, 12, 0), 'In 6 days'],
+    ['+30 days', new Date(2026, 11, 10, 12, 0), 'In 30 days'],
+  ])('gives the chip text for %s', (_name, date, label) => {
+    expect(formatNextStepCountdown(date, NOW)).toBe(label);
+  });
+
+  it('counts across the year boundary', () => {
+    expect(
+      formatNextStepCountdown(
+        new Date(2027, 0, 2, 9, 0),
+        new Date(2026, 11, 31, 23, 0),
+      ),
+    ).toBe('In 2 days');
+    expect(
+      formatNextStepCountdown(
+        new Date(2027, 0, 1, 9, 0),
+        new Date(2027, 0, 1, 0, 30),
+      ),
+    ).toBe('Today');
+  });
+
+  it('counts a day across the DST change in a zone with DST as one day', () => {
+    vi.stubEnv('TZ', 'Europe/Helsinki');
+    try {
+      // DST starts on 2026-03-29 in Helsinki, so that day has 23 hours.
+      expect(
+        formatNextStepCountdown(
+          new Date(2026, 2, 29, 0, 30),
+          new Date(2026, 2, 28, 23, 30),
+        ),
+      ).toBe('Tomorrow');
+      expect(
+        formatNextStepCountdown(
+          new Date(2026, 2, 31, 0, 30),
+          new Date(2026, 2, 28, 23, 30),
+        ),
+      ).toBe('In 3 days');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('formatNextStepDateLine', () => {
+  it('gives the weekday, the date and the time', () => {
+    expect(formatNextStepDateLine(new Date(2026, 10, 11, 14, 0), NOW)).toBe(
+      'Wednesday, Nov 11 · 14:00',
+    );
+  });
+
+  it('leaves the time out at local midnight, which means no time', () => {
+    expect(formatNextStepDateLine(new Date(2026, 10, 11, 0, 0), NOW)).toBe(
+      'Wednesday, Nov 11',
+    );
+  });
+
+  it('adds the year when it is not the current one', () => {
+    expect(formatNextStepDateLine(new Date(2027, 0, 4, 9, 30), NOW)).toBe(
+      'Monday, Jan 4, 2027 · 09:30',
+    );
+  });
+
+  it('does not add the year in the current year at the other end of it', () => {
+    expect(
+      formatNextStepDateLine(
+        new Date(2026, 11, 31, 23, 59),
+        new Date(2026, 0, 1, 0, 0),
+      ),
+    ).toBe('Thursday, Dec 31 · 23:59');
+  });
+});
+
+describe('formatNextStepTile', () => {
+  it('gives the upper case month and the day without a leading zero', () => {
+    expect(formatNextStepTile(new Date(2026, 10, 5, 9, 0))).toStrictEqual({
+      month: 'NOV',
+      day: '5',
+    });
+  });
 });

@@ -45,6 +45,8 @@ export function useApplicationLoad(id: string) {
     application: query.data,
     load,
     notFoundNow,
+    /** When the cached application was last written or loaded, in epoch milliseconds. */
+    dataUpdatedAt: query.dataUpdatedAt,
     retry: () => {
       void query.refetch();
     },

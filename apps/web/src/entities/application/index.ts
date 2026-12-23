@@ -9,6 +9,7 @@ export {
   applicationWriteScope,
   cancelCachedReads,
   patchCachedApplication,
+  patchCachedCard,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
   removeCachedCard,
@@ -30,7 +31,10 @@ export type {
   StatusChange,
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
-export { getCardNextStep } from './model/application-next-step';
+export {
+  getApplicationNextStepChip,
+  getCardNextStep,
+} from './model/application-next-step';
 export {
   HIDDEN_CHARACTERS_MESSAGE,
   rejectHiddenCharacters,

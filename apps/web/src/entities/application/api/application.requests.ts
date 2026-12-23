@@ -25,8 +25,11 @@ export interface CreateApplicationBody extends ApplicationFields {
   status: ApplicationStatus;
 }
 
-/** `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). */
-export type UpdateApplicationBody = ApplicationFields;
+/**
+ * `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). Every
+ * field is optional: an omitted field stays as it is, and `null` clears an optional one.
+ */
+export type UpdateApplicationBody = Partial<ApplicationFields>;
 
 /** The whole board of the signed-in user, or a `ContractError` / `ProblemDetailsError`. */
 export async function fetchBoard(signal?: AbortSignal): Promise<Board> {

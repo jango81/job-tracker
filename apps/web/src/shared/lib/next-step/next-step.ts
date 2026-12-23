@@ -1,3 +1,5 @@
+import { toDateTimeInputs } from '../date-input/date-input';
+
 export type NextStepTone = 'overdue' | 'soon' | 'later' | 'none';
 
 const SOON_MAX_DAYS = 2;
@@ -49,4 +51,43 @@ export function formatNextStepLabel(
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return formatDate(nextStepAt, days <= WEEKDAY_MAX_DAYS);
+}
+
+/**
+ * The relative wording of the detail card's chip: "Overdue", "Today", "Tomorrow" or "In {n} days",
+ * by calendar days at any distance. The board keeps its own labels (`formatNextStepLabel`).
+ */
+export function formatNextStepCountdown(nextStepAt: Date, now: Date): string {
+  const days = calendarDaysUntil(nextStepAt, now);
+  if (days < 0) return 'Overdue';
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+/**
+ * The date line of the detail card, such as "Wednesday, Nov 11 · 14:00". A time at local midnight is
+ * no time, because that is how "no time" is stored. The year is added when it is not the current one.
+ */
+export function formatNextStepDateLine(nextStepAt: Date, now: Date): string {
+  const withYear = nextStepAt.getFullYear() !== now.getFullYear();
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: withYear ? 'numeric' : undefined,
+  }).format(nextStepAt);
+  const { time } = toDateTimeInputs(nextStepAt);
+  return time === '' ? day : `${day} · ${time}`;
+}
+
+/** The month (upper case) and the day of the calendar tile of the detail card. */
+export function formatNextStepTile(nextStepAt: Date): {
+  month: string;
+  day: string;
+} {
+  const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(
+    nextStepAt,
+  );
+  return { month: month.toUpperCase(), day: String(nextStepAt.getDate()) };
 }

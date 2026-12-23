@@ -1,4 +1,5 @@
 import {
+  formatNextStepCountdown,
   formatShortDate,
   formatNextStepLabel,
   getNextStepTone,
@@ -40,5 +41,24 @@ export function getApplicationNextStep(
   return {
     tone: getNextStepTone(nextStepAt, now),
     label: formatNextStepLabel(nextStepAt, now),
+  };
+}
+
+/**
+ * The tone and chip text of a dated next step on the detail page: "Overdue", "Today", "Tomorrow" or
+ * "In {n} days". The board keeps its own labels (`getApplicationNextStep`). A rejected application
+ * keeps the neutral plain date, as on the board.
+ */
+export function getApplicationNextStepChip(
+  status: ApplicationStatus,
+  nextStepAt: Date,
+  now: Date,
+): ApplicationNextStep {
+  if (status === 'rejected') {
+    return { tone: 'later', label: formatShortDate(nextStepAt) };
+  }
+  return {
+    tone: getNextStepTone(nextStepAt, now),
+    label: formatNextStepCountdown(nextStepAt, now),
   };
 }

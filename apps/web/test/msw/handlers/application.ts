@@ -241,3 +241,11 @@ export function deleteUnreachable(onRequest?: RequestObserver): HttpHandler {
     return HttpResponse.error();
   });
 }
+
+/** Fails `PATCH /applications/:id` at the network level: no answer at all. */
+export function updateUnreachable(onRequest?: RequestObserver): HttpHandler {
+  return http.patch(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.error();
+  });
+}

@@ -61,8 +61,10 @@
   overflow-wrap: anywhere;
 }
 
+/* Below 768 px the actions take the full row: the stage select fills it, and Edit and More actions follow on the next row. */
 .actions {
   display: flex;
+  flex: 1 1 100%;
   flex-wrap: wrap;
   gap: var(--space-2);
 }

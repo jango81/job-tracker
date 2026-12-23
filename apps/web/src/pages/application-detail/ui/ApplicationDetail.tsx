@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   ApplicationLoadError,
   ApplicationNotFound,
@@ -7,7 +7,9 @@ import {
 } from '@/entities/application';
 import { getAppliedDate } from '../model/applied-date';
 import { useIsDeleting } from '../model/use-delete-application';
+import { useSaveNextStep } from '../model/use-save-next-step';
 import { ApplicationHeader } from './ApplicationHeader';
+import { NextStepCard } from './NextStepCard';
 import styles from './ApplicationDetail.module.css';
 
 export interface ApplicationDetailProps {
@@ -21,7 +23,11 @@ export interface ApplicationDetailProps {
  * for one application never carries over to another.
  */
 export function ApplicationDetail({ id }: ApplicationDetailProps) {
-  const { application, load, notFoundNow, retry } = useApplicationLoad(id);
+  const { application, load, notFoundNow, retry, dataUpdatedAt } =
+    useApplicationLoad(id);
+  // The reference time of the next step: the last load or write, not a clock read during render.
+  const now = useMemo(() => new Date(dataUpdatedAt), [dataUpdatedAt]);
+  const nextStep = useSaveNextStep(id);
   const history = useApplicationHistory(id);
   // A delete that is pending, or has succeeded on this page: while the application is still on screen,
   // no reload that answers not found replaces it. Without an application on screen, not found shows.
@@ -72,6 +78,17 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
           application={application}
           applied={applied}
           headingRef={headingRef}
+        />
+        <NextStepCard
+          nextStepAt={application.nextStepAt}
+          nextStepLabel={application.nextStepLabel}
+          status={application.status}
+          now={now}
+          announcement={nextStep.announcement}
+          onMarkDone={() => {
+            nextStep.announce('Next step marked done.');
+            nextStep.save({ nextStepAt: null, nextStepLabel: null });
+          }}
         />
       </Frame>
     );
