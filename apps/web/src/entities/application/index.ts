@@ -11,10 +11,12 @@ export {
   patchCachedApplication,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  removeCachedCard,
   type ApplicationWriteVariables,
 } from './api/application-writes';
 export {
   createApplication,
+  deleteApplication,
   updateApplication,
   type ApplicationFields,
   type CreateApplicationBody,

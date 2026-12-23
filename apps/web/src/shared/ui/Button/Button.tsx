@@ -20,6 +20,7 @@ export function Button({
   className,
   children,
   ref,
+  'aria-disabled': callerDisabled,
   ...rest
 }: ButtonProps) {
   return (
@@ -31,7 +32,8 @@ export function Button({
       // While loading the button stays focusable (no native `disabled`), so
       // keyboard focus is not lost. The click is blocked here instead, and
       // preventDefault also cancels form submission (including Enter in a field).
-      aria-disabled={loading || undefined}
+      // A caller can keep the button focusable and say why it does nothing, as the dialog does for Cancel.
+      aria-disabled={loading || callerDisabled || undefined}
       aria-busy={loading || undefined}
       onClick={(e) => {
         if (loading) {

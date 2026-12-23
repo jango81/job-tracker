@@ -6,6 +6,7 @@ import {
   useApplicationLoad,
 } from '@/entities/application';
 import { getAppliedDate } from '../model/applied-date';
+import { useIsDeleting } from '../model/use-delete-application';
 import { ApplicationHeader } from './ApplicationHeader';
 import styles from './ApplicationDetail.module.css';
 
@@ -22,6 +23,9 @@ export interface ApplicationDetailProps {
 export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const { application, load, notFoundNow, retry } = useApplicationLoad(id);
   const history = useApplicationHistory(id);
+  // A delete that is pending, or has succeeded on this page: while the application is still on screen,
+  // no reload that answers not found replaces it. Without an application on screen, not found shows.
+  const deleting = useIsDeleting(id);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Whether the Try again button holds the focus. It is removed when the application arrives, so the
@@ -37,7 +41,9 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
     }
   }, [application]);
 
-  const showNotFound = notFoundNow || load.failure === 'not-found';
+  const hideNotFound = deleting && application !== undefined;
+  const showNotFound =
+    !hideNotFound && (notFoundNow || load.failure === 'not-found');
   const notFoundRef = useRef<HTMLHeadingElement>(null);
   // The same rule for the not-found page: when Try again ends in not found, the button is gone and the
   // heading takes the focus, but only if the focus was really lost with the button.

@@ -10,6 +10,7 @@ import { getInitials } from '@/shared/lib';
 import { ButtonLink, StatusBadge } from '@/shared/ui';
 import type { AppliedDate } from '../model/applied-date';
 import { useStageChange } from '../model/use-stage-change';
+import { MoreActions } from './MoreActions';
 import { StageSelect } from './StageSelect';
 import styles from './ApplicationHeader.module.css';
 
@@ -73,6 +74,7 @@ export function ApplicationHeader({
           <ButtonLink to={`/applications/${id}/edit`} variant="secondary">
             Edit
           </ButtonLink>
+          <MoreActions application={application} />
         </div>
       </div>
     </header>

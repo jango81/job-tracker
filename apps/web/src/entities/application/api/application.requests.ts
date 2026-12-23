@@ -76,3 +76,11 @@ export async function updateApplication(
   const res = await api.patch(`/applications/${encodeURIComponent(id)}`, body);
   return parseResponse(applicationSchema, res.data, 'PATCH /applications/:id');
 }
+
+/**
+ * Deletes an application with its notes, contacts and status history. The answer has no body; a
+ * `ProblemDetailsError` (`application-not-found`, or another problem) or a network failure rejects.
+ */
+export async function deleteApplication(id: string): Promise<void> {
+  await api.delete(`/applications/${encodeURIComponent(id)}`);
+}

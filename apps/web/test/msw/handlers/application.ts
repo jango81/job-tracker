@@ -195,3 +195,49 @@ export function historyFails(onRequest?: RequestObserver): HttpHandler {
     return unavailableResponse(new URL(request.url).pathname);
   });
 }
+
+/** Answers `DELETE /applications/:id` with 204, as the API does. */
+export function deleteSucceeds(onRequest?: RequestObserver): HttpHandler {
+  return http.delete(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return new HttpResponse(null, { status: 204 });
+  });
+}
+
+/** Answers `DELETE /applications/:id` as the API does while it cannot serve the request. */
+export function deleteFails(onRequest?: RequestObserver): HttpHandler {
+  return http.delete(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return unavailableResponse(new URL(request.url).pathname);
+  });
+}
+
+/** Answers `DELETE /applications/:id` with the API's `application-not-found`. */
+export function deleteNotFound(onRequest?: RequestObserver): HttpHandler {
+  return http.delete(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(
+      404,
+      'application-not-found',
+      new URL(request.url).pathname,
+    );
+  });
+}
+
+/** Answers `DELETE /applications/:id` with the API's `rate-limited`, with a wait of one minute. */
+export function deleteRateLimited(onRequest?: RequestObserver): HttpHandler {
+  return http.delete(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return problemResponse(429, 'rate-limited', new URL(request.url).pathname, {
+      retryAfterSeconds: 60,
+    });
+  });
+}
+
+/** Fails `DELETE /applications/:id` at the network level: no answer at all. */
+export function deleteUnreachable(onRequest?: RequestObserver): HttpHandler {
+  return http.delete(APPLICATION_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.error();
+  });
+}

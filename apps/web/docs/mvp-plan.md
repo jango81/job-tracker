@@ -75,6 +75,8 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   | `entities` | `application` (types, queries, `ApplicationCard`, status labels and tones), `contact` (types, `ContactItem`), `session` (access token, `useMe`)                       |
   | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`, `StatusBadge`), `lib`, `config`                 |
 
+- Note (slices in the page): `delete-application` and `reschedule-next-step` stay in `pages/application-detail` (`model`, `ui`) while the detail page is their only consumer. Move them to `features` when a second place needs them (the same rule as the code-placement rule of the frontend agent).
+
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 
 ### 11.5 CI
@@ -474,8 +476,17 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 18.3 More actions and delete
 
-- [ ] A More actions `DropdownMenu` with `Delete` and a confirmation dialog.
-- [ ] Tests: deleting the application, and landing on the board without it.
+- [x] A More actions `DropdownMenu` with `Delete` and a confirmation dialog.
+  - Note (behavior): More actions is a 44 px icon button in the header. Its `Delete` item opens the dialog "Delete this application?", which names the role and the company. The delete is not optimistic (an approved exception to the optimistic rule): while it runs or waits, `Delete` is busy and a status text says "Deleting…" (a live region that stays mounted in the footer, visually hidden, so only its text changes); the lock that refuses a close is synchronous (the hook's `requested` ref, read by `isBusy()` in the one close path of More actions), because the observer's `locked` value follows a task later, and an Escape or a click in the same task as Delete closed the dialog in a real browser; Cancel is `aria-disabled` (still focusable) and Escape, the close button and a click outside do nothing, so a second press sends nothing. A failure (a network error, `429`, or any other error but `404 application-not-found`) keeps the dialog open with an alert, and Delete can be pressed again; the alert clears when the new try starts. A `404 application-not-found` counts as deleted. After a success the dialog stays locked until the page is left, as the form does after a save. The delete is sent even when the browser is offline (`networkMode: 'always'`), so an offline delete fails at once with the network text.
+  - Note (after a delete): the card leaves the cached board at once, and the board is loaded again after the last application write. If the page is still shown, it replaces its own history entry with the board of the stage the application was in (so Back does not return to it) and shows the toast "Deleted {company}."; if the user has already left, the page only updates the cache. A delete that succeeds while another page for the same application is open turns that page into not found. The detail and the history are removed from the cache when the page leaves, so they are not loaded again (that would be not found), and a page opened later for the application shows not found. Focus goes to the `main` element (`focusMainContent` of `widgets/app-shell`) after a delete, and back to the More actions button when the dialog is cancelled.
+  - Note (queued moves): the delete waits in the application write scope, so a stage move made before it is saved first and shows no failure. The delete reads the stage the application is in when it succeeds. A failed delete reloads the board and the application, because a stage move that settled while the delete was pending did not reload them; the dialog keeps its alert while the reload runs.
+  - Note (not found): not found is hidden only while the application is on screen. While a delete is pending, or has succeeded on the page that made it, a reload of the application or of a queued move that answers not found does not replace the application. With no application on screen (nothing cached), not found shows at once, so a page opened during a pending delete never waits for a placeholder that will not come.
+  - Note (session): a delete answered after the session ended shows nothing. The API client rejects such an answer (`SessionEndedError`), so a test reaches only the outcome (no navigation, toast, board change or alert); the hook's own epoch check is a second line that no test reaches.
+  - Note (logging): a network failure, a `5xx` answer or any other unexpected error is logged once as `application delete failed` with its error name, status and path only, never the company or the role.
+  - Note (accepted limits): an older history entry of the same application is still reachable with Back and shows not found. If the user leaves while a delete is pending and it then fails, the card stays on the board and the failure is only logged.
+  - Note (menu focus): the menu hands the focus to the dialog (`onCloseAutoFocus` of the shared `DropdownMenu`), so the menu does not return it to its trigger on the way to the dialog. When the dialog closes, the focus goes back to the More actions button; when that button is gone (the page left, or a failed delete's reload found the application gone), the focus goes to the page content (`focusMainContent`), never to the body.
+  - Tests: `pages/application-detail/ui/ApplicationDetailPage.delete.test.tsx` (landing on the board without the card, the held reloads, Back, 404, 429, network, 5xx and the retry, two presses, the dialog guards and the locked state (also a close in the same task as Delete, with native calls in one act), a not-found reload after a failed delete with focus on main, a page opened during a pending delete with nothing cached, the queued move, a failed delete after a waiting move, leaving while pending, reopening the application, StrictMode, focus, offline, the session), `pages/application-detail/model/request-failure.test.ts` (messages and logging policy), `entities/application/api/application.requests.test.ts` (the DELETE path), `shared/ui/DropdownMenu/DropdownMenu.test.tsx` (close focus), `shared/ui/Button/Button.test.tsx` (a caller `aria-disabled` is kept), `pages/application-detail/ui/DeleteApplicationDialog.test.tsx` (no body while idle, one status region that changes its text, the alert in its own body).
+- [x] Tests: deleting the application, and landing on the board without it.
 
 ### 18.4 Next step card and reschedule
 
@@ -515,6 +526,8 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 **Branch:** `feature/web-contacts-page`. `frontend-developer`, then `code-reviewer`.
 
 **Depends on** a backend endpoint that lists all contacts of the user's applications (to be planned later). Do not start this phase before it is merged.
+
+- Note (delete): a delete of an application (18.3) must also invalidate `['contacts']`, since the contacts of the deleted application leave this list. The delete hook (`pages/application-detail/model/use-delete-application.ts`) does not do it yet; add it with this phase.
 
 ### 19.1 Contacts list and detail panel
 
