@@ -720,8 +720,8 @@ describe('useMoveApplication and the cached application', () => {
     expect(cached()).toBeUndefined();
   });
 
-  it('restores the stage when the card was deleted meanwhile, and does not create the application', async () => {
-    const { queryClient, move, cachedApplication } = await renderMove({
+  it('says the application no longer exists, without Retry, when the card was deleted meanwhile', async () => {
+    const { queryClient, move, cached } = await renderMove({
       applications: [acmeDetail],
     });
     server.use(
@@ -739,11 +739,43 @@ describe('useMoveApplication and the cached application', () => {
     expect(
       await screen.findByText("Couldn't move Acme Corp."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('This application no longer exists.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-    expect(cachedApplication(acme.id)).toEqual(acmeDetail);
+    // The card still goes back on the board, until the board loads without it.
+    expect(cached()).toEqual(sampleBoard());
     expect(
       queryClient.getQueryState(applicationKeys.detail(acme.id))?.isInvalidated,
     ).toBe(true);
+  });
+
+  it('keeps the ordinary failure with Retry for a 404 of another type', async () => {
+    const { move, cachedApplication } = await renderMove({
+      applications: [acmeDetail],
+    });
+    server.use(
+      http.patch(MOVE_URL, ({ request }) =>
+        problemResponse(
+          404,
+          'resource-not-found',
+          new URL(request.url).pathname,
+        ),
+      ),
+    );
+
+    move(acmeToScreening);
+
+    expect(
+      await screen.findByText(
+        "The save to Screening failed, so it's back in Applied.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(cachedApplication(acme.id)).toEqual(acmeDetail);
   });
 
   it('sets the stage again on Retry', async () => {

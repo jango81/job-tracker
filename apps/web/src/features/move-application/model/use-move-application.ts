@@ -9,6 +9,7 @@ import { useReducer } from 'react';
 import {
   APPLICATION_STATUS_LABELS,
   applicationKeys,
+  describeLoadFailure,
   type Application,
   type ApplicationStatus,
   type Board,
@@ -141,22 +142,29 @@ export function useMoveApplication(): MoveApplication {
         writeMove(queryClient, variables.id, from);
         rolledBack.show(variables.id);
       }
-      if (fromStatus) {
+      // The application was deleted: its stage is not written back, and a Retry would find nothing.
+      // The board card still goes back above, until the board loads without it.
+      const gone = describeLoadFailure(error) === 'not-found';
+      if (fromStatus && !gone) {
         writeDetailStatus(queryClient, variables.id, fromStatus);
       }
       toast.show({
         tone: 'error',
         title: `Couldn't move ${variables.company}.`,
-        description: describeFailure(variables, from, fromStatus),
-        action: {
-          label: 'Retry',
-          onClick: () => {
-            // The toast outlives the session that showed it.
-            if (epoch !== getSessionEpoch()) return;
-            // An old toast must not undo what the user did with the card since.
-            if (isLatestMove(queryClient, variables)) mutate(variables);
-          },
-        },
+        description: gone
+          ? 'This application no longer exists.'
+          : describeFailure(variables, from, fromStatus),
+        action: gone
+          ? undefined
+          : {
+              label: 'Retry',
+              onClick: () => {
+                // The toast outlives the session that showed it.
+                if (epoch !== getSessionEpoch()) return;
+                // An old toast must not undo what the user did with the card since.
+                if (isLatestMove(queryClient, variables)) mutate(variables);
+              },
+            },
       });
     },
     onSettled: (_data, _error, variables, context) => {
@@ -213,10 +221,19 @@ function writeDetailStatus(
   id: string,
   status: ApplicationStatus,
 ): void {
+  // A query that answered not found is not written: a write would make it a success, and the page
+  // would show the deleted application again.
+  if (isNotFound(queryClient, id)) return;
   queryClient.setQueryData<Application>(
     applicationKeys.detail(id),
     (application) => application && { ...application, status },
   );
+}
+
+/** Whether the cached application answered application-not-found on its last load. */
+function isNotFound(queryClient: QueryClient, id: string): boolean {
+  const error = queryClient.getQueryState(applicationKeys.detail(id))?.error;
+  return error != null && describeLoadFailure(error) === 'not-found';
 }
 
 function isMoveOf(mutation: Mutation, id: string): boolean {

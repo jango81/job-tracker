@@ -23,7 +23,7 @@ export type { Board, BoardCard } from './api/board.schema';
 export { getCardNextStep } from './model/application-next-step';
 export { boardPathForStage } from './model/board-path';
 export { countNextSteps } from './model/count-next-steps';
-export { isApplicationId } from './model/application-load';
+export { describeLoadFailure, isApplicationId } from './model/application-load';
 export { useApplicationLoad } from './model/use-application-load';
 export {
   findMatchRanges,

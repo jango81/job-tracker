@@ -29,13 +29,22 @@ export function useApplicationLoad(id: string) {
     setFailureShown(load.failure);
   }
 
+  // A load answered application-not-found. Unlike `load.failure`, it also holds while the cached
+  // application is shown; the edit form ignores it, so it keeps its form. It is sticky: a later failed
+  // load keeps it, and only a load that succeeds clears it. No write turns a not-found query into a
+  // success (see the move hook), so a success is a real load of the application.
+  const gone =
+    query.isError && describeLoadFailure(query.error) === 'not-found';
+  const [goneShown, setGoneShown] = useState(false);
+  const notFoundNow = gone || (goneShown && !query.isSuccess);
+  if (notFoundNow !== goneShown) {
+    setGoneShown(notFoundNow);
+  }
+
   return {
     application: query.data,
     load,
-    // The latest load answered application-not-found. Unlike `load.failure`, it also holds while the
-    // cached application is shown; the edit form ignores it, so it keeps its form.
-    notFoundNow:
-      query.isError && describeLoadFailure(query.error) === 'not-found',
+    notFoundNow,
     retry: () => {
       void query.refetch();
     },

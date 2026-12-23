@@ -1,9 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applicationKeys } from '@/entities/application';
 import { END_OF_STAGE_POSITION } from '@/features/move-application';
 import {
+  APPLICATION_URL,
   applicationFails,
   applicationNotFound,
   applicationReturns,
@@ -12,7 +14,12 @@ import {
   historyFails,
   historyReturns,
 } from '../../../../test/msw/handlers/application';
-import { moveFails, moveSucceeds } from '../../../../test/msw/handlers/board';
+import {
+  MOVE_URL,
+  moveFails,
+  moveSucceeds,
+} from '../../../../test/msw/handlers/board';
+import { problemResponse } from '../../../../test/msw/handlers/auth';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
 import { ApplicationDetailPage } from './ApplicationDetailPage';
@@ -620,5 +627,167 @@ describe('ApplicationDetailPage stage change', () => {
     );
     expect(bodies).toHaveLength(1);
     expect(queryClient.getQueryData(applicationKeys.board())).toBeUndefined();
+  });
+});
+
+describe('ApplicationDetailPage when the application is deleted', () => {
+  beforeEach(() => {
+    server.use(applicationReturns(SAVED), historyReturns([CREATED_IN_APPLIED]));
+  });
+
+  it('shows not found, with no Retry, when a move of the deleted application fails', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch(MOVE_URL, ({ request }) => {
+        server.use(applicationNotFound());
+        return problemResponse(
+          404,
+          'application-not-found',
+          new URL(request.url).pathname,
+        );
+      }),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText("Couldn't move Lumo Health."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('This application no longer exists.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+    expect(await heading('Application not found')).toBeInTheDocument();
+  });
+
+  it('keeps not found when another move fails after the application was found gone', async () => {
+    const user = userEvent.setup();
+    const save = gate();
+    const refetchHeld = gate();
+    server.use(moveFails(() => save.opened));
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    await chooseStage(user, 'Offer');
+
+    // The application is found gone while the move waits.
+    server.use(applicationNotFound());
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+        exact: true,
+      });
+    });
+    expect(await heading('Application not found')).toBeInTheDocument();
+    // The reload after the failed move waits, so the state between the two is visible.
+    server.use(applicationNotFound(() => refetchHeld.opened));
+    save.open();
+
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(await heading('Application not found')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Software Engineer' }),
+    ).not.toBeInTheDocument();
+    refetchHeld.open();
+  });
+
+  it('shows the application again after a later load succeeds', async () => {
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    server.use(applicationNotFound());
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+        exact: true,
+      });
+    });
+    expect(await heading('Application not found')).toBeInTheDocument();
+
+    server.use(applicationReturns(SAVED));
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+        exact: true,
+      });
+    });
+
+    expect(await heading('Software Engineer')).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      where: 'a server error',
+      handler: () => applicationFails(),
+    },
+    {
+      where: 'a network failure',
+      handler: () => http.get(APPLICATION_URL, () => HttpResponse.error()),
+    },
+  ])(
+    'keeps not found after a later refetch fails with $where',
+    async ({ handler }) => {
+      const { queryClient } = renderDetailAt(DETAIL_PATH);
+      await heading('Software Engineer');
+      server.use(applicationNotFound());
+      await act(async () => {
+        await queryClient.refetchQueries({
+          queryKey: applicationKeys.detail(APPLICATION_ID),
+          exact: true,
+        });
+      });
+      expect(await heading('Application not found')).toBeInTheDocument();
+
+      server.use(handler());
+      await act(async () => {
+        await queryClient.refetchQueries({
+          queryKey: applicationKeys.detail(APPLICATION_ID),
+          exact: true,
+        });
+      });
+
+      expect(await heading('Application not found')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { level: 1, name: 'Software Engineer' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('keeps the ordinary failure with Retry when a move fails with a 404 of another type', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch(MOVE_URL, ({ request }) =>
+        problemResponse(
+          404,
+          'resource-not-found',
+          new URL(request.url).pathname,
+        ),
+      ),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText(
+        "The save to Offer failed, so it's back in Interview.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('moves the focus to the not-found heading when Try again ends in not found', async () => {
+    const user = userEvent.setup();
+    server.use(applicationFails());
+    renderDetailAt(DETAIL_PATH);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    server.use(applicationNotFound());
+    await user.click(retry);
+
+    expect(await heading('Application not found')).toHaveFocus();
   });
 });

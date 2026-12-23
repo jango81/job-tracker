@@ -37,10 +37,23 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
     }
   }, [application]);
 
-  if (notFoundNow || load.failure === 'not-found') {
+  const showNotFound = notFoundNow || load.failure === 'not-found';
+  const notFoundRef = useRef<HTMLHeadingElement>(null);
+  // The same rule for the not-found page: when Try again ends in not found, the button is gone and the
+  // heading takes the focus, but only if the focus was really lost with the button.
+  useEffect(() => {
+    if (!showNotFound || !retryFocused.current) return;
+    retryFocused.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      notFoundRef.current?.focus();
+    }
+  }, [showNotFound]);
+
+  if (showNotFound) {
     return (
       <Frame>
-        <ApplicationNotFound />
+        <ApplicationNotFound headingRef={notFoundRef} />
       </Frame>
     );
   }
