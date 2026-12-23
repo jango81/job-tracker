@@ -926,3 +926,49 @@ describe('useMoveApplication and the cached application', () => {
     expect(aborted).toBe(false);
   });
 });
+
+describe('useMoveApplication when an earlier move knew no start value', () => {
+  beforeEach(() => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('restores the stage the newer move knew when the earlier move had none', async () => {
+    const save = gate();
+    const { queryClient, move, cachedApplication } = renderMoveWithoutBoard([]);
+    server.use(moveFails(() => save.opened));
+
+    // The application is not cached when the first move starts, so it knows no stage.
+    move(acmeToScreening);
+    queryClient.setQueryData(applicationKeys.detail(acme.id), acmeDetail);
+    move({ ...acmeToScreening, status: 'offer' });
+    expect(cachedApplication(acme.id)?.status).toBe('offer');
+
+    save.open();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    expect(cachedApplication(acme.id)).toEqual(acmeDetail);
+  });
+
+  it('restores the place the newer move knew when the earlier move had none', async () => {
+    const save = gate();
+    const { queryClient, move, cached } = renderMoveWithoutBoard([]);
+    server.use(moveFails(() => save.opened));
+
+    // The board is not cached when the first move starts, so it knows no place.
+    move(acmeToScreening);
+    queryClient.setQueryData(applicationKeys.board(), sampleBoard());
+    move({ ...acmeToScreening, status: 'offer' });
+
+    save.open();
+    expect(
+      await screen.findByText(
+        "The save to Offer failed, so it's back in Applied.",
+      ),
+    ).toBeInTheDocument();
+    expect(cached()).toEqual(sampleBoard());
+  });
+});

@@ -126,8 +126,10 @@ export function useMoveApplication(): MoveApplication {
       // Its own start was never saved, so it must go back to the start of this one.
       const next = findNextMove(queryClient, variables);
       if (next) {
-        next.from = context.from;
-        next.fromStatus = context.fromStatus;
+        // A start this move did not know (the card or the application was not cached yet) must not
+        // overwrite the one the newer move knows. An older known start still wins.
+        next.from = context.from ?? next.from;
+        next.fromStatus = context.fromStatus ?? next.fromStatus;
         return;
       }
 
