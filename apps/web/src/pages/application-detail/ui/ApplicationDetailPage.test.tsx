@@ -42,6 +42,15 @@ function renderDetailAt(path: string) {
   );
 }
 
+/** A promise that the test settles, to hold a response open. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open: () => open(), opened };
+}
+
 function heading(name: string) {
   return screen.findByRole('heading', { level: 1, name });
 }
@@ -230,6 +239,9 @@ describe('ApplicationDetailPage', () => {
       }),
     ).toBeInTheDocument();
 
+    // The second application's answer is held back, so the test sees the page while it loads.
+    const answer = gate();
+    let requested = false;
     server.use(
       applicationReturns(
         buildApplication({
@@ -237,11 +249,28 @@ describe('ApplicationDetailPage', () => {
           company: 'Nimbus',
           role: 'Data Analyst',
         }),
+        async () => {
+          requested = true;
+          await answer.opened;
+        },
       ),
     );
     await act(async () => {
       await router.navigate(`/applications/${OTHER_ID}`);
     });
+    await waitFor(() => expect(requested).toBe(true));
+
+    expect(
+      screen.getByRole('status', { name: 'Loading application' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', {
+        level: 1,
+        name: 'We could not load this application',
+      }),
+    ).not.toBeInTheDocument();
+
+    answer.open();
 
     expect(await heading('Data Analyst')).toBeInTheDocument();
     expect(
