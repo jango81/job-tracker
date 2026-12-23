@@ -43,6 +43,16 @@
   min-height: 44px;
 }
 
+/* The pick that equals the chosen date: a border and a tinted background, not a shade alone, so it shows
+   in both themes; the inset line keeps the size of the button. Hover and focus keep the same look. */
+.pick[aria-pressed='true'],
+.pick[aria-pressed='true']:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);

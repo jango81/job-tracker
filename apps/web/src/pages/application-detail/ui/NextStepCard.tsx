@@ -5,6 +5,7 @@ import {
 } from '@/entities/application';
 import { formatNextStepDateLine, formatNextStepTile } from '@/shared/lib';
 import { Button, DateChip, VisuallyHidden } from '@/shared/ui';
+import { focusMainContent } from '@/widgets/app-shell';
 import type { NextStepPatch } from '../model/use-save-next-step';
 import { NextStepDialog, type NextStepDialogMode } from './NextStepDialog';
 import styles from './NextStepCard.module.css';
@@ -117,7 +118,7 @@ export function NextStepCard({
             aria-haspopup="dialog"
             onClick={() => setDialogMode(openMode)}
           >
-            {hasNextStep ? OPEN_LABELS[openMode] : OPEN_LABELS.add}
+            {OPEN_LABELS[openMode]}
           </Button>
           {hasNextStep ? (
             <Button
@@ -141,9 +142,15 @@ export function NextStepCard({
           onClose={() => setDialogMode(null)}
           onSave={onSave}
           onCloseAutoFocus={(event) => {
-            // The focus goes to the open button whatever closed the dialog, so no path leaves it lost.
+            // The focus goes to the open button whatever closed the dialog. When the card is gone (the
+            // application turned not found), the focus goes to the page content, not to the body.
             event.preventDefault();
-            openRef.current?.focus();
+            const open = openRef.current;
+            if (open === null || !open.isConnected) {
+              focusMainContent();
+              return;
+            }
+            open.focus();
           }}
         />
       )}

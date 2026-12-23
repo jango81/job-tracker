@@ -69,7 +69,7 @@
   gap: var(--space-2);
 }
 
-/* On desktop the actions keep one row beside the title: the title is the part that shrinks. */
+/* From 768 px the actions keep one row: beside the title when there is room, and below it between 768 px and about 900 px, where the title and the actions do not fit side by side. */
 @media (min-width: 768px) {
   .actions {
     flex: none;

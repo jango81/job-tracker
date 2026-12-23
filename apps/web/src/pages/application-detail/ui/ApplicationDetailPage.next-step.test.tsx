@@ -2,12 +2,14 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Application } from '@/entities/application';
+import { applicationKeys, type Application } from '@/entities/application';
+import { unavailableResponse } from '../../../../test/msw/handlers/auth';
 import { logger } from '@/shared/lib';
 import {
   APPLICATION_URL,
   buildApplication,
   buildStatusChange,
+  applicationNotFound,
   historyReturns,
   updateFails,
 } from '../../../../test/msw/handlers/application';
@@ -121,7 +123,7 @@ function dialog() {
 }
 
 /** Wednesday 2026-11-11 at 14:00 is the saved next step; the reference day is Tuesday 2026-11-10. */
-const NOON_NOV_12 = new Date(2026, 10, 12, 14, 0).toISOString();
+const FOURTEEN_NOV_12 = new Date(2026, 10, 12, 14, 0).toISOString();
 
 /**
  * The Retry button of the failure toast, once it can be clicked (see the move hook tests): Radix lets
@@ -148,6 +150,7 @@ describe('the next step dialog on the application detail page', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -169,7 +172,7 @@ describe('the next step dialog on the application detail page', () => {
       within(nextStepCard()).getByText('Thursday, Nov 12 · 14:00'),
     ).toBeInTheDocument();
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toStrictEqual({ nextStepAt: NOON_NOV_12 });
+    expect(bodies[0]).toStrictEqual({ nextStepAt: FOURTEEN_NOV_12 });
   });
 
   it('keeps the typed time when a quick pick changes the date', async () => {
@@ -340,7 +343,7 @@ describe('the next step dialog on the application detail page', () => {
     await user.click(retry);
 
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies[1]).toStrictEqual({ nextStepAt: NOON_NOV_12 });
+    expect(bodies[1]).toStrictEqual({ nextStepAt: FOURTEEN_NOV_12 });
   });
 
   it('keeps the focus on the open button after a save, a cancel and a failed save', async () => {
@@ -402,5 +405,139 @@ describe('the next step dialog on the application detail page', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
     expect(bodies).toHaveLength(1);
+  });
+
+  it('keeps a label that a failed save brought back behind the open Add dialog', async () => {
+    const user = userEvent.setup();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    server.use(
+      http.patch(APPLICATION_URL, async ({ request }) => {
+        calls += 1;
+        bodies.push(await request.json());
+        if (calls === 1) {
+          await held;
+          return unavailableResponse(new URL(request.url).pathname);
+        }
+        serverApp = {
+          ...serverApp,
+          ...(bodies[calls - 1] as Partial<Application>),
+        };
+        return HttpResponse.json(serverApp);
+      }),
+    );
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(
+      within(nextStepCard()).getByRole('button', { name: 'Mark done' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Add next step' }));
+
+    release();
+    await waitFor(() =>
+      expect(screen.getByText(LABEL, { selector: 'p' })).toBeInTheDocument(),
+    );
+    await user.type(within(dialog()).getByLabelText(/^Date/), '2026-11-12');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save next step' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 12).toISOString(),
+    });
+  });
+
+  it('puts the focus on the page content when the application turns not found under the open dialog', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderRoutes(
+      [
+        {
+          path: '/applications/:id',
+          element: (
+            <main id="main-content" tabIndex={-1}>
+              <ApplicationDetailPage />
+            </main>
+          ),
+        },
+      ],
+      { initialEntries: [DETAIL_PATH] },
+    );
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    server.use(applicationNotFound());
+    await act(() =>
+      queryClient.invalidateQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Next step' }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(document.getElementById('main-content')).toHaveFocus(),
+    );
+  });
+
+  it('does not send a date that is unchanged when the stored time has seconds', async () => {
+    const user = userEvent.setup();
+    serverApp = {
+      ...serverApp,
+      nextStepAt: new Date(2026, 10, 11, 14, 0, 45).toISOString(),
+    };
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
+  });
+
+  it('says a time that does not exist on the date, and lets Save send a corrected time', async () => {
+    const user = userEvent.setup();
+    // In America/Nuuk the clocks skip from 23:00 to midnight on 2027-03-27, so 23:30 does not exist.
+    vi.stubEnv('TZ', 'America/Nuuk');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2027-03-27');
+    const time = within(dialog()).getByLabelText('Time');
+    await user.clear(time);
+    await user.type(time, '23:30');
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(
+      await within(dialog()).findByText(
+        'That time does not exist on this date, because the clocks change. Choose another time.',
+      ),
+    ).toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
+
+    await user.clear(time);
+    await user.type(time, '12:00');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2027, 2, 27, 12, 0).toISOString(),
+    });
   });
 });

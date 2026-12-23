@@ -47,6 +47,9 @@ const SUBMIT_LABELS: Record<NextStepDialogMode, string> = {
 
 const FORM_ID = 'next-step-form';
 
+const NONEXISTENT_TIME_MESSAGE =
+  'That time does not exist on this date, because the clocks change. Choose another time.';
+
 /**
  * The dialog of the next step card. It is mounted only while it is open, so every opening starts from
  * the current values, with a fresh `now` for the quick picks. A submit closes it at once; an unchanged
@@ -92,26 +95,47 @@ export function NextStepDialog({
 
   function submit(values: NextStepFormValues) {
     if (sent.current) return;
-    sent.current = true;
     const at = fromDateTimeInputs(values.nextStepDate, values.nextStepTime);
-    // The schema has checked the date, so this is not reached with a value that does not parse.
-    if (at === null) return;
+    if (at === null) {
+      // A local time that does not exist on the date (the clocks skip it). The field says so, and the
+      // next Save is not blocked: nothing was sent.
+      form.setError('nextStepTime', {
+        type: 'custom',
+        message: NONEXISTENT_TIME_MESSAGE,
+      });
+      form.setFocus('nextStepTime');
+      return;
+    }
+    sent.current = true;
+    // In Add, a blank label keeps a label that is there now: a failed save may have brought it back
+    // behind the dialog. With no label on the card, a blank label is sent as null.
+    const keepsLabel =
+      mode === 'add' &&
+      values.nextStepLabel === '' &&
+      current.nextStepLabel !== null;
     const label = values.nextStepLabel === '' ? null : values.nextStepLabel;
+    // Compared as the form shows them, so stored seconds or the second of a repeated hour are not a change.
+    const currentInputs =
+      current.nextStepAt === null
+        ? null
+        : toDateTimeInputs(new Date(current.nextStepAt));
     const sameDate =
-      current.nextStepAt !== null &&
-      new Date(current.nextStepAt).getTime() === at.getTime();
+      currentInputs !== null &&
+      currentInputs.date === values.nextStepDate &&
+      currentInputs.time === values.nextStepTime;
     const sameLabel =
-      mode !== 'add' || label === (current.nextStepLabel || null);
+      mode !== 'add' || keepsLabel || label === (current.nextStepLabel || null);
     onClose();
     if (sameDate && sameLabel) return;
+    const nextStepAt = at.toISOString();
     if (mode === 'add') {
       onSave(
-        { nextStepAt: at.toISOString(), nextStepLabel: label },
+        keepsLabel ? { nextStepAt } : { nextStepAt, nextStepLabel: label },
         'Next step added.',
       );
     } else {
       onSave(
-        { nextStepAt: at.toISOString() },
+        { nextStepAt },
         `Next step moved to ${formatNextStepDateLine(at, now)}.`,
       );
     }
