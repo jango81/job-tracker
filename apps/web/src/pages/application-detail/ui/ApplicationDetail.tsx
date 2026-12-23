@@ -6,6 +6,7 @@ import {
   useApplicationLoad,
 } from '@/entities/application';
 import { getAppliedDate } from '../model/applied-date';
+import { ApplicationHeader } from './ApplicationHeader';
 import styles from './ApplicationDetail.module.css';
 
 export interface ApplicationDetailProps {
@@ -46,18 +47,13 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
 
   if (application !== undefined) {
     const applied = getAppliedDate(history.data?.items, history.isError);
-    const subtitle =
-      applied.kind === 'date'
-        ? `${application.company} · Applied ${applied.label}`
-        : application.company;
     return (
       <Frame>
-        <header className={styles.header}>
-          <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
-            {application.role}
-          </h1>
-          <p className={styles.subtitle}>{subtitle}</p>
-        </header>
+        <ApplicationHeader
+          application={application}
+          applied={applied}
+          headingRef={headingRef}
+        />
       </Frame>
     );
   }

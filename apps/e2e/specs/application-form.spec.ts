@@ -169,8 +169,8 @@ test.describe('application form', () => {
       .fill('https://lumo.example.com/jobs/42');
     await page.getByRole('button', { name: 'Add to board' }).click();
 
-    // The form replaces itself with the detail page of the new application. The detail page is a
-    // placeholder until section 18, so only the navigation is checked here.
+    // The form replaces itself with the detail page of the new application. The detail page is not
+    // finished until section 18, so only the navigation is checked here.
     await expect(page).toHaveURL(UUID_PATH);
 
     // Back returns to the board in the app, without a page load.
@@ -259,7 +259,7 @@ test.describe('application form', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 
-    // The change is checked on the board, because the detail page shows only the role, the company and the Applied date until section 18.
+    // The change is checked on the board, because the detail page is not finished until section 18.
     await page.goto('/');
     const applied = await stageOnBoard(page, 'Applied');
     await expect(card(applied, 'Acme Corp')).toContainText('Platform Engineer');

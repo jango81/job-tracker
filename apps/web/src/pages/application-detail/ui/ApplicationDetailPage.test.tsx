@@ -192,6 +192,28 @@ describe('ApplicationDetailPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the whole header, with the stage and Edit, when the history failed', async () => {
+    server.use(historyFails());
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(applicationKeys.history(APPLICATION_ID))
+          ?.status,
+      ).toBe('error');
+    });
+
+    expect(screen.getByRole('link', { name: 'Back to board' })).toHaveAttribute(
+      'href',
+      '/?stage=interview',
+    );
+    expect(screen.getByText('Interview')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      `/applications/${APPLICATION_ID}/edit`,
+    );
+  });
+
   it('shows the company without the Applied date when the history failed', async () => {
     server.use(historyFails());
     const { queryClient } = renderDetailAt(DETAIL_PATH);

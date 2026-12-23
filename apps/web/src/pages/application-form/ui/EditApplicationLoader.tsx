@@ -1,10 +1,10 @@
 import {
   ApplicationLoadError,
   ApplicationNotFound,
+  boardPathForStage,
   isApplicationId,
   useApplicationLoad,
 } from '@/entities/application';
-import { boardPathForStage } from '../model/form-stage';
 import { ApplicationForm } from './ApplicationForm';
 import { ApplicationFormHeader } from './ApplicationFormHeader';
 import { ApplicationFormLayout } from './ApplicationFormLayout';

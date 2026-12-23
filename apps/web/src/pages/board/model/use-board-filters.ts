@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import {
   APPLICATION_STATUSES,
+  DEFAULT_STAGE,
   type ApplicationStatus,
 } from '@/entities/application';
 import { type BoardFilter, parseBoardFilter } from './filter-board';
@@ -15,9 +16,6 @@ export interface BoardFilterState {
   filter: BoardFilter;
   stage: ApplicationStatus;
 }
-
-/** The stage a board opens on when the URL names none, or names an unknown one. */
-const DEFAULT_STAGE: ApplicationStatus = 'applied';
 
 /** Reads the next-step chip from a query string. Any value that is not a chip means `all`. */
 export function readBoardFilters(search: string): { filter: BoardFilter } {
