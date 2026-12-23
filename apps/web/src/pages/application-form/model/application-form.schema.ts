@@ -2,25 +2,13 @@ import { z } from 'zod';
 import {
   APPLICATION_LIMITS,
   APPLICATION_STATUSES,
+  checkNextStepDateTime,
+  HIDDEN_CHARACTERS_MESSAGE,
   MULTI_LINE_TEXT_PATTERN,
+  nextStepLabelSchema,
+  rejectHiddenCharacters,
   SINGLE_LINE_TEXT_PATTERN,
 } from '@/entities/application';
-import { fromDateTimeInputs } from '@/shared/lib';
-
-const HIDDEN_CHARACTERS_MESSAGE =
-  'This text has hidden characters that cannot be saved. Remove them or type it again.';
-
-/** Any valid calendar date, used to check a time of day on its own. */
-const TIME_CHECK_DATE = '2000-01-01';
-
-/** Adds the hidden-character issue when the value does not match the text pattern. */
-function rejectHiddenCharacters(pattern: RegExp) {
-  return (value: string, ctx: z.RefinementCtx) => {
-    if (!pattern.test(value)) {
-      ctx.addIssue({ code: 'custom', message: HIDDEN_CHARACTERS_MESSAGE });
-    }
-  };
-}
 
 /**
  * The first rule a non-empty vacancy link breaks, in the order the user can fix them. The link
@@ -92,14 +80,7 @@ export const applicationFormSchema = z
         }
       }),
     stage: z.enum(APPLICATION_STATUSES),
-    nextStepLabel: z
-      .string()
-      .trim()
-      .max(
-        APPLICATION_LIMITS.nextStepLabelMax,
-        `Next step must be at most ${APPLICATION_LIMITS.nextStepLabelMax} characters.`,
-      )
-      .superRefine(rejectHiddenCharacters(SINGLE_LINE_TEXT_PATTERN)),
+    nextStepLabel: nextStepLabelSchema,
     nextStepDate: z.string(),
     nextStepTime: z.string(),
     notes: z
@@ -111,32 +92,10 @@ export const applicationFormSchema = z
       .superRefine(rejectHiddenCharacters(MULTI_LINE_TEXT_PATTERN)),
   })
   .superRefine((values, ctx) => {
-    const { nextStepDate: date, nextStepTime: time } = values;
-
-    if (date === '') {
-      if (time !== '') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['nextStepDate'],
-          message: 'Choose a date for this time.',
-        });
-      }
-    } else if (fromDateTimeInputs(date, '') === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['nextStepDate'],
-        message: 'Enter a full, valid date.',
-      });
-    }
-
-    // The time is checked on a fixed date, because it is valid on its own only as a time of day.
-    if (time !== '' && fromDateTimeInputs(TIME_CHECK_DATE, time) === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['nextStepTime'],
-        message: 'Enter a full, valid time, or clear it.',
-      });
-    }
+    checkNextStepDateTime(ctx, values.nextStepDate, values.nextStepTime, {
+      date: 'nextStepDate',
+      time: 'nextStepTime',
+    });
   });
 
 export type ApplicationFormValues = z.infer<typeof applicationFormSchema>;

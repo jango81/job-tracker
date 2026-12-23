@@ -31,6 +31,14 @@ export type {
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
 export { getCardNextStep } from './model/application-next-step';
+export {
+  HIDDEN_CHARACTERS_MESSAGE,
+  rejectHiddenCharacters,
+} from './model/hidden-characters';
+export {
+  checkNextStepDateTime,
+  nextStepLabelSchema,
+} from './model/next-step-fields';
 export { boardPathForStage } from './model/board-path';
 export { countNextSteps } from './model/count-next-steps';
 export { describeLoadFailure, isApplicationId } from './model/application-load';

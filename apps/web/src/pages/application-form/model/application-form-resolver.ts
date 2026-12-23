@@ -1,23 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { Resolver } from 'react-hook-form';
+import { readNativeInputValue } from '@/shared/lib';
 import {
   applicationFormSchema,
   type ApplicationFormValues,
 } from './application-form.schema';
-
-/**
- * A value that no date or time accepts. It stands in for a half-typed native input, so the schema
- * reports it with its usual malformed-value message.
- */
-const MALFORMED_VALUE = 'incomplete';
-
-/**
- * A native date or time input that holds half a value (a day typed, the month not) reports an
- * empty value and `badInput`. The schema cannot see that state, so it gets a malformed value.
- */
-function hasBadInput(ref: unknown): boolean {
-  return ref instanceof HTMLInputElement && ref.validity.badInput;
-}
 
 const resolveWithZod = zodResolver(applicationFormSchema);
 
@@ -32,12 +19,14 @@ export const applicationFormResolver: Resolver<ApplicationFormValues> = (
 ) => {
   const checked: ApplicationFormValues = {
     ...values,
-    nextStepDate: hasBadInput(options.fields.nextStepDate?.ref)
-      ? MALFORMED_VALUE
-      : values.nextStepDate,
-    nextStepTime: hasBadInput(options.fields.nextStepTime?.ref)
-      ? MALFORMED_VALUE
-      : values.nextStepTime,
+    nextStepDate: readNativeInputValue(
+      values.nextStepDate,
+      options.fields.nextStepDate?.ref,
+    ),
+    nextStepTime: readNativeInputValue(
+      values.nextStepTime,
+      options.fields.nextStepTime?.ref,
+    ),
   };
   return resolveWithZod(checked, context, options);
 };
