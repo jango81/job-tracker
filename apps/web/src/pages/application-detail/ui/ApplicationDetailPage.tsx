@@ -17,5 +17,7 @@ export function ApplicationDetailPage() {
       </div>
     );
   }
-  return <ApplicationDetail key={id} id={id} />;
+  // The API sends and the cache keys ids in lowercase, so a route id in capitals is lowercased once here.
+  const applicationId = id.toLowerCase();
+  return <ApplicationDetail key={applicationId} id={applicationId} />;
 }

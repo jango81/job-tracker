@@ -791,3 +791,63 @@ describe('ApplicationDetailPage when the application is deleted', () => {
     expect(await heading('Application not found')).toHaveFocus();
   });
 });
+
+describe('ApplicationDetailPage with an uppercase id in the URL', () => {
+  it('shows the new stage after a change, for the same application', async () => {
+    const user = userEvent.setup();
+    server.use(
+      applicationReturns(SAVED),
+      historyReturns([CREATED_IN_APPLIED]),
+      moveSucceeds(() => {
+        // The reload after the save answers with the saved stage.
+        server.use(applicationReturns({ ...SAVED, status: 'offer' }));
+      }),
+    );
+    renderDetailAt(`/applications/${APPLICATION_ID.toUpperCase()}`);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    await waitFor(() =>
+      expect(within(titleRow()).getByText('Offer')).toBeInTheDocument(),
+    );
+  });
+});
+
+describe('ApplicationDetailPage focus after Try again', () => {
+  it('leaves the focus alone when the user moved it elsewhere while Try again ran', async () => {
+    const user = userEvent.setup();
+    const answer = gate();
+    server.use(applicationFails(), historyReturns([CREATED_IN_APPLIED]));
+    // A control beside the page, which stays when the page changes.
+    renderRoutes(
+      [
+        {
+          path: '/applications/:id',
+          element: (
+            <>
+              <button type="button">Elsewhere</button>
+              <ApplicationDetailPage />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: [DETAIL_PATH] },
+    );
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    server.use(
+      applicationReturns(SAVED, async () => {
+        await answer.opened;
+      }),
+    );
+    await user.click(retry);
+    // The user moves on to another control while the retry waits.
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    act(() => elsewhere.focus());
+
+    answer.open();
+
+    expect(await heading('Software Engineer')).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+});

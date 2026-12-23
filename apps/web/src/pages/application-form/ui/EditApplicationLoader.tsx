@@ -25,7 +25,8 @@ export function EditApplicationLoader({ id }: EditApplicationLoaderProps) {
   if (!isApplicationId(id)) {
     return <NotFound />;
   }
-  return <LoadedApplication id={id} />;
+  // The API sends and the cache keys ids in lowercase, so a route id in capitals is lowercased once here.
+  return <LoadedApplication id={id.toLowerCase()} />;
 }
 
 function LoadedApplication({ id }: { id: string }) {
