@@ -3,11 +3,9 @@ import type { FocusEvent } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate, useNavigation } from 'react-router';
 import {
-  APPLICATION_STATUSES,
-  APPLICATION_STATUS_LABELS,
   type Application,
   type ApplicationStatus,
-  StageDot,
+  STAGE_OPTIONS,
 } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
 import { Button, ButtonLink, FormField, Select } from '@/shared/ui';
@@ -48,12 +46,6 @@ interface EditApplicationFormProps {
 
 export type ApplicationFormProps =
   CreateApplicationFormProps | EditApplicationFormProps;
-
-const STAGE_OPTIONS = APPLICATION_STATUSES.map((status) => ({
-  value: status,
-  label: APPLICATION_STATUS_LABELS[status],
-  icon: <StageDot status={status} />,
-}));
 
 const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
 

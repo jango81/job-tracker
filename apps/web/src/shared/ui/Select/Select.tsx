@@ -26,6 +26,11 @@ export type SelectProps = {
   'aria-describedby'?: string;
   /** Points at the trigger button, so a form can focus the select. */
   ref?: Ref<HTMLButtonElement>;
+  /**
+   * Decorative text before the value in the trigger, such as the word "Stage". It is hidden from
+   * assistive technology, so the value is read once; the name comes from `aria-label`.
+   */
+  prefix?: ReactNode;
 };
 
 export function Select({
@@ -40,6 +45,7 @@ export function Select({
   'aria-invalid': ariaInvalid,
   'aria-describedby': ariaDescribedBy,
   ref,
+  prefix,
 }: SelectProps) {
   return (
     <RadixSelect.Root
@@ -57,6 +63,11 @@ export function Select({
         aria-describedby={ariaDescribedBy}
       >
         <span className={styles.value}>
+          {prefix ? (
+            <span className={styles.prefix} aria-hidden="true">
+              {prefix}
+            </span>
+          ) : null}
           <RadixSelect.Value placeholder={placeholder} />
         </span>
         <RadixSelect.Icon asChild>

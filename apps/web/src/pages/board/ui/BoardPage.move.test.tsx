@@ -6,27 +6,22 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { type Board, applicationKeys } from '@/entities/application';
+import { applicationKeys } from '@/entities/application';
 import { DESKTOP_QUERY, logger } from '@/shared/lib';
 import {
   installDesktopLayout,
   installMatchMedia,
 } from '../../../../test/match-media';
 import {
-  BOARD_URL,
-  type BoardFixture,
-  MOVE_URL,
   boardReturns,
   buildBoard,
   buildBoardCard,
   moveFails,
 } from '../../../../test/msw/handlers/board';
 import { server } from '../../../../test/msw/server';
+import { liveBoard } from '../../../../test/live-board';
 import { renderRoutes } from '../../../../test/render';
-import type { CardMove } from '../model/card-move';
-import { moveCardLocally } from '../model/move-card-locally';
 import { BoardPage } from './BoardPage';
 
 // These tests move cards with the Move button only. The drags are in BoardPage.dnd.test.tsx.
@@ -44,38 +39,6 @@ function sampleBoard() {
     applied: [acme, lumo],
     screening: [birchway],
   });
-}
-
-function isCardMove(value: unknown): value is CardMove {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'status' in value &&
-    typeof value.status === 'string' &&
-    'position' in value &&
-    typeof value.position === 'number'
-  );
-}
-
-/**
- * A server that answers like the API: a move it saves changes what the next load of the board
- * returns. The moves that arrive are kept, to assert the bodies that were sent.
- */
-function liveBoard(initial: BoardFixture) {
-  let current: Board = initial;
-  const moves: unknown[] = [];
-  const handlers = [
-    http.get(BOARD_URL, () => HttpResponse.json(current)),
-    http.patch(MOVE_URL, async ({ params, request }) => {
-      const body: unknown = await request.json();
-      moves.push(body);
-      if (isCardMove(body)) {
-        current = moveCardLocally(current, String(params.id), body);
-      }
-      return HttpResponse.json({});
-    }),
-  ];
-  return { handlers, moves };
 }
 
 async function renderDesktopBoard(

@@ -55,13 +55,14 @@ interface MoveContext {
 const moveMutationKey = ['move-application'] as const;
 
 /**
- * Moves a card: the cached board changes at once, the request follows, and a failure puts the card
- * back and offers a retry.
+ * Moves a card: the cached board and the cached application change at once, the request follows, and
+ * a failure puts the card back and offers a retry.
  *
- * Call it in the component that calls `useBoard`. TanStack Query tells its observers about a cache
- * write a moment later, so on its own a drop would paint the old order first (dnd kit has already
- * removed its transforms) and the new order after it. The returned `move` therefore also renders
- * the calling component, and the new order is in the same commit as the drop.
+ * Call it in the component that shows the card: the board (which calls `useBoard`) or the detail page.
+ * TanStack Query tells its observers about a cache write a moment later, so on its own a drop would
+ * paint the old order first (dnd kit has already removed its transforms) and the new order after it.
+ * The returned `move` therefore also renders the calling component, and the new order is in the same
+ * commit as the drop.
  *
  * The moves share one scope: each changes the cache at once, but the requests go out one by one, in
  * the order of the drops, because the position of a move assumes that the ones before it are saved.

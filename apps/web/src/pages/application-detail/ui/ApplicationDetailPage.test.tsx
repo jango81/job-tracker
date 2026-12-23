@@ -1,7 +1,8 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applicationKeys } from '@/entities/application';
+import { END_OF_STAGE_POSITION } from '@/features/move-application';
 import {
   applicationFails,
   applicationNotFound,
@@ -11,6 +12,7 @@ import {
   historyFails,
   historyReturns,
 } from '../../../../test/msw/handlers/application';
+import { moveFails, moveSucceeds } from '../../../../test/msw/handlers/board';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
 import { ApplicationDetailPage } from './ApplicationDetailPage';
@@ -207,7 +209,13 @@ describe('ApplicationDetailPage', () => {
       'href',
       '/?stage=interview',
     );
-    expect(screen.getByText('Interview')).toBeInTheDocument();
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(
+      within(title.parentElement ?? title).getByText('Interview'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      'Interview',
+    );
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
       'href',
       `/applications/${APPLICATION_ID}/edit`,
@@ -301,5 +309,316 @@ describe('ApplicationDetailPage', () => {
         name: 'We could not load this application',
       }),
     ).not.toBeInTheDocument();
+  });
+});
+
+/** The row that holds the role and the stage badge; the stage select is outside it. */
+function titleRow(): HTMLElement {
+  const title = screen.getByRole('heading', { level: 1 });
+  return title.parentElement ?? title;
+}
+
+async function chooseStage(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(screen.getByRole('combobox', { name: 'Stage' }));
+  await user.click(screen.getByRole('option', { name }));
+}
+
+/** The Retry button of the failure toast, once it can be clicked (see the board's move tests). */
+async function findRetry() {
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('region', { name: /Notifications/ }),
+    ).not.toHaveStyle({ pointerEvents: 'none' }),
+  );
+  return retry;
+}
+
+describe('ApplicationDetailPage stage change', () => {
+  beforeEach(() => {
+    server.use(applicationReturns(SAVED), historyReturns([CREATED_IN_APPLIED]));
+  });
+
+  it('sends the chosen stage to the end of it', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+      }),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { status: 'offer', position: END_OF_STAGE_POSITION },
+      ]),
+    );
+  });
+
+  it('shows the new stage in the badge, the select and the back link at once', async () => {
+    const user = userEvent.setup();
+    const save = gate();
+    server.use(moveSucceeds(() => save.opened));
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    await waitFor(() =>
+      expect(within(titleRow()).getByText('Offer')).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      'Offer',
+    );
+    expect(screen.getByRole('link', { name: 'Back to board' })).toHaveAttribute(
+      'href',
+      '/?stage=offer',
+    );
+    save.open();
+  });
+
+  it('announces the stage change in a polite live region', async () => {
+    const user = userEvent.setup();
+    server.use(moveSucceeds());
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText('Moved Lumo Health to the end of Offer.'),
+    ).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('announces a change made by typing a stage letter on the closed select', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+      }),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    const select = screen.getByRole('combobox', { name: 'Stage' });
+    act(() => select.focus());
+
+    // Typing a letter on the closed select chooses the stage that starts with it (typeahead).
+    await user.keyboard('o');
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { status: 'offer', position: END_OF_STAGE_POSITION },
+      ]),
+    );
+    expect(
+      await screen.findByText('Moved Lumo Health to the end of Offer.'),
+    ).toBeInTheDocument();
+  });
+
+  it('announces the same change again after the list is opened and the stage is chosen', async () => {
+    const user = userEvent.setup();
+    server.use(moveSucceeds());
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+    expect(
+      await screen.findByText('Moved Lumo Health to the end of Offer.'),
+    ).toBeInTheDocument();
+    await chooseStage(user, 'Interview');
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Moved Lumo Health to the end of Offer.'),
+      ).not.toBeInTheDocument(),
+    );
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText('Moved Lumo Health to the end of Offer.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the focus on the select after a change', async () => {
+    const user = userEvent.setup();
+    server.use(moveSucceeds());
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveFocus(),
+    );
+  });
+
+  it('shows the Applied date once the history has reloaded after a move into Applied', async () => {
+    const user = userEvent.setup();
+    const wishlistCreated = buildStatusChange({
+      fromStatus: null,
+      toStatus: 'wishlist',
+      changedAt: '2026-10-19T09:00:00.000Z',
+    });
+    const appliedMove = buildStatusChange({
+      fromStatus: 'wishlist',
+      toStatus: 'applied',
+      changedAt: '2026-11-07T10:15:30.000Z',
+    });
+    server.use(
+      applicationReturns(
+        buildApplication({
+          id: APPLICATION_ID,
+          company: 'Lumo Health',
+          role: 'Software Engineer',
+          status: 'wishlist',
+        }),
+      ),
+      historyReturns([wishlistCreated]),
+      moveSucceeds(() => {
+        server.use(historyReturns([wishlistCreated, appliedMove]));
+      }),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    expect(screen.getByText('Lumo Health')).toBeInTheDocument();
+
+    await chooseStage(user, 'Applied');
+
+    expect(
+      await screen.findByText('Lumo Health · Applied Nov 7'),
+    ).toBeInTheDocument();
+  });
+
+  it('puts the stage back and shows the failure when the save fails', async () => {
+    const user = userEvent.setup();
+    server.use(moveFails());
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText("Couldn't move Lumo Health."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The save to Offer failed, so it's back in Interview."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      'Interview',
+    );
+    expect(within(titleRow()).getByText('Interview')).toBeInTheDocument();
+  });
+
+  it('sends the same change again on Retry', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(moveFails());
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    await chooseStage(user, 'Offer');
+    const retry = await findRetry();
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+        // The API now answers with the saved stage, as the refetch after the move will.
+        server.use(applicationReturns({ ...SAVED, status: 'offer' }));
+      }),
+    );
+
+    await user.click(retry);
+
+    await waitFor(() =>
+      expect(within(titleRow()).getByText('Offer')).toBeInTheDocument(),
+    );
+    expect(bodies).toEqual([
+      { status: 'offer', position: END_OF_STAGE_POSITION },
+    ]);
+  });
+
+  it('sends two quick changes one after the other, and shows the last one', async () => {
+    const user = userEvent.setup();
+    const save = gate();
+    const bodies: unknown[] = [];
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+        await save.opened;
+      }),
+    );
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+    await chooseStage(user, 'Rejected');
+
+    expect(queryClient.isMutating()).toBe(2);
+    expect(within(titleRow()).getByText('Rejected')).toBeInTheDocument();
+    save.open();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(bodies).toEqual([
+      { status: 'offer', position: END_OF_STAGE_POSITION },
+      { status: 'rejected', position: END_OF_STAGE_POSITION },
+    ]);
+  });
+
+  it('shows the failure when the page is left during a failing move', async () => {
+    const user = userEvent.setup();
+    const save = gate();
+    server.use(moveFails(() => save.opened));
+    const { router } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    await chooseStage(user, 'Offer');
+
+    await act(async () => {
+      await router.navigate('/');
+    });
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Board' }),
+    ).toBeInTheDocument();
+    save.open();
+
+    expect(
+      await screen.findByText("Couldn't move Lumo Health."),
+    ).toBeInTheDocument();
+  });
+
+  it('sends nothing when the current stage is chosen', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Interview');
+
+    expect(queryClient.isMutating()).toBe(0);
+    expect(screen.queryByText(/^Moved Lumo Health/)).not.toBeInTheDocument();
+  });
+
+  it('changes the stage without a cached board', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      moveSucceeds(async (request) => {
+        bodies.push(await request.json());
+        // The API now answers with the saved stage, as the refetch after the move will.
+        server.use(applicationReturns({ ...SAVED, status: 'offer' }));
+      }),
+    );
+    const { queryClient } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    await waitFor(() =>
+      expect(within(titleRow()).getByText('Offer')).toBeInTheDocument(),
+    );
+    expect(bodies).toHaveLength(1);
+    expect(queryClient.getQueryData(applicationKeys.board())).toBeUndefined();
   });
 });

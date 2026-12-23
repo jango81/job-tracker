@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ApplicationStatus } from '@/entities/application';
 import { buildApplication } from '../../../../test/msw/handlers/application';
@@ -59,9 +59,14 @@ describe('ApplicationHeader', () => {
       level: 1,
       name: 'Software Engineer',
     });
-    const badge = screen.getByText('Interview');
+    // The title row holds the badge; the select also shows the stage, so only the row is searched.
+    const badge = within(heading.parentElement ?? heading).getByText(
+      'Interview',
+    );
     expect(heading).not.toContainElement(badge);
-    expect(badge).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      'Interview',
+    );
   });
 
   it('shows the initials of the company in the avatar', () => {

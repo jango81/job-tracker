@@ -111,3 +111,29 @@ describe('Select', () => {
     expect(trigger).toHaveAccessibleDescription('Choose a stage.');
   });
 });
+
+describe('Select prefix', () => {
+  it('shows the prefix before the value, hidden from assistive technology', () => {
+    render(
+      <Select
+        aria-label="Stage"
+        prefix="Stage"
+        options={OPTIONS}
+        value="applied"
+      />,
+    );
+
+    const trigger = screen.getByRole('combobox', { name: 'Stage' });
+    expect(trigger).toHaveTextContent('Stage');
+    expect(trigger).toHaveTextContent('Applied');
+    expect(screen.getByText('Stage')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('leaves the trigger without a prefix when none is given', () => {
+    render(<Select aria-label="Stage" options={OPTIONS} value="applied" />);
+
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      /^Applied$/,
+    );
+  });
+});

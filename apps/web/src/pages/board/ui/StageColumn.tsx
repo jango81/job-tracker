@@ -15,7 +15,7 @@ import {
 import { VisuallyHidden } from '@/shared/ui';
 import { stageListId } from '../model/collision-detection';
 import { isOverStage, type StageCardIds } from '../model/drop-target';
-import type { CardMoveStates } from '../model/use-move-application';
+import type { CardMoveStates } from '@/features/move-application';
 import styles from './StageColumn.module.css';
 import { SortableCard } from './SortableCard';
 import { StageCards } from './StageCards';

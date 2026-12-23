@@ -348,7 +348,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - A move whose session has ended changes nothing: no rollback, no toast, no board load, and Retry does nothing.
   - Retry in an old toast does nothing once the same card has been moved again, so it cannot undo the newer move.
   - A drop that keeps the card in its place sends no request.
-  - The hook lives in `pages/board`, its only user. Make it a feature when the detail page needs it (18.2).
+  - The hook lives in `features/move-application`, shared by the board and the detail page (18.2).
 - [x] Tests: optimistic update, rollback on an API error, retry.
   - Manual check still open: that the cards do not slide back after a drop. jsdom has no layout, so the tests prove only the order in the commit.
 
@@ -462,7 +462,13 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 18.2 Header and stage change
 
-- [ ] Header: back link to the board, initials, role, `StatusBadge`, "{company} · Applied {date}" (the date is the first history entry into `applied`; omitted if there is none); a stage `Select` that moves the card to the end of the chosen column (`move`); `Edit`.
+- [x] Header: back link to the board, initials, role, `StatusBadge`, "{company} · Applied {date}" (the date is the first history entry into `applied`; omitted if there is none); a stage `Select` that moves the card to the end of the chosen column (`move`); `Edit`.
+  - Note (stage select): the select is named "Stage", and the word is a decorative prefix of the shared `Select`. Choosing another stage calls the shared move hook (`features/move-application`) with `END_OF_STAGE_POSITION` (2147483647, the API maximum; the API clamps a position past the end, so the card lands last). Choosing the current stage sends nothing. The select stays enabled while a change is saved, so quick changes queue in the hook and the focus stays on the select.
+  - Note (cache): the badge, the select value and the back link follow the cached application, so they change at once and go back on a failed save. The failure toast with Retry comes from the hook; there is no success toast. No history entry is added to the cache; "Applied {date}" appears after the first move into Applied, once the history has reloaded.
+  - Note (announcement): a polite live region announces "Moved {company} to the end of {stage}.", as the board picker does. A press on the select clears the last announcement, so the same change is announced again. After a failed save the text stays, as on the board.
+  - Note (header without the history): the company alone is the subtitle while the history loads or has failed. The header does not wait for the history.
+  - Waits for 18.9: the native `<select>` on mobile, the hiding of the badge and the "Application" title row. The select is already the full row on mobile.
+  - Tests: `pages/application-detail/ui/ApplicationDetailPage.test.tsx` (stage change), `pages/application-detail/ui/ApplicationHeader.test.tsx`, `shared/ui/Select/Select.test.tsx` (prefix).
 
 ### 18.3 More actions and delete
 

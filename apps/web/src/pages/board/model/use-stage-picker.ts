@@ -8,8 +8,10 @@ import {
 import type { ApplicationStatus, Board } from '@/entities/application';
 import { getMoveToStageEnd } from './card-move';
 import { findCard } from './find-card';
-import { movedToStageText } from './move-announcements';
-import type { MoveApplicationVariables } from './use-move-application';
+import {
+  type MoveApplicationVariables,
+  movedToStageText,
+} from '@/features/move-application';
 
 /** The card a stage picker is open for, as read from the board. */
 export interface PickedCard {

@@ -1,5 +1,6 @@
 export { ApplicationCard, type CardMoveState } from './ui/ApplicationCard';
 export { StageDot } from './ui/StageDot';
+export { STAGE_OPTIONS } from './ui/stage-options';
 export { ApplicationLoadError } from './ui/ApplicationLoadError';
 export { ApplicationNotFound } from './ui/ApplicationNotFound';
 export { applicationKeys } from './api/application.keys';

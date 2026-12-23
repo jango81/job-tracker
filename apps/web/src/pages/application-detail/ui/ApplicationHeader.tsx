@@ -9,6 +9,8 @@ import {
 import { getInitials } from '@/shared/lib';
 import { ButtonLink, StatusBadge } from '@/shared/ui';
 import type { AppliedDate } from '../model/applied-date';
+import { useStageChange } from '../model/use-stage-change';
+import { StageSelect } from './StageSelect';
 import styles from './ApplicationHeader.module.css';
 
 export interface ApplicationHeaderProps {
@@ -21,8 +23,8 @@ export interface ApplicationHeaderProps {
 
 /**
  * The header of the detail page: a link back to the board, the initials, the role with its stage,
- * the company and the Applied date, and Edit. Role and company are user text, so they are rendered
- * as text only.
+ * the company and the Applied date, the stage select and Edit. Role and company are user text, so they
+ * are rendered as text only.
  */
 export function ApplicationHeader({
   application,
@@ -30,6 +32,7 @@ export function ApplicationHeader({
   headingRef,
 }: ApplicationHeaderProps) {
   const { id, company, role, status } = application;
+  const stage = useStageChange(application);
   const subtitle =
     applied.kind === 'date' ? `${company} · Applied ${applied.label}` : company;
 
@@ -61,6 +64,12 @@ export function ApplicationHeader({
           <p className={styles.subtitle}>{subtitle}</p>
         </div>
         <div className={styles.actions}>
+          <StageSelect
+            status={status}
+            announcement={stage.announcement}
+            onChoose={stage.choose}
+            onOpen={stage.clearAnnouncement}
+          />
           <ButtonLink to={`/applications/${id}/edit`} variant="secondary">
             Edit
           </ButtonLink>

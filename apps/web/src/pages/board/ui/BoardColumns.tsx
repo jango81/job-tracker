@@ -20,7 +20,7 @@ import { getDropTarget, toStageCardIds } from '../model/drop-target';
 import type {
   CardMoveStates,
   MoveApplicationVariables,
-} from '../model/use-move-application';
+} from '@/features/move-application';
 import { StageColumn } from './StageColumn';
 import { StagesRegion } from './StagesRegion';
 import styles from './BoardColumns.module.css';
