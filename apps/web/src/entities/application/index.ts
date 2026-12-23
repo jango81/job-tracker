@@ -1,5 +1,7 @@
 export { ApplicationCard, type CardMoveState } from './ui/ApplicationCard';
 export { StageDot } from './ui/StageDot';
+export { ApplicationLoadError } from './ui/ApplicationLoadError';
+export { ApplicationNotFound } from './ui/ApplicationNotFound';
 export { applicationKeys } from './api/application.keys';
 export {
   createApplication,
@@ -14,6 +16,8 @@ export { useBoard } from './api/use-board';
 export type { Board, BoardCard } from './api/board.schema';
 export { getCardNextStep } from './model/application-next-step';
 export { countNextSteps } from './model/count-next-steps';
+export { isApplicationId } from './model/application-load';
+export { useApplicationLoad } from './model/use-application-load';
 export {
   findMatchRanges,
   matchesApplicationQuery,

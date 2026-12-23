@@ -9,7 +9,7 @@ export interface ApplicationLoadStateProps {
 }
 
 /**
- * The page content for an edit page that cannot show its application. It has its own heading,
+ * The page content for a page that cannot show its application. It has its own heading,
  * because there is no form header above it; it stays inside the app shell.
  */
 export function ApplicationLoadState({

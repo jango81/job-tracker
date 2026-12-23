@@ -33,8 +33,8 @@ export interface ApplicationLoadStatus {
 }
 
 export interface ApplicationLoadState {
-  /** Shows the form: the application is there. A failed background refetch does not hide it. */
-  form: boolean;
+  /** The application is there, from this load or an earlier one. A failed background refetch does not hide it. */
+  loaded: boolean;
   /** Shows the loading placeholder: no application yet, and no failure shown. */
   skeleton: boolean;
   /**
@@ -56,11 +56,11 @@ export function getApplicationLoadState(
   failureShownBefore: ApplicationLoadFailure | null,
 ): ApplicationLoadState {
   if (status.hasData) {
-    return { form: true, skeleton: false, failure: null, retrying: false };
+    return { loaded: true, skeleton: false, failure: null, retrying: false };
   }
   const failure = failureNow(status) ?? failureShownBefore;
   return {
-    form: false,
+    loaded: false,
     skeleton: failure === null,
     failure,
     retrying: failure !== null && status.fetchStatus === 'fetching',
