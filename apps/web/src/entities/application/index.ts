@@ -5,6 +5,15 @@ export { ApplicationLoadError } from './ui/ApplicationLoadError';
 export { ApplicationNotFound } from './ui/ApplicationNotFound';
 export { applicationKeys } from './api/application.keys';
 export {
+  applicationWriteKeys,
+  applicationWriteScope,
+  cancelCachedReads,
+  patchCachedApplication,
+  reloadApplicationAfterLastWrite,
+  reloadBoardAfterLastWrite,
+  type ApplicationWriteVariables,
+} from './api/application-writes';
+export {
   createApplication,
   updateApplication,
   type ApplicationFields,

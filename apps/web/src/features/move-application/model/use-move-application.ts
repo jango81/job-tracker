@@ -9,9 +9,16 @@ import { useReducer } from 'react';
 import {
   APPLICATION_STATUS_LABELS,
   applicationKeys,
+  applicationWriteKeys,
+  applicationWriteScope,
+  cancelCachedReads,
   describeLoadFailure,
+  patchCachedApplication,
+  reloadApplicationAfterLastWrite,
+  reloadBoardAfterLastWrite,
   type Application,
   type ApplicationStatus,
+  type ApplicationWriteVariables,
   type Board,
   type CardMoveState,
 } from '@/entities/application';
@@ -27,6 +34,11 @@ import { useRolledBackCards } from './use-rolled-back-cards';
 export interface MoveApplicationVariables extends CardMove {
   id: string;
   /** Names the card in the failure toast. */
+  company: string;
+}
+
+/** A move as the mutation carries it: the application it writes to, and the toast's company name. */
+interface MoveWrite extends ApplicationWriteVariables, CardMove {
   company: string;
 }
 
@@ -53,8 +65,6 @@ interface MoveContext {
   epoch: number;
 }
 
-const moveMutationKey = ['move-application'] as const;
-
 /**
  * Moves a card: the cached board and the cached application change at once, the request follows, and
  * a failure puts the card back and offers a retry.
@@ -65,10 +75,10 @@ const moveMutationKey = ['move-application'] as const;
  * The returned `move` therefore also renders the calling component, and the new order is in the same
  * commit as the drop.
  *
- * The moves share one scope: each changes the cache at once, but the requests go out one by one, in
- * the order of the drops, because the position of a move assumes that the ones before it are saved.
- * When one of them fails, a later card can land one slot off; the board load after the last move
- * then shows the order of the server.
+ * The moves share the application write scope: each changes the cache at once, but the requests go
+ * out one by one, in the order of the drops, because the position of a move assumes that the ones
+ * before it are saved. When one of them fails, a later card can land one slot off; the board load
+ * after the last move then shows the order of the server.
  *
  * A card is `saving` while a move of it runs or waits, and `rolled-back` for a moment after it was put
  * back.
@@ -79,43 +89,33 @@ export function useMoveApplication(): MoveApplication {
   const rolledBack = useRolledBackCards();
   // Only the ids, so the board renders when a move starts or settles and not on its other changes.
   const savingIds = useMutationState({
-    filters: { mutationKey: moveMutationKey, status: 'pending' },
+    filters: { mutationKey: applicationWriteKeys.move, status: 'pending' },
     select: ({ state }) =>
-      (state.variables as MoveApplicationVariables | undefined)?.id,
+      (state.variables as MoveWrite | undefined)?.applicationId,
   });
   const [, renderNow] = useReducer((count: number) => count + 1, 0);
 
-  const { mutate } = useMutation<
-    void,
-    Error,
-    MoveApplicationVariables,
-    MoveContext
-  >({
-    mutationKey: moveMutationKey,
-    scope: { id: 'move-application' },
+  const { mutate } = useMutation<void, Error, MoveWrite, MoveContext>({
+    mutationKey: applicationWriteKeys.move,
+    scope: applicationWriteScope,
     // Offline, a move fails at once and the card goes back. The default would hold the request
     // until the connection returns, and a reload would lose it without a word.
     networkMode: 'always',
-    mutationFn: ({ id, ...target }) => moveApplication(id, target),
+    mutationFn: ({ applicationId, status, position }) =>
+      moveApplication(applicationId, { status, position }),
     // Nothing is awaited here: the cache must change before `mutate` returns. The cancel still
     // works, because it stops a running load before the write below.
-    onMutate: ({ id, ...target }) => {
-      const queryKey = applicationKeys.board();
-      void queryClient.cancelQueries({ queryKey });
-      // Exact: the history of the application has this key as a prefix, and its load must go on.
-      void queryClient.cancelQueries({
-        queryKey: applicationKeys.detail(id),
-        exact: true,
-      });
-      rolledBack.clear(id);
-      const board = queryClient.getQueryData<Board>(queryKey);
+    onMutate: ({ applicationId, status, position }) => {
+      cancelCachedReads(queryClient, applicationId);
+      rolledBack.clear(applicationId);
+      const board = queryClient.getQueryData<Board>(applicationKeys.board());
       const application = queryClient.getQueryData<Application>(
-        applicationKeys.detail(id),
+        applicationKeys.detail(applicationId),
       );
-      writeMove(queryClient, id, target);
-      writeDetailStatus(queryClient, id, target.status);
+      writeMove(queryClient, applicationId, { status, position });
+      patchCachedApplication(queryClient, applicationId, { status });
       return {
-        from: board ? findPlace(board, id) : null,
+        from: board ? findPlace(board, applicationId) : null,
         fromStatus: application?.status ?? null,
         epoch: getSessionEpoch(),
       };
@@ -139,15 +139,17 @@ export function useMoveApplication(): MoveApplication {
       // Only this card goes back. A snapshot of the board would also undo the moves of other cards
       // that are still being saved. The cached application gets its stage back, and only that.
       if (from) {
-        writeMove(queryClient, variables.id, from);
-        rolledBack.show(variables.id);
+        writeMove(queryClient, variables.applicationId, from);
+        rolledBack.show(variables.applicationId);
       }
       // A deleted application gets no Retry, since it would find nothing. Its stage still goes back,
-      // because the reload can fail and leave the page as it is. writeDetailStatus skips a query that
-      // answered not found.
+      // because the reload can fail and leave the page as it is. patchCachedApplication skips a
+      // query that answered not found.
       const gone = describeLoadFailure(error) === 'not-found';
       if (fromStatus) {
-        writeDetailStatus(queryClient, variables.id, fromStatus);
+        patchCachedApplication(queryClient, variables.applicationId, {
+          status: fromStatus,
+        });
       }
       toast.show({
         tone: 'error',
@@ -170,25 +172,12 @@ export function useMoveApplication(): MoveApplication {
     },
     onSettled: (_data, _error, variables, context) => {
       if (context?.epoch !== getSessionEpoch()) return;
-      // Only the last move loads the board again: an earlier load would undo the moves still
+      // Only the last write loads the board again: an earlier load would undo the writes still
       // waiting. The move that settles is counted too.
-      if (queryClient.isMutating({ mutationKey: moveMutationKey }) === 1) {
-        void queryClient.invalidateQueries({
-          queryKey: applicationKeys.board(),
-        });
-      }
-      // Only the last move of this application reloads it: a move of another card does not hold it
-      // back. The prefix also reloads the history, on purpose.
-      if (
-        queryClient.isMutating({
-          mutationKey: moveMutationKey,
-          predicate: (mutation) => isMoveOf(mutation, variables.id),
-        }) === 1
-      ) {
-        void queryClient.invalidateQueries({
-          queryKey: applicationKeys.detail(variables.id),
-        });
-      }
+      reloadBoardAfterLastWrite(queryClient);
+      // Only the last write of this application reloads it: a write of another card does not hold
+      // it back.
+      reloadApplicationAfterLastWrite(queryClient, variables.applicationId);
     },
   });
 
@@ -201,8 +190,8 @@ export function useMoveApplication(): MoveApplication {
   for (const id of rolledBack.ids) moveStates.set(id, 'rolled-back');
 
   return {
-    move: (move) => {
-      mutate(move);
+    move: ({ id, company, status, position }) => {
+      mutate({ applicationId: id, company, status, position });
       renderNow();
     },
     moveStates,
@@ -216,31 +205,9 @@ function writeMove(queryClient: QueryClient, id: string, move: CardMove): void {
   );
 }
 
-/** Sets the stage of the cached application. Without a cached application nothing is written. */
-function writeDetailStatus(
-  queryClient: QueryClient,
-  id: string,
-  status: ApplicationStatus,
-): void {
-  // A query that answered not found is not written: a write would make it a success, and the page
-  // would show the deleted application again.
-  if (isNotFound(queryClient, id)) return;
-  queryClient.setQueryData<Application>(
-    applicationKeys.detail(id),
-    (application) => application && { ...application, status },
-  );
-}
-
-/** Whether the cached application answered application-not-found on its last load. */
-function isNotFound(queryClient: QueryClient, id: string): boolean {
-  const error = queryClient.getQueryState(applicationKeys.detail(id))?.error;
-  return error != null && describeLoadFailure(error) === 'not-found';
-}
-
 function isMoveOf(mutation: Mutation, id: string): boolean {
   return (
-    (mutation.state.variables as MoveApplicationVariables | undefined)?.id ===
-    id
+    (mutation.state.variables as MoveWrite | undefined)?.applicationId === id
   );
 }
 
@@ -258,15 +225,14 @@ function findPlace(board: Board, id: string): CardMove | null {
  */
 function findNextMove(
   queryClient: QueryClient,
-  variables: MoveApplicationVariables,
+  variables: MoveWrite,
 ): MoveContext | undefined {
   const next = queryClient
     .getMutationCache()
-    .findAll({ mutationKey: moveMutationKey, status: 'pending' })
+    .findAll({ mutationKey: applicationWriteKeys.move, status: 'pending' })
     .find((mutation) => {
-      const other = mutation.state.variables as
-        MoveApplicationVariables | undefined;
-      return other !== variables && isMoveOf(mutation, variables.id);
+      const other = mutation.state.variables as MoveWrite | undefined;
+      return other !== variables && isMoveOf(mutation, variables.applicationId);
     });
   return next?.state.context as MoveContext | undefined;
 }
@@ -275,15 +241,12 @@ function findNextMove(
  * Whether the card has not been moved again since this move, saved or not. The mutation cache keeps
  * the settled moves in the order they were made, for longer than a toast stays.
  */
-function isLatestMove(
-  queryClient: QueryClient,
-  variables: MoveApplicationVariables,
-): boolean {
+function isLatestMove(queryClient: QueryClient, variables: MoveWrite): boolean {
   const latest = queryClient
     .getMutationCache()
-    .findAll({ mutationKey: moveMutationKey })
-    .map(({ state }) => state.variables as MoveApplicationVariables | undefined)
-    .findLast((other) => other?.id === variables.id);
+    .findAll({ mutationKey: applicationWriteKeys.move })
+    .map(({ state }) => state.variables as MoveWrite | undefined)
+    .findLast((other) => other?.applicationId === variables.applicationId);
   return latest === undefined || latest === variables;
 }
 
