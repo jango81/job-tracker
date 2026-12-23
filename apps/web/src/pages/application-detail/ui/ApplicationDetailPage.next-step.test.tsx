@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Application } from '@/entities/application';
 import { logger } from '@/shared/lib';
 import {
@@ -11,6 +11,7 @@ import {
   historyReturns,
   updateFails,
 } from '../../../../test/msw/handlers/application';
+import { stubBadInput } from '../../../../test/bad-input';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
 import { ApplicationDetailPage } from './ApplicationDetailPage';
@@ -26,6 +27,36 @@ let serverApp: Application;
 /** The bodies of the `PATCH` requests, in order. */
 let bodies: unknown[];
 
+/** Serves the application the page loads, and records the bodies of its `PATCH` requests. */
+function serveApplication() {
+  bodies = [];
+  serverApp = buildApplication({
+    id: APPLICATION_ID,
+    company: 'Lumo Health',
+    role: 'Software Engineer',
+    status: 'interview',
+    nextStepAt: NEXT_STEP_AT,
+    nextStepLabel: LABEL,
+  });
+  server.use(
+    http.get(APPLICATION_URL, () =>
+      HttpResponse.json({ ...serverApp, contacts: [] }),
+    ),
+    http.patch(APPLICATION_URL, async ({ request }) => {
+      const body = await request.json();
+      bodies.push(body);
+      serverApp = { ...serverApp, ...(body as Partial<Application>) };
+      return HttpResponse.json(serverApp);
+    }),
+    historyReturns([
+      buildStatusChange({
+        toStatus: 'applied',
+        changedAt: '2026-10-21T10:00:00.000Z',
+      }),
+    ]),
+  );
+}
+
 function nextStepCard() {
   return screen.getByRole('region', { name: 'Next step' });
 }
@@ -40,32 +71,7 @@ function renderPage() {
 describe('the next step card on the application detail page', () => {
   beforeEach(() => {
     vi.spyOn(logger, 'error').mockImplementation(() => {});
-    bodies = [];
-    serverApp = buildApplication({
-      id: APPLICATION_ID,
-      company: 'Lumo Health',
-      role: 'Software Engineer',
-      status: 'interview',
-      nextStepAt: NEXT_STEP_AT,
-      nextStepLabel: LABEL,
-    });
-    server.use(
-      http.get(APPLICATION_URL, () =>
-        HttpResponse.json({ ...serverApp, contacts: [] }),
-      ),
-      http.patch(APPLICATION_URL, async ({ request }) => {
-        const body = await request.json();
-        bodies.push(body);
-        serverApp = { ...serverApp, ...(body as Partial<Application>) };
-        return HttpResponse.json(serverApp);
-      }),
-      historyReturns([
-        buildStatusChange({
-          toStatus: 'applied',
-          changedAt: '2026-10-21T10:00:00.000Z',
-        }),
-      ]),
-    );
+    serveApplication();
   });
 
   it('shows the next step, and Mark done clears it at once, keeps the focus and announces it', async () => {
@@ -79,7 +85,7 @@ describe('the next step card on the application detail page', () => {
 
     expect(within(card).getByText('No next step')).toBeInTheDocument();
     expect(
-      within(card).getByRole('heading', { name: 'Next step' }),
+      within(card).getByRole('button', { name: 'Add next step' }),
     ).toHaveFocus();
     expect(within(card).getByRole('status')).toHaveTextContent(
       'Next step marked done.',
@@ -106,5 +112,295 @@ describe('the next step card on the application detail page', () => {
     expect(
       within(card).getByText('Wednesday, Nov 11 · 14:00'),
     ).toBeInTheDocument();
+  });
+});
+
+/** The dialog of the card, once it is open. */
+function dialog() {
+  return screen.getByRole('dialog');
+}
+
+/** Wednesday 2026-11-11 at 14:00 is the saved next step; the reference day is Tuesday 2026-11-10. */
+const NOON_NOV_12 = new Date(2026, 10, 12, 14, 0).toISOString();
+
+/**
+ * The Retry button of the failure toast, once it can be clicked (see the move hook tests): Radix lets
+ * the pointer through the toast region only after a later commit.
+ */
+async function findRetry() {
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('region', { name: /Notifications/ }),
+    ).not.toHaveStyle({ pointerEvents: 'none' }),
+  );
+  return retry;
+}
+
+describe('the next step dialog on the application detail page', () => {
+  beforeEach(() => {
+    // Fixed reference day: Tuesday 2026-11-10 at 15:00, so the quick picks are known.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 10, 15, 0));
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+    serveApplication();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('reschedules with only nextStepAt, and shows the new date in the card before the answer', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      within(nextStepCard()).getByText('Thursday, Nov 12 · 14:00'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({ nextStepAt: NOON_NOV_12 });
+  });
+
+  it('keeps the typed time when a quick pick changes the date', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const time = within(dialog()).getByLabelText('Time');
+    await user.clear(time);
+    await user.type(time, '09:30');
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Mon, Nov 16' }),
+    );
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 16, 9, 30).toISOString(),
+    });
+  });
+
+  it('sends a date without a time as local midnight', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+    await user.clear(within(dialog()).getByLabelText('Time'));
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 12).toISOString(),
+    });
+  });
+
+  it('asks for a date, keeps the dialog open and sends nothing when the date is empty', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(
+      await within(dialog()).findByText('Choose a date.'),
+    ).toBeInTheDocument();
+    expect(date).toHaveFocus();
+    expect(bodies).toStrictEqual([]);
+  });
+
+  it('rejects a half-typed date with the usual message and sends nothing', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    stubBadInput(date, true);
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(
+      await within(dialog()).findByText('Enter a full, valid date.'),
+    ).toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
+  });
+
+  it('closes without a request when the values are unchanged', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
+  });
+
+  it('adds a next step with its label, and sends a blank label as null', async () => {
+    serverApp = { ...serverApp, nextStepAt: null, nextStepLabel: null };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Add next step' }));
+    const dialogOpen = dialog();
+    await user.type(within(dialogOpen).getByLabelText('Next step'), '   ');
+    const date = within(dialogOpen).getByLabelText(/^Date/);
+    await user.type(date, '2026-11-12');
+    await user.type(within(dialogOpen).getByLabelText('Time'), '10:00');
+
+    await user.click(
+      within(dialogOpen).getByRole('button', { name: 'Save next step' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 12, 10, 0).toISOString(),
+      nextStepLabel: null,
+    });
+    expect(within(nextStepCard()).getByRole('status')).toHaveTextContent(
+      'Next step added.',
+    );
+  });
+
+  it('sets the date of a label only next step and keeps the label', async () => {
+    serverApp = { ...serverApp, nextStepAt: null };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Set date' }));
+    await user.type(within(dialog()).getByLabelText(/^Date/), '2026-11-12');
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save date' }),
+    );
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 12).toISOString(),
+    });
+    expect(within(nextStepCard()).getByText(LABEL)).toBeInTheDocument();
+  });
+
+  it('puts the date back and offers Retry when the save fails, and Retry sends it again', async () => {
+    const user = userEvent.setup();
+    server.use(
+      updateFails(async (request) => {
+        bodies.push(await request.json());
+      }),
+    );
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    const retry = await findRetry();
+    expect(
+      within(nextStepCard()).getByText('Wednesday, Nov 11 · 14:00'),
+    ).toBeInTheDocument();
+    server.use(
+      http.patch(APPLICATION_URL, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(serverApp);
+      }),
+    );
+    await user.click(retry);
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toStrictEqual({ nextStepAt: NOON_NOV_12 });
+  });
+
+  it('keeps the focus on the open button after a save, a cancel and a failed save', async () => {
+    const user = userEvent.setup();
+    server.use(updateFails());
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    const open = screen.getByRole('button', { name: 'Reschedule' });
+
+    await user.click(open);
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+    expect(open).toHaveFocus();
+
+    await user.click(open);
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    await user.click(open);
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    await findRetry();
+    expect(open).toHaveFocus();
+  });
+
+  it('does not bring back an edit that was abandoned', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    await user.clear(within(dialog()).getByLabelText(/^Date/));
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(within(dialog()).getByLabelText(/^Date/)).toHaveValue('2026-11-11');
+  });
+
+  it('sends one request for a double submit in the same task', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+    const form = document.getElementById('next-step-form') as HTMLFormElement;
+
+    act(() => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(bodies).toHaveLength(1);
   });
 });

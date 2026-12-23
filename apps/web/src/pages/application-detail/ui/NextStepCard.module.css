@@ -24,11 +24,6 @@
   letter-spacing: 0.06em;
 }
 
-.heading:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
 .chipSlot {
   margin-left: auto;
 }
@@ -100,8 +95,12 @@
   color: var(--muted);
 }
 
+.actions,
 .action {
   flex: none;
+}
+
+.open {
   min-height: 44px;
 }
 

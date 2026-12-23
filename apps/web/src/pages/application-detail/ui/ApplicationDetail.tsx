@@ -83,11 +83,16 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
           nextStepAt={application.nextStepAt}
           nextStepLabel={application.nextStepLabel}
           status={application.status}
+          company={application.company}
           now={now}
           announcement={nextStep.announcement}
           onMarkDone={() => {
             nextStep.announce('Next step marked done.');
             nextStep.save({ nextStepAt: null, nextStepLabel: null });
+          }}
+          onSave={(patch, announcement) => {
+            nextStep.announce(announcement);
+            nextStep.save(patch);
           }}
         />
       </Frame>

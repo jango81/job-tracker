@@ -21,6 +21,7 @@ function localIso(
 
 function renderCard(props: Partial<NextStepCardProps> = {}) {
   const onMarkDone = vi.fn();
+  const onSave = vi.fn();
   render(
     <NextStepCard
       nextStepAt={null}
@@ -28,11 +29,13 @@ function renderCard(props: Partial<NextStepCardProps> = {}) {
       status="interview"
       now={NOW}
       announcement=""
+      company="Lumo Health"
       onMarkDone={onMarkDone}
+      onSave={onSave}
       {...props}
     />,
   );
-  return { onMarkDone };
+  return { onMarkDone, onSave };
 }
 
 describe('NextStepCard', () => {
@@ -126,14 +129,14 @@ describe('NextStepCard', () => {
     expect(screen.queryByText('Overdue')).not.toBeInTheDocument();
   });
 
-  it('marks the next step done through onMarkDone and moves the focus to the heading', async () => {
+  it('marks the next step done through onMarkDone and moves the focus to the open button', async () => {
     const user = userEvent.setup();
     const { onMarkDone } = renderCard({ nextStepLabel: LABEL });
 
     await user.click(screen.getByRole('button', { name: 'Mark done' }));
 
     expect(onMarkDone).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('heading', { name: 'Next step' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Set date' })).toHaveFocus();
   });
 
   it('reads the announcement in a polite status region', () => {
@@ -141,6 +144,35 @@ describe('NextStepCard', () => {
 
     expect(
       within(screen.getByRole('status')).getByText('Next step marked done.'),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['neither a label nor a date', {}, 'Add next step'],
+    ['a label only', { nextStepLabel: LABEL }, 'Set date'],
+    ['a date', { nextStepAt: localIso(2026, 10, 11, 14) }, 'Reschedule'],
+  ])('gives the open button the text for %s', (_name, props, text) => {
+    renderCard(props);
+
+    expect(screen.getByRole('button', { name: text })).toBeInTheDocument();
+  });
+
+  it('offers no Mark done when there is nothing to clear', () => {
+    renderCard();
+
+    expect(
+      screen.queryByRole('button', { name: 'Mark done' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('opens the dialog for the open button, titled for the action', async () => {
+    const user = userEvent.setup();
+    renderCard({ nextStepAt: localIso(2026, 10, 11, 14) });
+
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Reschedule next step' }),
     ).toBeInTheDocument();
   });
 });
