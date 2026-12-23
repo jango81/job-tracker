@@ -287,8 +287,9 @@ function isLatestMove(
 }
 
 /**
- * The toast text. The previous stage comes from the board when the card was on it, and from the
- * cached application otherwise; with neither, the text does not name it.
+ * The toast text. The hook serves the board and the detail page, so it cannot tell which stage is on
+ * screen when the board place and the cached application are both known and differ: the text then
+ * names no previous stage. When they agree, or only one is known, the stage is named as before.
  */
 function describeFailure(
   to: CardMove,
@@ -296,14 +297,22 @@ function describeFailure(
   fromStatus: ApplicationStatus | null,
 ): string {
   const target = APPLICATION_STATUS_LABELS[to.status];
-  if (!from) {
-    if (fromStatus === null || fromStatus === to.status) {
-      return `The save to ${target} failed.`;
-    }
-    return `The save to ${target} failed, so it's back in ${APPLICATION_STATUS_LABELS[fromStatus]}.`;
+  const generic = `The save to ${target} failed.`;
+  const boardStatus = from?.status ?? null;
+  if (
+    boardStatus !== null &&
+    fromStatus !== null &&
+    boardStatus !== fromStatus
+  ) {
+    return generic;
   }
-  if (from.status === to.status) {
-    return "The new order wasn't saved, so it's back in its old place.";
+  const known = boardStatus ?? fromStatus;
+  if (known === null) return generic;
+  if (known === to.status) {
+    // A move inside one stage is only known from the board, where the card has a place.
+    return from === null
+      ? generic
+      : "The new order wasn't saved, so it's back in its old place.";
   }
-  return `The save to ${target} failed, so it's back in ${APPLICATION_STATUS_LABELS[from.status]}.`;
+  return `The save to ${target} failed, so it's back in ${APPLICATION_STATUS_LABELS[known]}.`;
 }

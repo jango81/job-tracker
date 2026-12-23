@@ -1004,3 +1004,119 @@ describe('useMoveApplication when an earlier move knew no start value', () => {
     expect(cached()).toEqual(sampleBoard());
   });
 });
+
+describe('useMoveApplication failure text, refetches and queued moves', () => {
+  beforeEach(() => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('names no previous stage when the board and the cached application show different stages', async () => {
+    const { move } = await renderMove({
+      applications: [{ ...acmeDetail, status: 'interview' }],
+    });
+    server.use(moveFails());
+
+    move(acmeToScreening);
+
+    expect(
+      await screen.findByText('The save to Screening failed.'),
+    ).toBeInTheDocument();
+  });
+
+  it('names no previous stage when the board has moved the card and the cached application shows another stage', async () => {
+    const { queryClient, move } = await renderMove({
+      applications: [{ ...acmeDetail, status: 'applied' }],
+    });
+    // A fresh board: the card is in Interview, while the cached application still says Applied.
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({ interview: [acme], screening: [birchway] }),
+    );
+    server.use(moveFails());
+
+    move({ ...acmeToScreening, status: 'screening' });
+
+    expect(
+      await screen.findByText('The save to Screening failed.'),
+    ).toBeInTheDocument();
+  });
+
+  it('names no previous stage when the board has the card in the target stage and the cached application differs', async () => {
+    const { queryClient, move } = await renderMove({
+      applications: [{ ...acmeDetail, status: 'applied' }],
+    });
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({ screening: [acme, birchway] }),
+    );
+    server.use(moveFails());
+
+    move({ ...acmeToScreening, position: 1 });
+
+    expect(
+      await screen.findByText('The save to Screening failed.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the optimistic stage when a detail fetch that was running answers after the move', async () => {
+    const answer = gate();
+    let started = false;
+    const { queryClient, move, cachedApplication } = await renderMove({
+      applications: [acmeDetail],
+    });
+    server.use(moveSucceeds());
+    // A load of the application is in flight; its answer shows the stage before the move.
+    const running = queryClient
+      .fetchQuery({
+        queryKey: applicationKeys.detail(acme.id),
+        queryFn: async () => {
+          started = true;
+          await answer.opened;
+          return acmeDetail;
+        },
+      })
+      .catch(() => undefined);
+    await waitFor(() => expect(started).toBe(true));
+
+    move(acmeToScreening);
+    expect(cachedApplication(acme.id)?.status).toBe('screening');
+    answer.open();
+    await act(() => running);
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    expect(cachedApplication(acme.id)?.status).toBe('screening');
+  });
+
+  it('reloads the application once, after the last of two queued moves of it', async () => {
+    const second = gate();
+    let requests = 0;
+    const { queryClient, move } = await renderMove({
+      applications: [acmeDetail],
+    });
+    server.use(
+      http.patch(MOVE_URL, async () => {
+        requests += 1;
+        if (requests === 2) await second.opened;
+        return HttpResponse.json({});
+      }),
+    );
+
+    move(acmeToScreening);
+    move({ ...acmeToScreening, status: 'offer' });
+    // The first move has saved and the second one is still in flight.
+    await waitFor(() => expect(requests).toBe(2));
+    expect(
+      queryClient.getQueryState(applicationKeys.detail(acme.id))?.isInvalidated,
+    ).toBe(false);
+
+    second.open();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(
+      queryClient.getQueryState(applicationKeys.detail(acme.id))?.isInvalidated,
+    ).toBe(true);
+  });
+});
