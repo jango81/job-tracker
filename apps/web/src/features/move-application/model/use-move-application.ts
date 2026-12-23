@@ -142,10 +142,11 @@ export function useMoveApplication(): MoveApplication {
         writeMove(queryClient, variables.id, from);
         rolledBack.show(variables.id);
       }
-      // The application was deleted: its stage is not written back, and a Retry would find nothing.
-      // The board card still goes back above, until the board loads without it.
+      // A deleted application gets no Retry, since it would find nothing. Its stage still goes back,
+      // because the reload can fail and leave the page as it is. writeDetailStatus skips a query that
+      // answered not found.
       const gone = describeLoadFailure(error) === 'not-found';
-      if (fromStatus && !gone) {
+      if (fromStatus) {
         writeDetailStatus(queryClient, variables.id, fromStatus);
       }
       toast.show({

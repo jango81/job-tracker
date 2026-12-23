@@ -664,6 +664,38 @@ describe('ApplicationDetailPage when the application is deleted', () => {
     expect(await heading('Application not found')).toBeInTheDocument();
   });
 
+  it('puts the stage back when the deleted application cannot be reloaded', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch(MOVE_URL, ({ request }) => {
+        // The reload after the failed move fails with a server error, not not found.
+        server.use(applicationFails());
+        return problemResponse(
+          404,
+          'application-not-found',
+          new URL(request.url).pathname,
+        );
+      }),
+    );
+    renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+
+    await chooseStage(user, 'Offer');
+
+    expect(
+      await screen.findByText('This application no longer exists.'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(titleRow()).getByText('Interview')).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+      'Interview',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps not found when another move fails after the application was found gone', async () => {
     const user = userEvent.setup();
     const save = gate();
