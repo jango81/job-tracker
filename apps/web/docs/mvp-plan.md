@@ -406,7 +406,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Note (D1 boundary): the save invalidates `['board']` and, on edit, `['application', id]`. The navigation after the save and the create and edit flow tests are described in 17.5.
   - Edge case (DST, not handled): in a zone whose DST starts at 02:00 (a spring-forward gap), a time inside the gap, such as 02:30, does not exist. The browser gives 03:30 and the next step is saved at 03:30. The time is kept on purpose: the 17.3 rules check the time only as a time of day, so they accept it.
   - Follow-up for 17.3 (both done in 17.3): (a) the mapping turns a time without a date into `nextStepAt: null`; the form now asks for a date instead. (b) The mapping also turns a malformed date (for example `2026-02-31` or a half-typed date) into `nextStepAt: null`, which on edit would clear a saved next step; the form now rejects such a date before submit, so it never reaches the mapping.
-  - Tests: `pages/application-form/model/application-form-values.test.ts`, `entities/application/model/application-load.test.ts`, `ui/ApplicationForm.test.tsx` (create), `ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
+  - Tests: `pages/application-form/model/application-form-values.test.ts`, `entities/application/model/application-load.test.ts`, `pages/application-form/ui/ApplicationForm.test.tsx` (create), `pages/application-form/ui/EditApplicationLoader.test.tsx` (edit), `entities/application/api/use-application.test.tsx`, `shared/lib/date-input/date-input.test.ts`.
 
 ### 17.3 Validation
 

@@ -1,5 +1,5 @@
 import {
-  formatNextStepDate,
+  formatShortDate,
   formatNextStepLabel,
   getNextStepTone,
   type NextStepTone,
@@ -35,7 +35,7 @@ export function getApplicationNextStep(
   now: Date,
 ): ApplicationNextStep {
   if (status === 'rejected' && nextStepAt !== null) {
-    return { tone: 'later', label: formatNextStepDate(nextStepAt) };
+    return { tone: 'later', label: formatShortDate(nextStepAt) };
   }
   return {
     tone: getNextStepTone(nextStepAt, now),

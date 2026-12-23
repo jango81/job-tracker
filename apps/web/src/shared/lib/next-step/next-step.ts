@@ -34,8 +34,8 @@ function formatDate(date: Date, withWeekday: boolean): string {
   }).format(date);
 }
 
-/** The plain date of a next step, such as "Nov 6", with no relative wording. */
-export function formatNextStepDate(date: Date): string {
+/** A plain date, such as "Nov 6", with no relative wording. */
+export function formatShortDate(date: Date): string {
   return formatDate(date, false);
 }
 
