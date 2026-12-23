@@ -13,7 +13,7 @@ function picksOn(year: number, month: number, day: number, hour = 10) {
 }
 
 describe('quickPicks', () => {
-  it('offers Tomorrow and the next Friday and Monday from a Thursday, Friday being Tomorrow', () => {
+  it('leaves out the Friday pick from a Thursday, when Tomorrow is that Friday', () => {
     // Thursday 2026-11-12: Tomorrow is Friday, so the Friday pick is the same day and is left out.
     expect(picksOn(2026, 10, 12)).toStrictEqual([
       ['Tomorrow', '2026-11-13'],

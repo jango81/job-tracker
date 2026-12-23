@@ -50,7 +50,7 @@ describe('NextStepCard', () => {
     ).toBeInTheDocument();
   });
 
-  it('says there is no next step, with no button, when neither a label nor a date is set', () => {
+  it('says there is no next step and offers no Mark done when neither a label nor a date is set', () => {
     renderCard();
 
     expect(screen.getByText('No next step')).toBeInTheDocument();

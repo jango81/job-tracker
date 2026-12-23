@@ -6,17 +6,22 @@ import {
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applicationKeys,
+  useApplicationLoad,
+  useBoard,
   type Application,
   type Board,
 } from '@/entities/application';
+import { endSession } from '@/entities/session';
 import { useMoveApplication } from '@/features/move-application';
 import { endTokenSession } from '@/shared/api';
 import { logger } from '@/shared/lib';
 import { ToastProvider } from '@/shared/ui';
+import { renderRoutes } from '../../../../test/render';
+import { useDeleteApplication } from './use-delete-application';
 import {
   APPLICATION_URL,
   buildApplication,
@@ -34,6 +39,60 @@ import {
 } from '../../../../test/msw/handlers/board';
 import { server } from '../../../../test/msw/server';
 import { useSaveNextStep, type NextStepPatch } from './use-save-next-step';
+
+/** A save hook that also reads the board and the application, as the detail page does. */
+function renderSaveWithReads() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  queryClient.setQueryData(applicationKeys.detail(APPLICATION_ID), APP);
+  queryClient.setQueryData(applicationKeys.board(), serverBoard);
+  function wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
+    );
+  }
+  const { result } = renderHook(
+    () => ({
+      ...useSaveNextStep(APPLICATION_ID),
+      board: useBoard(),
+      detail: useApplicationLoad(APPLICATION_ID),
+    }),
+    { wrapper },
+  );
+  return {
+    queryClient,
+    save: (patch: NextStepPatch) => act(() => result.current.save(patch)),
+  };
+}
+
+/** The save and the delete hooks, mounted in a router as the detail page mounts them. */
+function renderQueued() {
+  const probe = {
+    save: (_patch: NextStepPatch) => {},
+    remove: () => {},
+  };
+  function Probe() {
+    const save = useSaveNextStep(APPLICATION_ID);
+    const deletion = useDeleteApplication({
+      id: APPLICATION_ID,
+      company: 'Lumo Health',
+    });
+    useEffect(() => {
+      probe.save = save.save;
+      probe.remove = deletion.remove;
+    });
+    return null;
+  }
+  const rendered = renderRoutes([{ path: '/', element: <Probe /> }], {
+    seed: (queryClient) => {
+      queryClient.setQueryData(applicationKeys.detail(APPLICATION_ID), APP);
+    },
+  });
+  return { ...rendered, probe };
+}
 
 const APPLICATION_ID = '6d1f0c2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f';
 const NEXT_STEP_AT = '2026-11-11T14:00:00.000Z';
@@ -224,27 +283,30 @@ describe('useSaveNextStep', () => {
     expect(cachedCard(cachedBoard())).toMatchObject(CLEARED);
   });
 
-  it('puts back only the next step fields when the save fails, and keeps a stage moved meanwhile', async () => {
-    serverApp = { ...APP, status: 'offer' };
-    servePatches({ answers: ['fail'] });
-    const { queryClient, save, cachedApp } = renderSave();
-    queryClient.setQueryData(applicationKeys.detail(APPLICATION_ID), {
-      ...APP,
-      status: 'offer',
-    });
+  it('puts back only the next step fields when the save fails, and keeps a stage moved while it was held', async () => {
+    const hold = gate();
+    const bodies = servePatches({ answers: ['fail'], hold: hold.opened });
+    server.use(moveSucceeds());
+    const { queryClient, save, move, cachedApp, cachedBoard } = renderSave();
 
     save(CLEARED);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    move('offer');
+    // The stage changes at once, while the save is still held.
+    expect(cachedApp()?.status).toBe('offer');
+    hold.open();
 
-    expect(await screen.findByText(FAILED_TITLE)).toBeInTheDocument();
+    expect(await screen.findAllByText(FAILED_TITLE)).not.toHaveLength(0);
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(cachedApp()).toMatchObject({
       status: 'offer',
       nextStepAt: NEXT_STEP_AT,
       nextStepLabel: LABEL,
     });
-    expect(
-      cachedCard(queryClient.getQueryData<Board>(applicationKeys.board())),
-    ).toMatchObject({ nextStepAt: NEXT_STEP_AT, nextStepLabel: LABEL });
+    expect(cachedCard(cachedBoard())).toMatchObject({
+      nextStepAt: NEXT_STEP_AT,
+      nextStepLabel: LABEL,
+    });
   });
 
   it('offers Retry, and Retry sends the same value again until it saves', async () => {
@@ -458,5 +520,142 @@ describe('useSaveNextStep', () => {
       nextStepLabel: LABEL,
     });
     expect(screen.queryByText(FAILED_TEXT)).toBeNull();
+  });
+
+  it('returns a field to its first value when three saves of it all fail', async () => {
+    const hold = gate();
+    const bodies = servePatches({
+      answers: ['fail', 'fail', 'fail'],
+      hold: hold.opened,
+    });
+    const { queryClient, save, cachedApp } = renderSave();
+
+    save({ nextStepLabel: 'First' });
+    save({ nextStepLabel: 'Second' });
+    save({ nextStepLabel: 'Third' });
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    hold.open();
+
+    expect(await screen.findAllByText(FAILED_TITLE)).not.toHaveLength(0);
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(bodies).toStrictEqual([
+      { nextStepLabel: 'First' },
+      { nextStepLabel: 'Second' },
+      { nextStepLabel: 'Third' },
+    ]);
+    expect(cachedApp()?.nextStepLabel).toBe(LABEL);
+  });
+
+  it.each([
+    ['the move succeeds', 'ok', 'offer'],
+    ['the move fails', 'fail', 'interview'],
+  ])(
+    'keeps the next step and the stage right when a save waits before a stage move and the save fails, and %s',
+    async (_name, moveAnswer, stage) => {
+      const hold = gate();
+      const bodies = servePatches({ answers: ['fail'], hold: hold.opened });
+      server.use(moveAnswer === 'ok' ? moveSucceeds() : moveFails());
+      const { queryClient, save, move, cachedApp, cachedBoard } = renderSave();
+
+      save(CLEARED);
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      move('offer');
+      hold.open();
+
+      expect(await screen.findAllByText(FAILED_TITLE)).not.toHaveLength(0);
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      expect(cachedApp()).toMatchObject({
+        status: stage,
+        nextStepAt: NEXT_STEP_AT,
+        nextStepLabel: LABEL,
+      });
+      expect(
+        cachedBoard()?.columns.find((column) => column.status === stage)?.cards,
+      ).toEqual([
+        expect.objectContaining({
+          id: APPLICATION_ID,
+          nextStepAt: NEXT_STEP_AT,
+          nextStepLabel: LABEL,
+        }),
+      ]);
+    },
+  );
+
+  it('reloads the board and the application once, after the last of three waiting saves', async () => {
+    const first = gate();
+    const second = gate();
+    let patches = 0;
+    let boardReads = 0;
+    let detailReads = 0;
+    server.use(
+      http.get(BOARD_URL, () => {
+        boardReads += 1;
+        return HttpResponse.json(serverBoard);
+      }),
+      http.get(APPLICATION_URL, () => {
+        detailReads += 1;
+        return HttpResponse.json({ ...serverApp, contacts: [] });
+      }),
+      http.patch(APPLICATION_URL, async ({ request }) => {
+        patches += 1;
+        const body = (await request.json()) as NextStepPatch;
+        if (patches === 1) await first.opened;
+        if (patches === 2) await second.opened;
+        serverApp = { ...serverApp, ...body };
+        return HttpResponse.json(serverApp);
+      }),
+    );
+    const { queryClient, save } = renderSaveWithReads();
+
+    save({ nextStepLabel: 'One' });
+    save({ nextStepLabel: 'Two' });
+    save({ nextStepLabel: 'Three' });
+    first.open();
+    await waitFor(() => expect(patches).toBe(2));
+
+    // The first save settled while two more waited: no read of the board or the application.
+    expect(boardReads).toBe(0);
+    expect(detailReads).toBe(0);
+    second.open();
+    await waitFor(() => expect(patches).toBe(3));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    await waitFor(() => expect(boardReads).toBe(1));
+    await waitFor(() => expect(detailReads).toBe(1));
+    expect(boardReads).toBe(1);
+    expect(detailReads).toBe(1);
+  });
+
+  it('never sends a waiting save or a waiting delete after the session ended', async () => {
+    const first = gate();
+    const patches: unknown[] = [];
+    let deletes = 0;
+    server.use(
+      http.patch(APPLICATION_URL, async ({ request }) => {
+        patches.push(await request.json());
+        await first.opened;
+        return unavailableResponse(new URL(request.url).pathname);
+      }),
+      http.delete(APPLICATION_URL, () => {
+        deletes += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { queryClient, probe } = renderQueued();
+
+    act(() => probe.save({ nextStepLabel: 'Call back' }));
+    act(() => probe.save({ nextStepLabel: 'Send thanks' }));
+    act(() => probe.remove());
+    await waitFor(() => expect(patches).toHaveLength(1));
+    const [running] = queryClient.getMutationCache().getAll();
+
+    act(() => endSession(queryClient));
+    first.open();
+    await waitFor(() => expect(running?.state.status).toBe('error'));
+    // The waiting writes would go out in the tasks right after the running one settles.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(patches).toHaveLength(1);
+    expect(deletes).toBe(0);
   });
 });
