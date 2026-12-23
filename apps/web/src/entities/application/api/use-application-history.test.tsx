@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import {
   historyReturns,
 } from '../../../../test/msw/handlers/application';
 import { server } from '../../../../test/msw/server';
-import { ContractError } from '@/shared/api';
+import { ContractError, endTokenSession } from '@/shared/api';
 import { useApplicationHistory } from './use-application-history';
 
 const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
@@ -23,7 +23,10 @@ function renderUseApplicationHistory() {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
   }
-  return renderHook(() => useApplicationHistory(APPLICATION_ID), { wrapper });
+  return {
+    ...renderHook(() => useApplicationHistory(APPLICATION_ID), { wrapper }),
+    queryClient,
+  };
 }
 
 describe('useApplicationHistory', () => {
@@ -64,5 +67,28 @@ describe('useApplicationHistory', () => {
     });
     expect(result.current.error).toBeInstanceOf(ContractError);
     expect(result.current.data).toBeUndefined();
+  });
+
+  it('does not load again after the session ended, even when the history is invalidated', async () => {
+    let requests = 0;
+    server.use(
+      historyReturns([], () => {
+        requests += 1;
+      }),
+    );
+    const { result, queryClient } = renderUseApplicationHistory();
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(requests).toBe(1);
+
+    endTokenSession();
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['application', APPLICATION_ID, 'history'],
+      });
+    });
+
+    expect(requests).toBe(1);
   });
 });

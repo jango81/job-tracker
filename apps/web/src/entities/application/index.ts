@@ -12,7 +12,6 @@ export {
   type UpdateApplicationBody,
 } from './api/application.requests';
 export type { Application } from './api/application.schema';
-export { useApplication } from './api/use-application';
 export { useBoard } from './api/use-board';
 export { useApplicationHistory } from './api/use-application-history';
 export type {

@@ -4,15 +4,16 @@ import { ProblemDetailsError } from '@/shared/api';
 
 /**
  * True when a route id can be an application id. A value that is not a UUID is not an application,
- * so the edit page answers "not found" without asking the server.
+ * so the page answers "not found" without asking the server.
  */
 export function isApplicationId(id: string): boolean {
   return z.uuid().safeParse(id).success;
 }
 
 /**
- * How an edit page shows a failed load: `not-found` when the server has no such application, and
- * `error` for everything else (a network failure, a server error, a response that breaks the contract).
+ * How a page that shows one application shows a failed load: `not-found` when the server has no
+ * such application, and `error` for everything else (a network failure, a server error, a response
+ * that breaks the contract).
  */
 export function describeLoadFailure(error: unknown): 'not-found' | 'error' {
   return error instanceof ProblemDetailsError &&
@@ -23,7 +24,7 @@ export function describeLoadFailure(error: unknown): 'not-found' | 'error' {
 
 export type ApplicationLoadFailure = 'not-found' | 'error';
 
-/** The parts of an application query result that decide what the edit page shows. */
+/** The parts of an application query result that decide what a page with one application shows. */
 export interface ApplicationLoadStatus {
   /** Whether the application is there, from this load or an earlier one. */
   hasData: boolean;
@@ -33,7 +34,10 @@ export interface ApplicationLoadStatus {
 }
 
 export interface ApplicationLoadState {
-  /** The application is there, from this load or an earlier one. A failed background refetch does not hide it. */
+  /**
+   * The application is there, from this load or an earlier one. A failed background refetch does
+   * not hide it.
+   */
   loaded: boolean;
   /** Shows the loading placeholder: no application yet, and no failure shown. */
   skeleton: boolean;
@@ -47,9 +51,9 @@ export interface ApplicationLoadState {
 }
 
 /**
- * The state of the edit page's load. A load that fails, or cannot run (paused, offline), shows its
- * failure until the application is there. `failureShownBefore` is the failure the page showed on its
- * previous render.
+ * The state of a page's load of one application. A load that fails, or cannot run (paused,
+ * offline), shows its failure until the application is there. `failureShownBefore` is the failure
+ * the page showed on its previous render.
  */
 export function getApplicationLoadState(
   status: ApplicationLoadStatus,
