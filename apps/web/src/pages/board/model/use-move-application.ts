@@ -2,12 +2,15 @@ import {
   useMutation,
   useMutationState,
   useQueryClient,
+  type Mutation,
   type QueryClient,
 } from '@tanstack/react-query';
 import { useReducer } from 'react';
 import {
   APPLICATION_STATUS_LABELS,
   applicationKeys,
+  type Application,
+  type ApplicationStatus,
   type Board,
   type CardMoveState,
 } from '@/entities/application';
@@ -40,6 +43,11 @@ interface MoveContext {
    * card was before the move; when an earlier move of the card fails, that move hands its own over.
    */
   from: CardMove | null;
+  /**
+   * The stage the cached application had before the move, or null when it was not cached. It is set
+   * only where the application is cached, and it is handed over like `from`.
+   */
+  fromStatus: ApplicationStatus | null;
   /** The token session of the move. An answer that comes after it ended must change nothing. */
   epoch: number;
 }
@@ -92,11 +100,21 @@ export function useMoveApplication(): MoveApplication {
     onMutate: ({ id, ...target }) => {
       const queryKey = applicationKeys.board();
       void queryClient.cancelQueries({ queryKey });
+      // Exact: the history of the application has this key as a prefix, and its load must go on.
+      void queryClient.cancelQueries({
+        queryKey: applicationKeys.detail(id),
+        exact: true,
+      });
       rolledBack.clear(id);
       const board = queryClient.getQueryData<Board>(queryKey);
+      const application = queryClient.getQueryData<Application>(
+        applicationKeys.detail(id),
+      );
       writeMove(queryClient, id, target);
+      writeDetailStatus(queryClient, id, target.status);
       return {
         from: board ? findPlace(board, id) : null,
+        fromStatus: application?.status ?? null,
         epoch: getSessionEpoch(),
       };
     },
@@ -109,20 +127,24 @@ export function useMoveApplication(): MoveApplication {
       const next = findNextMove(queryClient, variables);
       if (next) {
         next.from = context.from;
+        next.fromStatus = context.fromStatus;
         return;
       }
 
-      const { from, epoch } = context;
+      const { from, fromStatus, epoch } = context;
       // Only this card goes back. A snapshot of the board would also undo the moves of other cards
-      // that are still being saved.
+      // that are still being saved. The cached application gets its stage back, and only that.
       if (from) {
         writeMove(queryClient, variables.id, from);
         rolledBack.show(variables.id);
       }
+      if (fromStatus) {
+        writeDetailStatus(queryClient, variables.id, fromStatus);
+      }
       toast.show({
         tone: 'error',
         title: `Couldn't move ${variables.company}.`,
-        description: describeFailure(variables, from),
+        description: describeFailure(variables, from, fromStatus),
         action: {
           label: 'Retry',
           onClick: () => {
@@ -134,13 +156,25 @@ export function useMoveApplication(): MoveApplication {
         },
       });
     },
-    onSettled: (_data, _error, _variables, context) => {
+    onSettled: (_data, _error, variables, context) => {
       if (context?.epoch !== getSessionEpoch()) return;
       // Only the last move loads the board again: an earlier load would undo the moves still
       // waiting. The move that settles is counted too.
       if (queryClient.isMutating({ mutationKey: moveMutationKey }) === 1) {
         void queryClient.invalidateQueries({
           queryKey: applicationKeys.board(),
+        });
+      }
+      // Only the last move of this application reloads it: a move of another card does not hold it
+      // back. The prefix also reloads the history, on purpose.
+      if (
+        queryClient.isMutating({
+          mutationKey: moveMutationKey,
+          predicate: (mutation) => isMoveOf(mutation, variables.id),
+        }) === 1
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: applicationKeys.detail(variables.id),
         });
       }
     },
@@ -170,6 +204,25 @@ function writeMove(queryClient: QueryClient, id: string, move: CardMove): void {
   );
 }
 
+/** Sets the stage of the cached application. Without a cached application nothing is written. */
+function writeDetailStatus(
+  queryClient: QueryClient,
+  id: string,
+  status: ApplicationStatus,
+): void {
+  queryClient.setQueryData<Application>(
+    applicationKeys.detail(id),
+    (application) => application && { ...application, status },
+  );
+}
+
+function isMoveOf(mutation: Mutation, id: string): boolean {
+  return (
+    (mutation.state.variables as MoveApplicationVariables | undefined)?.id ===
+    id
+  );
+}
+
 function findPlace(board: Board, id: string): CardMove | null {
   for (const { status, cards } of board.columns) {
     const position = cards.findIndex((card) => card.id === id);
@@ -189,9 +242,10 @@ function findNextMove(
   const next = queryClient
     .getMutationCache()
     .findAll({ mutationKey: moveMutationKey, status: 'pending' })
-    .find(({ state }) => {
-      const other = state.variables as MoveApplicationVariables | undefined;
-      return other !== variables && other?.id === variables.id;
+    .find((mutation) => {
+      const other = mutation.state.variables as
+        MoveApplicationVariables | undefined;
+      return other !== variables && isMoveOf(mutation, variables.id);
     });
   return next?.state.context as MoveContext | undefined;
 }
@@ -212,9 +266,22 @@ function isLatestMove(
   return latest === undefined || latest === variables;
 }
 
-function describeFailure(to: CardMove, from: CardMove | null): string {
+/**
+ * The toast text. The previous stage comes from the board when the card was on it, and from the
+ * cached application otherwise; with neither, the text does not name it.
+ */
+function describeFailure(
+  to: CardMove,
+  from: CardMove | null,
+  fromStatus: ApplicationStatus | null,
+): string {
   const target = APPLICATION_STATUS_LABELS[to.status];
-  if (!from) return `The save to ${target} failed.`;
+  if (!from) {
+    if (fromStatus === null || fromStatus === to.status) {
+      return `The save to ${target} failed.`;
+    }
+    return `The save to ${target} failed, so it's back in ${APPLICATION_STATUS_LABELS[fromStatus]}.`;
+  }
   if (from.status === to.status) {
     return "The new order wasn't saved, so it's back in its old place.";
   }
