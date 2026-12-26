@@ -2,14 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { BaseSyntheticEvent, KeyboardEvent } from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { z } from 'zod';
-import { notesSchema } from '@/entities/application';
 import { Button, VisuallyHidden } from '@/shared/ui';
 import { notesEditorCounter, notesEditorKeyAction } from '../model/notes-draft';
+import {
+  notesFormSchema,
+  type NotesFormValues,
+} from '../model/notes-form.schema';
 import styles from './NotesEditor.module.css';
-
-const notesFormSchema = z.object({ notes: notesSchema });
-type NotesFormValues = z.infer<typeof notesFormSchema>;
 
 export interface NotesEditorProps {
   /** The notes when the editor opens. The draft is local from here on, so a change under it keeps it. */
