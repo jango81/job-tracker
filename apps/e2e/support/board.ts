@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { usesMobileMenu } from './app-shell.ts';
+import { saveRequest } from './saves.ts';
 
 /** The card or the search result of a company: one link whose name starts with the company. */
 export function card(scope: Page | Locator, company: string): Locator {
@@ -41,30 +43,34 @@ export async function pointIn(
 /** The api request that saves a card move, by its path. Also usable with `page.route`. */
 export const MOVE_REQUEST = /\/api\/v1\/applications\/[^/]+\/move$/;
 
-/** How long a move may take to be sent and answered before the test fails. */
-const SAVE_TIMEOUT_MS = 10_000;
-
 /**
- * Runs `action` (the step that sends a card move) and waits for the save it sends: the first
- * `PATCH .../move` response of the page, which must be a success. The wait is registered before the
- * action runs, so the answer cannot be missed, and both are awaited together: when the action fails,
- * that error is the one reported, and a drop that sends nothing fails after `SAVE_TIMEOUT_MS`.
+ * Runs `action` (the step that sends a card move) and waits for the save it sends, a `PATCH .../move`
+ * that must succeed. See `saveRequest`.
  */
 export async function saveMove(
   page: Page,
   action: () => Promise<void>,
 ): Promise<void> {
-  const saved = page
-    .waitForResponse(
-      (candidate) =>
-        candidate.request().method() === 'PATCH' &&
-        MOVE_REQUEST.test(candidate.url()),
-      { timeout: SAVE_TIMEOUT_MS },
-    )
-    .then((response) => {
-      expect(response.status(), 'saving the card move').toBeLessThan(300);
-    });
-  await Promise.all([saved, action()]);
+  await saveRequest(
+    page,
+    { method: 'PATCH', path: MOVE_REQUEST, what: 'saving the card move' },
+    action,
+  );
+}
+
+/**
+ * The column of a stage on desktop; on mobile, the stage tab is opened and its panel returned. The
+ * stage tab is named by the stage and its count, as "Interview 2 applications".
+ */
+export async function stageOnBoard(
+  page: Page,
+  stage: string,
+): Promise<Locator> {
+  if (usesMobileMenu(page)) {
+    await page.getByRole('tab', { name: new RegExp(`^${stage} `) }).click();
+    return page.getByRole('tabpanel');
+  }
+  return stageColumn(page, stage);
 }
 
 /**

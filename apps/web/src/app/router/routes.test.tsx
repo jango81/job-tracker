@@ -15,6 +15,7 @@ import { routes } from './routes';
 import {
   applicationReturns,
   buildApplication,
+  historyReturns,
 } from '../../../test/msw/handlers/application';
 import { buildAccessToken } from '../../../test/access-token';
 
@@ -67,7 +68,11 @@ describe('routes', () => {
   it.each([
     { path: '/', heading: 'Board' },
     { path: '/applications/new', heading: 'New application' },
-    { path: '/applications/abc', heading: 'Application' },
+    { path: '/applications/abc', heading: 'Application not found' },
+    {
+      path: '/applications/5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b',
+      heading: 'Backend Developer',
+    },
     {
       path: '/applications/5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b/edit',
       heading: 'Edit application',
@@ -77,11 +82,13 @@ describe('routes', () => {
     'renders the $heading page at $path for a signed-in user',
     async ({ path, heading }) => {
       signIn();
-      // The edit page loads its application, so every row gets one; the other pages ignore it.
+      // The edit and detail pages load their application (and the detail page its history), so every
+      // row gets them; the other pages ignore them.
       server.use(
         applicationReturns(
           buildApplication({ id: '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b' }),
         ),
+        historyReturns([]),
       );
       renderRoute(path);
 

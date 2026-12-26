@@ -1,6 +1,15 @@
 import { api, parseResponse } from '@/shared/api';
 import type { ApplicationStatus } from '../config/application-status';
-import { applicationSchema, type Application } from './application.schema';
+import {
+  applicationHistorySchema,
+  type ApplicationHistory,
+} from './application-history.schema';
+import {
+  applicationDetailSchema,
+  applicationSchema,
+  type Application,
+  type ApplicationDetail,
+} from './application.schema';
 import { boardSchema, type Board } from './board.schema';
 
 /**
@@ -21,8 +30,11 @@ export interface CreateApplicationBody extends ApplicationFields {
   status: ApplicationStatus;
 }
 
-/** `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). */
-export type UpdateApplicationBody = ApplicationFields;
+/**
+ * `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). Every
+ * field is optional: an omitted field stays as it is, and `null` clears an optional one.
+ */
+export type UpdateApplicationBody = Partial<ApplicationFields>;
 
 /** The whole board of the signed-in user, or a `ContractError` / `ProblemDetailsError`. */
 export async function fetchBoard(signal?: AbortSignal): Promise<Board> {
@@ -30,15 +42,34 @@ export async function fetchBoard(signal?: AbortSignal): Promise<Board> {
   return parseResponse(boardSchema, res.data, 'GET /board');
 }
 
-/** One application with its fields, or `ProblemDetailsError` (`application-not-found`) or a `ContractError`. */
+/** One application with its fields and contacts, or `ProblemDetailsError` (`application-not-found`) or a `ContractError`. */
 export async function fetchApplication(
   id: string,
   signal?: AbortSignal,
-): Promise<Application> {
+): Promise<ApplicationDetail> {
   const res = await api.get(`/applications/${encodeURIComponent(id)}`, {
     signal,
   });
-  return parseResponse(applicationSchema, res.data, 'GET /applications/:id');
+  return parseResponse(
+    applicationDetailSchema,
+    res.data,
+    'GET /applications/:id',
+  );
+}
+
+/** The status history of one application, oldest first, or `ProblemDetailsError` or a `ContractError`. */
+export async function fetchApplicationHistory(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApplicationHistory> {
+  const res = await api.get(`/applications/${encodeURIComponent(id)}/history`, {
+    signal,
+  });
+  return parseResponse(
+    applicationHistorySchema,
+    res.data,
+    'GET /applications/:id/history',
+  );
 }
 
 /** Creates an application in the stage given in the body; the answer is the new application. */
@@ -56,4 +87,12 @@ export async function updateApplication(
 ): Promise<Application> {
   const res = await api.patch(`/applications/${encodeURIComponent(id)}`, body);
   return parseResponse(applicationSchema, res.data, 'PATCH /applications/:id');
+}
+
+/**
+ * Deletes an application with its notes, contacts and status history. The answer has no body; a
+ * `ProblemDetailsError` (`application-not-found`, or another problem) or a network failure rejects.
+ */
+export async function deleteApplication(id: string): Promise<void> {
+  await api.delete(`/applications/${encodeURIComponent(id)}`);
 }

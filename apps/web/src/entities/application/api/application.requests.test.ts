@@ -1,11 +1,19 @@
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { fetchApplication, updateApplication } from './application.requests';
 import {
+  deleteApplication,
+  fetchApplication,
+  updateApplication,
+} from './application.requests';
+import {
+  APPLICATION_URL,
   applicationReturns,
   buildApplication,
+  deleteSucceeds,
   updateSucceeds,
 } from '../../../../test/msw/handlers/application';
 import { server } from '../../../../test/msw/server';
+import { ContractError } from '@/shared/api';
 
 const BODY = {
   company: 'Lumo Health',
@@ -43,5 +51,30 @@ describe('application request paths', () => {
     await updateApplication('one/two', BODY);
 
     expect(paths).toEqual(['/api/v1/applications/one%2Ftwo']);
+  });
+
+  it('encodes the id in the DELETE path, and resolves without a body', async () => {
+    const paths: string[] = [];
+    server.use(
+      deleteSucceeds((request) => {
+        paths.push(new URL(request.url).pathname);
+      }),
+    );
+
+    await expect(deleteApplication('one/two')).resolves.toBeUndefined();
+
+    expect(paths).toEqual(['/api/v1/applications/one%2Ftwo']);
+  });
+});
+
+describe('fetchApplication contract', () => {
+  it('fails with a ContractError when the detail has no contacts list', async () => {
+    // A plain application, as the answer of the other routes: it has no contacts key.
+    const withoutContacts = buildApplication();
+    server.use(
+      http.get(APPLICATION_URL, () => HttpResponse.json(withoutContacts)),
+    );
+
+    await expect(fetchApplication('one')).rejects.toBeInstanceOf(ContractError);
   });
 });

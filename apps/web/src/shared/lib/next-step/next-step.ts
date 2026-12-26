@@ -1,3 +1,5 @@
+import { toDateTimeInputs } from '../date-input/date-input';
+
 export type NextStepTone = 'overdue' | 'soon' | 'later' | 'none';
 
 const SOON_MAX_DAYS = 2;
@@ -34,9 +36,18 @@ function formatDate(date: Date, withWeekday: boolean): string {
   }).format(date);
 }
 
-/** The plain date of a next step, such as "Nov 6", with no relative wording. */
-export function formatNextStepDate(date: Date): string {
+/** A plain date, such as "Nov 6", with no relative wording. */
+export function formatShortDate(date: Date): string {
   return formatDate(date, false);
+}
+
+/** A plain date with the year, such as "Nov 3, 2026", in the local time zone. */
+export function formatDateWithYear(date: Date): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date);
 }
 
 export function formatNextStepLabel(
@@ -49,4 +60,43 @@ export function formatNextStepLabel(
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return formatDate(nextStepAt, days <= WEEKDAY_MAX_DAYS);
+}
+
+/**
+ * The relative wording of the detail card's chip: "Overdue", "Today", "Tomorrow" or "In {n} days",
+ * by calendar days at any distance. The board keeps its own labels (`formatNextStepLabel`).
+ */
+export function formatNextStepCountdown(nextStepAt: Date, now: Date): string {
+  const days = calendarDaysUntil(nextStepAt, now);
+  if (days < 0) return 'Overdue';
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+/**
+ * The date line of the detail card, such as "Wednesday, Nov 11 · 14:00". A time at local midnight is
+ * no time, because that is how "no time" is stored. The year is added when it is not the current one.
+ */
+export function formatNextStepDateLine(nextStepAt: Date, now: Date): string {
+  const withYear = nextStepAt.getFullYear() !== now.getFullYear();
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: withYear ? 'numeric' : undefined,
+  }).format(nextStepAt);
+  const { time } = toDateTimeInputs(nextStepAt);
+  return time === '' ? day : `${day} · ${time}`;
+}
+
+/** The month (upper case) and the day of the calendar tile of the detail card. */
+export function formatNextStepTile(nextStepAt: Date): {
+  month: string;
+  day: string;
+} {
+  const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(
+    nextStepAt,
+  );
+  return { month: month.toUpperCase(), day: String(nextStepAt.getDate()) };
 }

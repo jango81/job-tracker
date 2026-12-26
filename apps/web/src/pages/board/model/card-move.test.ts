@@ -4,7 +4,8 @@ import {
   buildBoardCard,
 } from '../../../../test/msw/handlers/board';
 import type { Board } from '@/entities/application';
-import { type CardMove, getCardMove, getMoveToStageEnd } from './card-move';
+import type { CardMove } from '@/features/move-application';
+import { getCardMove, getMoveToStageEnd } from './card-move';
 import type { StageCardIds } from './drop-target';
 
 // Applied holds a, b and c; h1, h2 and h3 are hidden by a filter. Screening has two cards, both

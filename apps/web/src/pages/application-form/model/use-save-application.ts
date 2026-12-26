@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   applicationKeys,
-  type Application,
+  type ApplicationDetail,
   createApplication,
   type CreateApplicationBody,
   updateApplication,
@@ -41,7 +41,7 @@ export function useSaveApplication() {
         // The refetch below is aborted when the form unmounts, and a reopened edit form reads the
         // cache at once. So the saved answer goes into the cache now. It merges over cached data
         // only: the answer has no contacts, and a cache cleared by sign-out must stay empty.
-        queryClient.setQueryData<Application>(
+        queryClient.setQueryData<ApplicationDetail>(
           applicationKeys.detail(request.id),
           (old) => old && { ...old, ...saved },
         );

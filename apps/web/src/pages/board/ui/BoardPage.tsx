@@ -11,7 +11,7 @@ import {
 } from '../model/filter-board';
 import { getBoardLoadState } from '../model/board-load-state';
 import { useBoardFilters } from '../model/use-board-filters';
-import { useMoveApplication } from '../model/use-move-application';
+import { useMoveApplication } from '@/features/move-application';
 import { useStagePicker } from '../model/use-stage-picker';
 import { BoardSearch } from './BoardSearch';
 import { BoardLoadError } from './BoardLoadError';

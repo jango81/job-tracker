@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { subscribeToMediaQuery, useMediaQuery } from './media-query';
 
 /**
  * The desktop breakpoint: from this width a layout shows its desktop variant. CSS media queries
@@ -7,12 +7,6 @@ import { useSyncExternalStore } from 'react';
  */
 export const DESKTOP_QUERY = '(min-width: 768px)';
 
-function getDesktopMedia(): MediaQueryList | null {
-  return typeof window.matchMedia === 'function'
-    ? window.matchMedia(DESKTOP_QUERY)
-    : null;
-}
-
 /**
  * Calls `listener` with whether the viewport is at least the desktop breakpoint, each time that
  * changes. Returns the function that stops the calls.
@@ -20,27 +14,10 @@ function getDesktopMedia(): MediaQueryList | null {
 export function subscribeToDesktop(
   listener: (isDesktop: boolean) => void,
 ): () => void {
-  const media = getDesktopMedia();
-  const onChange = () => {
-    listener(media?.matches ?? false);
-  };
-  media?.addEventListener('change', onChange);
-  return () => {
-    media?.removeEventListener('change', onChange);
-  };
-}
-
-function subscribeToChanges(onChange: () => void): () => void {
-  return subscribeToDesktop(() => {
-    onChange();
-  });
-}
-
-function readIsDesktop(): boolean {
-  return getDesktopMedia()?.matches ?? false;
+  return subscribeToMediaQuery(DESKTOP_QUERY, listener);
 }
 
 /** Whether the viewport is at least the desktop breakpoint; it follows resizes. */
 export function useIsDesktop(): boolean {
-  return useSyncExternalStore(subscribeToChanges, readIsDesktop, () => false);
+  return useMediaQuery(DESKTOP_QUERY);
 }

@@ -2,4 +2,5 @@
 export const applicationKeys = {
   board: () => ['board'] as const,
   detail: (id: string) => ['application', id] as const,
+  history: (id: string) => ['application', id, 'history'] as const,
 };

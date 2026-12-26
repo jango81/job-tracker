@@ -12,7 +12,7 @@ import {
   stagesWithMatches,
 } from '../model/filter-board';
 import { horizontalScrollTo } from '../model/tab-scroll';
-import type { CardMoveStates } from '../model/use-move-application';
+import type { CardMoveStates } from '@/features/move-application';
 import { EmptyBoard } from './EmptyBoard';
 import { StageCards } from './StageCards';
 import styles from './StageTabs.module.css';

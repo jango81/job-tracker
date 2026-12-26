@@ -1,8 +1,8 @@
 import { useWatch } from 'react-hook-form';
 import type { Control, UseFormRegister } from 'react-hook-form';
+import { notesCounterText } from '@/entities/application';
 import { FormField } from '@/shared/ui';
 import type { ApplicationFormValues } from '../model/application-form.schema';
-import { notesCounterText } from '../model/notes-counter';
 
 interface NotesFieldProps {
   control: Control<ApplicationFormValues>;

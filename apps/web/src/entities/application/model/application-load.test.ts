@@ -67,7 +67,7 @@ const NOTHING_YET = {
 describe('getApplicationLoadState', () => {
   it('shows the loading placeholder while the first load runs', () => {
     expect(getApplicationLoadState(NOTHING_YET, null)).toEqual({
-      form: false,
+      loaded: false,
       skeleton: true,
       failure: null,
       retrying: false,
@@ -85,14 +85,19 @@ describe('getApplicationLoadState', () => {
         },
         'error',
       ),
-    ).toEqual({ form: true, skeleton: false, failure: null, retrying: false });
+    ).toEqual({
+      loaded: true,
+      skeleton: false,
+      failure: null,
+      retrying: false,
+    });
   });
 
   it('shows an error, not an endless skeleton, while the first load is paused offline', () => {
     expect(
       getApplicationLoadState({ ...NOTHING_YET, fetchStatus: 'paused' }, null),
     ).toEqual({
-      form: false,
+      loaded: false,
       skeleton: false,
       failure: 'error',
       retrying: false,
@@ -122,7 +127,7 @@ describe('getApplicationLoadState', () => {
         'error',
       ),
     ).toEqual({
-      form: false,
+      loaded: false,
       skeleton: false,
       failure: 'error',
       retrying: true,
@@ -131,7 +136,7 @@ describe('getApplicationLoadState', () => {
 
   it('keeps not found while a retry runs after a 404', () => {
     expect(getApplicationLoadState(NOTHING_YET, 'not-found')).toEqual({
-      form: false,
+      loaded: false,
       skeleton: false,
       failure: 'not-found',
       retrying: true,

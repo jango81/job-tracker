@@ -1,12 +1,7 @@
 import type { ApplicationStatus, Board } from '@/entities/application';
+import type { CardMove } from '@/features/move-application';
 import { findCard } from './find-card';
 import type { DropTarget, StageCardIds } from './drop-target';
-
-/** Where a card goes on the full board: its stage and its final zero-based index in that stage. */
-export interface CardMove {
-  status: ApplicationStatus;
-  position: number;
-}
 
 /**
  * The move of the `Move` button: the card goes to the end of `status`, counted on the full board.

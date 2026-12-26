@@ -1,5 +1,6 @@
 import { useLocation, useParams } from 'react-router';
-import { boardPathForStage, readFormStage } from '../model/form-stage';
+import { boardPathForStage } from '@/entities/application';
+import { readFormStage } from '../model/form-stage';
 import { ApplicationForm } from './ApplicationForm';
 import {
   ApplicationFormHeader,

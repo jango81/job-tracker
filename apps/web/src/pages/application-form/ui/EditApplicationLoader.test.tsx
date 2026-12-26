@@ -384,3 +384,24 @@ describe('EditApplicationLoader notes counter', () => {
     ).toHaveAccessibleDescription('9979 characters left');
   });
 });
+
+describe('EditApplicationLoader with an uppercase id in the URL', () => {
+  it('requests the application with the lowercase id', async () => {
+    const paths: string[] = [];
+    server.use(
+      applicationReturns(SAVED, (request) => {
+        paths.push(new URL(request.url).pathname);
+      }),
+    );
+
+    renderEditAt(`/applications/${APPLICATION_ID.toUpperCase()}/edit`);
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Edit application',
+      }),
+    ).toBeInTheDocument();
+    expect(paths).toEqual([`/api/v1/applications/${APPLICATION_ID}`]);
+  });
+});

@@ -10,6 +10,11 @@ export type DropdownMenuProps = {
   align?: 'start' | 'center' | 'end';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Runs when the menu has closed and focus is about to return to the trigger. Call
+   * `preventDefault()` when an item opens another layer (a dialog) that must keep the focus.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 export function DropdownMenu({
@@ -18,6 +23,7 @@ export function DropdownMenu({
   align = 'end',
   open,
   onOpenChange,
+  onCloseAutoFocus,
 }: DropdownMenuProps) {
   return (
     <RadixMenu.Root open={open} onOpenChange={onOpenChange}>
@@ -28,6 +34,7 @@ export function DropdownMenu({
           align={align}
           sideOffset={4}
           collisionPadding={8}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           {children}
         </RadixMenu.Content>

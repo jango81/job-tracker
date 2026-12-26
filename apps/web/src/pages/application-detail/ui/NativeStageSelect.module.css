@@ -1,0 +1,64 @@
+/* The row of the control: 48px high, as the mobile artboard. The select inside covers it. */
+.field {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+/* The visible "Stage" and dot, drawn over the select's empty left part. They take no pointer, so a tap reaches the select. */
+.prefix {
+  position: absolute;
+  top: 50%;
+  left: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transform: translateY(-50%);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* Covers the row. The left padding leaves room for the prefix; the right one for the chevron, which sits
+   16px to 34px from the edge, plus a gap. Font 16px: iOS zooms the page when a control below 16px is focused. */
+.select {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 42px 0 80px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  appearance: none;
+  cursor: pointer;
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.select option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chevron {
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}

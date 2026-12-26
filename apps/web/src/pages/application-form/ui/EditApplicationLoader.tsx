@@ -1,16 +1,13 @@
-import { useState } from 'react';
-import { useApplication } from '@/entities/application';
-import { Button, ButtonLink } from '@/shared/ui';
-import { boardPathForStage } from '../model/form-stage';
 import {
-  type ApplicationLoadFailure,
-  getApplicationLoadState,
+  ApplicationLoadError,
+  ApplicationNotFound,
+  boardPathForStage,
   isApplicationId,
-} from '../model/application-load';
+  useApplicationLoad,
+} from '@/entities/application';
 import { ApplicationForm } from './ApplicationForm';
 import { ApplicationFormHeader } from './ApplicationFormHeader';
 import { ApplicationFormLayout } from './ApplicationFormLayout';
-import { ApplicationLoadState } from './ApplicationLoadState';
 import styles from './EditApplicationLoader.module.css';
 
 export interface EditApplicationLoaderProps {
@@ -28,29 +25,13 @@ export function EditApplicationLoader({ id }: EditApplicationLoaderProps) {
   if (!isApplicationId(id)) {
     return <NotFound />;
   }
-  return <LoadedApplication id={id} />;
+  // The API sends and the cache keys ids in lowercase, so a route id in capitals is lowercased once here.
+  return <LoadedApplication id={id.toLowerCase()} />;
 }
 
 function LoadedApplication({ id }: { id: string }) {
-  const query = useApplication(id);
-  // The failure shown on the previous render. It is kept as state, so a retry that starts does not
-  // fall back to the placeholder. It is set during render, so no frame shows the wrong state.
-  const [failureShown, setFailureShown] =
-    useState<ApplicationLoadFailure | null>(null);
-  const load = getApplicationLoadState(
-    {
-      hasData: query.data !== undefined,
-      isError: query.isError,
-      error: query.error,
-      fetchStatus: query.fetchStatus,
-    },
-    failureShown,
-  );
-  if (load.failure !== failureShown) {
-    setFailureShown(load.failure);
-  }
+  const { application, load, retry } = useApplicationLoad(id);
 
-  const application = query.data;
   if (application !== undefined) {
     const exitTo = boardPathForStage(application.status);
     return (
@@ -72,23 +53,7 @@ function LoadedApplication({ id }: { id: string }) {
   if (load.failure === 'error') {
     return (
       <ApplicationFormLayout>
-        <ApplicationLoadState
-          title="We could not load this application"
-          text="Check your connection and try again."
-        >
-          <Button
-            variant="secondary"
-            loading={load.retrying}
-            onClick={() => {
-              void query.refetch();
-            }}
-          >
-            Try again
-          </Button>
-          <ButtonLink to="/" variant="ghost">
-            Back to board
-          </ButtonLink>
-        </ApplicationLoadState>
+        <ApplicationLoadError retrying={load.retrying} onRetry={retry} />
       </ApplicationFormLayout>
     );
   }
@@ -109,14 +74,7 @@ function LoadedApplication({ id }: { id: string }) {
 function NotFound() {
   return (
     <ApplicationFormLayout>
-      <ApplicationLoadState
-        title="Application not found"
-        text="It may have been deleted."
-      >
-        <ButtonLink to="/" variant="secondary">
-          Back to board
-        </ButtonLink>
-      </ApplicationLoadState>
+      <ApplicationNotFound />
     </ApplicationFormLayout>
   );
 }

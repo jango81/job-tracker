@@ -1,0 +1,14 @@
+/* A fixed width on desktop, so the header actions keep their row; on mobile it takes the free width beside More actions. */
+.stage {
+  flex: 0 0 220px;
+  width: 220px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .stage {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}

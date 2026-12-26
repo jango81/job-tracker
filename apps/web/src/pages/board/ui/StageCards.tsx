@@ -6,7 +6,7 @@ import {
   type ApplicationStatus,
   type BoardCard,
 } from '@/entities/application';
-import type { CardMoveStates } from '../model/use-move-application';
+import type { CardMoveStates } from '@/features/move-application';
 import styles from './StageCards.module.css';
 
 export interface StageCardsProps {

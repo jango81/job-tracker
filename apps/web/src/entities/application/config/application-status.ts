@@ -48,3 +48,6 @@ export function isApplicationStatus(
     (APPLICATION_STATUSES as readonly string[]).includes(value)
   );
 }
+
+/** The stage the board opens on, and the stage a new application starts in when none is given. */
+export const DEFAULT_STAGE: ApplicationStatus = 'applied';

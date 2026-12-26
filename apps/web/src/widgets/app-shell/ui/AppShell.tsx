@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Outlet } from 'react-router';
 import { useMe } from '@/entities/session';
+import { MAIN_CONTENT_ID } from '../model/main-content';
 import { useAppMenu } from '../model/use-app-menu';
 import { MenuDrawer } from './MenuDrawer';
 import { MobileSearch } from './mobile-search/MobileSearch';
@@ -33,7 +34,7 @@ export function AppShell() {
   return (
     <div className={styles.shell}>
       <a
-        href="#main-content"
+        href={`#${MAIN_CONTENT_ID}`}
         className={styles.skipLink}
         onClick={(event) => {
           // The hash must not enter the router state: the location is the return path of sign-in.
@@ -52,7 +53,7 @@ export function AppShell() {
           search={<MobileSearch userId={session.user.id} mainRef={mainRef} />}
         />
         <main
-          id="main-content"
+          id={MAIN_CONTENT_ID}
           ref={mainRef}
           tabIndex={-1}
           className={styles.main}

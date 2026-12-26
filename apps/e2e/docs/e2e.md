@@ -1,12 +1,12 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-21
+Last updated: 2026-12-27
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, board helpers (`board.ts`), the `500` answer (`problem-details.ts`)
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts): the specs
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`)
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts): the specs
 
 ## Commands
 
@@ -118,13 +118,14 @@ On the mobile layout the account (the email and Sign out) and the page links are
 
 ### Board data
 
-[`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column. An item can set the next step with `nextStepAt` and `nextStepLabel`. The helper returns the ids of the created applications in the same order, so a spec can open `/applications/<id>/edit`.
+[`applications.ts`](../support/applications.ts) creates applications through the api: `createApplications(page, user, [...])` sends one `POST /applications` per item with the access token of the `user` fixture, in order, because each one goes to the end of its column. An item can set the next step with `nextStepAt` and `nextStepLabel`, and also `notes` and `vacancyUrl`. The helper returns the ids of the created applications in the same order, so a spec can open `/applications/<id>` or `/applications/<id>/edit`.
 
 [`board.spec.ts`](../specs/board.spec.ts) covers the empty board of a new user and the next-step filter chips on both projects. On desktop it also covers each application in its column with its next-step label, and the search field together with a filter chip; on mobile, the stage tabs and the search layer of the top bar (the search field of the board is hidden there while it is empty). The next-step labels depend on the date, so the spec fixes the browser's `Date` with `page.clock.setFixedTime` and its time zone with `timezoneId: 'UTC'`, and the expected labels are literals. The api keeps the real time. Each test loads the board once.
 
 [`board-move.spec.ts`](../specs/board-move.spec.ts) covers moving cards. On desktop: a mouse drag to another stage, a reorder inside one stage, a move with the `Move` button using the keyboard, and a failed move with its rollback and Retry. On mobile: a move with the `Move` button and the stage picker. Every test ends with a reload that checks the saved place, so it loads the page twice. The helpers are in [`board.ts`](../support/board.ts):
 
-- `saveMove` runs the step that sends the move and waits for a successful `PATCH .../move` response. Without this wait, the reload could come before the save.
+- `saveMove` runs the step that sends the move and waits for a successful `PATCH .../move` response. Without this wait, the reload could come before the save. It uses `saveRequest` from [`saves.ts`](../support/saves.ts), which does the same for any `POST`, `PATCH` or `DELETE`, by method and path, and fails after 10 seconds when nothing is sent.
+- `stageOnBoard` returns the cards of a stage on both layouts: the column on desktop, or the tab panel on mobile, after it opens the stage tab. The form and detail specs use it.
 - `dragCardWithMouse` waits for the dnd kit announcement that names the expected slot before it releases the mouse, so the card drops on the slot the test chose.
 
 The failed-move test answers the move with `fulfillInternalError` and holds the board load that follows. While it is held, only the local rollback can put the card back, so the test does not pass just because the board was loaded again.
@@ -133,20 +134,36 @@ The failed-move test answers the move with `fulfillInternalError` and holds the 
 
 [`application-form.spec.ts`](../specs/application-form.spec.ts) covers the create and edit form. All tests run on both projects, except two: the Cancel test is desktop only, because on mobile Cancel is in the header, above the summary, and the top bar test is mobile only, because the desktop layout has no top bar.
 
-- Create an application in a chosen stage and find it on the board in that stage.
+- Create an application in a chosen stage, see its role on the detail page and find it on the board in that stage.
 - Required-field and link errors: no request is sent until they are fixed, then one save.
-- Edit an application and see the change on the board (the detail page is still a placeholder).
+- Edit an application and see the change on the detail page, again after a reload, and then on the board. The board is opened with the Back to board link, so it adds no page load.
 - A half-typed next step date is rejected, nothing is sent, and the saved next step is still there after a reload.
 - After a failed submit on a half-typed date, clear the date and click `Add to board`: the form saves. The same with Cancel (desktop only): the board opens.
 - Notes is partly under the sticky action bar and gets the focus with Shift+Tab: it scrolls wholly above the bar.
 - Notes is partly under the sticky action bar and gets the focus from a mouse press: the page does not scroll, neither during the press nor right after the release.
 - Role is partly under the sticky top bar and gets the focus with Tab (mobile only): it scrolls below the top bar.
 
-The spec sets `locale: 'en-US'`, because it types into the segments of the native date input in the order month, day, year, and `timezoneId: 'UTC'`, because it compares the saved date as a calendar date in UTC. A half-typed date sets `validity.badInput` only in a real browser; jsdom never does. Each test loads at most 2 pages, so the rate-limit budget below does not change.
+The spec sets `locale: 'en-US'`, because it types into the segments of the native date input in the order month, day, year, and `timezoneId: 'UTC'`, because it compares the saved date as a calendar date in UTC. A half-typed date sets `validity.badInput` only in a real browser; jsdom never does. Each test loads at most 2 pages.
 
 The two tests that clear a half-typed date protect against a lost click: the blur of the date could remove the error summary and move the footer between mouse down and mouse up. `pressAndHoldOn` presses the mouse on the button, waits for two animation frames so that the blur handler and the React update can finish, and checks that the button did not move and the summary is still visible. The test then releases the mouse. A plain `click()` releases the mouse right after the press, usually before the layout moves, so it would hide the bug.
 
 The three tests in `sticky bars and keyboard focus` shorten the window to 560 px so that the form scrolls, and first scroll the field until a bar covers part of it. A browser does not scroll a partly visible field on focus, so without the focus handler of the form the field would stay under the bar. The two keyboard tests compare the box of the field with the box of the bar itself, because a covered field still counts as visible. The press test compares the scroll position of the page before the press, while the mouse is held and after the release, because the handler must skip a focus that comes from a press.
+
+### Application detail
+
+[`application-detail.spec.ts`](../specs/application-detail.spec.ts) covers the detail page. All seven tests run on both projects, and every test but the last checks the result after a reload:
+
+- Reschedule the next step with a quick pick: the time is kept and the new date shows.
+- Mark the next step done: the card offers to add one.
+- Edit the notes.
+- Add a contact, rename it and delete it. The email added first is still there after the rename.
+- Change the stage: the status history has the new entry first, marked as current.
+- Delete the application: the board opens at its stage without the card.
+- Layout with a long vacancy link: the page does not scroll sideways. On desktop Recruiter contacts is to the right of Notes and the stage badge shows; on mobile there is one column with the match card last, and the badge is hidden.
+
+The `mobile` project is a touch device, so the stage select there is the native `<select>`: the spec chooses with `selectOption` and checks its value, while on desktop it opens the list. The system picker of a real phone is not covered. The saves wait with `saveRequest`, or `saveMove` for the stage. The two next-step tests fix the browser's `Date`; dates written by the server are never checked.
+
+The contacts test loads the page 3 times, the most a test may do (see [Rate limits](#rate-limits)). The others load it once or twice.
 
 ## Rate limits
 
@@ -158,14 +175,14 @@ Because the fixture flushes Redis before each test, a counter holds only the cal
 W x max-calls-per-test(route) <= limit(route)
 ```
 
-The budget uses the largest number of calls per test that the specs make (measured with one worker on desktop and mobile). The refresh row uses 3, the ceiling that [`multi-page.spec.ts`](../specs/auth/multi-page.spec.ts) asserts, so a spec that adds a page load still fits.
+The budget uses the largest number of calls per test that the specs make (measured with one worker on desktop and mobile). The refresh row uses 3: the contacts test of [`application-detail.spec.ts`](../specs/application-detail.spec.ts) loads the page 3 times, and [`multi-page.spec.ts`](../specs/auth/multi-page.spec.ts) asserts the same ceiling. With 2 workers that is 2 x 3 = 6 of the 10 allowed.
 
-| Route    | Limit | Max calls per test (measured)  | Budget used | With `W = 2` |
-| -------- | ----- | ------------------------------ | ----------- | ------------ |
-| refresh  | 10    | 2 (session reload, multi-page) | 3           | 6            |
-| login    | 5     | 1 (`desktop`, `mobile`)        | 1           | 2            |
-| register | 5     | 1                              | 1           | 2            |
-| logout   | 10    | 1                              | 1           | 2            |
+| Route    | Limit | Max calls per test (measured)    | Budget used | With `W = 2` |
+| -------- | ----- | -------------------------------- | ----------- | ------------ |
+| refresh  | 10    | 3 (application detail, contacts) | 3           | 6            |
+| login    | 5     | 1 (`desktop`, `mobile`)          | 1           | 2            |
+| register | 5     | 1                                | 1           | 2            |
+| logout   | 10    | 1                                | 1           | 2            |
 
 The `rate-limit` test is the exception: it sends 6 login requests on purpose (5 failed ones through `page.request`, then the form submit, which the api refuses with `429`). It is not covered by the `W` formula; it runs alone, as described below.
 
@@ -219,6 +236,6 @@ The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.
 
 ## Related docs
 
-- [`apps/web/docs/mvp-plan.md`](../../web/docs/mvp-plan.md), phase 14
+- [`apps/web/docs/mvp-plan.md`](../../web/docs/mvp-plan.md), phase 14 (the suite), 17.6 and 18.10 (the application specs)
 - [`docs/authentication-flow.md`](../../../docs/authentication-flow.md): the refresh cookie and session restore that the auth specs cover
 - [`apps/api/docs/testing.md`](../../api/docs/testing.md): the api unit and e2e suites

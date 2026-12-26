@@ -129,3 +129,22 @@ describe('Button', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('Button with a caller aria-disabled', () => {
+  it('keeps the aria-disabled the caller sets, stays focusable, and still runs the click handler', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <Button aria-disabled="true" onClick={onClick}>
+        Cancel
+      </Button>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Cancel' });
+    await user.click(button);
+
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});

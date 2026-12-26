@@ -1,0 +1,80 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* The loading placeholder keeps the height of a short page, so the page does not jump when it loads. */
+.placeholder {
+  min-height: 160px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--surface2);
+}
+
+/*
+ * Layout of the application page. It is CSS only: the same DOM at every width, so a resize never
+ * remounts a card and loses an open draft or dialog. Below 1200 px the wrappers are transparent
+ * (display: contents) and the cards form one column; the visual order there is set by `order`.
+ * The match card has no focusable content, so it is the one card moved to the end on narrow screens.
+ */
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.main,
+.side {
+  display: contents;
+}
+
+.match {
+  order: 1;
+}
+
+@media (min-width: 1200px) {
+  .page.wide {
+    max-width: 1160px;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: var(--space-4);
+  }
+
+  .main,
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* Spans both rows, so a side column taller than the main one leaves no gap under Notes. */
+  .side {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .history {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .match {
+    order: 0;
+  }
+}

@@ -87,3 +87,23 @@ describe('DropdownMenu', () => {
     expect(icon.parentElement).toHaveAttribute('aria-hidden', 'true');
   });
 });
+
+describe('DropdownMenu close focus', () => {
+  it('calls onCloseAutoFocus when an item closes the menu, so the caller can keep the focus', async () => {
+    const user = userEvent.setup();
+    const onCloseAutoFocus = vi.fn();
+    render(
+      <DropdownMenu
+        onCloseAutoFocus={onCloseAutoFocus}
+        trigger={<button type="button">More actions</button>}
+      >
+        <DropdownMenuItem>Edit</DropdownMenuItem>
+      </DropdownMenu>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+
+    await vi.waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledTimes(1));
+  });
+});

@@ -42,7 +42,7 @@ Follow the light FSD layers from the frontend agent. In practice:
 | Domain limits (`company` max 200, link rules)            | `entities/<resource>/config`                       |
 | Display of one domain object (`ApplicationCard`)         | `entities/<resource>/ui`                           |
 | One user action (move, reschedule, delete) and its hook  | `features/<action>/{ui,model,api}`                 |
-| A composed block (the app shell, the status history)     | `widgets/<block>`                                  |
+| A composed block (the app shell)                         | `widgets/<block>`                                  |
 | Route component: reads params, composes, handles states  | `pages/<route>`                                    |
 
 Start inside the page; extract only when a second place needs it. A mutation hook used by one feature lives in that feature; a query hook used by many lives in the entity.
@@ -179,10 +179,10 @@ export function useMoveApplication() {
 ```
 
 - `cancelQueries` first: an in-flight refetch would otherwise land after the optimistic update and undo it. It stops the refetch without being awaited.
-- A synchronous cache write is not enough for a drop: observers are notified later, so the hook also renders its caller, the component that calls `useBoard`. The full version, with the session and newer-move checks, is `pages/board/model/use-move-application.ts`.
+- A synchronous cache write is not enough for a drop: observers are notified later, so the hook also renders its caller, the component that calls `useBoard`. The full version, with the session and newer-move checks, is `features/move-application/model/use-move-application.ts`.
 - `moveCardLocally` is a pure function in `model`, with the same renumbering rules as the API (`docs/position-algorithm.md`), and has its own unit tests.
 - Rollback moves only the failed card back. A snapshot of the whole board would also undo other moves that are still being saved; the refetch after the last move corrects the rest.
-- Pending state for the UI (the dimmed card) comes from `useMutationState` filtered by `mutationKey`, not from local flags. The short mark of a rolled-back card is local state of the move hook (`use-rolled-back-cards.ts`): a failed mutation stays in the cache, so it cannot tell when the mark ends.
+- Pending state for the UI (the dimmed card) comes from `useMutationState` filtered by `mutationKey`, not from local flags. The short mark of a rolled-back card is local state of the move hook (`features/move-application/model/use-rolled-back-cards.ts`): a failed mutation stays in the cache, so it cannot tell when the mark ends.
 
 ## 5. Forms
 
