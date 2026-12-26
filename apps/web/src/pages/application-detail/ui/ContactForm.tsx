@@ -180,6 +180,7 @@ export function ContactForm({
           <input
             {...fieldProps}
             {...form.register('name')}
+            readOnly={saving}
             required
             autoComplete="off"
             placeholder="e.g. Elina Virta"
@@ -192,6 +193,7 @@ export function ContactForm({
           <input
             {...fieldProps}
             {...form.register('email')}
+            readOnly={saving}
             type="email"
             autoComplete="off"
             placeholder="name@company.com"
@@ -204,6 +206,7 @@ export function ContactForm({
           <input
             {...fieldProps}
             {...form.register('phone')}
+            readOnly={saving}
             type="tel"
             autoComplete="off"
             placeholder="+358 …"
@@ -216,6 +219,7 @@ export function ContactForm({
           <input
             {...fieldProps}
             {...form.register('profileUrl')}
+            readOnly={saving}
             type="url"
             autoComplete="off"
             placeholder="https://www.linkedin.com/in/…"
@@ -228,6 +232,7 @@ export function ContactForm({
           <textarea
             {...fieldProps}
             {...form.register('note')}
+            readOnly={saving}
             rows={3}
             autoComplete="off"
           />

@@ -386,3 +386,52 @@ describe('isContactListed', () => {
     expect(isContactListed(queryClient, APPLICATION_ID, CONTACT_ID)).toBe(true);
   });
 });
+
+describe('the board count of a cached list', () => {
+  function cardCount(queryClient: QueryClient): number | undefined {
+    return queryClient
+      .getQueryData<ReturnType<typeof buildBoard>>(applicationKeys.board())
+      ?.columns.flatMap((column) => column.cards)
+      .find((card) => card.id === APPLICATION_ID)?.contactCount;
+  }
+
+  it('sets the count from the list when a take finds nothing to take', () => {
+    const queryClient = newQueryClient();
+    const listed = buildContact({ id: '30000000-0000-4000-8000-0000000000c1' });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([listed]),
+    );
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({
+        applied: [buildBoardCard({ id: APPLICATION_ID, contactCount: 2 })],
+      }),
+    );
+
+    expect(
+      takeContactFromCache(queryClient, APPLICATION_ID, CONTACT_ID),
+    ).toBeNull();
+
+    expect(cardCount(queryClient)).toBe(1);
+  });
+
+  it('sets the count from the list when a restore finds the contact already listed', () => {
+    const queryClient = newQueryClient();
+    const listed = buildContact({ id: CONTACT_ID });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([listed]),
+    );
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({
+        applied: [buildBoardCard({ id: APPLICATION_ID, contactCount: 0 })],
+      }),
+    );
+
+    restoreContactInCache(queryClient, APPLICATION_ID, listed);
+
+    expect(cardCount(queryClient)).toBe(1);
+  });
+});

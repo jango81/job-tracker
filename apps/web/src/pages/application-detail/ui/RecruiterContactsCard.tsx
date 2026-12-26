@@ -54,8 +54,6 @@ export function RecruiterContactsCard({
   const [form, setForm] = useState<ContactFormTarget | null>(null);
   // The contact whose delete is being confirmed. The snapshot keeps the dialog steady while the list reloads.
   const [confirming, setConfirming] = useState<RecruiterContact | null>(null);
-  // Set when a confirmed delete was sent for the open dialog, so a second confirm in the same task sends nothing.
-  const deleteSent = useRef(false);
   const [announcement, setAnnouncement] = useState('');
   const { remove } = useDeleteContact(applicationId);
   const pendingDeletes = usePendingContactDeletes(applicationId);
@@ -105,7 +103,6 @@ export function RecruiterContactsCard({
 
   function openDelete(contact: RecruiterContact) {
     if (form !== null || confirming !== null) return;
-    deleteSent.current = false;
     setConfirming(contact);
   }
 
@@ -117,8 +114,6 @@ export function RecruiterContactsCard({
   }
 
   function confirmDelete(contact: RecruiterContact) {
-    if (deleteSent.current) return;
-    deleteSent.current = true;
     closeDialog({ kind: 'add' });
     announce(`Deleted ${contact.name}.`);
     remove(contact);

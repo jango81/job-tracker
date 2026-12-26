@@ -115,12 +115,15 @@ export function takeContactFromCache(
   contactId: string,
 ): RecruiterContact | null {
   const contacts = cachedContacts(queryClient, applicationId);
-  const taken = contacts?.find((contact) => contact.id === contactId);
-  if (contacts === undefined || taken === undefined) return null;
+  if (contacts === undefined) return null;
+  const taken = contacts.find((contact) => contact.id === contactId) ?? null;
+  // The count is written even when nothing is taken: the board may have loaded a count of its own.
   writeContacts(
     queryClient,
     applicationId,
-    contacts.filter((contact) => contact.id !== contactId),
+    taken === null
+      ? contacts
+      : contacts.filter((contact) => contact.id !== contactId),
   );
   return taken;
 }
@@ -137,6 +140,11 @@ export function restoreContactInCache(
 ): void {
   const contacts = cachedContacts(queryClient, applicationId);
   if (contacts === undefined) return;
-  if (contacts.some((other) => other.id === contact.id)) return;
-  writeContacts(queryClient, applicationId, insertContact(contacts, contact));
+  // A contact already listed is not added twice; the count is written in both cases.
+  const listed = contacts.some((other) => other.id === contact.id);
+  writeContacts(
+    queryClient,
+    applicationId,
+    listed ? contacts : insertContact(contacts, contact),
+  );
 }

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Button, Dialog } from '@/shared/ui';
 import styles from './DeleteContactDialog.module.css';
 
@@ -21,6 +22,9 @@ export function DeleteContactDialog({
   onConfirm,
   onCloseAutoFocus,
 }: DeleteContactDialogProps) {
+  // The focus starts on Cancel: a stray Enter must not delete the contact.
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
   return (
     <Dialog
       title="Delete this contact?"
@@ -29,10 +33,12 @@ export function DeleteContactDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      initialFocusRef={cancelRef}
       onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <div className={styles.actions}>
           <Button
+            ref={cancelRef}
             variant="secondary"
             className={styles.button}
             onClick={onClose}

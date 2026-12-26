@@ -34,6 +34,7 @@ import {
   problemResponse,
   unavailableResponse,
 } from '../../../../test/msw/handlers/auth';
+import { Outlet } from 'react-router';
 import { renderRoutes } from '../../../../test/render';
 import { endTokenSession } from '@/shared/api';
 import { logger } from '@/shared/lib';
@@ -837,10 +838,9 @@ describe('editing a recruiter contact', () => {
         queryKey: applicationKeys.detail(APPLICATION_ID),
       });
     });
+    // The reload removes the row: wait until its name is gone, so the check below runs after it.
     await waitFor(() =>
-      expect(
-        screen.queryByRole('heading', { name: /Jane/ }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByText('Jane Recruiter')).not.toBeInTheDocument(),
     );
     // The reload after the save fails, so the cache keeps what the save wrote, and the check below sees it.
     server.use(
@@ -1326,16 +1326,26 @@ describe('deleting a recruiter contact', () => {
     const dialog = await openDelete(user, 'Jane Recruiter');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-    // The server still holds Jane while the delete waits, so the reload brings her back into the cache.
+    // The server still holds Jane while the delete waits, and it has a new contact too. The reload brings
+    // Jane back into the cache; the new contact must show, and Jane must not.
+    setServerContacts([savedJane(), savedSecond(), savedLee()]);
     await act(async () => {
       await queryClient.invalidateQueries({
         queryKey: applicationKeys.detail(APPLICATION_ID),
       });
     });
+    await waitFor(() =>
+      expect(rowNames()).toEqual(['Sam Scout', 'Lee Talent']),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Recruiter contacts · 2' }),
+    ).toBeInTheDocument();
 
-    expect(rowNames()).toEqual(['Sam Scout']);
     hold.open();
     await waitFor(() => expect(deletes).toEqual([JANE_ID]));
+    await waitFor(() =>
+      expect(rowNames()).toEqual(['Sam Scout', 'Lee Talent']),
+    );
   });
 
   it('closes its dialog without a crash when a reload removes the contact, and puts the focus on the heading', async () => {
@@ -1599,5 +1609,210 @@ describe('deleting a recruiter contact: sessions, offline, notes and leaving', (
       ),
     ).toHaveLength(1);
     expect(JSON.stringify(errorLog.mock.calls)).not.toContain('Jane Recruiter');
+  });
+});
+
+describe('the contact form while a save runs', () => {
+  it('makes the fields read-only, so text typed during the save is not lost and the focus stays', async () => {
+    const user = userEvent.setup();
+    const hold = gate();
+    serveDetail({ hold: hold.opened });
+    renderPage();
+    const form = await openForm(user);
+    await user.type(field(form, 'Name'), 'Jane Recruiter');
+    await user.click(within(form).getByRole('button', { name: 'Add contact' }));
+
+    const name = field(form, 'Name');
+    await waitFor(() => expect(name).toHaveAttribute('readonly'));
+    await user.type(name, ' Extra');
+
+    expect(name).toHaveValue('Jane Recruiter');
+    expect(name).toHaveFocus();
+    hold.open();
+    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
+      'Added Jane Recruiter.',
+    );
+    expect(bodies).toEqual([
+      {
+        name: 'Jane Recruiter',
+        email: null,
+        phone: null,
+        profileUrl: null,
+        note: null,
+      },
+    ]);
+  });
+});
+
+describe('the delete failure toast', () => {
+  it('closes after the default error time, so a name does not outlive the session', async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      serveDetail({ contacts: [savedJane()] });
+      server.use(
+        http.delete(CONTACT_URL, () => unavailableResponse(CONTACT_PATH)),
+      );
+      renderPage();
+      const dialog = await openDelete(user, 'Jane Recruiter');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      expect(
+        await screen.findByText("Couldn't delete Jane Recruiter."),
+      ).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(7000);
+      });
+      expect(
+        screen.getByText("Couldn't delete Jane Recruiter."),
+      ).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      await waitFor(() =>
+        expect(
+          screen.queryByText("Couldn't delete Jane Recruiter."),
+        ).not.toBeInTheDocument(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/** The signed-in layout: its `main` is where the focus goes when the page is replaced. */
+function ShellWithMain() {
+  return (
+    <main id="main-content" tabIndex={-1}>
+      <Outlet />
+    </main>
+  );
+}
+
+describe('a contact save that ends with the application gone', () => {
+  it('moves the focus to the page content when the form is replaced by the not found page', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [] });
+    server.use(
+      http.post(CONTACTS_URL, () =>
+        problemResponse(404, 'application-not-found', CONTACTS_PATH),
+      ),
+    );
+    renderRoutes(
+      [
+        {
+          element: <ShellWithMain />,
+          children: [
+            { path: '/applications/:id', element: <ApplicationDetailPage /> },
+          ],
+        },
+      ],
+      { initialEntries: [DETAIL_PATH] },
+    );
+    const form = await openForm(user);
+    await user.type(field(form, 'Name'), 'Jane Recruiter');
+    server.use(
+      http.get(APPLICATION_URL, () =>
+        problemResponse(404, 'application-not-found', DETAIL_PATH),
+      ),
+    );
+
+    await user.click(within(form).getByRole('button', { name: 'Add contact' }));
+
+    expect(
+      await screen.findByText('Application not found'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('form', { name: 'New contact' }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById('main-content')).toHaveFocus();
+  });
+});
+
+describe('the delete dialog of a contact', () => {
+  it('opens with the focus on Cancel, the safe choice', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane(), savedSecond()] });
+    renderPage();
+
+    const dialog = await openDelete(user, 'Jane Recruiter');
+
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    ).toHaveFocus();
+  });
+
+  it('says the contact was not deleted, with no Retry, when a reload removed it while the dialog was open', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane(), savedSecond()] });
+    server.use(
+      http.delete(CONTACT_URL, () => unavailableResponse(CONTACT_PATH), {
+        once: true,
+      }),
+    );
+    const { queryClient } = renderPage();
+    const dialog = await openDelete(user, 'Jane Recruiter');
+    setServerContacts([savedSecond()]);
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Jane Recruiter')).not.toBeInTheDocument(),
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(
+      await screen.findByText('The contact was not deleted.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('a contact edit that ends with the application gone', () => {
+  it('moves the focus to the page content when the edit form is replaced by the not found page', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderRoutes(
+      [
+        {
+          element: <ShellWithMain />,
+          children: [
+            { path: '/applications/:id', element: <ApplicationDetailPage /> },
+          ],
+        },
+      ],
+      { initialEntries: [DETAIL_PATH] },
+    );
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+    server.use(
+      http.patch(CONTACT_URL, () =>
+        problemResponse(404, 'application-not-found', CONTACT_PATH),
+      ),
+      http.get(APPLICATION_URL, () =>
+        problemResponse(404, 'application-not-found', DETAIL_PATH),
+      ),
+    );
+
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    expect(
+      await screen.findByText('Application not found'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('form', { name: 'Edit contact' }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById('main-content')).toHaveFocus();
   });
 });

@@ -23,6 +23,7 @@ import {
 import { describeRequestFailure, logRequestFailure } from './request-failure';
 
 const RESTORED_MESSAGE = 'The contact is back in the list.';
+const NOT_DELETED_MESSAGE = 'The contact was not deleted.';
 const GONE_MESSAGE = 'This application no longer exists.';
 
 /** A delete of one contact. `removed` is the contact taken out of the cache, or null when it was not there. */
@@ -131,27 +132,34 @@ export function useDeleteContact(applicationId: string) {
     onError: (error, variables, context) => {
       if (context?.epoch !== getSessionEpoch()) return;
       logRequestFailure('contact delete failed', error);
+      // The toast keeps the default time of an error: the name must not outlive the session that showed it.
       if (isApplicationGone(error)) {
         toast.show({
           tone: 'error',
           title: `Couldn't delete ${variables.name}.`,
           description: GONE_MESSAGE,
-          duration: Infinity,
         });
         return;
       }
-      if (variables.removed !== null) {
-        restoreContactInCache(
-          queryClient,
-          variables.applicationId,
-          variables.removed,
-        );
+      if (variables.removed === null) {
+        // The contact was not in the cache when the delete started, so nothing is put back and a Retry
+        // would only find nothing to delete.
+        toast.show({
+          tone: 'error',
+          title: `Couldn't delete ${variables.name}.`,
+          description: describeRequestFailure(error, NOT_DELETED_MESSAGE),
+        });
+        return;
       }
+      restoreContactInCache(
+        queryClient,
+        variables.applicationId,
+        variables.removed,
+      );
       toast.show({
         tone: 'error',
         title: `Couldn't delete ${variables.name}.`,
         description: describeRequestFailure(error, RESTORED_MESSAGE),
-        duration: Infinity,
         action: {
           label: 'Retry',
           onClick: () => retry(variables, context.epoch),

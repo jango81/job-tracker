@@ -5,6 +5,7 @@ import {
   useApplicationHistory,
   useApplicationLoad,
 } from '@/entities/application';
+import { focusMainContent } from '@/widgets/app-shell';
 import { getAppliedDate } from '../model/applied-date';
 import { getHistoryLoadFlags } from '../model/history-load-flags';
 import { useIsDeleting } from '../model/use-delete-application';
@@ -77,14 +78,19 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const showNotFound =
     !hideNotFound && (notFoundNow || load.failure === 'not-found');
   const notFoundRef = useRef<HTMLHeadingElement>(null);
-  // The same rule for the not-found page: when Try again ends in not found, the button is gone and the
-  // heading takes the focus, but only if the focus was really lost with the button.
+  // The not-found page replaces whatever had the focus: the Try again button, or a form whose save found
+  // the application gone. When the focus was lost to the body, it goes to the heading after Try again, and
+  // to the page content otherwise, as after a delete (18.3). A focus that moved elsewhere is left alone.
   useEffect(() => {
-    if (!showNotFound || !retryFocused.current) return;
+    if (!showNotFound) return;
+    const retried = retryFocused.current;
     retryFocused.current = false;
     const active = document.activeElement;
-    if (active === null || active === document.body) {
+    if (active !== null && active !== document.body) return;
+    if (retried) {
       notFoundRef.current?.focus();
+    } else {
+      focusMainContent();
     }
   }, [showNotFound]);
 

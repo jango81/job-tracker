@@ -22,7 +22,7 @@ export interface ContactItemProps {
 }
 
 /**
- * One recruiter contact: initials, name, then the fields that are saved, and an Edit button. The email
+ * One recruiter contact: initials, name, then the fields that are saved, and its Edit and Delete buttons. The email
  * and the phone are links (`mailto:` and `tel:`); the profile link is shown only when it is an http or
  * https link, and any other saved value is shown as plain text. The note is plain text, with its line
  * breaks kept. Empty fields are left out.

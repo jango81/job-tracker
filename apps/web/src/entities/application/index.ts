@@ -44,10 +44,7 @@ export {
   getApplicationNextStepChip,
   getCardNextStep,
 } from './model/application-next-step';
-export {
-  HIDDEN_CHARACTERS_MESSAGE,
-  rejectHiddenCharacters,
-} from './model/hidden-characters';
+export { rejectHiddenCharacters } from './model/hidden-characters';
 export {
   checkNextStepDateTime,
   nextStepLabelSchema,

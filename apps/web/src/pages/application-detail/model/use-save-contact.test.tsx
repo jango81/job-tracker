@@ -49,14 +49,14 @@ function gate() {
   return { open: () => open(), opened };
 }
 
+/** The contacts the server holds: a successful save adds to them, and the detail reads answer from them. */
+let serverContacts: RecruiterContact[] = [];
+
 /**
  * Serves the detail reads from the server's contacts. With `readHold`, the second read waits for it and
  * answers with the contacts it saw before any save; with `reloadFails`, the reads after it fail, so
  * only the cached write can show a new contact.
  */
-/** The contacts the server holds: a successful save adds to them, and the detail reads answer from them. */
-let serverContacts: RecruiterContact[] = [];
-
 function serveDetail({
   readHold,
   reloadFails = false,
