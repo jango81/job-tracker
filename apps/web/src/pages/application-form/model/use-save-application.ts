@@ -4,6 +4,7 @@ import {
   type ApplicationDetail,
   createApplication,
   type CreateApplicationBody,
+  reloadContactListAfterWrite,
   updateApplication,
   type UpdateApplicationBody,
 } from '@/entities/application';
@@ -51,6 +52,8 @@ export function useSaveApplication() {
         void queryClient.invalidateQueries({
           queryKey: applicationKeys.detail(request.id),
         });
+        // The contact list shows the company and the role of the application.
+        reloadContactListAfterWrite(queryClient);
       }
     },
   });

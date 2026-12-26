@@ -6,6 +6,7 @@ import {
   createRecruiterContact,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   updateRecruiterContact,
   type ApplicationWriteVariables,
   type CreateRecruiterContactBody,
@@ -81,6 +82,7 @@ export function useSaveContact() {
       if (context?.epoch !== getSessionEpoch()) return;
       reloadBoardAfterLastWrite(queryClient);
       reloadApplicationAfterLastWrite(queryClient, write.applicationId);
+      reloadContactListAfterWrite(queryClient);
     },
   });
 }

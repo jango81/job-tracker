@@ -15,6 +15,7 @@ import {
   deleteApplication,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   removeCachedCard,
   type ApplicationWriteVariables,
   type Application,
@@ -131,6 +132,7 @@ export function useDeleteApplication({
       // This write still counts as pending here, so the reloads run for the last write, as on success.
       reloadBoardAfterLastWrite(queryClient);
       reloadApplicationAfterLastWrite(queryClient, applicationId);
+      reloadContactListAfterWrite(queryClient);
     },
     onSuccess: (_data, { applicationId, company: deletedCompany }, context) => {
       // The cache was cleared with the session: it may belong to another user now.
@@ -142,6 +144,8 @@ export function useDeleteApplication({
       void queryClient.cancelQueries({ queryKey: applicationKeys.board() });
       removeCachedCard(queryClient, applicationId);
       reloadBoardAfterLastWrite(queryClient);
+      // Before the early return below: a page that was left still changes the contact list.
+      reloadContactListAfterWrite(queryClient);
       if (!onPage.current) {
         // Left before the answer: nothing shows this application now. A page that was opened again
         // meanwhile still shows its detail, so that query is loaded again and answers not found.

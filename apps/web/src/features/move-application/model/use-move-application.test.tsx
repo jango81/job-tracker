@@ -34,6 +34,7 @@ import {
   moveFails,
   moveSucceeds,
 } from '../../../../test/msw/handlers/board';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import { server } from '../../../../test/msw/server';
 import { useMoveApplication } from './use-move-application';
 
@@ -190,6 +191,34 @@ describe('useMoveApplication', () => {
           body: { status: 'screening', position: 0 },
         },
       ]),
+    );
+  });
+
+  it('marks the contact list stale when the move saves', async () => {
+    server.use(moveSucceeds());
+    const { queryClient, move } = await renderMove();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+
+    move(acmeToScreening);
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+      ).toBe(true),
+    );
+  });
+
+  it('marks the contact list stale when the move fails and the card goes back', async () => {
+    server.use(moveFails());
+    const { queryClient, move } = await renderMove();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+
+    move(acmeToScreening);
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+      ).toBe(true),
     );
   });
 

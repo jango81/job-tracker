@@ -10,6 +10,7 @@ import {
   deleteRecruiterContact,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   type ApplicationWriteVariables,
   type RecruiterContact,
 } from '@/entities/application';
@@ -170,6 +171,7 @@ export function useDeleteContact(applicationId: string) {
       if (context?.epoch !== getSessionEpoch()) return;
       reloadBoardAfterLastWrite(queryClient);
       reloadApplicationAfterLastWrite(queryClient, variables.applicationId);
+      reloadContactListAfterWrite(queryClient);
     },
   });
 

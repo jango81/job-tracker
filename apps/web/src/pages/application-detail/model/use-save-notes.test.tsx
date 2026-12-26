@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applicationKeys,
+  applicationWriteKeys,
   useApplicationLoad,
   useBoard,
   type Application,
@@ -32,8 +33,10 @@ import {
   BOARD_URL,
   buildBoard,
   buildBoardCard,
+  MOVE_URL,
   moveSucceeds,
 } from '../../../../test/msw/handlers/board';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import { server } from '../../../../test/msw/server';
 import { endTokenSession } from '@/shared/api';
 import { useSaveNotes, type NotesPatch } from './use-save-notes';
@@ -261,6 +264,43 @@ describe('useSaveNotes', () => {
         applicationKeys.detail(APPLICATION_ID),
       )?.status,
     ).toBe('offer');
+  });
+
+  it('marks the contact list stale when a stage move settles while a notes save waits', async () => {
+    const moveHold = gate();
+    const notesHold = gate();
+    serverApp = { ...APP, status: 'offer' };
+    serverBoard = buildBoard({ offer: [CARD] });
+    servePatches({ hold: notesHold.opened });
+    server.use(
+      http.patch(MOVE_URL, async () => {
+        await moveHold.opened;
+        return HttpResponse.json({});
+      }),
+    );
+    const { queryClient, save, move } = renderNotes();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+
+    move('offer');
+    save('Ask about the team');
+    moveHold.open();
+
+    // The move has settled and the notes save is still waiting for its answer. The board reload is
+    // held back by the notes save, but the contact list must not be.
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+      ).toBe(true),
+    );
+    expect(
+      queryClient.isMutating({ mutationKey: applicationWriteKeys.notes }),
+    ).toBe(1);
+    expect(
+      queryClient.getQueryState(applicationKeys.board())?.isInvalidated,
+    ).toBe(false);
+
+    notesHold.open();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
   });
 
   it('says the application no longer exists, without Retry, when it was deleted', async () => {
