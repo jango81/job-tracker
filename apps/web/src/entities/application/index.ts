@@ -48,6 +48,7 @@ export {
   notesCounterText,
   notesSchema,
 } from './model/notes-field';
+export { webLinkProblem } from './model/web-link-field';
 export { boardPathForStage } from './model/board-path';
 export { countNextSteps } from './model/count-next-steps';
 export { describeLoadFailure, isApplicationId } from './model/application-load';

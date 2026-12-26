@@ -3,36 +3,12 @@ import {
   APPLICATION_LIMITS,
   APPLICATION_STATUSES,
   checkNextStepDateTime,
-  HIDDEN_CHARACTERS_MESSAGE,
   nextStepLabelSchema,
   notesSchema,
   rejectHiddenCharacters,
   SINGLE_LINE_TEXT_PATTERN,
+  webLinkProblem,
 } from '@/entities/application';
-
-/**
- * The first rule a non-empty vacancy link breaks, in the order the user can fix them. The link
- * rules mirror the API's `WEB_LINK_PROTOCOLS` check and its link validation.
- */
-function vacancyUrlProblem(value: string): string | undefined {
-  // The host must start right after the slashes. Browsers skip extra slashes and read a backslash
-  // as a slash, so `https:///host@evil` and `https://\host@evil` must not pass the credentials check.
-  if (!/^https?:\/\/[^\s\\/?#]/i.test(value)) {
-    return 'Enter a full link that starts with https://';
-  }
-  if (/^https?:\/\/[^/?#\\]*\\/i.test(value)) {
-    return 'Enter a full link that starts with https://';
-  }
-  if (!/^[^\s<>]*$/.test(value)) {
-    return 'Remove the spaces and the < > characters from the link.';
-  }
-  if (/^https?:\/\/[^/?#]*@/i.test(value)) {
-    return 'Remove the user name and password from the link.';
-  }
-  return SINGLE_LINE_TEXT_PATTERN.test(value)
-    ? undefined
-    : HIDDEN_CHARACTERS_MESSAGE;
-}
 
 /**
  * The application form values. Every field is a string in the form; the rules below are the
@@ -74,7 +50,7 @@ export const applicationFormSchema = z
         if (value === '') {
           return;
         }
-        const message = vacancyUrlProblem(value);
+        const message = webLinkProblem(value);
         if (message) {
           ctx.addIssue({ code: 'custom', message });
         }
