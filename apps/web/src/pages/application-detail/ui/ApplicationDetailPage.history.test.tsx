@@ -79,15 +79,15 @@ function serve({
 
 /** The application as the cache holds it, so the page shows it without a load of its own. */
 function seedApplication(queryClient: QueryClient) {
-  queryClient.setQueryData(
-    applicationKeys.detail(APPLICATION_ID),
-    buildApplication({
+  queryClient.setQueryData(applicationKeys.detail(APPLICATION_ID), {
+    ...buildApplication({
       id: APPLICATION_ID,
       company: 'Lumo Health',
       role: 'Software Engineer',
       status: 'interview',
     }),
-  );
+    contacts: [],
+  });
 }
 
 function renderDetailAt(

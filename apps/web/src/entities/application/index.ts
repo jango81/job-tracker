@@ -31,6 +31,7 @@ export type {
   StatusChange,
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
+export type { RecruiterContact } from './api/recruiter-contact.schema';
 export {
   getApplicationNextStepChip,
   getCardNextStep,

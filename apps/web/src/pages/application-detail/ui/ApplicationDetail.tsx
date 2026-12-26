@@ -13,6 +13,7 @@ import { useSaveNotes } from '../model/use-save-notes';
 import { ApplicationHeader } from './ApplicationHeader';
 import { NextStepCard } from './NextStepCard';
 import { NotesCard } from './NotesCard';
+import { RecruiterContactsCard } from './RecruiterContactsCard';
 import { StatusHistoryCard } from './StatusHistoryCard';
 import { VacancyCard } from './VacancyCard';
 import styles from './ApplicationDetail.module.css';
@@ -132,6 +133,7 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
             notesSave.save({ notes });
           }}
         />
+        <RecruiterContactsCard contacts={application.contacts} />
         <StatusHistoryCard
           items={history.data?.items}
           status={application.status}

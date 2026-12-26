@@ -1,0 +1,65 @@
+import { formatWebLinkText, getInitials, parseWebLink } from '@/shared/lib';
+import type { RecruiterContact } from '@/entities/application';
+import { VisuallyHidden } from '@/shared/ui';
+import { mailtoHref, telHref } from '../model/contact-links';
+import styles from './ContactItem.module.css';
+
+export interface ContactItemProps {
+  contact: RecruiterContact;
+}
+
+/**
+ * One recruiter contact: initials, name, then the fields that are saved. The email and the phone are
+ * links (`mailto:` and `tel:`); the profile link is shown only when it is an http or https link, and
+ * any other saved value is shown as plain text. The note is plain text, with its line breaks kept.
+ * Empty fields are left out.
+ */
+export function ContactItem({ contact }: ContactItemProps) {
+  const { name, email, phone, profileUrl, note } = contact;
+  const profile = profileUrl === null ? null : parseWebLink(profileUrl);
+  const phoneLink = phone === null ? null : telHref(phone);
+
+  return (
+    <li className={styles.item}>
+      <span aria-hidden="true" className={styles.avatar}>
+        {getInitials(name)}
+      </span>
+      <div className={styles.body}>
+        <p className={styles.name}>{name}</p>
+        {email !== null && email !== '' ? (
+          <a className={styles.link} href={mailtoHref(email)}>
+            {email}
+          </a>
+        ) : null}
+        {phone !== null && phone !== '' ? (
+          phoneLink === null ? (
+            <span className={styles.text}>{phone}</span>
+          ) : (
+            <a className={styles.link} href={phoneLink}>
+              {phone}
+            </a>
+          )
+        ) : null}
+        {profileUrl !== null && profileUrl !== '' ? (
+          profile === null ? (
+            <span className={styles.text}>{profileUrl}</span>
+          ) : (
+            <a
+              className={styles.link}
+              href={profile.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={profile.href}
+            >
+              {formatWebLinkText(profile)}{' '}
+              <VisuallyHidden>(opens in a new tab)</VisuallyHidden>
+            </a>
+          )
+        ) : null}
+        {note !== null && note !== '' ? (
+          <p className={styles.note}>{note}</p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
