@@ -29,6 +29,9 @@ describe('parseWebLink', () => {
     'careers.example.com/jobs/1042',
     'not a link',
     '',
+    'https://user@example.com/jobs/1042',
+    'https://user:secret@example.com/jobs/1042',
+    'https://:secret@example.com/jobs/1042',
   ])('rejects %j', (value) => {
     expect(parseWebLink(value)).toBeNull();
   });

@@ -40,7 +40,7 @@
 }
 
 .link:hover {
-  background: var(--accentSoft);
+  background: var(--accent-soft);
 }
 
 .link:focus-visible {

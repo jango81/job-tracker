@@ -4,7 +4,8 @@ const WEB_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
  * A user-supplied link as a URL, or null when it is not an absolute http or https link. Anything
  * else (javascript:, data:, mailto:, relative paths, garbage) must never become an href.
  * `new URL` lower-cases the scheme and ignores leading spaces, so `JAVASCRIPT:` and ` javascript:`
- * are rejected by the same protocol check.
+ * are rejected by the same protocol check. A link with a user name or a password (`https://user:pass@host`)
+ * is rejected too, as the API rejects it (`IsWebLink` with `disallow_auth`), so no credentials are shown.
  */
 export function parseWebLink(value: string): URL | null {
   let url: URL;
@@ -13,7 +14,9 @@ export function parseWebLink(value: string): URL | null {
   } catch {
     return null;
   }
-  return WEB_PROTOCOLS.has(url.protocol) ? url : null;
+  if (!WEB_PROTOCOLS.has(url.protocol)) return null;
+  if (url.username !== '' || url.password !== '') return null;
+  return url;
 }
 
 /**
