@@ -17,6 +17,7 @@ import { NotesCard } from './NotesCard';
 import { RecruiterContactsCard } from './RecruiterContactsCard';
 import { StatusHistoryCard } from './StatusHistoryCard';
 import { VacancyCard } from './VacancyCard';
+import { VacancyMatchCard } from './VacancyMatchCard';
 import styles from './ApplicationDetail.module.css';
 
 export interface ApplicationDetailProps {
@@ -152,6 +153,7 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
             void history.refetch();
           }}
         />
+        <VacancyMatchCard />
       </Frame>
     );
   }
