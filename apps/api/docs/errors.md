@@ -117,7 +117,7 @@ The auth endpoints (`/api/v1/auth/...`) and the global guard raise these catalog
 
 ## Application errors
 
-The application endpoints (`/api/v1/applications/...`) raise these catalog types. The endpoints, validation rules and the position invariant are described in [applications.md](./applications.md).
+The application endpoints (`/api/v1/applications/...`) and the contacts list (`GET /api/v1/contacts`) raise these catalog types. The endpoints, validation rules and the position invariant are described in [applications.md](./applications.md).
 
 - **`validation-error` (400)** for an invalid body (every invalid field in `errors[]`, including forbidden fields such as `userId` on any body, `position` on create and `PATCH /applications/:id`, or `status` on `PATCH /applications/:id`) and for a `:id` path parameter that is not a UUID. On `PATCH /applications/:id/move` it also covers a missing or unknown `status` and a `position` that is missing, negative, fractional, above 2147483647 or not a number.
 - **`application-not-found` (404)** when the caller has no application with the id: it does not exist, was already deleted, or belongs to another user. All cases return the same body (detail `No application with the given id exists.`), so the response never reveals whether an id exists (rule 7). This includes `PATCH /applications/:id/move`; moving does not conflict with anything else, so it has no `409`; the only `409` of these routes is the contact limit (below). It also includes `GET /applications/:id/history`, where the ownership check runs before the history is read.
@@ -127,7 +127,7 @@ The application endpoints (`/api/v1/applications/...`) raise these catalog types
   - `application-not-found` (404) when the caller has no application with `:id`, exactly as above. It is checked first, so a request for another user's application never reveals whether a contact exists.
   - `resource-not-found` (404) when the caller's application has no contact with `:contactId`: it does not exist, was deleted, or belongs to another application (of the same or another user). All cases have the same detail, `No contact with the given id exists.`
   - `conflict` (409) on `POST` when the application already has the maximum number of contacts (detail `An application can have at most 20 contacts.`).
-- **`unauthenticated` (401)**, **`rate-limited` (429)** and **`service-unavailable` (503)** as for every protected route (see [Authentication errors](#authentication-errors)). No application route returns `403`: ownership failures are `404`. `GET /api/v1/board` (see [board.md](./board.md)) has no path or body input and no `404`: it raises only these three types.
+- **`unauthenticated` (401)**, **`rate-limited` (429)** and **`service-unavailable` (503)** as for every protected route (see [Authentication errors](#authentication-errors)). No application route returns `403`: ownership failures are `404`. `GET /api/v1/board` (see [board.md](./board.md)) and `GET /api/v1/contacts` (see [applications.md, "Contacts list"](./applications.md#contacts-list)) have no path or body input and no `404`: they raise only these three types.
 
 ## Implementation (Nest.js)
 

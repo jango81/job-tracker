@@ -14,6 +14,7 @@ import {
 } from './builders/recruiter-contact.builder.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { ApplicationSeeder } from './utils/seed-applications.js';
+import { SqlQueryCounter } from './utils/sql-query-counter.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
@@ -64,12 +65,14 @@ describe('GET /board (e2e)', () => {
   let owner: RegisteredUser;
   let dataSource: DataSource;
   let seeder: ApplicationSeeder;
+  let queryCounter: SqlQueryCounter;
 
   beforeAll(async () => {
     app = await createTestApp();
     infrastructure = new TestInfrastructure(app);
     dataSource = app.get(DataSource);
     seeder = new ApplicationSeeder(dataSource);
+    queryCounter = new SqlQueryCounter(dataSource);
   });
 
   beforeEach(async () => {
@@ -183,18 +186,9 @@ describe('GET /board (e2e)', () => {
     return (column?.cards ?? []).map(({ company }) => company);
   }
 
-  /**
-   * Counts the SQL statements one `GET /board` sends to the real database. TypeORM's
-   * query runner reports every statement to `DataSource.logger.logQuery`, so a spy on
-   * that method sees them all without changing the logging configuration; the spy is
-   * removed by `vi.restoreAllMocks()` in `afterEach`.
-   */
+  /** Counts the SQL statements one `GET /board` sends (see `SqlQueryCounter`). */
   async function countQueriesOfGetBoard(user: RegisteredUser): Promise<number> {
-    const logQuery = vi.spyOn(dataSource.logger, 'logQuery');
-    await getBoard(user);
-    const count = logQuery.mock.calls.length;
-    logQuery.mockRestore();
-    return count;
+    return queryCounter.count(() => getBoard(user));
   }
 
   it('rejects a request without an access token with 401', async () => {

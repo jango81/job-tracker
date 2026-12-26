@@ -14,7 +14,7 @@ The REST API is implemented. The web app (`apps/web`) is a skeleton for now: rou
 - Create, edit and delete job applications with a vacancy link, notes, next step date and label.
 - One board with six fixed columns: `wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`.
 - Move a card between columns or inside a column; `position` is recalculated and the status change is recorded in the status history, all in one transaction.
-- Recruiter contacts per application (up to 20).
+- Recruiter contacts per application (up to 20), and an API endpoint that lists the contacts of all applications.
 - Per-user data isolation: every query is scoped to the authenticated user, and another user's application looks like a missing one (`404`).
 - Errors follow RFC 9457 problem details.
 

@@ -15,12 +15,14 @@ import { RecruiterContactNotFoundException } from './exceptions/recruiter-contac
 import { RecruiterContactMapper } from './mappers/recruiter-contact.mapper.js';
 
 /**
- * Recruiter contacts of the authenticated user's applications. Ownership is checked
- * through the parent application: every operation first makes sure the application
- * belongs to the user, then scopes the contact by that application. Contact writes do
- * not touch the board, so they never take the user's board lock, and they do not
- * change the application's `updated_at`. Events are logged with ids and changed field
- * names only, never with names, emails, phone numbers, links or notes.
+ * Recruiter contacts of the authenticated user's applications. Operations on one
+ * application (create, update, remove) first make sure the application belongs to the
+ * user, then scope the contact by that application. The list reads (`listForApplication`,
+ * `listForUser`) are scoped by owner in the query itself, through the `application`
+ * relation, so they never return another user's contacts. Contact writes do not touch
+ * the board, so they never take the user's board lock, and they do not change the
+ * application's `updated_at`. Events are logged with ids and changed field names only,
+ * never with names, emails, phone numbers, links or notes.
  */
 @Injectable()
 export class RecruiterContactsService {

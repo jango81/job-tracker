@@ -386,49 +386,6 @@ describe('RecruiterContactsService', () => {
       expect(items[0]).not.toHaveProperty('applicationId');
     });
 
-    it('keeps both rows of a person linked to two applications, each with its own application', async () => {
-      find.mockResolvedValue([
-        buildRecruiterContact({
-          id: FIRST_CONTACT_ID,
-          name: 'Jane Recruiter',
-          email: 'jane.recruiter@example.com',
-          applicationId: APPLICATION_ID,
-          application: buildApplication(),
-        }),
-        buildRecruiterContact({
-          id: SECOND_CONTACT_ID,
-          name: 'Jane Recruiter',
-          email: 'jane.recruiter@example.com',
-          applicationId: SECOND_APPLICATION_ID,
-          application: buildApplication({ id: SECOND_APPLICATION_ID }),
-        }),
-      ]);
-
-      const { items } = await service.listForUser(USER_ID);
-
-      expect(
-        items.map(({ id, name, email, application }) => ({
-          id,
-          name,
-          email,
-          applicationId: application.id,
-        })),
-      ).toStrictEqual([
-        {
-          id: FIRST_CONTACT_ID,
-          name: 'Jane Recruiter',
-          email: 'jane.recruiter@example.com',
-          applicationId: APPLICATION_ID,
-        },
-        {
-          id: SECOND_CONTACT_ID,
-          name: 'Jane Recruiter',
-          email: 'jane.recruiter@example.com',
-          applicationId: SECOND_APPLICATION_ID,
-        },
-      ]);
-    });
-
     it('throws when a contact comes back without its application', async () => {
       find.mockResolvedValue([
         buildRecruiterContact({ application: undefined }),

@@ -29,6 +29,9 @@ export const APPLICATION_LIMITS = {
  */
 export const RECRUITER_CONTACTS_ROUTE = `${APPLICATIONS_ROUTE}/:id/contacts`;
 
+/** Route of the contacts list: every recruiter contact of the user, `/api/v1/contacts`. */
+export const CONTACTS_ROUTE = 'contacts';
+
 /** Limits of the recruiter contacts; the lengths match the column sizes. */
 export const RECRUITER_CONTACT_LIMITS = {
   /** Shortest accepted contact name, after trimming. */

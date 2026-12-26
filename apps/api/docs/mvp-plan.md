@@ -309,7 +309,7 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ## 12. Contacts list
 
-**Branch:** `feature/api-contacts-list`. Workflow 1 (a new endpoint, no migration). The frontend contacts page (phase 19 in the [frontend plan](../../web/docs/mvp-plan.md)) depends on it: today contacts are returned only inside `GET /api/v1/applications/:id`, one application at a time.
+**Branch:** `feature/api-contacts-list`. Workflow 1 (a new endpoint, no migration). The frontend contacts page (phase 19 in the [frontend plan](../../web/docs/mvp-plan.md)) depends on it: before this phase contacts were returned only inside `GET /api/v1/applications/:id`, one application at a time.
 
 ### 12.1 Query and DTOs
 
@@ -318,11 +318,11 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ### 12.2 Endpoint and docs
 
-- [ ] `GET /api/v1/contacts` returns `{ items: [...] }`, with an empty list for a user without contacts.
+- [x] `GET /api/v1/contacts` returns `{ items: [...] }`, with an empty list for a user without contacts.
   - The full list is returned without pagination, `note` included: the page needs all of it for its counts and client-side search, same as `GET /api/v1/board`. Accepted risk: the number of applications per user is not capped, so the response size is not either.
   - Contacts of rejected applications are included, because the people count in the mobile menu already includes them.
-- [ ] E2E tests: 401 without authentication, isolation between users, the order, contacts of rejected applications included, a constant number of SQL queries.
-- [ ] Technical docs updated.
+- [x] E2E tests: 401 without authentication, isolation between users, the order, contacts of rejected applications included, a constant number of SQL queries.
+- [x] Technical docs updated.
 
 ## Out of scope for the MVP
 
