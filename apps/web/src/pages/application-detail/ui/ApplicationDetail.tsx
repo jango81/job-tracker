@@ -106,54 +106,65 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   if (application !== undefined) {
     const applied = getAppliedDate(history.data?.items, history.isError);
     return (
-      <Frame>
+      <Frame wide>
         <ApplicationHeader
           application={application}
           applied={applied}
           headingRef={headingRef}
         />
-        <NextStepCard
-          nextStepAt={application.nextStepAt}
-          nextStepLabel={application.nextStepLabel}
-          status={application.status}
-          company={application.company}
-          now={now}
-          announcement={nextStep.announcement}
-          onMarkDone={() => {
-            nextStep.announce('Next step marked done.');
-            nextStep.save({ nextStepAt: null, nextStepLabel: null });
-          }}
-          onSave={(patch, announcement) => {
-            nextStep.announce(announcement);
-            nextStep.save(patch);
-          }}
-        />
-        <VacancyCard
-          vacancyUrl={application.vacancyUrl}
-          createdAt={application.createdAt}
-        />
-        <NotesCard
-          notes={application.notes}
-          announcement={notesSave.announcement}
-          onSave={(notes, announcement) => {
-            notesSave.announce(announcement);
-            notesSave.save({ notes });
-          }}
-        />
-        <RecruiterContactsCard
-          applicationId={id}
-          contacts={application.contacts}
-        />
-        <StatusHistoryCard
-          items={history.data?.items}
-          status={application.status}
-          failed={historyFlags.failed}
-          retrying={historyFlags.retrying}
-          onRetry={() => {
-            void history.refetch();
-          }}
-        />
-        <VacancyMatchCard />
+        <div className={styles.columns}>
+          <div className={styles.main}>
+            <NextStepCard
+              nextStepAt={application.nextStepAt}
+              nextStepLabel={application.nextStepLabel}
+              status={application.status}
+              company={application.company}
+              now={now}
+              announcement={nextStep.announcement}
+              onMarkDone={() => {
+                nextStep.announce('Next step marked done.');
+                nextStep.save({ nextStepAt: null, nextStepLabel: null });
+              }}
+              onSave={(patch, announcement) => {
+                nextStep.announce(announcement);
+                nextStep.save(patch);
+              }}
+            />
+            <VacancyCard
+              vacancyUrl={application.vacancyUrl}
+              createdAt={application.createdAt}
+            />
+            <NotesCard
+              notes={application.notes}
+              announcement={notesSave.announcement}
+              onSave={(notes, announcement) => {
+                notesSave.announce(announcement);
+                notesSave.save({ notes });
+              }}
+            />
+          </div>
+          <div className={styles.side}>
+            <RecruiterContactsCard
+              applicationId={id}
+              contacts={application.contacts}
+            />
+            {/* The match card has no focusable content, so on narrow screens it moves to the end (CSS order). */}
+            <div className={styles.match}>
+              <VacancyMatchCard />
+            </div>
+          </div>
+          <div className={styles.history}>
+            <StatusHistoryCard
+              items={history.data?.items}
+              status={application.status}
+              failed={historyFlags.failed}
+              retrying={historyFlags.retrying}
+              onRetry={() => {
+                void history.refetch();
+              }}
+            />
+          </div>
+        </div>
       </Frame>
     );
   }
@@ -189,6 +200,16 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   );
 }
 
-function Frame({ children }: { children: ReactNode }) {
-  return <div className={styles.page}>{children}</div>;
+interface FrameProps {
+  children: ReactNode;
+  /** The application page: two columns from 1200 px. The other states keep the narrow page. */
+  wide?: boolean;
+}
+
+function Frame({ children, wide = false }: FrameProps) {
+  return (
+    <div className={wide ? `${styles.page} ${styles.wide}` : styles.page}>
+      {children}
+    </div>
+  );
 }
