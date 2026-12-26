@@ -58,6 +58,19 @@ The API runs at `http://localhost:3000`. Swagger UI (OpenAPI) is served at `http
 
 The web app runs at `http://localhost:5173`. Vite proxies `/api` to the API, so the browser sees one origin.
 
+### Open the app on a phone
+
+`make dev` serves the web app on localhost only. To open it from another device, stop `make dev` (it uses the same port), run `make infra`, then start each app in its own terminal:
+
+```sh
+pnpm dev:api                               # terminal 1
+pnpm --filter @job-tracker/web dev:lan     # terminal 2
+```
+
+Open the `Network` URL that Vite prints (`http://<LAN IP>:5173`) on a phone on the same Wi-Fi. If it does not open, allow Node.js or TCP port 5173 through the computer's firewall.
+
+Use this only on a trusted network: the traffic is unencrypted HTTP, anyone on the network can reach the dev server, and the dev proxy removes the `Secure` attribute from the refresh cookie, because phones drop `Secure` cookies over plain HTTP by IP.
+
 ## Scripts
 
 Run `make help` to list the Makefile targets.
