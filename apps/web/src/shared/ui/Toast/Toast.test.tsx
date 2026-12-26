@@ -145,6 +145,20 @@ describe('Toast', () => {
     expect(toasts()).toHaveLength(0);
   });
 
+  it('keeps a toast with an infinite duration until it is dismissed', async () => {
+    vi.useFakeTimers();
+    renderToast({ tone: 'error', title: "Couldn't save.", duration: Infinity });
+
+    // user-event's async wrapper waits on real timers, which hang under fake ones.
+    act(() => {
+      screen.getByRole('button', { name: 'Show' }).click();
+    });
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(toasts()).toHaveLength(1);
+  });
+
   it('stacks two toasts', async () => {
     const user = userEvent.setup();
     renderToast({ tone: 'error', title: "Couldn't move." });

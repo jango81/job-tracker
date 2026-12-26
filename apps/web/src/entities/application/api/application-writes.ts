@@ -13,6 +13,7 @@ export const applicationWriteKeys = {
   all: ['application-write'] as const,
   move: ['application-write', 'move'] as const,
   nextStep: ['application-write', 'next-step'] as const,
+  notes: ['application-write', 'notes'] as const,
   delete: ['application-write', 'delete'] as const,
 };
 
