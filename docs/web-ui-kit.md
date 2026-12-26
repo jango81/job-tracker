@@ -1,6 +1,6 @@
 # Web UI kit and theming
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [mvp-plan.md](../apps/web/docs/mvp-plan.md).
 
@@ -135,6 +135,8 @@ The app shell (`widgets/app-shell`) has two theme controls, and both use `useThe
 Do not call `applyTheme` yourself and do not add a third control with its own state.
 
 The desktop layout is read by `useIsDesktop()`, `subscribeToDesktop(listener)` and `DESKTOP_QUERY` (`(min-width: 768px)`) in `shared/lib/viewport` (`@/shared/lib`). The mobile menu and the mobile search close when it reaches the desktop layout, and focus then goes to the page, because their buttons are hidden there.
+
+`useHasCoarsePointer()` and `COARSE_POINTER_QUERY` (`(pointer: coarse)`) in the same folder tell whether the primary input is a touch screen. The stage select of the detail page uses both hooks: below 768px with a coarse pointer it is a native `<select>` (`NativeStageSelect`), otherwise the kit's `Select`. The native select stays in `pages/application-detail/ui` and is not part of the kit, because only that page uses it and it knows the application stages (`STAGE_OPTIONS`, `StageDot`), which `shared/ui` cannot import.
 
 The board page renders one of two branches from `useIsDesktop()`: the stage columns on desktop, or `StageTabs` on mobile (`pages/board/ui`). The mobile branch shows one stage at a time: a row of pill tabs with the unfiltered counts (sticky below the top bar, `--top-bar-height`), and one panel with that stage's cards. Only the selected tab names its panel in `aria-controls`. The selected stage lives in the URL as `?stage=` (`applied` is the default and is left out).
 

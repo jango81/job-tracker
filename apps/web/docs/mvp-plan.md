@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -436,7 +436,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [x] On success: invalidate `['board']` (and `['application', id]` on edit) and go to the detail page.
 - [x] Tests: create and edit flows.
-  - Note (navigation): the form goes to `/applications/:id`; on create the id comes from the API's answer. It replaces its own history entry, so Back does not return to a submitted form. The detail page is not finished until section 18.
+  - Note (navigation): the form goes to `/applications/:id`; on create the id comes from the API's answer. It replaces its own history entry, so Back does not return to a submitted form.
   - Note (invalidation): the invalidations are started, not awaited, so a slow refetch does not delay the navigation. On edit the `PATCH` answer is first merged into the cached detail, only when it is cached. The refetch is aborted when the form unmounts, so without the merge a reopened edit form would start from the old values and the next save would revert the first one. The merge keeps fields the answer does not have, such as the contacts of section 18.
   - Note (submit lock): the submit button stays busy after the success until the detail page, a lazy route, replaces the form. A second click or Enter in that time cannot create a duplicate.
   - Note (leaving): a user who leaves with Cancel while the save is pending stays on the board. This also holds while the page they chose is still loading: the form does not navigate when another navigation is in progress. The save still completes and updates the caches.
@@ -446,7 +446,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [x] E2E: create an application and find it on the board; required-field and link errors; edit it and see the change on the detail page; a half-typed next step date in a real browser is rejected and does not clear the saved next step.
 - [x] Manual check (found by reading the code, not reproduced): after a failed submit on a half-typed date, clear the date and click the submit button directly. The blur re-check removes the summary, which may move the button before the click lands, so a second click could be needed. If it reproduces, skip the blur re-check when the focus moves to the submit button.
-  - Note (edit): the edit test checks the saved change on the board, because the detail page is not finished until section 18. "See the change on the detail page" is not covered yet; it moved to 18.10.
+  - Note (edit): the edit test checks the saved change on the detail page and on the board (the detail page part was added in 18.10).
   - Note (lost click): the problem was reproduced in Chromium. Between mouse down and mouse up the footer moved up about 106 px on desktop and about 25 px on mobile, so the click was lost and no save was sent. The desktop Cancel link lost its click the same way.
   - Note (fix): a blur of the date or the time skips the re-check when the focus moves into the form footer (the submit button or the desktop Cancel). Submit validates everything anyway.
   - Known limit (inferred, not tested in Safari): Safari does not focus a button on click, so the re-check still runs there and the click can still be lost. The e2e suite runs Chromium only.
@@ -471,7 +471,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Note (announcement): a polite live region announces "Moved {company} to the end of {stage}.", as the board picker does. A press on the select clears the last announcement, so the same change is announced again. After a failed save the text stays, as on the board.
   - Note (header without the history): the company alone is the subtitle while the history loads or has failed. The header does not wait for the history.
   - Note (deleted application): a move that fails because the application was deleted shows the toast "This application no longer exists." with no Retry, and the stage is written back. The header then turns into not found when the reload answers not found, and keeps the stage of the saved application when the reload fails. The board card still goes back until the board loads without it.
-  - Waits for 18.9: the native `<select>` on mobile, the hiding of the badge and the "Application" title row. The select is already the full row on mobile.
+  - Note (mobile): the native `<select>`, the hidden badge and the "Application" title row came in 18.9.
   - Tests: `pages/application-detail/ui/ApplicationDetailPage.test.tsx` (stage change), `pages/application-detail/ui/ApplicationHeader.test.tsx`, `shared/ui/Select/Select.test.tsx` (prefix).
 
 ### 18.3 More actions and delete
@@ -526,24 +526,24 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Note (focus and announcement): opening focuses the textarea with the caret at the end; every close (Save, Ctrl + Enter, Cancel, Escape) returns the focus to the open button. A polite live region says "Notes saved." or "Notes cleared."; an unchanged save says nothing.
   - Note (accepted limits): a draft left open is lost when the page is left. The hint says "Ctrl + Enter" on macOS too, where Cmd + Enter also saves. Save without typing after a background reload sends the old draft, by the 18.4 rule (compare with the value shown at the time of the save). The live region keeps "Notes saved." after a rollback, as the next step card does.
   - Note (design differences): the limit is 10000 (the artboard says 2000, the API allows 10000), the text keeps spaces with `pre-wrap` (the artboard uses `pre-line`), and the buttons are 44 px high (40 px on the artboard).
-  - The notes e2e is in 18.10.
+  - E2E: covered in 18.10.
 - [x] Tests: notes editing.
   - Tests: `pages/application-detail/ui/ApplicationDetailPage.notes.test.tsx` (saving as typed before the answer, Ctrl + Enter and Cmd + Enter, Enter adds a line break, Escape, an unchanged save, a blank save, the announcement, over the limit with the focus kept, a failed save with Retry, a deleted application, one request for two Ctrl + Enter presses and for a double click, a reopened draft sent again after a rollback, the draft kept through a reload and through a failed save of another field, plain text display), `pages/application-detail/ui/NotesCard.test.tsx` (open button per state, focus and caret on open, Cancel and Escape return the focus, save and clear announcements, an unchanged draft, the counter and its danger state, the error cleared by the next valid edit, the live region), `pages/application-detail/model/use-save-notes.test.tsx` (exactly the notes sent and no notes on the board card, `null` for a clear, rollback and Retry, two failed quick saves, a stage moved meanwhile, a deleted application, offline, the session ending, one reload after the last write, the toast kept until dismissed), `pages/application-detail/model/use-save-application-fields.test.tsx` (the notes written to the detail only, the rollback leaving the board alone, Retry with a waiting save of another kind, no cached detail, the configured toast duration), `pages/application-detail/model/notes-draft.test.ts` (blank to `null`, unchanged checks, the counter at 9999, 10000 and 10001, the key rules with IME composition), `entities/application/model/notes-field.test.ts` (the limit in code points, tabs and line breaks, hidden characters, the form counter text), `shared/ui/Toast/Toast.test.tsx` (an infinite duration stays until dismissed).
 
 ### 18.7 Status history
 
 - [x] Status history: newest first, the current stage with a filled dot and a "Current" tag. Texts are generated from the transition ("Created in Wishlist", "Moved from Screening to Interview"); entries have no notes.
-  - Note (card): the card is `StatusHistoryCard` in `pages/application-detail/ui`, under Recruiter contacts (18.8). Each entry shows its generated text (`describeStatusChange`), the date with the year in local time (`formatDateWithYear`) and, for the current entry, the "Current" tag. The list is the API order (oldest first) reversed, not sorted by time.
+  - Note (card): the card is `StatusHistoryCard` in `pages/application-detail/ui`, under Recruiter contacts (18.8) in one column and under Notes in two columns (18.9). Each entry shows its generated text (`describeStatusChange`), the date with the year in local time (`formatDateWithYear`) and, for the current entry, the "Current" tag. The list is the API order (oldest first) reversed, not sorted by time.
   - Note (current entry): only the newest entry can be current, and only when its stage is the stage the application has now. So nothing is current while a move is being saved, and a failed move brings the tag back. No optimistic entry is added; the new entry appears when the history has reloaded.
   - Note (load states): a placeholder shows while the history loads. A failed or offline first load shows "Couldn't load the status history." with Try again, which reloads only the history; both stay, with the button busy, during a retry or when the load runs again after a pause (`getHistoryLoadFlags`). A failed reload keeps the cached list, and an empty list says "No status changes yet.". The failure is remembered only while the card is on screen, so a new visit, or a page that recovers from its own load error, starts with the placeholder while the history loads. When the list replaces a focused Try again, the focus moves to the card heading.
   - Note (design differences): there is no separate stage title, and the generated text takes the place of the notes. The year and the "Current" tag show at every width. The dot is the 10px `StageDot`, with `hollow` for the entries that are not current. The tag shape, the text size and the spacing differ slightly.
-  - The history e2e is in 18.10.
+  - E2E: covered in 18.10.
   - Tests: `pages/application-detail/ui/StatusHistoryCard.test.tsx` (order, text and date, two changes with the same time, the current entry and its dot, the load states, the empty list, the focus after Try again), `pages/application-detail/ui/ApplicationDetailPage.history.test.tsx` (no current entry while a move is saved, a failed move, a failed first load and its retry, a failed reload with a cached list, a reopened page, loads paused offline, a page that recovers before its history), `pages/application-detail/model/history-load-flags.test.ts` (the failure kept through a retry and a pause, and forgotten once there is data), `pages/application-detail/model/status-change-text.test.ts` (creation, a move forward and a move back), `entities/application/ui/StageDot.test.tsx` (filled by default, hollow), `shared/lib/next-step/next-step.test.ts` (the date with the year, by local day).
 
 ### 18.8 Recruiter contacts
 
 - [x] Recruiter contacts: list with initials, name and email link; an inline "New contact" form (name, email, phone, profile link, note). No role chips, and email and phone both stay optional; edit and delete.
-  - Note (card): `RecruiterContactsCard` (`pages/application-detail/ui`) sits between Notes and Status history. Its heading has the count ("Recruiter contacts · 2"), and the rows are in the API order (creation time, then id). A row (`ContactItem`) shows the initials, the name and only the saved fields: email, phone, profile link and note (plain text, `pre-wrap`), with "Edit {name}" and "Delete {name}" icon buttons. With no contacts the card says "No contacts yet.". The contacts come only with `GET /applications/:id` (`applicationDetailSchema`).
+  - Note (card): `RecruiterContactsCard` (`pages/application-detail/ui`) sits between Notes and Status history in one column, and at the top of the side column in two columns (18.9). Its heading has the count ("Recruiter contacts · 2"), and the rows are in the API order (creation time, then id). A row (`ContactItem`) shows the initials, the name and only the saved fields: email, phone, profile link and note (plain text, `pre-wrap`), with "Edit {name}" and "Delete {name}" icon buttons. With no contacts the card says "No contacts yet.". The contacts come only with `GET /applications/:id` (`applicationDetailSchema`).
   - Note (form): `ContactForm` has one slot at the top of the card, for "New contact" and "Edit contact". While it is open, Add and all row actions are hidden. It keeps the contact it opened on, so a reload changes neither the draft nor the comparison. Add sends every field, with a blank optional one as `null`; edit sends only the changed fields (`toUpdateContactBody`), and an unchanged edit closes with no request and no announcement. While saving, the fields are read-only, Cancel is `aria-disabled` and Escape does nothing. Two submits in one task send one request.
   - Note (optimistic rule): add and edit wait for the server (an approved exception to the optimistic rule), so a failed save keeps the form and the typed text. Delete is optimistic after the dialog "Delete this contact?": the row leaves and the count drops at once.
   - Note (saving): `useSaveContact` and `useDeleteContact` (`pages/application-detail/model`) share the application write scope and the key `applicationWriteKeys.contact`. Each write sets the `contactCount` of the board card to the length of the cached list, not by plus or minus one (`cached-contacts.ts`); with no cached detail nothing is written. Only the last write reloads the board and the application. An edit does not bring back a contact that left the list meanwhile.
@@ -557,19 +557,32 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Note (logging): `contact save failed` and `contact delete failed` go through `logRequestFailure` (18.3), never with contact data. A save that fails after the user left the page shows nothing.
   - Note (accepted limits): the `POST` is not idempotent, so a retry after a lost answer can add the contact twice. A phone such as "+44 (0)20…" gives a wrong `tel:` number. Each contact write also reloads the history. A draft is lost with Cancel, Escape or leaving the page.
   - Note (design differences): no role chips or role line, a profile link and a note added, the email text is the link, Add is hidden while the form is open, the controls are 44 px high, and the form has one column.
-  - The contacts e2e is in 18.10.
+  - E2E: covered in 18.10.
 - [x] Tests: adding a contact.
   - Tests: in `pages/application-detail/ui`: `ApplicationDetailPage.add-contact.test.tsx` (the busy form, field errors, 409, 429, retry with the kept text, a double submit, the limit, focus), `ApplicationDetailPage.edit-contact.test.tsx` (only the changed fields, an unchanged edit, a contact gone, the draft kept through a reload), `ApplicationDetailPage.delete-contact.test.tsx` (the row and the count before the answer, rollback in order, Retry, a reload during a delete, offline, the toast time, the dialog), with shared helpers in `apps/web/test/application-contacts.tsx`, and `RecruiterContactsCard.test.tsx` (order, links, plain text). In `pages/application-detail/model`: `use-save-contact.test.tsx` and `use-delete-contact.test.tsx` (the cache, waiting writes, the session, logging), `cached-contacts.test.ts` (order, board count), and `contact-form.schema.test.ts`, `contact-form-values.test.ts`, `contact-save-errors.test.ts` and `contact-links.test.ts`. In `entities/application/api`: `recruiter-contact.requests.test.ts` (paths, bodies, contract).
 
 ### 18.9 Placeholder card and mobile layout
 
-- [ ] A "Vacancy match · Coming later" placeholder card.
-- [ ] Mobile layout: one column, stage as a native `<select>`.
+- [x] A "Vacancy match · Coming later" placeholder card.
+  - Note (card): `VacancyMatchCard` (`pages/application-detail/ui`) is a placeholder with no actions and no links. It shows the same text at every width.
+- [x] Mobile layout: one column, stage as a native `<select>`.
+  - Note (columns): from 1200px the page is 1160px wide with two columns: the next step, Vacancy, Notes and Status history on the left, Recruiter contacts and the match card in a 340px side column. Below 1200px it is one column, at most 760px wide. The columns are CSS only, with one DOM tree, so a resize keeps open drafts and dialogs. In one column the match card is moved last with `order`; it has no focusable content, so the tab order still follows the screen.
+  - Note (mobile header): below 768px the top row is Back (icon only), "Application" (plain text, not a heading) and Edit. CSS hides the stage badge, because the select shows the stage. More actions stays beside the stage select and keeps its open dialog when the layout changes.
+  - Note (native select): `NativeStageSelect` shows only below 768px and with `(pointer: coarse)` (`useHasCoarsePointer`). A closed native select sends each arrow key as a change, and each change here is a saved move with a history entry, so a narrow window with a mouse keeps the Radix list. Its text is 16px, because iOS zooms the page on a smaller control. When the two controls swap, the focus moves to the new one and the announcement stays.
+  - Note (fixed on the way): a long vacancy link scrolled the page sideways (from 18.5). The visually hidden "(opens in a new tab)" text was not clipped with the link; its box is now positioned.
+  - Note (design differences): the app top bar stays on mobile, More actions is there too, the side column is 340px (300px in the design), the gaps are 16px (20px), the select text is 16px (15px), and the match card has one text for all widths.
+  - Note (accepted limits): a touch phone with a hardware keyboard still gets the arrow key behavior of the native select. The focus on Edit is lost when the layout crosses 768px, because Edit changes its place.
+  - Not tested: the system picker of a real iOS or Android device. It needs a manual check.
+  - Tests: in `pages/application-detail/ui`: `VacancyMatchCard.test.tsx` (the text, no button or link), `ApplicationHeader.test.tsx` (one Edit link and the tab order per layout, the delete dialog kept across 768px), `StageSelect.test.tsx` (which control shows for each width and pointer, the focus and the announcement through a swap, a swap with the list open), `ApplicationDetailPage.stage-touch.test.tsx` (the move, the stage before the answer, a failed save with Retry, the announcement). The columns, the hidden badge and the page width are checked in 18.10.
 
 ### 18.10 E2E
 
-- [ ] E2E: reschedule the next step and mark it done; edit notes; add, edit and delete a contact; change the stage and see the new history entry; delete the application and land on the board without it.
-- [ ] E2E: after editing an application, the change is visible on the detail page (moved from 17.6).
+- [x] E2E: reschedule the next step and mark it done; edit notes; add, edit and delete a contact; change the stage and see the new history entry; delete the application and land on the board without it.
+  - Note (scenarios): seven tests, each on desktop and mobile: reschedule, Mark done, notes, contacts, stage and history, delete, and the layout with a long vacancy link (no sideways scroll, the place of the cards, the badge). Every test but the layout one checks the saved result after a reload. On mobile the stage is chosen in the native select.
+  - Note (rate limit): the contacts test loads the page 3 times, the most a test may do (see [e2e.md](../../e2e/docs/e2e.md)).
+- [x] E2E: after editing an application, the change is visible on the detail page (moved from 17.6).
+  - Note (edit): the test checks the new role on the detail page, again after a reload, and then on the board.
+  - Tests: `apps/e2e/specs/application-detail.spec.ts`, `apps/e2e/specs/application-form.spec.ts` (the edit test; the create test also checks the role on the detail page).
 
 ## 19. Contacts page
 
