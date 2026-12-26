@@ -54,16 +54,6 @@ describe('getHistoryLoadFlags', () => {
     ).toEqual({ failed: true, retrying: true, failureShown: true });
   });
 
-  it('shows the placeholder, not the old error, on a fresh visit that starts a load', () => {
-    // A cached error from an earlier visit: isError stays set while the new load starts.
-    expect(
-      getHistoryLoadFlags(
-        { ...NO_DATA, isError: true, fetchStatus: 'fetching' },
-        false,
-      ),
-    ).toEqual({ failed: false, retrying: false, failureShown: false });
-  });
-
   it('forgets the failure once the history has data', () => {
     expect(
       getHistoryLoadFlags(

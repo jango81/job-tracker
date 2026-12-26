@@ -45,25 +45,29 @@ let state: {
   status: ApplicationStatus;
   items: StatusChange[];
   historyDown: boolean;
+  appDown: boolean;
 };
 
 /** Serves the application and its history from `state`, and the reads answer from it. */
 function serve({
   items = [CREATED, TO_INTERVIEW],
   historyDown = false,
-}: { items?: StatusChange[]; historyDown?: boolean } = {}) {
-  state = { status: 'interview', items, historyDown };
+  appDown = false,
+}: { items?: StatusChange[]; historyDown?: boolean; appDown?: boolean } = {}) {
+  state = { status: 'interview', items, historyDown, appDown };
   server.use(
-    http.get(APPLICATION_URL, () =>
-      HttpResponse.json({
-        ...buildApplication({
-          id: APPLICATION_ID,
-          company: 'Lumo Health',
-          role: 'Software Engineer',
-          status: state.status,
-        }),
-        contacts: [],
-      }),
+    http.get(APPLICATION_URL, ({ request }) =>
+      state.appDown
+        ? unavailableResponse(new URL(request.url).pathname)
+        : HttpResponse.json({
+            ...buildApplication({
+              id: APPLICATION_ID,
+              company: 'Lumo Health',
+              role: 'Software Engineer',
+              status: state.status,
+            }),
+            contacts: [],
+          }),
     ),
     http.get(APPLICATION_HISTORY_URL, ({ request }) =>
       state.historyDown
@@ -357,6 +361,64 @@ describe('ApplicationDetailPage status history when the load is paused offline',
     expect(retry).toHaveFocus();
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
+    release.open();
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
+  });
+
+  it('shows the card as loading, with no alert, when the application arrives after the history was paused offline', async () => {
+    onlineManager.setOnline(false);
+    serve();
+    renderDetailAt(DETAIL_PATH);
+    // Nothing is cached and both loads are paused: the page shows its own error.
+    await screen.findByText('We could not load this application');
+
+    const release = gate();
+    server.use(
+      http.get(APPLICATION_HISTORY_URL, async () => {
+        await release.opened;
+        return HttpResponse.json({ items: state.items });
+      }),
+    );
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+
+    await heading('Software Engineer');
+    expect(
+      screen.getByRole('status', { name: 'Loading status history' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    release.open();
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
+  });
+
+  it('shows the card as loading, with no alert, when the page Try again loads the application before the history', async () => {
+    const user = userEvent.setup();
+    serve({ historyDown: true, appDown: true });
+    renderDetailAt(DETAIL_PATH);
+    await screen.findByText('We could not load this application');
+
+    // The history is held open, so it is still loading when the application arrives.
+    const release = gate();
+    server.use(
+      http.get(APPLICATION_HISTORY_URL, async ({ request }) => {
+        await release.opened;
+        return state.historyDown
+          ? unavailableResponse(new URL(request.url).pathname)
+          : HttpResponse.json({ items: state.items });
+      }),
+    );
+    state.appDown = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await heading('Software Engineer');
+    expect(
+      screen.getByRole('status', { name: 'Loading status history' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    state.historyDown = false;
     release.open();
     await waitFor(() => expect(historyItems()).toHaveLength(2));
   });

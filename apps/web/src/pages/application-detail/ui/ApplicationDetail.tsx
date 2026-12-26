@@ -35,9 +35,11 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const nextStep = useSaveNextStep(id);
   const notesSave = useSaveNotes(id);
   const history = useApplicationHistory(id);
-  // The history failure shown on the previous render. It is kept as state, so a retry, or a load that
-  // runs again after a pause, does not fall back to the placeholder. Set during render, like the
-  // application's failure, so no frame shows the wrong state.
+  // The history failure shown on the previous render, kept as state, so a retry or a load that runs
+  // again after a pause does not fall back to the placeholder. It is remembered only while the card is
+  // on screen (the application is shown): while the page shows its own error or placeholder, the card
+  // is not there, and a failure from that time must not greet the card when the application arrives.
+  // Set during render, so no frame shows the wrong state.
   const [historyFailureShown, setHistoryFailureShown] = useState(false);
   const historyFlags = getHistoryLoadFlags(
     {
@@ -47,8 +49,10 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
     },
     historyFailureShown,
   );
-  if (historyFlags.failureShown !== historyFailureShown) {
-    setHistoryFailureShown(historyFlags.failureShown);
+  const rememberHistoryFailure =
+    application !== undefined && historyFlags.failureShown;
+  if (rememberHistoryFailure !== historyFailureShown) {
+    setHistoryFailureShown(rememberHistoryFailure);
   }
   // A delete that is pending, or has succeeded on this page: while the application is still on screen,
   // no reload that answers not found replaces it. Without an application on screen, not found shows.
