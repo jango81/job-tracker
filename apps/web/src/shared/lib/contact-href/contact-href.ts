@@ -1,5 +1,5 @@
 /**
- * The `mailto:` link of a contact's email. The address is encoded, except its `@`, so a `?` or a
+ * The `mailto:` link of an email address. The address is encoded, except its `@`, so a `?` or a
  * `&` in it cannot add a header or a parameter to the link.
  */
 export function mailtoHref(email: string): string {
@@ -7,8 +7,8 @@ export function mailtoHref(email: string): string {
 }
 
 /**
- * The `tel:` link of a contact's phone number: its digits, with a leading `+` kept. Spaces,
- * brackets, dots and hyphens are dropped. Null when the text has no digit, so no empty link is shown.
+ * The `tel:` link of a phone number: its digits, with a leading `+` kept. Spaces, brackets, dots
+ * and hyphens are dropped. Null when the text has no digit, so no empty link is shown.
  */
 export function telHref(phone: string): string | null {
   const digits = phone.replace(/\D/g, '');

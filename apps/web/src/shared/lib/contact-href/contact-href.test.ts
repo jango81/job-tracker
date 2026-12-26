@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mailtoHref, telHref } from './contact-links';
+import { mailtoHref, telHref } from './contact-href';
 
 describe('mailtoHref', () => {
   it('keeps a plain address as it is', () => {
