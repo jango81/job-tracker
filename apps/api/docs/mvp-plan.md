@@ -1,8 +1,8 @@
 # MVP plan: backend
 
-Last updated: 2026-11-10
+Last updated: 2026-12-27
 
-This plan covers the backend of the Job Tracker MVP: phases 0–10, from infrastructure and error handling through authentication, job applications, the kanban board, status history, recruiter contacts and documentation. The frontend phases 11–20 are in [apps/web/docs/mvp-plan.md](../../web/docs/mvp-plan.md).
+This plan covers the backend of the Job Tracker MVP: phases 0–12, from infrastructure and error handling through authentication, job applications, the kanban board, status history, recruiter contacts and documentation. The frontend plan in [apps/web/docs/mvp-plan.md](../../web/docs/mvp-plan.md) numbers its phases 11–20 on its own, so phases 11 and 12 here are not the frontend phases with the same numbers.
 
 Each phase is one branch created from an up-to-date `main` and contains one logical change. Phases that touch more than ~3 files, add an entity or migration, or change an API contract get a detailed plan from the `planner` agent first (see `CLAUDE.md`, "Agent workflows").
 
@@ -30,6 +30,7 @@ The plan is also the progress tracker:
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ✅   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ✅   |
 | 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
+| 12  | Contacts list                           | `feature/api-contacts-list`      | ⬜   |
 
 The board comes before recruiter contacts because it is the core of the product.
 
@@ -305,6 +306,23 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 - [ ] `AuthService.logout` deletes the session by the current refresh-token hash, and `refresh()` rotates that hash on the same row. A refresh that the server handles just before the logout makes the logout delete nothing, and the browser can keep the rotated cookie. The web client already blocks new refreshes during a logout (logout gate), but the server should end the session regardless: put the session id in the refresh token (`<sessionId>.<secret>`) and delete by id after a constant-time hash check, or keep the previous hash and match either one in `logout`.
 - [ ] Tests: logout with a token that was rotated a moment before still deletes the session; a later refresh with either cookie is refused.
+
+## 12. Contacts list
+
+**Branch:** `feature/api-contacts-list`. Workflow 1 (a new endpoint, no migration). The frontend contacts page (phase 19 in the [frontend plan](../../web/docs/mvp-plan.md)) depends on it: today contacts are returned only inside `GET /api/v1/applications/:id`, one application at a time.
+
+### 12.1 Query and DTOs
+
+- [ ] One query returns all recruiter contacts of the user's applications, scoped by owner in the query itself and ordered by `created_at`, then `id`. Each item is the existing contact representation plus `application` with `id`, `company`, `role` and `status`. The application's notes and user id are never read. No migration or new index: the existing indexes cover the filter and the join.
+- [ ] Unit tests for the scoping, the order, the selected fields and the mapping.
+
+### 12.2 Endpoint and docs
+
+- [ ] `GET /api/v1/contacts` returns `{ items: [...] }`, with an empty list for a user without contacts.
+  - The full list is returned without pagination, `note` included: the page needs all of it for its counts and client-side search, same as `GET /api/v1/board`. Accepted risk: the number of applications per user is not capped, so the response size is not either.
+  - Contacts of rejected applications are included, because the people count in the mobile menu already includes them.
+- [ ] E2E tests: 401 without authentication, isolation between users, the order, contacts of rejected applications included, a constant number of SQL queries.
+- [ ] Technical docs updated.
 
 ## Out of scope for the MVP
 
