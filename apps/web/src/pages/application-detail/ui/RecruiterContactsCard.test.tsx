@@ -1,17 +1,27 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { RecruiterContact } from '@/entities/application';
+import { ToastProvider } from '@/shared/ui';
 import { buildContact } from '../../../../test/msw/handlers/application';
 import { RecruiterContactsCard } from './RecruiterContactsCard';
 
 const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
 
 function renderCard(contacts: RecruiterContact[]) {
+  // The card reads the query cache and shows toasts, so it renders with the same providers as the app.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <RecruiterContactsCard
-      applicationId={APPLICATION_ID}
-      contacts={contacts}
-    />,
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <RecruiterContactsCard
+          applicationId={APPLICATION_ID}
+          contacts={contacts}
+        />
+      </ToastProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -46,7 +56,11 @@ describe('RecruiterContactsCard', () => {
       screen.getByRole('heading', { name: 'Recruiter contacts · 0' }),
     ).toBeInTheDocument();
     expect(screen.getByText('No contacts yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole('region', { name: /Recruiter contacts/ }),
+      ).queryByRole('list'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows only the name, the initials are hidden from assistive technology, and no link', () => {

@@ -90,3 +90,53 @@ export function replaceContactInCache(
   if (!contacts.some((other) => other.id === contact.id)) return;
   writeContacts(queryClient, applicationId, insertContact(contacts, contact));
 }
+
+/** Whether the contact is in the cached list. False without a cached list. */
+export function isContactListed(
+  queryClient: QueryClient,
+  applicationId: string,
+  contactId: string,
+): boolean {
+  return (
+    cachedContacts(queryClient, applicationId)?.some(
+      (contact) => contact.id === contactId,
+    ) ?? false
+  );
+}
+
+/**
+ * Takes a contact out of the cached list at once, and sets the board count to the new length. Returns the
+ * contact taken, or null when it was not in the list (or nothing is cached), so a failure has nothing to put
+ * back.
+ */
+export function takeContactFromCache(
+  queryClient: QueryClient,
+  applicationId: string,
+  contactId: string,
+): RecruiterContact | null {
+  const contacts = cachedContacts(queryClient, applicationId);
+  const taken = contacts?.find((contact) => contact.id === contactId);
+  if (contacts === undefined || taken === undefined) return null;
+  writeContacts(
+    queryClient,
+    applicationId,
+    contacts.filter((contact) => contact.id !== contactId),
+  );
+  return taken;
+}
+
+/**
+ * Puts a contact back into the cached list, in the API's order, after a failed delete. The rest of the
+ * list is taken as it is now, so a write made meanwhile stays, and a contact that is already listed is not
+ * added twice.
+ */
+export function restoreContactInCache(
+  queryClient: QueryClient,
+  applicationId: string,
+  contact: RecruiterContact,
+): void {
+  const contacts = cachedContacts(queryClient, applicationId);
+  if (contacts === undefined) return;
+  if (contacts.some((other) => other.id === contact.id)) return;
+  writeContacts(queryClient, applicationId, insertContact(contacts, contact));
+}

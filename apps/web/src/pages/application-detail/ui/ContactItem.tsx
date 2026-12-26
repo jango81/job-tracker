@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import type { RecruiterContact } from '@/entities/application';
 import { formatWebLinkText, getInitials, parseWebLink } from '@/shared/lib';
 import { Button, VisuallyHidden } from '@/shared/ui';
@@ -15,6 +15,10 @@ export interface ContactItemProps {
   onEdit?: () => void;
   /** Receives the edit button, so the card can move the focus back to it when the form closes. */
   editRef?: Ref<HTMLButtonElement>;
+  /** Opens the delete confirmation of this contact. Absent while a form is open. */
+  onDelete?: () => void;
+  /** Receives the delete button, so the card can return the focus to it when the dialog closes. */
+  deleteRef?: Ref<HTMLButtonElement>;
 }
 
 /**
@@ -23,7 +27,13 @@ export interface ContactItemProps {
  * https link, and any other saved value is shown as plain text. The note is plain text, with its line
  * breaks kept. Empty fields are left out.
  */
-export function ContactItem({ contact, onEdit, editRef }: ContactItemProps) {
+export function ContactItem({
+  contact,
+  onEdit,
+  editRef,
+  onDelete,
+  deleteRef,
+}: ContactItemProps) {
   const { name, email, phone, profileUrl, note } = contact;
   const profile = profileUrl === null ? null : parseWebLink(profileUrl);
   const phoneLink = phone === null ? null : telHref(phone);
@@ -69,16 +79,31 @@ export function ContactItem({ contact, onEdit, editRef }: ContactItemProps) {
           <p className={styles.note}>{note}</p>
         ) : null}
       </div>
-      {onEdit ? (
-        <Button
-          ref={editRef}
-          variant="ghost"
-          className={styles.edit}
-          aria-label={`Edit ${name}`}
-          onClick={onEdit}
-        >
-          <Pencil size={16} aria-hidden="true" />
-        </Button>
+      {onEdit || onDelete ? (
+        <div className={styles.actions}>
+          {onEdit ? (
+            <Button
+              ref={editRef}
+              variant="ghost"
+              className={styles.action}
+              aria-label={`Edit ${name}`}
+              onClick={onEdit}
+            >
+              <Pencil size={16} aria-hidden="true" />
+            </Button>
+          ) : null}
+          {onDelete ? (
+            <Button
+              ref={deleteRef}
+              variant="ghost"
+              className={styles.action}
+              aria-label={`Delete ${name}`}
+              onClick={onDelete}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </li>
   );

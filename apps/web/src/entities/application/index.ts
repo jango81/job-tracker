@@ -35,6 +35,7 @@ export type { Board, BoardCard } from './api/board.schema';
 export type { RecruiterContact } from './api/recruiter-contact.schema';
 export {
   createRecruiterContact,
+  deleteRecruiterContact,
   updateRecruiterContact,
   type CreateRecruiterContactBody,
   type UpdateRecruiterContactBody,

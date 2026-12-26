@@ -9,6 +9,11 @@ import {
   type SavedContact,
 } from './ContactForm';
 import { ContactItem } from './ContactItem';
+import { DeleteContactDialog } from './DeleteContactDialog';
+import {
+  useDeleteContact,
+  usePendingContactDeletes,
+} from '../model/use-delete-contact';
 import styles from './RecruiterContactsCard.module.css';
 
 export interface RecruiterContactsCardProps {
@@ -18,16 +23,21 @@ export interface RecruiterContactsCardProps {
   contacts: readonly RecruiterContact[];
 }
 
-/** Where the focus goes when a form closes: the Add button, or the Edit button of one contact. */
-type FocusTarget = { kind: 'add' } | { kind: 'row'; id: string };
+/**
+ * Where the focus goes when a form or the delete dialog closes: the Add button, the Edit or Delete button of
+ * one contact. A button that is gone is replaced by the heading.
+ */
+type FocusTarget =
+  | { kind: 'add' }
+  | { kind: 'edit'; id: string }
+  | { kind: 'delete'; id: string };
 
 /**
- * The recruiter contacts of the application: a count in the heading, one form at the top (adding a
- * contact, or editing one), then one row per contact in the API's order, or a note that none are saved.
- * While a form is open, Add and every row's Edit button are hidden. At the limit, Add stays focusable but
- * does nothing, with the reason shown next to it. The polite region announces a saved contact. When the
- * form closes, the focus goes back to where it was opened from, unless the user moved it elsewhere; if
- * that contact is gone, the focus goes to the heading.
+ * The recruiter contacts of the application: a count in the heading, one form at the top (adding a contact,
+ * or editing one), then one row per contact in the API's order, or a note that none are saved. Each row has
+ * Edit and Delete. While a form is open, Add and the row actions are hidden. Delete asks first; a confirmed
+ * delete takes the row out at once and puts it back if it fails. A contact whose delete is pending is not
+ * shown, even when the list reloads meanwhile. At the limit, Add stays focusable but does nothing.
  */
 export function RecruiterContactsCard({
   applicationId,
@@ -37,12 +47,20 @@ export function RecruiterContactsCard({
   const limitHintId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  // The Edit button of each row, by contact id. A button that unmounts removes its entry.
+  // The buttons of each row, by contact id. A button that unmounts removes its entry.
   const rowEditRefs = useRef(new Map<string, HTMLButtonElement>());
+  const rowDeleteRefs = useRef(new Map<string, HTMLButtonElement>());
   // The form, with the contact it opened on. The snapshot keeps the form steady while the list reloads.
   const [form, setForm] = useState<ContactFormTarget | null>(null);
+  // The contact whose delete is being confirmed. The snapshot keeps the dialog steady while the list reloads.
+  const [confirming, setConfirming] = useState<RecruiterContact | null>(null);
+  // Set when a confirmed delete was sent for the open dialog, so a second confirm in the same task sends nothing.
+  const deleteSent = useRef(false);
   const [announcement, setAnnouncement] = useState('');
-  const atLimit = contacts.length >= CONTACT_LIMITS.maxPerApplication;
+  const { remove } = useDeleteContact(applicationId);
+  const pendingDeletes = usePendingContactDeletes(applicationId);
+  const shown = contacts.filter((contact) => !pendingDeletes.has(contact.id));
+  const atLimit = shown.length >= CONTACT_LIMITS.maxPerApplication;
 
   function announce(text: string) {
     // The text is cleared first, so the same text is announced again.
@@ -50,33 +68,60 @@ export function RecruiterContactsCard({
     setAnnouncement(text);
   }
 
-  // The form and the buttons trade places in one commit, so the button is back before the focus moves.
-  function closeForm(focus: FocusTarget | null) {
-    flushSync(() => setForm(null));
-    if (focus === null) return;
-    if (focus.kind === 'add') {
+  function focusTo(target: FocusTarget) {
+    if (target.kind === 'add') {
       addRef.current?.focus();
       return;
     }
-    // A row that is gone has no Edit button: the focus goes to the heading, and is not brought back.
-    (rowEditRefs.current.get(focus.id) ?? headingRef.current)?.focus();
+    const button =
+      target.kind === 'edit'
+        ? rowEditRefs.current.get(target.id)
+        : rowDeleteRefs.current.get(target.id);
+    (button ?? headingRef.current)?.focus();
+  }
+
+  // The form and the buttons trade places in one commit, so the button is back before the focus moves.
+  function closeForm(focus: FocusTarget | null) {
+    flushSync(() => setForm(null));
+    if (focus !== null) focusTo(focus);
   }
 
   /** The place the focus returns to when the form closed on `target`. */
   function focusFor(target: ContactFormTarget): FocusTarget {
     return target.kind === 'add'
       ? { kind: 'add' }
-      : { kind: 'row', id: target.contact.id };
+      : { kind: 'edit', id: target.contact.id };
   }
 
   function openAdd() {
-    if (atLimit || form !== null) return;
+    if (atLimit || form !== null || confirming !== null) return;
     setForm({ kind: 'add' });
   }
 
   function openEdit(contact: RecruiterContact) {
-    if (form !== null) return;
+    if (form !== null || confirming !== null) return;
     setForm({ kind: 'edit', contact });
+  }
+
+  function openDelete(contact: RecruiterContact) {
+    if (form !== null || confirming !== null) return;
+    deleteSent.current = false;
+    setConfirming(contact);
+  }
+
+  // The dialog closes and the focus moves in the same task. Radix would send the focus to the trigger,
+  // so the close hands it over here.
+  function closeDialog(focus: FocusTarget) {
+    flushSync(() => setConfirming(null));
+    focusTo(focus);
+  }
+
+  function confirmDelete(contact: RecruiterContact) {
+    if (deleteSent.current) return;
+    deleteSent.current = true;
+    closeDialog({ kind: 'add' });
+    announce(`Deleted ${contact.name}.`);
+    remove(contact);
   }
 
   function onSaved({ kind, contact }: SavedContact, restoreFocus: boolean) {
@@ -86,13 +131,21 @@ export function RecruiterContactsCard({
     );
   }
 
-  function setRowEditRef(id: string, element: HTMLButtonElement | null) {
+  function setRowRef(
+    refs: { current: Map<string, HTMLButtonElement> },
+    id: string,
+    element: HTMLButtonElement | null,
+  ) {
     if (element === null) {
-      rowEditRefs.current.delete(id);
+      refs.current.delete(id);
     } else {
-      rowEditRefs.current.set(id, element);
+      refs.current.set(id, element);
     }
   }
+
+  // The row actions are hidden while a form is open. The delete dialog is modal, so the rows behind it stay
+  // where they are.
+  const rowActionsShown = form === null;
 
   return (
     <section aria-labelledby={headingId} className={styles.card}>
@@ -103,7 +156,7 @@ export function RecruiterContactsCard({
           tabIndex={-1}
           className={styles.heading}
         >
-          Recruiter contacts · {contacts.length}
+          Recruiter contacts · {shown.length}
         </h2>
         {form === null ? (
           <Button
@@ -137,16 +190,32 @@ export function RecruiterContactsCard({
         />
       ) : null}
 
-      {contacts.length === 0 ? (
+      {confirming !== null ? (
+        <DeleteContactDialog
+          name={confirming.name}
+          onClose={() => closeDialog({ kind: 'delete', id: confirming.id })}
+          onConfirm={() => confirmDelete(confirming)}
+          onCloseAutoFocus={(event) => {
+            // The focus is put by `closeDialog` and `confirmDelete`; Radix must not send it to the body.
+            event.preventDefault();
+          }}
+        />
+      ) : null}
+
+      {shown.length === 0 ? (
         <p className={styles.empty}>No contacts yet.</p>
       ) : (
         <ul className={styles.list}>
-          {contacts.map((contact) => (
+          {shown.map((contact) => (
             <ContactItem
               key={contact.id}
               contact={contact}
-              onEdit={form === null ? () => openEdit(contact) : undefined}
-              editRef={(element) => setRowEditRef(contact.id, element)}
+              onEdit={rowActionsShown ? () => openEdit(contact) : undefined}
+              editRef={(element) => setRowRef(rowEditRefs, contact.id, element)}
+              onDelete={rowActionsShown ? () => openDelete(contact) : undefined}
+              deleteRef={(element) =>
+                setRowRef(rowDeleteRefs, contact.id, element)
+              }
             />
           ))}
         </ul>

@@ -76,9 +76,15 @@
 }
 
 /* The row action: a 44px square, so it is easy to tap. */
-.edit {
+.action {
   flex: none;
   width: 44px;
   min-height: 44px;
   padding: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
 }

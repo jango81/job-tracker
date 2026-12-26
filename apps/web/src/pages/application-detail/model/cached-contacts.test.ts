@@ -17,7 +17,10 @@ import {
 import {
   addContactToCache,
   insertContact,
+  isContactListed,
   replaceContactInCache,
+  restoreContactInCache,
+  takeContactFromCache,
 } from './cached-contacts';
 
 const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
@@ -223,5 +226,163 @@ describe('replaceContactInCache', () => {
     expect(
       queryClient.getQueryData(applicationKeys.detail(APPLICATION_ID)),
     ).toBeUndefined();
+  });
+});
+
+describe('takeContactFromCache', () => {
+  it('takes the contact out, keeps the others in order, and sets the board count to the new length', () => {
+    const queryClient = newQueryClient();
+    const first = buildContact({
+      id: '30000000-0000-4000-8000-0000000000d1',
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    const taken = buildContact({
+      id: CONTACT_ID,
+      createdAt: '2026-11-07T10:00:00.000Z',
+    });
+    const last = buildContact({
+      id: '30000000-0000-4000-8000-0000000000d3',
+      createdAt: '2026-11-08T10:00:00.000Z',
+    });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([first, taken, last]),
+    );
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({
+        applied: [buildBoardCard({ id: APPLICATION_ID, contactCount: 3 })],
+      }),
+    );
+
+    expect(
+      takeContactFromCache(queryClient, APPLICATION_ID, CONTACT_ID),
+    ).toEqual(taken);
+
+    expect(
+      queryClient.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.contacts,
+    ).toEqual([first, last]);
+    const card = queryClient
+      .getQueryData<ReturnType<typeof buildBoard>>(applicationKeys.board())
+      ?.columns.flatMap((column) => column.cards)
+      .find((item) => item.id === APPLICATION_ID);
+    expect(card?.contactCount).toBe(2);
+  });
+
+  it('returns null and writes nothing when the contact is not listed or nothing is cached', () => {
+    const queryClient = newQueryClient();
+    expect(
+      takeContactFromCache(queryClient, APPLICATION_ID, CONTACT_ID),
+    ).toBeNull();
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([]),
+    );
+    expect(
+      takeContactFromCache(queryClient, APPLICATION_ID, CONTACT_ID),
+    ).toBeNull();
+    expect(
+      queryClient.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.contacts,
+    ).toEqual([]);
+  });
+});
+
+describe('restoreContactInCache', () => {
+  it('puts the contact back in API order, into the list as it is now', () => {
+    const queryClient = newQueryClient();
+    const early = buildContact({
+      id: '30000000-0000-4000-8000-0000000000e1',
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    const late = buildContact({
+      id: '30000000-0000-4000-8000-0000000000e3',
+      createdAt: '2026-11-08T10:00:00.000Z',
+    });
+    const restored = buildContact({
+      id: CONTACT_ID,
+      createdAt: '2026-11-07T10:00:00.000Z',
+    });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([early, late]),
+    );
+
+    restoreContactInCache(queryClient, APPLICATION_ID, restored);
+
+    expect(
+      queryClient.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.contacts,
+    ).toEqual([early, restored, late]);
+  });
+
+  it('does not add a contact that is already listed', () => {
+    const queryClient = newQueryClient();
+    const listed = buildContact({ id: CONTACT_ID });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([listed]),
+    );
+
+    restoreContactInCache(queryClient, APPLICATION_ID, listed);
+
+    expect(
+      queryClient.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.contacts,
+    ).toEqual([listed]);
+  });
+
+  it('writes nothing for a not-found application or when no detail is cached', async () => {
+    const queryClient = newQueryClient();
+    restoreContactInCache(
+      queryClient,
+      APPLICATION_ID,
+      buildContact({ id: CONTACT_ID }),
+    );
+    expect(
+      queryClient.getQueryData(applicationKeys.detail(APPLICATION_ID)),
+    ).toBeUndefined();
+    await queryClient
+      .fetchQuery({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+        queryFn: () =>
+          Promise.reject(
+            new ProblemDetailsError({
+              type: 'https://job-tracker.example/errors/application-not-found',
+              title: 'application-not-found',
+              status: 404,
+              instance: `/api/v1/applications/${APPLICATION_ID}`,
+              requestId: 'test-request-id',
+            }),
+          ),
+      })
+      .catch(() => undefined);
+    restoreContactInCache(
+      queryClient,
+      APPLICATION_ID,
+      buildContact({ id: CONTACT_ID }),
+    );
+    expect(
+      queryClient.getQueryData(applicationKeys.detail(APPLICATION_ID)),
+    ).toBeUndefined();
+  });
+});
+
+describe('isContactListed', () => {
+  it('tells whether the cached list holds the contact', () => {
+    const queryClient = newQueryClient();
+    expect(isContactListed(queryClient, APPLICATION_ID, CONTACT_ID)).toBe(
+      false,
+    );
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([buildContact({ id: CONTACT_ID })]),
+    );
+    expect(isContactListed(queryClient, APPLICATION_ID, CONTACT_ID)).toBe(true);
   });
 });
