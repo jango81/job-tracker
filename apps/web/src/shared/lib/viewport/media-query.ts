@@ -26,7 +26,7 @@ export function subscribeToMediaQuery(
 }
 
 /** Whether `query` matches now. */
-export function readMediaQuery(query: string): boolean {
+function readMediaQuery(query: string): boolean {
   return getMedia(query)?.matches ?? false;
 }
 

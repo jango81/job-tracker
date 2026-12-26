@@ -23,8 +23,8 @@
   pointer-events: none;
 }
 
-/* Covers the row. The left padding leaves room for the prefix; the right one for the chevron. Font 16px:
-   iOS zooms the page when a control below 16px is focused. */
+/* Covers the row. The left padding leaves room for the prefix; the right one for the chevron, which sits
+   16px to 34px from the edge, plus a gap. Font 16px: iOS zooms the page when a control below 16px is focused. */
 .select {
   position: absolute;
   inset: 0;
@@ -32,7 +32,7 @@
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 0 var(--space-5) 0 80px;
+  padding: 0 42px 0 80px;
   border: 0;
   border-radius: inherit;
   background: transparent;

@@ -104,7 +104,7 @@ describe('ApplicationHeader', () => {
 });
 
 describe('ApplicationHeader layouts', () => {
-  it('shows one Edit link on mobile, in the top row', () => {
+  it('shows one Edit link on mobile', () => {
     installMatchMedia();
     renderHeader();
 
@@ -116,7 +116,7 @@ describe('ApplicationHeader layouts', () => {
     );
   });
 
-  it('shows one Edit link on desktop, beside the stage select', () => {
+  it('shows one Edit link on desktop', () => {
     installDesktopLayout();
     renderHeader();
 

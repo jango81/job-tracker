@@ -176,10 +176,44 @@ describe('StageSelect on a touch phone', () => {
         />
       </>,
     );
+    // The control had the focus first, then the focus moved to another element.
+    act(() => screen.getByRole('combobox', { name: 'Stage' }).focus());
     act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus());
 
     act(() => media.setMatch(COARSE_POINTER_QUERY, true));
 
     expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it('keeps the focus on the new control when the layout swaps from the native select to the Radix list', () => {
+    const media = installMatchMedia();
+    media.setMatch(COARSE_POINTER_QUERY, true);
+    renderStageSelect();
+    act(() => screen.getByRole('combobox', { name: 'Stage' }).focus());
+
+    act(() => media.setMatch(DESKTOP_QUERY, true));
+
+    const control = screen.getByRole('combobox', { name: 'Stage' });
+    expect(control.tagName).not.toBe('SELECT');
+    expect(control).toHaveFocus();
+  });
+
+  it('swaps while the Radix list is open, without a stuck list or a frozen page', async () => {
+    const media = installMatchMedia();
+    const user = userEvent.setup();
+    renderStageSelect();
+    await user.click(screen.getByRole('combobox', { name: 'Stage' }));
+    expect(screen.getByRole('option', { name: 'Offer' })).toBeInTheDocument();
+
+    act(() => media.setMatch(COARSE_POINTER_QUERY, true));
+
+    expect(screen.getByRole('combobox', { name: 'Stage' }).tagName).toBe(
+      'SELECT',
+    );
+    // The native select's options are options too, so the Radix list is found by its listbox.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    // The list was closed by the swap; the focus ends on the new control.
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveFocus();
   });
 });

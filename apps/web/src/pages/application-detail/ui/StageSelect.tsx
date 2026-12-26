@@ -74,8 +74,10 @@ export function StageSelect({
   };
 
   // The focus is on the control until a blur that is a real move: to an element outside the wrapper, or to
-  // nothing while the control is still in the page. A control removed by the swap is not in the page any
-  // more, so its blur (if the browser sends one) leaves the flag alone.
+  // nothing while the control is still in the page. A swap removes the control that had the focus. In Chromium
+  // that removal can send a blur while the control is still connected; the flag survives it because React does
+  // not dispatch that blur: React ignores events of the control it is unmounting. So this must stay a React
+  // handler (onBlur). A native blur listener on the control would see the removal and clear the flag.
   const onFocus = () => {
     focusOnControl.current = true;
   };
