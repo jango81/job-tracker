@@ -41,6 +41,15 @@ export function formatShortDate(date: Date): string {
   return formatDate(date, false);
 }
 
+/** A plain date with the year, such as "Nov 3, 2026", in the local time zone. */
+export function formatDateWithYear(date: Date): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date);
+}
+
 export function formatNextStepLabel(
   nextStepAt: Date | null,
   now: Date,

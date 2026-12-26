@@ -4,6 +4,7 @@ import {
   formatNextStepCountdown,
   formatNextStepDateLine,
   formatNextStepTile,
+  formatDateWithYear,
   formatShortDate,
   formatNextStepLabel,
   getNextStepTone,
@@ -84,6 +85,34 @@ describe('formatShortDate', () => {
   ])('shows %s as the plain date', (_name, date, label) => {
     expect(formatShortDate(date)).toBe(label);
   });
+});
+
+describe('formatDateWithYear', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('shows the year next to the day and month', () => {
+    expect(formatDateWithYear(new Date(2026, 10, 3, 12, 0))).toBe(
+      'Nov 3, 2026',
+    );
+  });
+
+  it.each([
+    // Auckland is ahead of UTC: the instant is already Jan 1 there.
+    ['Pacific/Auckland', '2026-12-31T12:30:00Z', 'Jan 1, 2027'],
+    // Two and a half hours earlier, Auckland is still Dec 31, 23:30.
+    ['Pacific/Auckland', '2026-12-31T10:30:00Z', 'Dec 31, 2026'],
+    // Los Angeles is behind UTC: the instant is still Dec 31 there.
+    ['America/Los_Angeles', '2027-01-01T03:00:00Z', 'Dec 31, 2026'],
+    ['America/Los_Angeles', '2027-01-01T09:00:00Z', 'Jan 1, 2027'],
+  ])(
+    'uses the local day and year in %s for the instant %s',
+    (zone, instant, label) => {
+      vi.stubEnv('TZ', zone);
+      expect(formatDateWithYear(new Date(instant))).toBe(label);
+    },
+  );
 });
 
 describe.each([
