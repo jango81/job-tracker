@@ -43,6 +43,11 @@ export {
   checkNextStepDateTime,
   nextStepLabelSchema,
 } from './model/next-step-fields';
+export {
+  countNotesCharacters,
+  notesCounterText,
+  notesSchema,
+} from './model/notes-field';
 export { boardPathForStage } from './model/board-path';
 export { countNextSteps } from './model/count-next-steps';
 export { describeLoadFailure, isApplicationId } from './model/application-load';

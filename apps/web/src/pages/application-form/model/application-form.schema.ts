@@ -4,8 +4,8 @@ import {
   APPLICATION_STATUSES,
   checkNextStepDateTime,
   HIDDEN_CHARACTERS_MESSAGE,
-  MULTI_LINE_TEXT_PATTERN,
   nextStepLabelSchema,
+  notesSchema,
   rejectHiddenCharacters,
   SINGLE_LINE_TEXT_PATTERN,
 } from '@/entities/application';
@@ -83,13 +83,7 @@ export const applicationFormSchema = z
     nextStepLabel: nextStepLabelSchema,
     nextStepDate: z.string(),
     nextStepTime: z.string(),
-    notes: z
-      .string()
-      .max(
-        APPLICATION_LIMITS.notesMax,
-        `Notes must be at most ${APPLICATION_LIMITS.notesMax} characters.`,
-      )
-      .superRefine(rejectHiddenCharacters(MULTI_LINE_TEXT_PATTERN)),
+    notes: notesSchema,
   })
   .superRefine((values, ctx) => {
     checkNextStepDateTime(ctx, values.nextStepDate, values.nextStepTime, {
