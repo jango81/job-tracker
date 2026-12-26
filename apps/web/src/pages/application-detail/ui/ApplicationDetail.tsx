@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ApplicationLoadError,
   ApplicationNotFound,
@@ -35,7 +35,21 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const nextStep = useSaveNextStep(id);
   const notesSave = useSaveNotes(id);
   const history = useApplicationHistory(id);
-  const historyFlags = getHistoryLoadFlags(history);
+  // The history failure shown on the previous render. It is kept as state, so a retry, or a load that
+  // runs again after a pause, does not fall back to the placeholder. Set during render, like the
+  // application's failure, so no frame shows the wrong state.
+  const [historyFailureShown, setHistoryFailureShown] = useState(false);
+  const historyFlags = getHistoryLoadFlags(
+    {
+      hasData: history.data !== undefined,
+      isError: history.isError,
+      fetchStatus: history.fetchStatus,
+    },
+    historyFailureShown,
+  );
+  if (historyFlags.failureShown !== historyFailureShown) {
+    setHistoryFailureShown(historyFlags.failureShown);
+  }
   // A delete that is pending, or has succeeded on this page: while the application is still on screen,
   // no reload that answers not found replaces it. Without an application on screen, not found shows.
   const deleting = useIsDeleting(id);

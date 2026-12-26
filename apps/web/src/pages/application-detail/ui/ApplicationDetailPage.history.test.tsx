@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applicationKeys,
   type ApplicationStatus,
@@ -72,13 +73,29 @@ function serve({
   );
 }
 
-function renderDetailAt(path: string) {
+/** The application as the cache holds it, so the page shows it without a load of its own. */
+function seedApplication(queryClient: QueryClient) {
+  queryClient.setQueryData(
+    applicationKeys.detail(APPLICATION_ID),
+    buildApplication({
+      id: APPLICATION_ID,
+      company: 'Lumo Health',
+      role: 'Software Engineer',
+      status: 'interview',
+    }),
+  );
+}
+
+function renderDetailAt(
+  path: string,
+  seed?: (queryClient: QueryClient) => void,
+) {
   return renderRoutes(
     [
       { path: '/', element: <h1>Board</h1> },
       { path: '/applications/:id', element: <ApplicationDetailPage /> },
     ],
-    { initialEntries: [path] },
+    { initialEntries: [path], seed },
   );
 }
 
@@ -128,6 +145,7 @@ describe('ApplicationDetailPage status history during a stage change', () => {
     );
     renderDetailAt(DETAIL_PATH);
     await heading('Software Engineer');
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
     expect(historyItems()[0]).toHaveTextContent('Current');
 
     await chooseStage(user, 'Offer');
@@ -163,8 +181,15 @@ describe('ApplicationDetailPage status history during a stage change', () => {
     );
     renderDetailAt(DETAIL_PATH);
     await heading('Software Engineer');
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
 
     await chooseStage(user, 'Offer');
+    // The move is applied to the select at once; only then is "no Current" the state being tested.
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveTextContent(
+        'Offer',
+      ),
+    );
     expect(screen.queryByText('Current')).not.toBeInTheDocument();
 
     save.open();
@@ -196,14 +221,31 @@ describe('ApplicationDetailPage status history when it fails to load', () => {
     expect(screen.getByRole('region', { name: 'Notes' })).toBeInTheDocument();
   });
 
-  it('keeps Try again after a second failure, and shows the list and the Applied date on success', async () => {
+  it('keeps Try again busy and focused during a retry, and shows the list and the Applied date on success', async () => {
     const user = userEvent.setup();
     serve({ historyDown: true });
     const { queryClient } = renderDetailAt(DETAIL_PATH);
     await heading('Software Engineer');
     await screen.findByText("Couldn't load the status history.");
 
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    // The retry is held open, so the card is seen while it runs.
+    const release = gate();
+    server.use(
+      http.get(APPLICATION_HISTORY_URL, async ({ request }) => {
+        await release.opened;
+        return state.historyDown
+          ? unavailableResponse(new URL(request.url).pathname)
+          : HttpResponse.json({ items: state.items });
+      }),
+    );
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    await user.click(retry);
+
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    release.open();
     await waitFor(() =>
       expect(
         queryClient.getQueryState(applicationKeys.history(APPLICATION_ID))
@@ -212,7 +254,7 @@ describe('ApplicationDetailPage status history when it fails to load', () => {
     );
     expect(
       screen.getByRole('button', { name: 'Try again' }),
-    ).toBeInTheDocument();
+    ).not.toHaveAttribute('aria-busy');
 
     state.historyDown = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -250,5 +292,72 @@ describe('ApplicationDetailPage status history when it fails to load', () => {
     expect(
       screen.queryByText("Couldn't load the status history."),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the placeholder, not the old failure, when the page is opened again while the history loads', async () => {
+    serve({ historyDown: true });
+    const { router } = renderDetailAt(DETAIL_PATH);
+    await heading('Software Engineer');
+    await screen.findByText("Couldn't load the status history.");
+
+    await act(() => router.navigate('/'));
+    await screen.findByRole('heading', { level: 1, name: 'Board' });
+
+    const release = gate();
+    server.use(
+      http.get(APPLICATION_HISTORY_URL, async () => {
+        await release.opened;
+        return HttpResponse.json({ items: state.items });
+      }),
+    );
+    await act(() => router.navigate(DETAIL_PATH));
+    await heading('Software Engineer');
+
+    expect(
+      screen.getByRole('status', { name: 'Loading status history' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    release.open();
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
+  });
+});
+
+describe('ApplicationDetailPage status history when the load is paused offline', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  it('keeps Try again busy and focused when the history loads again after coming back online', async () => {
+    const user = userEvent.setup();
+    onlineManager.setOnline(false);
+    serve();
+    const release = gate();
+    server.use(
+      http.get(APPLICATION_HISTORY_URL, async () => {
+        await release.opened;
+        return HttpResponse.json({ items: state.items });
+      }),
+    );
+    renderDetailAt(DETAIL_PATH, seedApplication);
+    await heading('Software Engineer');
+
+    // The history cannot run offline, so the card shows the failure with Try again.
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(
+      screen.getByText("Couldn't load the status history."),
+    ).toBeInTheDocument();
+    await user.click(retry);
+
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'));
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    release.open();
+    await waitFor(() => expect(historyItems()).toHaveLength(2));
   });
 });

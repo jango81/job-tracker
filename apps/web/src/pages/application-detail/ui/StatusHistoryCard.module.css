@@ -17,11 +17,6 @@
   letter-spacing: 0.06em;
 }
 
-/* The heading takes the focus only to keep the place after Try again; it is not an control. */
-.heading:focus {
-  outline: none;
-}
-
 .list {
   display: flex;
   flex-direction: column;

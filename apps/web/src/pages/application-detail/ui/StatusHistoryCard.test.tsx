@@ -141,6 +141,16 @@ describe('StatusHistoryCard entries', () => {
 
     expect(screen.queryByText('Current')).not.toBeInTheDocument();
   });
+
+  it('draws only the current entry with a filled dot, and the others hollow', () => {
+    renderCard({ items: twoEntries(), status: 'interview' });
+
+    // The dots are aria-hidden, so they have no role to query. Their hollow marker is a data attribute
+    // checked here on purpose; the Current tag is what a user reads.
+    const [newest, oldest] = entries();
+    expect(newest?.querySelector('[data-hollow]')).toBeNull();
+    expect(oldest?.querySelector('[data-hollow]')).not.toBeNull();
+  });
 });
 
 describe('StatusHistoryCard states', () => {
@@ -211,6 +221,11 @@ describe('StatusHistoryCard focus after Try again', () => {
       <StatusHistoryCard items={undefined} {...props} />,
     );
     await user.click(screen.getByRole('button', { name: 'Try again' }));
+    // The real sequence: the retry starts, then the list arrives.
+    rerender(
+      <StatusHistoryCard items={undefined} {...props} retrying={true} />,
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
 
     rerender(<StatusHistoryCard items={twoEntries()} {...props} />);
 
@@ -236,6 +251,12 @@ describe('StatusHistoryCard focus after Try again', () => {
     const { rerender } = render(page(undefined));
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    rerender(
+      <>
+        <StatusHistoryCard items={undefined} {...props} retrying={true} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
 
     rerender(page(twoEntries()));
 
