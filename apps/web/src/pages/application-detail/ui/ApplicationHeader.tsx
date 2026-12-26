@@ -6,7 +6,7 @@ import {
   boardPathForStage,
   type Application,
 } from '@/entities/application';
-import { getInitials } from '@/shared/lib';
+import { getInitials, useIsDesktop } from '@/shared/lib';
 import { ButtonLink, StatusBadge } from '@/shared/ui';
 import type { AppliedDate } from '../model/applied-date';
 import { useStageChange } from '../model/use-stage-change';
@@ -34,20 +34,37 @@ export function ApplicationHeader({
 }: ApplicationHeaderProps) {
   const { id, company, role, status } = application;
   const stage = useStageChange(application);
+  // Edit has one place per layout: the top row on mobile, the actions on desktop. The slots stay in place
+  // (a null, not a removed element), so MoreActions keeps its state when the layout changes.
+  const isDesktop = useIsDesktop();
   const subtitle =
     applied.kind === 'date' ? `${company} · Applied ${applied.label}` : company;
 
   return (
     <header className={styles.header}>
-      <ButtonLink
-        to={boardPathForStage(status)}
-        variant="ghost"
-        aria-label="Back to board"
-        className={styles.back}
-      >
-        <ChevronLeft aria-hidden="true" size={16} />
-        Board
-      </ButtonLink>
+      <div className={styles.topRow}>
+        <ButtonLink
+          to={boardPathForStage(status)}
+          variant="ghost"
+          aria-label="Back to board"
+          className={styles.back}
+        >
+          <ChevronLeft aria-hidden="true" size={16} />
+          <span className={styles.backLabel}>Board</span>
+        </ButtonLink>
+        {isDesktop ? null : (
+          <>
+            <span className={styles.topTitle}>Application</span>
+            <ButtonLink
+              to={`/applications/${id}/edit`}
+              variant="ghost"
+              className={styles.topEdit}
+            >
+              Edit
+            </ButtonLink>
+          </>
+        )}
+      </div>
       <div className={styles.summary}>
         <div aria-hidden="true" className={styles.avatar}>
           {getInitials(company)}
@@ -57,10 +74,13 @@ export function ApplicationHeader({
             <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
               {role}
             </h1>
-            <StatusBadge
-              label={APPLICATION_STATUS_LABELS[status]}
-              tone={APPLICATION_STATUS_TONES[status]}
-            />
+            {/* Hidden on mobile with CSS: the stage is shown by the select there. */}
+            <div className={styles.stageBadge}>
+              <StatusBadge
+                label={APPLICATION_STATUS_LABELS[status]}
+                tone={APPLICATION_STATUS_TONES[status]}
+              />
+            </div>
           </div>
           <p className={styles.subtitle}>{subtitle}</p>
         </div>
@@ -71,9 +91,11 @@ export function ApplicationHeader({
             onChoose={stage.choose}
             onOpen={stage.clearAnnouncement}
           />
-          <ButtonLink to={`/applications/${id}/edit`} variant="secondary">
-            Edit
-          </ButtonLink>
+          {isDesktop ? (
+            <ButtonLink to={`/applications/${id}/edit`} variant="secondary">
+              Edit
+            </ButtonLink>
+          ) : null}
           <MoreActions application={application} />
         </div>
       </div>

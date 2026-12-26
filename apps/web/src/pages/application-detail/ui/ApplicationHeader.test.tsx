@@ -1,7 +1,12 @@
 import { createRef } from 'react';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { ApplicationStatus } from '@/entities/application';
+import {
+  installDesktopLayout,
+  installMatchMedia,
+} from '../../../../test/match-media';
 import { buildApplication } from '../../../../test/msw/handlers/application';
 import { renderRoutes } from '../../../../test/render';
 import { ApplicationHeader } from './ApplicationHeader';
@@ -94,5 +99,80 @@ describe('ApplicationHeader', () => {
     renderHeader({ applied: { kind: 'unavailable' } });
 
     expect(screen.getByText('Lumo Health')).toBeInTheDocument();
+  });
+});
+
+// The desktop breakpoint query (DESKTOP_QUERY in shared/lib/viewport), as the test/match-media stub matches it.
+const DESKTOP = '(min-width: 768px)';
+
+describe('ApplicationHeader layouts', () => {
+  it('shows one Edit link on mobile, in the top row', () => {
+    installMatchMedia();
+    renderHeader();
+
+    const edit = screen.getAllByRole('link', { name: 'Edit' });
+    expect(edit).toHaveLength(1);
+    expect(edit[0]).toHaveAttribute(
+      'href',
+      `/applications/${APPLICATION_ID}/edit`,
+    );
+  });
+
+  it('shows one Edit link on desktop, beside the stage select', () => {
+    installDesktopLayout();
+    renderHeader();
+
+    expect(screen.getAllByRole('link', { name: 'Edit' })).toHaveLength(1);
+  });
+
+  it('tabs Back, Edit, Stage, More actions on mobile', async () => {
+    installMatchMedia();
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Back to board' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
+  });
+
+  it('tabs Back, Stage, Edit, More actions on desktop', async () => {
+    installDesktopLayout();
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Back to board' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
+  });
+
+  it('keeps the delete dialog open when the layout changes across 768 px', async () => {
+    const media = installMatchMedia();
+    const user = userEvent.setup();
+    renderHeader();
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Delete this application?' }),
+    ).toBeInTheDocument();
+
+    act(() => {
+      media.setMatch(DESKTOP, true);
+    });
+
+    expect(
+      screen.getByRole('dialog', { name: 'Delete this application?' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Edit' })).toHaveLength(1);
   });
 });

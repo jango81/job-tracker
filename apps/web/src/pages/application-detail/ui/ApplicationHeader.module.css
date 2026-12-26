@@ -5,8 +5,37 @@
   min-width: 0;
 }
 
+.topRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .back {
   align-self: flex-start;
+}
+
+/* Mobile: the back link is an icon-only 44px target, and the word "Board" is not shown. */
+.backLabel {
+  display: none;
+}
+
+.topTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.topEdit {
+  flex: none;
+  min-height: var(--control-height);
+  font-weight: 600;
+}
+
+.topRow .back,
+.topRow .topEdit {
+  min-width: var(--control-height);
 }
 
 .summary {
@@ -61,16 +90,34 @@
   overflow-wrap: anywhere;
 }
 
-/* Below 768 px the actions take the full row: the stage select fills it, and Edit and More actions follow on the next row. */
+/* Below 768 px the actions take the full row: the stage select fills it, and More actions sits beside it. */
 .actions {
   display: flex;
   flex: 1 1 100%;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
-/* From 768 px the actions keep one row: beside the title when there is room, and below it between 768 px and about 900 px, where the title and the actions do not fit side by side. */
+/* Below 768 px the stage badge is hidden: the stage select shows the stage. */
+@media (max-width: 767px) {
+  .stageBadge {
+    display: none;
+  }
+}
+
+/* From 768 px the back link shows its word, and the actions keep one row: beside the title when there is room, and below it between 768 px and about 900 px, where the title and the actions do not fit side by side. */
 @media (min-width: 768px) {
+  .backLabel {
+    display: inline;
+  }
+
+  .topRow .back,
+  .topRow .topEdit {
+    min-width: 0;
+  }
+
   .actions {
     flex: none;
     flex-wrap: nowrap;
