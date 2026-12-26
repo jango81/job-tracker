@@ -8,8 +8,10 @@ import {
 import { getAppliedDate } from '../model/applied-date';
 import { useIsDeleting } from '../model/use-delete-application';
 import { useSaveNextStep } from '../model/use-save-next-step';
+import { useSaveNotes } from '../model/use-save-notes';
 import { ApplicationHeader } from './ApplicationHeader';
 import { NextStepCard } from './NextStepCard';
+import { NotesCard } from './NotesCard';
 import { VacancyCard } from './VacancyCard';
 import styles from './ApplicationDetail.module.css';
 
@@ -29,6 +31,7 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   // The reference time of the next step: the last load or write, not a clock read during render.
   const now = useMemo(() => new Date(dataUpdatedAt), [dataUpdatedAt]);
   const nextStep = useSaveNextStep(id);
+  const notesSave = useSaveNotes(id);
   const history = useApplicationHistory(id);
   // A delete that is pending, or has succeeded on this page: while the application is still on screen,
   // no reload that answers not found replaces it. Without an application on screen, not found shows.
@@ -99,6 +102,14 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
         <VacancyCard
           vacancyUrl={application.vacancyUrl}
           createdAt={application.createdAt}
+        />
+        <NotesCard
+          notes={application.notes}
+          announcement={notesSave.announcement}
+          onSave={(notes, announcement) => {
+            notesSave.announce(announcement);
+            notesSave.save({ notes });
+          }}
         />
       </Frame>
     );
