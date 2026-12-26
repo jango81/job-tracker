@@ -53,6 +53,7 @@
 }
 
 .text {
+  position: relative; /* The visually hidden "opens in a new tab" text is absolute: it must clip with this box. */
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
