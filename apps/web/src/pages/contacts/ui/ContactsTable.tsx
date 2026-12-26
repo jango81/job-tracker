@@ -1,0 +1,73 @@
+import { Link } from 'react-router';
+import {
+  APPLICATION_STATUS_LABELS,
+  StageDot,
+  type ContactListItem,
+} from '@/entities/application';
+import { getInitials } from '@/shared/lib';
+import styles from './ContactsTable.module.css';
+
+export interface ContactsTableProps {
+  /** The contacts in display order (see `sortContacts`). */
+  contacts: readonly ContactListItem[];
+  /** The id of the contact the detail panel shows; its name link is marked as the current one. */
+  selectedId: string | undefined;
+}
+
+/**
+ * The contacts as a table. The name is a link that selects the contact (`?contact=<id>`), so the
+ * selection works from the keyboard and is announced. A person linked to two applications has two
+ * rows. On narrow screens the company column is hidden, so the table never scrolls sideways; the
+ * company is shown in the detail panel.
+ */
+export function ContactsTable({ contacts, selectedId }: ContactsTableProps) {
+  return (
+    <div className={styles.wrap}>
+      <table className={styles.table} aria-label="Contacts">
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col" className={styles.companyColumn}>
+              Company
+            </th>
+            <th scope="col">Application</th>
+          </tr>
+        </thead>
+        <tbody>
+          {contacts.map((contact) => {
+            const selected = contact.id === selectedId;
+            const { application } = contact;
+            return (
+              <tr key={contact.id} data-selected={selected || undefined}>
+                <td>
+                  <span className={styles.name}>
+                    <span aria-hidden="true" className={styles.avatar}>
+                      {getInitials(contact.name)}
+                    </span>
+                    <Link
+                      to={`?contact=${encodeURIComponent(contact.id)}`}
+                      aria-current={selected ? 'true' : undefined}
+                      className={styles.nameLink}
+                    >
+                      {contact.name}
+                    </Link>
+                  </span>
+                </td>
+                <td className={styles.companyColumn}>{application.company}</td>
+                <td>
+                  <span className={styles.application}>
+                    <span className={styles.role}>{application.role}</span>
+                    <span className={styles.stage}>
+                      <StageDot status={application.status} />
+                      {APPLICATION_STATUS_LABELS[application.status]}
+                    </span>
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

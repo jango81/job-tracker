@@ -122,9 +122,10 @@ export function reloadApplicationAfterLastWrite(
 
 /**
  * Loads the contact list again after a write that changes it: a contact add, edit or delete, an
- * application delete, a stage move, or an edit of the company or role. The list is never written
- * optimistically, and it is not gated like the board: each of these writes invalidates it, even while
- * another write waits, because a gated reload would skip the write that waits and never run. The
+ * application delete, a stage move, or an edit of the company or role. Each of these writes calls it,
+ * whether or not another write is pending. It is not gated like the board: a gated reload is skipped
+ * while another write is pending, and that other write (such as a notes save) does not reload the
+ * contact list itself, so the list would stay stale. The list is never written optimistically. The
  * invalidation is not awaited.
  */
 export function reloadContactListAfterWrite(queryClient: QueryClient): void {

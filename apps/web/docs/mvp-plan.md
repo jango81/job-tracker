@@ -590,14 +590,15 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Depends on** `GET /api/v1/contacts`, which lists all contacts of the user's applications: phase 12 of the [backend plan](../../api/docs/mvp-plan.md). Do not start this phase before it is merged.
 
-- Note (delete): a delete of an application (18.3) must also invalidate `['contacts']`, since the contacts of the deleted application leave this list. The delete hook (`pages/application-detail/model/use-delete-application.ts`) does not do it yet; add it with this phase.
-- Note (contact writes): a contact add, edit or delete on the detail page (18.8) must invalidate `['contacts']` too. The hooks `use-save-contact.ts` and `use-delete-contact.ts` in `pages/application-detail/model` do not do it yet.
+- Note (writes that change the list): done in this phase. `['contacts']` is invalidated after every write that changes the list, through `reloadContactListAfterWrite` in `entities/application`. It is not gated by other pending writes: a gated reload would be skipped while a notes save waits, and the notes save does not reload contacts itself. The writes are: a contact add, edit or delete (`use-save-contact.ts`, `use-delete-contact.ts`, on settle); an application delete (`use-delete-application.ts`, on success, also when the page was left, and on error); a stage move (`use-move-application.ts`, on settle), since the list shows the stage; and an edit of the company or role (`use-save-application.ts`, edit mode). Create, next step and notes do not change the list and do not invalidate it.
 - Note (shared contact code): the link helpers `mailtoHref` and `telHref` moved to `shared/lib/contact-href` (domain-free). Decided in this phase: the contact schema stays in `entities/application/api/recruiter-contact.schema.ts`, the contact list schema is `entities/application/api/contact-list.schema.ts`, and there is no `contact` entity (11.4).
 
 ### 19.1 Contacts list and detail panel
 
-- [ ] A read-only list of the user's contacts across applications; a person linked to two applications appears twice. No "Last contact" and no "Log contact". Desktop: header "Contacts" with "{n} people across {m} applications", a table (Name, Company, Application with a stage dot), and a detail panel (email, phone, a "Profile" link, the linked application, the note). No role filter chips.
-- [ ] Tests: selection (a row shows its detail).
+- [x] A read-only list of the user's contacts across applications; a person linked to two applications appears twice. No "Last contact" and no "Log contact". Desktop: header "Contacts" with "{n} people across {m} applications", a table (Name, Company, Application with a stage dot), and a detail panel (email, phone, a "Profile" link, the linked application, the note). No role filter chips.
+- [x] Tests: selection (a row shows its detail).
+- Note (selection): the selected contact is in the URL (`?contact=<id>`), set by a push, so Back undoes a selection. The name is the link that selects, so the keyboard and screen readers get it too. On desktop a missing or unknown id shows the first contact without changing the URL; on narrow screens the detail shows only after a pick, until 19.4 gives it its own screen. The table drops the Company column below 768 px; the detail panel shows the company.
+- Note (order and counts): the list is in name order (case ignored, ties by id). `{n}` counts the rows, one per contact and application, and `{m}` counts the distinct applications.
 
 ### 19.2 Search
 
