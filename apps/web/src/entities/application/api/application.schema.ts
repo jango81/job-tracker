@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APPLICATION_STATUSES } from '../config/application-status';
+import { recruiterContactSchema } from './recruiter-contact.schema';
 
 /**
  * Mirrors `apps/api/src/applications/dto/application-response.dto.ts`. Unknown keys are stripped.
@@ -20,3 +21,13 @@ export const applicationSchema = z.object({
 });
 
 export type Application = z.infer<typeof applicationSchema>;
+
+/**
+ * The answer of `GET /applications/:id`: the application with its recruiter contacts, in the API's
+ * order. Only this read carries the contacts; the other answers are plain `Application`s.
+ */
+export const applicationDetailSchema = applicationSchema.extend({
+  contacts: z.array(recruiterContactSchema),
+});
+
+export type ApplicationDetail = z.infer<typeof applicationDetailSchema>;

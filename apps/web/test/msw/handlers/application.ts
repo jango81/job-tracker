@@ -1,6 +1,7 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import type { StatusChange } from '../../../src/entities/application/api/application-history.schema';
 import type { Application } from '../../../src/entities/application/api/application.schema';
+import type { RecruiterContact } from '../../../src/entities/application/api/recruiter-contact.schema';
 import type { FieldProblem } from '../../../src/shared/api';
 import {
   problemResponse,
@@ -19,9 +20,12 @@ import {
 export const APPLICATIONS_URL = '/api/v1/applications';
 export const APPLICATION_URL = '/api/v1/applications/:id';
 export const APPLICATION_HISTORY_URL = '/api/v1/applications/:id/history';
+export const CONTACTS_URL = '/api/v1/applications/:id/contacts';
+export const CONTACT_URL = '/api/v1/applications/:id/contacts/:contactId';
 
 let nextApplicationNumber = 1;
 let nextChangeNumber = 1;
+let nextContactNumber = 1;
 
 /** A saved application; ids are valid UUIDs, unique within one test file. */
 export function buildApplication(
@@ -39,6 +43,25 @@ export function buildApplication(
     nextStepAt: null,
     nextStepLabel: null,
     notes: null,
+    createdAt: '2026-11-07T10:15:30.000Z',
+    updatedAt: '2026-11-07T10:15:30.000Z',
+    ...overrides,
+  };
+}
+
+/** A recruiter contact; ids are valid UUIDs, unique within one test file. */
+export function buildContact(
+  overrides: Partial<RecruiterContact> = {},
+): RecruiterContact {
+  const number = nextContactNumber;
+  nextContactNumber += 1;
+  return {
+    id: `30000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
+    name: 'Jane Recruiter',
+    email: 'jane.recruiter@example.com',
+    phone: null,
+    profileUrl: null,
+    note: null,
     createdAt: '2026-11-07T10:15:30.000Z',
     updatedAt: '2026-11-07T10:15:30.000Z',
     ...overrides,
@@ -79,14 +102,20 @@ export function createFails(onRequest?: RequestObserver): HttpHandler {
   });
 }
 
-/** Answers `GET /applications/:id` with the given application, in the detail shape. */
+/**
+ * Answers `GET /applications/:id` with the given application, in the detail shape. The contacts
+ * default to none.
+ */
 export function applicationReturns(
-  application: Application,
+  application: Application & { contacts?: RecruiterContact[] },
   onRequest?: RequestObserver,
 ): HttpHandler {
   return http.get(APPLICATION_URL, async ({ request }) => {
     await onRequest?.(request);
-    return HttpResponse.json({ ...application, contacts: [] });
+    return HttpResponse.json({
+      ...application,
+      contacts: application.contacts ?? [],
+    });
   });
 }
 
@@ -247,5 +276,37 @@ export function updateUnreachable(onRequest?: RequestObserver): HttpHandler {
   return http.patch(APPLICATION_URL, async ({ request }) => {
     await onRequest?.(request);
     return HttpResponse.error();
+  });
+}
+
+/** Answers `POST /applications/:id/contacts` with 201 and the given contact. */
+export function createContactSucceeds(
+  contact: RecruiterContact = buildContact(),
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.post(CONTACTS_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json(contact, { status: 201 });
+  });
+}
+
+/** Answers `PATCH /applications/:id/contacts/:contactId` with the given contact. */
+export function updateContactSucceeds(
+  contact: RecruiterContact = buildContact(),
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.patch(CONTACT_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return HttpResponse.json(contact);
+  });
+}
+
+/** Answers `DELETE /applications/:id/contacts/:contactId` with 204, as the API does. */
+export function deleteContactSucceeds(
+  onRequest?: RequestObserver,
+): HttpHandler {
+  return http.delete(CONTACT_URL, async ({ request }) => {
+    await onRequest?.(request);
+    return new HttpResponse(null, { status: 204 });
   });
 }

@@ -41,7 +41,7 @@ describe('useApplication', () => {
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
-    expect(result.current.data).toEqual(application);
+    expect(result.current.data).toEqual({ ...application, contacts: [] });
   });
 
   it('fails with a ContractError when the status is one the client does not know', async () => {

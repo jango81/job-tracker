@@ -4,7 +4,12 @@ import {
   applicationHistorySchema,
   type ApplicationHistory,
 } from './application-history.schema';
-import { applicationSchema, type Application } from './application.schema';
+import {
+  applicationDetailSchema,
+  applicationSchema,
+  type Application,
+  type ApplicationDetail,
+} from './application.schema';
 import { boardSchema, type Board } from './board.schema';
 
 /**
@@ -37,15 +42,19 @@ export async function fetchBoard(signal?: AbortSignal): Promise<Board> {
   return parseResponse(boardSchema, res.data, 'GET /board');
 }
 
-/** One application with its fields, or `ProblemDetailsError` (`application-not-found`) or a `ContractError`. */
+/** One application with its fields and contacts, or `ProblemDetailsError` (`application-not-found`) or a `ContractError`. */
 export async function fetchApplication(
   id: string,
   signal?: AbortSignal,
-): Promise<Application> {
+): Promise<ApplicationDetail> {
   const res = await api.get(`/applications/${encodeURIComponent(id)}`, {
     signal,
   });
-  return parseResponse(applicationSchema, res.data, 'GET /applications/:id');
+  return parseResponse(
+    applicationDetailSchema,
+    res.data,
+    'GET /applications/:id',
+  );
 }
 
 /** The status history of one application, oldest first, or `ProblemDetailsError` or a `ContractError`. */

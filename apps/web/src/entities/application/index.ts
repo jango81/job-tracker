@@ -23,7 +23,7 @@ export {
   type CreateApplicationBody,
   type UpdateApplicationBody,
 } from './api/application.requests';
-export type { Application } from './api/application.schema';
+export type { Application, ApplicationDetail } from './api/application.schema';
 export { useBoard } from './api/use-board';
 export { useApplicationHistory } from './api/use-application-history';
 export type {

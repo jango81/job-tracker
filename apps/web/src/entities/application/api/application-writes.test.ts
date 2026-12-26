@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ProblemDetailsError } from '@/shared/api';
 import {
   buildApplication,
+  buildContact,
   buildStatusChange,
 } from '../../../../test/msw/handlers/application';
 import {
@@ -153,6 +154,21 @@ describe('patchCachedApplication', () => {
       ...application,
       status: 'screening',
     });
+  });
+
+  it('keeps the cached contacts, which the patch does not carry', () => {
+    const queryClient = newQueryClient();
+    const contacts = [buildContact({ name: 'Jane Recruiter' })];
+    queryClient.setQueryData(applicationKeys.detail('app-1'), {
+      ...buildApplication({ id: 'app-1', status: 'applied' }),
+      contacts,
+    });
+
+    patchCachedApplication(queryClient, 'app-1', { status: 'screening' });
+
+    expect(
+      queryClient.getQueryData(applicationKeys.detail('app-1')),
+    ).toMatchObject({ status: 'screening', contacts });
   });
 
   it('does not create the application when it is not cached', () => {

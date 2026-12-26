@@ -1,7 +1,7 @@
 import type { Mutation, QueryClient } from '@tanstack/react-query';
 import { describeLoadFailure } from '../model/application-load';
 import { applicationKeys } from './application.keys';
-import type { Application } from './application.schema';
+import type { Application, ApplicationDetail } from './application.schema';
 import type { Board, BoardCard } from './board.schema';
 
 /**
@@ -15,6 +15,7 @@ export const applicationWriteKeys = {
   nextStep: ['application-write', 'next-step'] as const,
   notes: ['application-write', 'notes'] as const,
   delete: ['application-write', 'delete'] as const,
+  contact: ['application-write', 'contact'] as const,
 };
 
 /** The scope of every application write: one request at a time, in the order of the calls. */
@@ -55,7 +56,7 @@ export function patchCachedApplication(
   patch: Partial<Application>,
 ): void {
   if (isNotFound(queryClient, applicationId)) return;
-  queryClient.setQueryData<Application>(
+  queryClient.setQueryData<ApplicationDetail>(
     applicationKeys.detail(applicationId),
     (application) => application && { ...application, ...patch },
   );
