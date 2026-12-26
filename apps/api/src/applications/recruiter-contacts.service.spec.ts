@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type Repository } from 'typeorm';
 import {
   APPLICATION_ID,
+  buildApplication,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
 import {
@@ -11,6 +12,7 @@ import {
   RECRUITER_CONTACT_NAME,
 } from '../../test/builders/recruiter-contact.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
+import { ContactListResponseDto } from './dto/contact-list-response.dto.js';
 import { Application } from './entities/application.entity.js';
 import { RecruiterContact } from './entities/recruiter-contact.entity.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
@@ -28,6 +30,9 @@ const UUID_PATTERN =
 /** Ids of the contacts in the `listForApplication` tests, in creation order. */
 const FIRST_CONTACT_ID = '33333333-3333-4333-8333-333333333333';
 const SECOND_CONTACT_ID = '44444444-4444-4444-8444-444444444444';
+
+/** Id of a second application of the user, used by the `listForUser` tests. */
+const SECOND_APPLICATION_ID = '55555555-5555-4555-8555-555555555555';
 
 /** The smallest valid create body. */
 const MINIMAL_DTO = { name: RECRUITER_CONTACT_NAME };
@@ -309,6 +314,129 @@ describe('RecruiterContactsService', () => {
         { id: SECOND_CONTACT_ID, name: 'John Hiring' },
       ]);
       expect(contacts[0]).not.toHaveProperty('applicationId');
+    });
+  });
+
+  describe('listForUser', () => {
+    it('runs one query for the contacts of the user with the application selected explicitly, oldest first', async () => {
+      await service.listForUser(USER_ID);
+
+      expect(find).toHaveBeenCalledTimes(1);
+      expect(find).toHaveBeenCalledWith({
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          profileUrl: true,
+          note: true,
+          createdAt: true,
+          updatedAt: true,
+          application: { id: true, company: true, role: true, status: true },
+        },
+        where: { application: { userId: USER_ID } },
+        relations: { application: true },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      });
+    });
+
+    it('returns an empty list when the user has no contacts', async () => {
+      const response = await service.listForUser(USER_ID);
+
+      expect(response).toStrictEqual(
+        Object.assign(new ContactListResponseDto(), { items: [] }),
+      );
+    });
+
+    it('returns the items in the order of the query, each with its application', async () => {
+      find.mockResolvedValue([
+        buildRecruiterContact({
+          id: FIRST_CONTACT_ID,
+          name: 'Jane Recruiter',
+          application: buildApplication(),
+        }),
+        buildRecruiterContact({
+          id: SECOND_CONTACT_ID,
+          name: 'John Hiring',
+          applicationId: SECOND_APPLICATION_ID,
+          application: buildApplication({ id: SECOND_APPLICATION_ID }),
+        }),
+      ]);
+
+      const { items } = await service.listForUser(USER_ID);
+
+      expect(
+        items.map(({ id, name, application }) => ({
+          id,
+          name,
+          applicationId: application.id,
+        })),
+      ).toStrictEqual([
+        {
+          id: FIRST_CONTACT_ID,
+          name: 'Jane Recruiter',
+          applicationId: APPLICATION_ID,
+        },
+        {
+          id: SECOND_CONTACT_ID,
+          name: 'John Hiring',
+          applicationId: SECOND_APPLICATION_ID,
+        },
+      ]);
+      expect(items[0]).not.toHaveProperty('applicationId');
+    });
+
+    it('keeps both rows of a person linked to two applications, each with its own application', async () => {
+      find.mockResolvedValue([
+        buildRecruiterContact({
+          id: FIRST_CONTACT_ID,
+          name: 'Jane Recruiter',
+          email: 'jane.recruiter@example.com',
+          applicationId: APPLICATION_ID,
+          application: buildApplication(),
+        }),
+        buildRecruiterContact({
+          id: SECOND_CONTACT_ID,
+          name: 'Jane Recruiter',
+          email: 'jane.recruiter@example.com',
+          applicationId: SECOND_APPLICATION_ID,
+          application: buildApplication({ id: SECOND_APPLICATION_ID }),
+        }),
+      ]);
+
+      const { items } = await service.listForUser(USER_ID);
+
+      expect(
+        items.map(({ id, name, email, application }) => ({
+          id,
+          name,
+          email,
+          applicationId: application.id,
+        })),
+      ).toStrictEqual([
+        {
+          id: FIRST_CONTACT_ID,
+          name: 'Jane Recruiter',
+          email: 'jane.recruiter@example.com',
+          applicationId: APPLICATION_ID,
+        },
+        {
+          id: SECOND_CONTACT_ID,
+          name: 'Jane Recruiter',
+          email: 'jane.recruiter@example.com',
+          applicationId: SECOND_APPLICATION_ID,
+        },
+      ]);
+    });
+
+    it('throws when a contact comes back without its application', async () => {
+      find.mockResolvedValue([
+        buildRecruiterContact({ application: undefined }),
+      ]);
+
+      const list = service.listForUser(USER_ID);
+
+      await expect(list).rejects.toThrow(/without its application loaded/);
     });
   });
 

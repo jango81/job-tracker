@@ -51,10 +51,12 @@ export class RecruiterContact {
   applicationId: string;
 
   /**
-   * Read-only handle on the owning application, used only to scope queries by its
-   * `userId` (`where: { application: { userId } }`). It shares the `application_id`
-   * column and creates no constraint of its own: the foreign key above is the only one.
-   * Never loaded or set by the app.
+   * Read-only handle on the owning application. It is loaded only on purpose, with an
+   * explicit `select`, by `RecruiterContactsService.listForUser`; other reads leave it
+   * unloaded and use it only to scope queries by `userId`
+   * (`where: { application: { userId } }`). The app never sets it. It shares the
+   * `application_id` column and creates no constraint of its own: the foreign key above
+   * is the only one.
    */
   @ManyToOne(() => Application, { createForeignKeyConstraints: false })
   @JoinColumn({ name: 'application_id' })

@@ -313,8 +313,8 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ### 12.1 Query and DTOs
 
-- [ ] One query returns all recruiter contacts of the user's applications, scoped by owner in the query itself and ordered by `created_at`, then `id`. Each item is the existing contact representation plus `application` with `id`, `company`, `role` and `status`. The application's notes and user id are never read. No migration or new index: the existing indexes cover the filter and the join.
-- [ ] Unit tests for the scoping, the order, the selected fields and the mapping.
+- [x] One query returns all recruiter contacts of the user's applications, scoped by owner in the query itself and ordered by `created_at`, then `id`. Each item is the existing contact representation plus `application` with `id`, `company`, `role` and `status`. The application's notes and user id are never read. No migration or new index: the existing indexes cover the filter and the join.
+- [x] Unit tests for the scoping, the order, the selected fields and the mapping.
 
 ### 12.2 Endpoint and docs
 

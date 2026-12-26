@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { RECRUITER_CONTACT_LIMITS } from './applications.constants.js';
+import type { ContactListResponseDto } from './dto/contact-list-response.dto.js';
 import type { CreateRecruiterContactDto } from './dto/create-recruiter-contact.dto.js';
 import type { RecruiterContactResponseDto } from './dto/recruiter-contact-response.dto.js';
 import type { UpdateRecruiterContactDto } from './dto/update-recruiter-contact.dto.js';
@@ -180,6 +181,38 @@ export class RecruiterContactsService {
       order: { createdAt: 'ASC', id: 'ASC' },
     });
     return contacts.map((contact) => this.mapper.toResponse(contact));
+  }
+
+  /**
+   * Returns every recruiter contact of the user across all of its applications, in one
+   * query. The query is scoped by the owner through the `application` relation, which is
+   * loaded with an explicit `select`: the contact fields plus the application id, company,
+   * role and status. The application notes, the vacancy link and the owner id are never
+   * read. A person linked to two applications appears twice, once per application. Oldest
+   * first (`created_at`, then `id`). The list is not paginated, and rejected applications
+   * are included.
+   *
+   * @param userId - The authenticated user.
+   * @returns The contacts with their application, in query order; empty when there are none.
+   */
+  async listForUser(userId: string): Promise<ContactListResponseDto> {
+    const contacts = await this.contacts.find({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        profileUrl: true,
+        note: true,
+        createdAt: true,
+        updatedAt: true,
+        application: { id: true, company: true, role: true, status: true },
+      },
+      where: { application: { userId } },
+      relations: { application: true },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    return this.mapper.toListResponse(contacts);
   }
 
   /** Throws when the user has no application with this id. */
