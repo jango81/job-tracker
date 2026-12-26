@@ -19,9 +19,11 @@ import {
   patchCachedCard,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   removeCachedCard,
 } from './application-writes';
 import type { Board } from './board.schema';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 
 function newQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -507,5 +509,62 @@ describe('reloadApplicationAfterLastWrite', () => {
     ).toBe(true);
     other.open();
     await vi.waitFor(() => expect(otherWrite.state.status).toBe('success'));
+  });
+});
+
+describe('reloadContactListAfterWrite', () => {
+  it('marks the contact list stale when the write settles', async () => {
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    const hold = gate();
+
+    const write = startWrite(queryClient, {
+      applicationId: 'app-1',
+      finish: hold.opened,
+      onSettled: () => reloadContactListAfterWrite(queryClient),
+    });
+    hold.open();
+    await vi.waitFor(() => expect(write.state.status).toBe('success'));
+
+    expect(
+      queryOf(queryClient, applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('marks the contact list stale while another write waits, where the board reload waits', async () => {
+    const queryClient = newQueryClient();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    queryClient.setQueryData(applicationKeys.board(), buildBoard());
+    const first = gate();
+    const second = gate();
+    const onSettled = () => {
+      reloadBoardAfterLastWrite(queryClient);
+      reloadContactListAfterWrite(queryClient);
+    };
+
+    const firstWrite = startWrite(queryClient, {
+      key: applicationWriteKeys.move,
+      applicationId: 'app-1',
+      finish: first.opened,
+      onSettled,
+    });
+    const secondWrite = startWrite(queryClient, {
+      key: applicationWriteKeys.notes,
+      applicationId: 'app-1',
+      finish: second.opened,
+      onSettled,
+    });
+    first.open();
+    await vi.waitFor(() => expect(firstWrite.state.status).toBe('success'));
+
+    expect(
+      queryOf(queryClient, applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+    expect(queryOf(queryClient, applicationKeys.board())?.isInvalidated).toBe(
+      false,
+    );
+
+    second.open();
+    await vi.waitFor(() => expect(secondWrite.state.status).toBe('success'));
   });
 });

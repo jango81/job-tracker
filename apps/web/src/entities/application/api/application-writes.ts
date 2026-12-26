@@ -120,6 +120,17 @@ export function reloadApplicationAfterLastWrite(
   });
 }
 
+/**
+ * Loads the contact list again after a write that changes it: a contact add, edit or delete, an
+ * application delete, a stage move, or an edit of the company or role. The list is never written
+ * optimistically, and it is not gated like the board: each of these writes invalidates it, even while
+ * another write waits, because a gated reload would skip the write that waits and never run. The
+ * invalidation is not awaited.
+ */
+export function reloadContactListAfterWrite(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: applicationKeys.contacts() });
+}
+
 /** Whether the cached application answered application-not-found on its last load. */
 export function isApplicationNotFound(
   queryClient: QueryClient,

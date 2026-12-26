@@ -66,16 +66,16 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
 
 - [x] Folder structure: a light [Feature-Sliced Design](https://feature-sliced.design) with the layers `app`, `pages`, `widgets`, `features`, `entities`, `shared` (no `processes`). A layer is created together with its first slice (this phase creates `app` and `pages`), and segments are named by purpose (`app/query`, not `app/providers`), as Steiger checks. Rules: a layer imports only from the layers below it; slices of one layer do not import each other; every slice exposes a public API (`index.ts`) and nothing imports its internals; code starts inside its page and moves to `features` or `entities` only when a second place needs it or it is a separate user action. Planned slices:
 
-  | Layer      | Slices                                                                                                                                                |
-  | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                                             |
-  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                                |
-  | `widgets`  | `app-shell` (sidebar, mobile top bar). The board (columns, sortable card wrappers, DnD context) stays in `pages/board` until a second page needs it   |
-  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                            |
-  | `entities` | `application` (types, queries, `ApplicationCard`, status labels and tones), `contact` (types, `ContactItem`), `session` (access token, `useMe`)       |
-  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`, `StatusBadge`), `lib`, `config` |
+  | Layer      | Slices                                                                                                                                                 |
+  | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `app`      | segments: `query` (QueryClient), `router`, global styles and theme tokens                                                                              |
+  | `pages`    | `login`, `board`, `application-detail`, `application-form`, `contacts`                                                                                 |
+  | `widgets`  | `app-shell` (sidebar, mobile top bar). The board (columns, sortable card wrappers, DnD context) stays in `pages/board` until a second page needs it    |
+  | `features` | `auth`, `move-application`, `board-filters`, `reschedule-next-step`, `edit-notes`, `manage-contacts`, `delete-application`                             |
+  | `entities` | `application` (types, queries, `ApplicationCard`, the contact schema and the contact list, status labels and tones), `session` (access token, `useMe`) |
+  | `shared`   | `api` (axios instance, refresh and retry, `ProblemDetails`), `ui` (`Button`, `FormField`, Radix wrappers, `DateChip`, `StatusBadge`), `lib`, `config`  |
 
-- Note (slices in the page): `delete-application` and `reschedule-next-step` stay in `pages/application-detail` (`model`, `ui`) while the detail page is their only consumer, and so does the status history card (`ui`). Move the first two to `features`, and the card to `widgets`, when a second place needs them (the same rule as the code-placement rule of the frontend agent). Contacts are the same (18.8): there is no `manage-contacts` or `contact` slice. The contact schema, requests and limits are in `entities/application`, and the card, the form and the hooks are in `pages/application-detail`; phase 19 decides whether the schema moves.
+- Note (slices in the page): `delete-application` and `reschedule-next-step` stay in `pages/application-detail` (`model`, `ui`) while the detail page is their only consumer, and so does the status history card (`ui`). Move the first two to `features`, and the card to `widgets`, when a second place needs them (the same rule as the code-placement rule of the frontend agent). Contacts are the same (18.8): there is no `manage-contacts` or `contact` slice. The contact schema, requests and limits are in `entities/application`, and the card, the form and the hooks are in `pages/application-detail`. Phase 19 keeps the contact schema and the contact list query in `entities/application`: there is no separate `contact` entity.
 
 - [x] Router with the routes above and placeholder pages; a `QueryClientProvider`.
 
@@ -592,7 +592,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - Note (delete): a delete of an application (18.3) must also invalidate `['contacts']`, since the contacts of the deleted application leave this list. The delete hook (`pages/application-detail/model/use-delete-application.ts`) does not do it yet; add it with this phase.
 - Note (contact writes): a contact add, edit or delete on the detail page (18.8) must invalidate `['contacts']` too. The hooks `use-save-contact.ts` and `use-delete-contact.ts` in `pages/application-detail/model` do not do it yet.
-- Note (shared contact code): the link helpers `mailtoHref` and `telHref` are in `pages/application-detail/model/contact-links.ts`; move them to a lower layer when the contacts page needs them. This phase also decides where the contact schema lives: it is in `entities/application/api/recruiter-contact.schema.ts` now, and 11.4 plans a `contact` entity.
+- Note (shared contact code): the link helpers `mailtoHref` and `telHref` moved to `shared/lib/contact-href` (domain-free). Decided in this phase: the contact schema stays in `entities/application/api/recruiter-contact.schema.ts`, the contact list schema is `entities/application/api/contact-list.schema.ts`, and there is no `contact` entity (11.4).
 
 ### 19.1 Contacts list and detail panel
 

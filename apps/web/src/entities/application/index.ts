@@ -13,6 +13,7 @@ export {
   patchCachedCard,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   removeCachedCard,
   type ApplicationWriteVariables,
 } from './api/application-writes';
@@ -26,12 +27,14 @@ export {
 } from './api/application.requests';
 export type { Application, ApplicationDetail } from './api/application.schema';
 export { useBoard } from './api/use-board';
+export { useContacts } from './api/use-contacts';
 export { useApplicationHistory } from './api/use-application-history';
 export type {
   ApplicationHistory,
   StatusChange,
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
+export type { ContactList, ContactListItem } from './api/contact-list.schema';
 export type { RecruiterContact } from './api/recruiter-contact.schema';
 export {
   createRecruiterContact,
