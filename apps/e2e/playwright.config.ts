@@ -18,9 +18,10 @@ import {
 //
 //   W x max-calls-per-test(route) <= limit(route)
 //
-// Measured per test (desktop and mobile): refresh at most 2 (multi-page.spec.ts asserts
-// the ceiling of 3), login 1, register 1, logout 1. With W = 2: refresh 2 x 3 = 6 <= 10,
-// login 2 x 1 = 2 <= 5, register 2 x 1 <= 5, logout 2 x 1 <= 10.
+// Measured per test (desktop and mobile): refresh at most 3 (the application-detail contacts
+// test makes three page loads; multi-page.spec.ts asserts the ceiling of 3), login 1,
+// register 1, logout 1. With W = 2: refresh 2 x 3 = 6 <= 10, login 2 x 1 = 2 <= 5,
+// register 2 x 1 <= 5, logout 2 x 1 <= 10.
 //
 // The `rate-limit` project is the exception: its single test sends 6 login requests on
 // purpose (5 failed ones, then the refused form submit). It runs with `workers: 1`, so
