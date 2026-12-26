@@ -87,6 +87,30 @@ describe('ApplicationDetailPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the vacancy link and the date the application was saved', async () => {
+    server.use(
+      applicationReturns(
+        buildApplication({
+          id: APPLICATION_ID,
+          company: 'Lumo Health',
+          role: 'Software Engineer',
+          status: 'interview',
+          vacancyUrl: 'https://careers.lumohealth.example/jobs/1042',
+          createdAt: '2026-10-19T09:00:00.000Z',
+        }),
+      ),
+    );
+    renderDetailAt(DETAIL_PATH);
+
+    expect(await heading('Software Engineer')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {
+        name: 'careers.lumohealth.example/jobs/1042 (opens in a new tab)',
+      }),
+    ).toHaveAttribute('href', 'https://careers.lumohealth.example/jobs/1042');
+    expect(screen.getByText('Saved Oct 19')).toBeInTheDocument();
+  });
+
   it('shows Application not found for an application the server does not know', async () => {
     server.use(applicationNotFound());
     renderDetailAt(DETAIL_PATH);

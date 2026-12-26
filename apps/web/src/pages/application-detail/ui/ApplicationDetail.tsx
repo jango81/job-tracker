@@ -10,6 +10,7 @@ import { useIsDeleting } from '../model/use-delete-application';
 import { useSaveNextStep } from '../model/use-save-next-step';
 import { ApplicationHeader } from './ApplicationHeader';
 import { NextStepCard } from './NextStepCard';
+import { VacancyCard } from './VacancyCard';
 import styles from './ApplicationDetail.module.css';
 
 export interface ApplicationDetailProps {
@@ -94,6 +95,10 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
             nextStep.announce(announcement);
             nextStep.save(patch);
           }}
+        />
+        <VacancyCard
+          vacancyUrl={application.vacancyUrl}
+          createdAt={application.createdAt}
         />
       </Frame>
     );
