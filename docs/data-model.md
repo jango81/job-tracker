@@ -1,6 +1,6 @@
 # Data model
 
-Last updated: 2026-11-09
+Last updated: 2026-12-27
 
 The PostgreSQL schema of Job Tracker: five tables and one enum, managed only by TypeORM migrations (`synchronize` and `migrationsRun` are off). This page shows the relations; the column-by-column reference, constraints and validation rules are in [apps/api/docs/applications.md, "Data model"](../apps/api/docs/applications.md#data-model) and [apps/api/docs/authentication.md, "Sessions"](../apps/api/docs/authentication.md#sessions).
 
@@ -98,7 +98,7 @@ All migrations are in `apps/api/src/database/migrations/`.
 
 ## Ownership and the status change transaction
 
-Every `applications` query is scoped by `user_id`, so another user's application is indistinguishable from a missing one. Contacts and history are reached only through their parent application.
+Every `applications` query is scoped by `user_id`, so another user's application is indistinguishable from a missing one. Contacts and history have no owner column; they are scoped by the owner of their parent application. History is read one application at a time. Contacts are also read across all applications of the user (`GET /api/v1/contacts`), in one query that joins `applications` and filters by its `user_id`.
 
 Moving a card runs in a single transaction (`ApplicationsService.move`): lock the user's row, load the application, renumber the affected columns, and insert a `status_history` row only if the status changed. If any step fails, nothing is written. The steps are in [apps/api/docs/applications.md, "Move"](../apps/api/docs/applications.md#move).
 

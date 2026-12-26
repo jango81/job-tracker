@@ -1,6 +1,6 @@
 # Testing the API
 
-Last updated: 2026-11-08
+Last updated: 2026-12-27
 
 How the API tests are organized and what they need to run. Entry points: `apps/api/vitest.config.e2e.ts` (e2e configuration) and `apps/api/test/setup/global-setup.ts` (e2e database provisioning).
 
@@ -63,6 +63,7 @@ Test helpers:
 | `apps/api/test/utils/dto-validator.ts`                         | `DtoValidator.invalidProperties(dtoClass, body)`: validates a body like the global `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`) for DTO unit tests |
 | `apps/api/test/utils/seed-applications.ts`                     | `ApplicationSeeder`: inserts board columns directly with explicit `position` and a long-ago `updated_at`, and reads a column back as `<company>@<position>`  |
 | `apps/api/test/utils/arrival-barrier.ts`                       | `ArrivalBarrier`: holds concurrent callers until all have arrived, so race tests exercise the race on every run                                              |
+| `apps/api/test/utils/sql-query-counter.ts`                     | `SqlQueryCounter.count(action)`: returns how many SQL statements an action sends to the database, so tests can compare query counts                          |
 
 ### Where the move rules are tested
 
@@ -90,5 +91,6 @@ The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests
 
 - [authentication.md](./authentication.md): the auth flow covered by `apps/api/test/auth.e2e-spec.ts`, `auth-guard.e2e-spec.ts` and `throttling.e2e-spec.ts`.
 - [applications.md](./applications.md): the application endpoints covered by `apps/api/test/applications.e2e-spec.ts`, `apps/api/test/application-move.e2e-spec.ts`, `apps/api/test/application-history.e2e-spec.ts` and the database suites in `apps/api/test/database/`.
+- [applications.md, "Contacts list"](./applications.md#contacts-list): `GET /api/v1/contacts`, covered by `apps/api/test/contacts.e2e-spec.ts`.
 - [board.md](./board.md): `GET /api/v1/board`, covered by `apps/api/test/board.e2e-spec.ts` and the unit tests in `apps/api/src/board/`.
 - [errors.md](./errors.md#testing): what the e2e tests check about the error format.

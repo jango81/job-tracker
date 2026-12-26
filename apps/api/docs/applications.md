@@ -1,16 +1,17 @@
 # Applications
 
-Last updated: 2026-11-09
+Last updated: 2026-12-27
 
-How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
+How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the list of all contacts, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers both controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the three controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
 - `apps/api/src/applications/recruiter-contacts.controller.ts` (`RecruiterContactsController`): the `/api/v1/applications/:id/contacts/...` endpoints
-- `apps/api/src/applications/recruiter-contacts.service.ts` (`RecruiterContactsService`): create, update and delete of recruiter contacts
+- `apps/api/src/applications/recruiter-contacts.service.ts` (`RecruiterContactsService`): create, update and delete of recruiter contacts, and the reads of the contacts of one application and of all applications
+- `apps/api/src/applications/contacts.controller.ts` (`ContactsController`): `GET /api/v1/contacts`, the contacts of all applications of the user
 - `apps/api/src/board/board.module.ts` (`BoardModule`): provides and exports `BoardLockService` and `BoardPositionService` and serves `GET /api/v1/board` (see [board.md](./board.md)); imported by `ApplicationsModule`
 - `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): takes the per-user board lock and turns a missing user into `ResourceNotFoundException`
 - `apps/api/src/board/board-position.service.ts` (`BoardPositionService`): positions inside a board column
@@ -175,7 +176,7 @@ A whitespace-only `email`, `phone` or `profileUrl` is rejected, not turned into 
 
 ## Endpoints
 
-All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact routes use `RECRUITER_CONTACTS_ROUTE`, `applications/:id/contacts`) and require an access token. The `:id` and `:contactId` parameters must be UUIDs (`ParseUUIDPipe`). The contact errors are described in [Recruiter contacts](#recruiter-contacts). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
+All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact routes use `RECRUITER_CONTACTS_ROUTE`, `applications/:id/contacts`), except the contacts list at `/api/v1/contacts` (`CONTACTS_ROUTE`). All of them require an access token. The `:id` and `:contactId` parameters must be UUIDs (`ParseUUIDPipe`). The contact errors are described in [Recruiter contacts](#recruiter-contacts). The OpenAPI document (Swagger UI at `/api/docs`, development only) describes the schemas.
 
 | Method and path                                       | Success                               | Errors                       |
 | ----------------------------------------------------- | ------------------------------------- | ---------------------------- |
@@ -188,6 +189,7 @@ All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact 
 | `POST /api/v1/applications/:id/contacts`              | `201`, `RecruiterContactResponseDto`  | 400, 401, 404, 409, 429, 503 |
 | `PATCH /api/v1/applications/:id/contacts/:contactId`  | `200`, `RecruiterContactResponseDto`  | 400, 401, 404, 429, 503      |
 | `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
+| `GET /api/v1/contacts`                                | `200`, `ContactListResponseDto`       | 401, 429, 503                |
 
 `ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
@@ -216,7 +218,7 @@ The history is read through [the history endpoint](#history).
 `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto`: the application fields plus `contacts`, its recruiter contacts as `RecruiterContactResponseDto[]`, oldest first (`created_at`, then `id`), and `[]` when there are none. `ApplicationsService.findOne`:
 
 1. Loads the application by `id` and `user_id` together (`findOwned`); none gives `404 application-not-found` and the contacts are not queried.
-2. Reads the contacts with `RecruiterContactsService.listForApplication(id)`, a query scoped by `application_id` that may run only after this ownership check. The list is bounded by the limit of 20 contacts, so it is not paginated.
+2. Reads the contacts with `RecruiterContactsService.listForApplication(userId, id)`, a query scoped by `application_id` and, through the `application` relation, by the owner. The list is bounded by the limit of 20 contacts, so it is not paginated.
 3. Builds the response with `ApplicationMapper.toDetailResponse`.
 
 Both services live in `ApplicationsModule`, so `ApplicationsService` injects `RecruiterContactsService` directly, with no module cycle.
@@ -294,9 +296,9 @@ The request states the target, not a delta, so repeating it gives the same resul
 
 ### Recruiter contacts
 
-The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts are read through `GET /api/v1/applications/:id` (see [Read](#read)); board cards carry only their number, `contactCount` (see [board.md](./board.md)).
+The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApplication`). `RecruiterContactResponseDto` (`dto/recruiter-contact-response.dto.ts`, built by `RecruiterContactMapper.toResponse`) has `id`, `name`, `email`, `phone`, `profileUrl`, `note`, `createdAt` and `updatedAt`; it never contains the application id or the owner id. Contact writes do not take the board lock and do not change the application's `updated_at`. The contacts of one application are read through `GET /api/v1/applications/:id` (see [Read](#read)), those of all applications through `GET /api/v1/contacts` (see [Contacts list](#contacts-list)); board cards carry only their number, `contactCount` (see [board.md](./board.md)).
 
-**Ownership** goes through the parent application. Every request first checks that the caller owns `:id`; a missing or foreign application gives `404 application-not-found`, so nothing about its contacts is revealed. The contact is then addressed by `id` **and** `application_id`, so a contact of another application (of the same or another user) gives `404 resource-not-found` with detail `No contact with the given id exists.` and is never changed.
+**Ownership** goes through the parent application. Every request to these routes first checks that the caller owns `:id`; a missing or foreign application gives `404 application-not-found`, so nothing about its contacts is revealed. The contact is then addressed by `id` **and** `application_id`, so a contact of another application (of the same or another user) gives `404 resource-not-found` with detail `No contact with the given id exists.` and is never changed.
 
 - **Create** (`POST /api/v1/applications/:id/contacts`, body `CreateRecruiterContactDto`). `RecruiterContactsService.create`, in one transaction:
   1. Loads the application by `id` and `user_id` with `SELECT ... FOR NO KEY UPDATE`; none gives `404 application-not-found`. The row lock serializes concurrent creates for one application, so the count below cannot be raced past the limit. `FOR NO KEY UPDATE` does not conflict with the `FOR KEY SHARE` lock that the foreign key check of the insert takes, nor with plain reads.
@@ -304,6 +306,39 @@ The contacts of one application, at most 20 (`RECRUITER_CONTACT_LIMITS.maxPerApp
   3. Inserts the contact with an app-generated UUID (unset fields `null`) and reads it back.
 - **Update** (`PATCH .../contacts/:contactId`, body `UpdateRecruiterContactDto`). Checks ownership (`existsBy({ id, userId })`), builds the changes with `RecruiterContactMapper.toChanges` (only fields present in the body; `null` clears a nullable field) and runs one `UPDATE ... WHERE id = :contactId AND application_id = :id`. No affected row gives `404 resource-not-found`. An empty body writes nothing and returns the contact (still `404` when it is missing).
 - **Delete** (`DELETE .../contacts/:contactId`). Checks ownership, then `DELETE ... WHERE id = :contactId AND application_id = :id`; no affected row gives `404 resource-not-found`. Deleting an application deletes its contacts (`ON DELETE CASCADE`).
+
+### Contacts list
+
+`GET /api/v1/contacts` returns every contact of the user across all applications, oldest first. It takes no parameters; the user comes from the token.
+
+```json
+{
+  "items": [
+    {
+      "id": "…",
+      "name": "Anna Recruiter",
+      "email": "anna@example.com",
+      "phone": null,
+      "profileUrl": null,
+      "note": null,
+      "createdAt": "2026-11-07T10:15:30.000Z",
+      "updatedAt": "2026-11-07T10:15:30.000Z",
+      "application": {
+        "id": "…",
+        "company": "Acme Corp",
+        "role": "Backend Developer",
+        "status": "interview"
+      }
+    }
+  ]
+}
+```
+
+- **Shape:** `ContactListResponseDto` (`dto/contact-list-response.dto.ts`) with `items: ContactListItemDto[]` (`dto/contact-list-item.dto.ts`): the fields of `RecruiterContactResponseDto`, `note` included, plus `application`, a `ContactApplicationDto` (`dto/contact-application.dto.ts`: `id`, `company`, `role`, `status`). `RecruiterContactMapper.toListResponse` copies only these fields. A user without contacts gets `{ "items": [] }`. As in the history, the wrapper leaves room for pagination members.
+- **What is listed:** contacts of `rejected` applications are included. A contact belongs to one application, so a person added to two applications appears twice, once per application.
+- **Query:** `RecruiterContactsService.listForUser` runs one `find` on `recruiter_contacts`, joined to `applications` through the `RecruiterContact.application` relation, so the number of queries does not grow with the number of applications or contacts. The columns are selected explicitly: the application notes, the vacancy link and the owner id are never read. The order is `created_at`, then `id`. The endpoint added no migration or index: `UQ_applications_user_status_position` leads with `user_id` (the filter) and `IDX_recruiter_contacts_application_id_created_at` with `application_id` (the join).
+- **Ownership:** the query itself is scoped by the owner (`where: { application: { userId } }`). There is no id in the request, so there is no `404` and no separate ownership check.
+- **Accepted risk, no pagination:** the whole list is returned, because the contacts page needs all of it for its counts and client-side search. An application has at most 20 contacts, but the number of applications per user has no cap, so the response size has none either. A cap on applications is in the MVP plan's out-of-scope list.
 
 ## Position invariant
 
@@ -344,6 +379,7 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 - `apps/api/test/database/board-position.e2e-spec.ts`: `BoardPositionService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`). It owns the positioning matrix: moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/move-transaction.e2e-spec.ts`: the move as one transaction (rollback when a step fails) and concurrent moves. One test makes the request that started first take the board lock last and checks that the history of the card is a consistent chain, which fails if `changed_at` is the transaction start (`now()`).
 - `apps/api/test/recruiter-contacts.e2e-spec.ts`: the contact endpoints end to end: the exact response keys, partial update, `null` clearing a field, the empty `PATCH`, `400` for a `null` name, for `id`/`applicationId` in the body, a malformed id and a `javascript:` profile link, `401`, delete then `404`, the 21st contact (`409`), the application's `updated_at` left unchanged, and both ownership cases (another user's application gives `application-not-found`, a contact of another application gives `resource-not-found`), each checking that the foreign contact is unchanged.
+- `apps/api/test/contacts.e2e-spec.ts`: `GET /contacts` end to end: `401` without a token, the empty list, the exact item and application keys (no application notes or owner id), the order across applications and the `id` tiebreaker, a person linked to two applications, a contact of a rejected application, isolation between two users, and fresh data after a stage move, a company edit and an application delete. It also counts the SQL statements with `SqlQueryCounter` (`apps/api/test/utils/sql-query-counter.ts`): the same number of queries for 2 and for 20 applications.
 - `apps/api/test/database/schema.e2e-spec.ts`: the constraints, defaults and cascades of the tables.
 - Unit tests next to the code: `applications.service.spec.ts`, `create-application.dto.spec.ts`, `update-application.dto.spec.ts`, `move-application.dto.spec.ts` and `application.mapper.spec.ts`, `status-history.mapper.spec.ts`, `recruiter-contacts.service.spec.ts`, `create-recruiter-contact.dto.spec.ts`, `update-recruiter-contact.dto.spec.ts` and `recruiter-contact.mapper.spec.ts` under `apps/api/src/applications/`; `BoardLockService` unit tests in `apps/api/src/board/board-lock.service.spec.ts` (delegation to `UsersService` and the missing-user error); `UsersService` unit tests in `apps/api/src/users/users.service.spec.ts`.
 

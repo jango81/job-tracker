@@ -1,6 +1,6 @@
 # Board
 
-Last updated: 2026-11-09
+Last updated: 2026-12-27
 
 How the Job Tracker API returns the kanban board: one endpoint that lists all cards of the user grouped by column. Moving cards and the status history are described in [applications.md](./applications.md); the error responses are in [errors.md](./errors.md).
 
@@ -60,7 +60,7 @@ Entry points:
 1. One `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`.
 2. One grouped count of the contacts (`BoardService.countContacts`): `SELECT contact.application_id, COUNT(*)::int FROM recruiter_contacts contact JOIN applications application ON application.id = contact.application_id WHERE application.user_id = ? GROUP BY contact.application_id`, built with the query builder through the read-only `RecruiterContact.application` relation. The join scopes the count by the owner, so another user's contacts are never counted. The rows (`ContactCountRow`) become a `Map` of application id to count; a card without a row gets `0`. `::int` makes PostgreSQL return a number instead of the `bigint` string of `COUNT(*)`. The `(application_id, created_at)` index of `recruiter_contacts` serves the join.
 
-The query count does not grow with the number of cards or contacts (no query per card or per column). Two tests guard this: the unit tests in `board.service.spec.ts` check that the repository and the count query each run once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (through a spy on `DataSource.logger.logQuery`) for a board of 2 cards and a board of 20 cards, both with contacts, and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_position` leads with `user_id`, and its btree index serves this query.
+The query count does not grow with the number of cards or contacts (no query per card or per column). Two tests guard this: the unit tests in `board.service.spec.ts` check that the repository and the count query each run once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (with `SqlQueryCounter` from `test/utils/sql-query-counter.ts`) for a board of 2 cards and a board of 20 cards, both with contacts, and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_position` leads with `user_id`, and its btree index serves this query.
 
 **Ordering guarantee:** cards in a column are sorted by `position` ascending. Positions are dense (0..n-1) per user and column (see [applications.md, "Position invariant"](./applications.md#position-invariant)), so after a create, move or delete the next `GET /board` shows exactly the new order.
 
@@ -73,7 +73,7 @@ The query count does not grow with the number of cards or contacts (no query per
 
 ## Accepted risk: the board is not paginated
 
-The board is the one list endpoint that returns every row of the user in a single response. The kanban view needs all cards of all columns at once, and a job search has tens to low hundreds of cards, so pagination would only complicate the client. The response stays small because a card is a summary. There is no per-user cap on the number of applications yet; a cap is in the MVP plan's out-of-scope list. If boards grow, cap the applications per user or load closed columns lazily.
+The board returns every application of the user in a single response. `GET /api/v1/contacts` does the same for contacts and accepts the same risk (see [applications.md, "Contacts list"](./applications.md#contacts-list)). The kanban view needs all cards of all columns at once, and a job search has tens to low hundreds of cards, so pagination would only complicate the client. The response stays small because a card is a summary. There is no per-user cap on the number of applications yet; a cap is in the MVP plan's out-of-scope list. If boards grow, cap the applications per user or load closed columns lazily.
 
 ## Tests
 

@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-27
 
-This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–10 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
+This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–12 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
 ## Phase order
 
@@ -588,7 +588,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Branch:** `feature/web-contacts-page`. `frontend-developer`, then `code-reviewer`.
 
-**Depends on** a backend endpoint that lists all contacts of the user's applications (to be planned later). Do not start this phase before it is merged.
+**Depends on** `GET /api/v1/contacts`, which lists all contacts of the user's applications: phase 12 of the [backend plan](../../api/docs/mvp-plan.md). Do not start this phase before it is merged.
 
 - Note (delete): a delete of an application (18.3) must also invalidate `['contacts']`, since the contacts of the deleted application leave this list. The delete hook (`pages/application-detail/model/use-delete-application.ts`) does not do it yet; add it with this phase.
 - Note (contact writes): a contact add, edit or delete on the detail page (18.8) must invalidate `['contacts']` too. The hooks `use-save-contact.ts` and `use-delete-contact.ts` in `pages/application-detail/model` do not do it yet.
@@ -602,7 +602,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 ### 19.2 Search
 
 - [ ] Search by name, company and email.
-- [ ] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The API has no contacts list yet.
+- [ ] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The contacts come from `GET /api/v1/contacts` (backend phase 12).
 - [ ] Tests: search.
 
 ### 19.3 Empty states
