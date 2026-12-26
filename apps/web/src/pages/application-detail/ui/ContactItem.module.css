@@ -74,3 +74,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The row action: a 44px square, so it is easy to tap. */
+.edit {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}

@@ -34,25 +34,59 @@ export function insertContact(
 }
 
 /**
- * Writes a saved contact into the cached detail, and sets the contact count of the board card to the
- * length of the new list (not one more). Nothing is written without a cached detail: the reload after
- * the write corrects the board. A detail that answered not found is left alone, so a deleted
- * application does not come back.
+ * Writes the contacts of the cached detail, and sets the contact count of the board card to the length
+ * of the list. A detail that answered not found is left alone, so a deleted application does not come
+ * back. Nothing is written without a cached detail: the reload after the write corrects the board.
+ */
+function writeContacts(
+  queryClient: QueryClient,
+  applicationId: string,
+  contacts: readonly RecruiterContact[],
+): void {
+  patchCachedApplication(queryClient, applicationId, {
+    contacts: [...contacts],
+  });
+  patchCachedCard(queryClient, applicationId, {
+    contactCount: contacts.length,
+  });
+}
+
+/** The cached contacts of the application, or undefined when no detail is cached or it is gone. */
+function cachedContacts(
+  queryClient: QueryClient,
+  applicationId: string,
+): readonly RecruiterContact[] | undefined {
+  if (isApplicationNotFound(queryClient, applicationId)) return undefined;
+  return queryClient.getQueryData<ApplicationDetail>(
+    applicationKeys.detail(applicationId),
+  )?.contacts;
+}
+
+/**
+ * Writes a saved new contact into the cached detail, in the API's order. Without a cached detail nothing
+ * is written.
  */
 export function addContactToCache(
   queryClient: QueryClient,
   applicationId: string,
   contact: RecruiterContact,
 ): void {
-  if (isApplicationNotFound(queryClient, applicationId)) return;
-  const detail = queryClient.getQueryData<ApplicationDetail>(
-    applicationKeys.detail(applicationId),
-  );
-  if (detail === undefined) return;
+  const contacts = cachedContacts(queryClient, applicationId);
+  if (contacts === undefined) return;
+  writeContacts(queryClient, applicationId, insertContact(contacts, contact));
+}
 
-  const contacts = insertContact(detail.contacts, contact);
-  patchCachedApplication(queryClient, applicationId, { contacts });
-  patchCachedCard(queryClient, applicationId, {
-    contactCount: contacts.length,
-  });
+/**
+ * Writes a saved edit into the cached detail. The contact is replaced only while it is still in the
+ * list: a contact that was deleted meanwhile is not brought back, and the list stays as it is.
+ */
+export function replaceContactInCache(
+  queryClient: QueryClient,
+  applicationId: string,
+  contact: RecruiterContact,
+): void {
+  const contacts = cachedContacts(queryClient, applicationId);
+  if (contacts === undefined) return;
+  if (!contacts.some((other) => other.id === contact.id)) return;
+  writeContacts(queryClient, applicationId, insertContact(contacts, contact));
 }

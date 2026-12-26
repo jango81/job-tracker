@@ -11,6 +11,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
   applicationKeys,
+  type UpdateRecruiterContactBody,
   type Board,
   type CreateRecruiterContactBody,
   type RecruiterContact,
@@ -19,6 +20,7 @@ import {
   APPLICATION_URL,
   buildApplication,
   buildContact,
+  CONTACT_URL,
   CONTACTS_URL,
   historyReturns,
 } from '../../../../test/msw/handlers/application';
@@ -44,6 +46,13 @@ const CONTACTS_PATH = `/api/v1/applications/${APPLICATION_ID}/contacts`;
 let serverContacts: RecruiterContact[];
 /** The bodies of the `POST` requests, in order. */
 let bodies: CreateRecruiterContactBody[];
+/** The bodies of the `PATCH` requests of one contact, in order, with the contact id. */
+let patches: { id: string; body: UpdateRecruiterContactBody }[];
+
+/** Replaces the contacts the server holds, as another session of the same user would. */
+function setServerContacts(contacts: RecruiterContact[]) {
+  serverContacts = contacts;
+}
 
 /** A promise that the test settles, to hold a request open. */
 function gate() {
@@ -61,6 +70,7 @@ function serveDetail({
 }: { contacts?: RecruiterContact[]; hold?: Promise<void> } = {}) {
   serverContacts = [...contacts];
   bodies = [];
+  patches = [];
   server.use(
     http.get(APPLICATION_URL, () =>
       HttpResponse.json({
@@ -83,6 +93,28 @@ function serveDetail({
       });
       serverContacts = [...serverContacts, contact];
       return HttpResponse.json(contact, { status: 201 });
+    }),
+    http.patch(CONTACT_URL, async ({ request, params }) => {
+      const id = String(params.contactId);
+      const body = (await request.json()) as UpdateRecruiterContactBody;
+      patches.push({ id, body });
+      const current = serverContacts.find((contact) => contact.id === id);
+      if (current === undefined) {
+        return problemResponse(
+          404,
+          'resource-not-found',
+          new URL(request.url).pathname,
+        );
+      }
+      const updated = {
+        ...current,
+        ...body,
+        updatedAt: '2026-11-08T10:00:00.000Z',
+      };
+      serverContacts = serverContacts.map((contact) =>
+        contact.id === id ? updated : contact,
+      );
+      return HttpResponse.json(updated);
     }),
     historyReturns([]),
   );
@@ -123,6 +155,11 @@ function boardCardCount(
     .getQueryData<Board>(applicationKeys.board())
     ?.columns.flatMap((column) => column.cards)
     .find((card) => card.id === id)?.contactCount;
+}
+
+/** Opens the add form and returns it. */
+async function openAdd(user: ReturnType<typeof userEvent.setup>) {
+  return openForm(user);
 }
 
 function field(form: HTMLElement, name: string) {
@@ -615,5 +652,312 @@ describe('adding a recruiter contact', () => {
     expect(
       screen.getByRole('form', { name: 'New contact' }),
     ).toBeInTheDocument();
+  });
+});
+
+const JANE_ID = '30000000-0000-4000-8000-0000000000a1';
+const SECOND_ID = '30000000-0000-4000-8000-0000000000a2';
+const CONTACT_PATH = `/api/v1/applications/${APPLICATION_ID}/contacts/${JANE_ID}`;
+
+/** The saved contacts the edit tests start from: Jane with every field, and a second one with a name only. */
+function savedJane(): RecruiterContact {
+  return buildContact({
+    id: JANE_ID,
+    name: 'Jane Recruiter',
+    email: 'jane@example.com',
+    phone: '+358 40 123',
+    profileUrl: 'https://www.linkedin.com/in/jane',
+    note: 'Prefers mornings.',
+    createdAt: '2026-11-07T10:00:00.000Z',
+  });
+}
+
+function savedSecond(): RecruiterContact {
+  return buildContact({
+    id: SECOND_ID,
+    name: 'Sam Scout',
+    email: null,
+    phone: null,
+    profileUrl: null,
+    note: null,
+    createdAt: '2026-11-07T11:00:00.000Z',
+  });
+}
+
+/** Opens the edit form of a contact by its row button, and returns the form. */
+async function openEdit(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+  return screen.findByRole('form', { name: 'Edit contact' });
+}
+
+describe('editing a recruiter contact', () => {
+  it('sends only the changed fields, saves, announces it, and returns focus to the renamed row', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    expect(field(form, 'Name')).toHaveValue('Jane Recruiter');
+
+    await user.clear(field(form, 'Name'));
+    await user.type(field(form, 'Name'), 'Jane Roe');
+    await user.clear(within(form).getByRole('textbox', { name: 'Note' }));
+    await user.type(
+      within(form).getByRole('textbox', { name: 'Note' }),
+      'Calls after noon.',
+    );
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    expect(patches).toEqual([
+      { id: JANE_ID, body: { name: 'Jane Roe', note: 'Calls after noon.' } },
+    ]);
+    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
+      'Saved Jane Roe.',
+    );
+    expect(
+      screen.queryByRole('form', { name: 'Edit contact' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Jane Roe' })).toHaveFocus();
+  });
+
+  it('clears a saved field the form blanked by sending null for it', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+
+    await user.clear(field(form, 'Email'));
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    expect(patches).toEqual([{ id: JANE_ID, body: { email: null } }]);
+    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
+      'Saved Jane Recruiter.',
+    );
+  });
+
+  it('closes an edit that changes nothing without a request and without an announcement', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    expect(
+      screen.queryByRole('form', { name: 'Edit contact' }),
+    ).not.toBeInTheDocument();
+    expect(patches).toEqual([]);
+    expect(within(contactsCard()).getByRole('status')).toHaveTextContent('');
+    expect(
+      screen.getByRole('button', { name: 'Edit Jane Recruiter' }),
+    ).toHaveFocus();
+  });
+
+  it('keeps the form and the typed text when the contact is gone on the server', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    server.use(
+      http.patch(CONTACT_URL, () =>
+        problemResponse(404, 'resource-not-found', CONTACT_PATH),
+      ),
+    );
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'This contact no longer exists.',
+    );
+    expect(field(form, 'Name')).toHaveValue('Jane Recruiter Roe');
+  });
+
+  it('keeps the draft and the form when the application reloads and the contact changed or went', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    const { queryClient } = renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+
+    setServerContacts([]);
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+      });
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Edit Jane Recruiter' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole('form', { name: 'Edit contact' }),
+    ).toBeInTheDocument();
+    expect(field(form, 'Name')).toHaveValue('Jane Recruiter Roe');
+  });
+
+  it('does not bring back a contact removed while its save was pending, and moves the focus to the heading', async () => {
+    const user = userEvent.setup();
+    const hold = gate();
+    serveDetail({ contacts: [savedJane()] });
+    server.use(
+      http.patch(CONTACT_URL, async () => {
+        await hold.opened;
+        return HttpResponse.json({ ...savedJane(), name: 'Jane Roe' });
+      }),
+    );
+    const { queryClient } = renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    setServerContacts([]);
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: applicationKeys.detail(APPLICATION_ID),
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: /Jane/ }),
+      ).not.toBeInTheDocument(),
+    );
+    // The reload after the save fails, so the cache keeps what the save wrote, and the check below sees it.
+    server.use(
+      http.get(APPLICATION_URL, () => unavailableResponse(DETAIL_PATH)),
+    );
+    hold.open();
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.detail(APPLICATION_ID))
+          ?.status,
+      ).toBe('error'),
+    );
+
+    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
+      'Saved Jane Roe.',
+    );
+    expect(screen.queryByText('Jane Roe')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Edit / }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Recruiter contacts/ }),
+    ).toHaveFocus();
+  });
+
+  it('hides Add and every row action while the add form is open', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane(), savedSecond()] });
+    renderPage();
+    const form = await openAdd(user);
+
+    expect(
+      screen.queryByRole('button', { name: /^Edit / }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(contactsCard()).getAllByRole('button', { name: 'Add contact' }),
+    ).toEqual([within(form).getByRole('button', { name: 'Add contact' })]);
+  });
+
+  it('hides Add and every row action while the edit form is open', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane(), savedSecond()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+
+    expect(
+      screen.queryByRole('button', { name: /^Edit / }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(contactsCard()).getAllByRole('button', { name: 'Save contact' }),
+    ).toEqual([within(form).getByRole('button', { name: 'Save contact' })]);
+    expect(
+      within(contactsCard()).queryAllByRole('button', { name: 'Add contact' }),
+    ).toHaveLength(0);
+  });
+
+  it('keeps the edit form open when Escape follows Save in the same task, and still saves', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+
+    fireEvent.submit(form);
+    fireEvent.keyDown(form, { key: 'Escape' });
+
+    expect(
+      screen.getByRole('form', { name: 'Edit contact' }),
+    ).toBeInTheDocument();
+    const status = within(contactsCard()).getByRole('status');
+    await waitFor(() =>
+      expect(status).toHaveTextContent('Saved Jane Recruiter Roe.'),
+    );
+    expect(patches).toHaveLength(1);
+  });
+
+  it('sends one PATCH when an edit is submitted twice in one task', async () => {
+    const user = userEvent.setup();
+    serveDetail({ contacts: [savedJane()] });
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    const status = within(contactsCard()).getByRole('status');
+    await waitFor(() =>
+      expect(status).toHaveTextContent('Saved Jane Recruiter Roe.'),
+    );
+    expect(patches).toHaveLength(1);
+  });
+
+  it('disables Cancel and ignores Escape while the edit is saving', async () => {
+    const user = userEvent.setup();
+    const hold = gate();
+    serveDetail({ contacts: [savedJane()] });
+    server.use(
+      http.patch(CONTACT_URL, async () => {
+        await hold.opened;
+        return HttpResponse.json({ ...savedJane(), name: 'Jane Roe' });
+      }),
+    );
+    renderPage();
+    const form = await openEdit(user, 'Jane Recruiter');
+    await user.type(field(form, 'Name'), ' Roe');
+    await user.click(
+      within(form).getByRole('button', { name: 'Save contact' }),
+    );
+
+    const cancel = within(form).getByRole('button', { name: 'Cancel' });
+    await waitFor(() =>
+      expect(cancel).toHaveAttribute('aria-disabled', 'true'),
+    );
+    await user.click(cancel);
+    await user.keyboard('{Escape}');
+    expect(
+      screen.getByRole('form', { name: 'Edit contact' }),
+    ).toBeInTheDocument();
+
+    hold.open();
+    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
+      'Saved Jane Roe.',
+    );
   });
 });

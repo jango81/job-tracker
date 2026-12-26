@@ -3,7 +3,11 @@ import { flushSync } from 'react-dom';
 import { Plus } from 'lucide-react';
 import { CONTACT_LIMITS, type RecruiterContact } from '@/entities/application';
 import { Button, VisuallyHidden } from '@/shared/ui';
-import { ContactForm } from './ContactForm';
+import {
+  ContactForm,
+  type ContactFormTarget,
+  type SavedContact,
+} from './ContactForm';
 import { ContactItem } from './ContactItem';
 import styles from './RecruiterContactsCard.module.css';
 
@@ -14,12 +18,16 @@ export interface RecruiterContactsCardProps {
   contacts: readonly RecruiterContact[];
 }
 
+/** Where the focus goes when a form closes: the Add button, or the Edit button of one contact. */
+type FocusTarget = { kind: 'add' } | { kind: 'row'; id: string };
+
 /**
- * The recruiter contacts of the application: a count in the heading, a form to add one at the top,
- * then one row per contact in the API's order, or a note that none are saved. Add is hidden while the
- * form is open; at the limit it stays focusable but does nothing, with the reason shown next to it.
- * The polite region announces a saved contact. Focus goes back to Add when the form closes, unless it
- * was moved elsewhere.
+ * The recruiter contacts of the application: a count in the heading, one form at the top (adding a
+ * contact, or editing one), then one row per contact in the API's order, or a note that none are saved.
+ * While a form is open, Add and every row's Edit button are hidden. At the limit, Add stays focusable but
+ * does nothing, with the reason shown next to it. The polite region announces a saved contact. When the
+ * form closes, the focus goes back to where it was opened from, unless the user moved it elsewhere; if
+ * that contact is gone, the focus goes to the heading.
  */
 export function RecruiterContactsCard({
   applicationId,
@@ -27,8 +35,12 @@ export function RecruiterContactsCard({
 }: RecruiterContactsCardProps) {
   const headingId = useId();
   const limitHintId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  const [adding, setAdding] = useState(false);
+  // The Edit button of each row, by contact id. A button that unmounts removes its entry.
+  const rowEditRefs = useRef(new Map<string, HTMLButtonElement>());
+  // The form, with the contact it opened on. The snapshot keeps the form steady while the list reloads.
+  const [form, setForm] = useState<ContactFormTarget | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const atLimit = contacts.length >= CONTACT_LIMITS.maxPerApplication;
 
@@ -38,24 +50,62 @@ export function RecruiterContactsCard({
     setAnnouncement(text);
   }
 
-  // The form and the Add button trade places in one commit, so the button is back before the focus moves.
-  function closeForm(focusAdd: boolean) {
-    flushSync(() => setAdding(false));
-    if (focusAdd) addRef.current?.focus();
+  // The form and the buttons trade places in one commit, so the button is back before the focus moves.
+  function closeForm(focus: FocusTarget | null) {
+    flushSync(() => setForm(null));
+    if (focus === null) return;
+    if (focus.kind === 'add') {
+      addRef.current?.focus();
+      return;
+    }
+    // A row that is gone has no Edit button: the focus goes to the heading, and is not brought back.
+    (rowEditRefs.current.get(focus.id) ?? headingRef.current)?.focus();
   }
 
-  function openForm() {
-    if (atLimit) return;
-    setAdding(true);
+  /** The place the focus returns to when the form closed on `target`. */
+  function focusFor(target: ContactFormTarget): FocusTarget {
+    return target.kind === 'add'
+      ? { kind: 'add' }
+      : { kind: 'row', id: target.contact.id };
+  }
+
+  function openAdd() {
+    if (atLimit || form !== null) return;
+    setForm({ kind: 'add' });
+  }
+
+  function openEdit(contact: RecruiterContact) {
+    if (form !== null) return;
+    setForm({ kind: 'edit', contact });
+  }
+
+  function onSaved({ kind, contact }: SavedContact, restoreFocus: boolean) {
+    closeForm(restoreFocus && form !== null ? focusFor(form) : null);
+    announce(
+      kind === 'add' ? `Added ${contact.name}.` : `Saved ${contact.name}.`,
+    );
+  }
+
+  function setRowEditRef(id: string, element: HTMLButtonElement | null) {
+    if (element === null) {
+      rowEditRefs.current.delete(id);
+    } else {
+      rowEditRefs.current.set(id, element);
+    }
   }
 
   return (
     <section aria-labelledby={headingId} className={styles.card}>
       <div className={styles.header}>
-        <h2 id={headingId} className={styles.heading}>
+        <h2
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className={styles.heading}
+        >
           Recruiter contacts · {contacts.length}
         </h2>
-        {adding ? null : (
+        {form === null ? (
           <Button
             ref={addRef}
             variant="secondary"
@@ -63,11 +113,11 @@ export function RecruiterContactsCard({
             aria-label="Add contact"
             aria-disabled={atLimit || undefined}
             aria-describedby={atLimit ? limitHintId : undefined}
-            onClick={openForm}
+            onClick={openAdd}
           >
             <Plus size={16} aria-hidden="true" />
           </Button>
-        )}
+        ) : null}
       </div>
 
       {atLimit ? (
@@ -76,14 +126,14 @@ export function RecruiterContactsCard({
         </p>
       ) : null}
 
-      {adding ? (
+      {form !== null ? (
         <ContactForm
           applicationId={applicationId}
-          onCancel={() => closeForm(true)}
-          onSaved={(contact, restoreFocus) => {
-            closeForm(restoreFocus);
-            announce(`Added ${contact.name}.`);
-          }}
+          target={form}
+          onClose={(restoreFocus) =>
+            closeForm(restoreFocus ? focusFor(form) : null)
+          }
+          onSaved={onSaved}
         />
       ) : null}
 
@@ -92,7 +142,12 @@ export function RecruiterContactsCard({
       ) : (
         <ul className={styles.list}>
           {contacts.map((contact) => (
-            <ContactItem key={contact.id} contact={contact} />
+            <ContactItem
+              key={contact.id}
+              contact={contact}
+              onEdit={form === null ? () => openEdit(contact) : undefined}
+              editRef={(element) => setRowEditRef(contact.id, element)}
+            />
           ))}
         </ul>
       )}

@@ -152,6 +152,7 @@ describe('useSaveContact', () => {
 
     await act(async () => {
       await result.current.save.mutateAsync({
+        kind: 'add',
         applicationId: APPLICATION_ID,
         body: BODY,
       });
@@ -172,6 +173,7 @@ describe('useSaveContact', () => {
     await act(async () => {
       await expect(
         result.current.save.mutateAsync({
+          kind: 'add',
           applicationId: APPLICATION_ID,
           body: BODY,
         }),
@@ -199,6 +201,7 @@ describe('useSaveContact', () => {
     let pending: Promise<unknown> = Promise.resolve();
     act(() => {
       pending = result.current.save.mutateAsync({
+        kind: 'add',
         applicationId: APPLICATION_ID,
         body: BODY,
       });
@@ -234,10 +237,12 @@ describe('useSaveContact', () => {
     let secondSave: Promise<unknown> = Promise.resolve();
     act(() => {
       firstSave = result.current.save.mutateAsync({
+        kind: 'add',
         applicationId: APPLICATION_ID,
         body: { ...BODY, name: 'First' },
       });
       secondSave = result.current.save.mutateAsync({
+        kind: 'add',
         applicationId: APPLICATION_ID,
         body: { ...BODY, name: 'Second' },
       });
@@ -297,6 +302,7 @@ describe('useSaveContact', () => {
     let add: Promise<unknown> = Promise.resolve();
     act(() => {
       add = result.current.save.mutateAsync({
+        kind: 'add',
         applicationId: APPLICATION_ID,
         body: BODY,
       });

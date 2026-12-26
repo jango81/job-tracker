@@ -5,7 +5,7 @@ import type { ApplicationDetail } from './application.schema';
 import type { Board, BoardCard } from './board.schema';
 
 /**
- * The writes of applications: a stage move, a next-step save, a notes save, a contact add and a
+ * The writes of applications: a stage move, a next-step save, a notes save, a contact add or edit and a
  * delete. They share one mutation scope, so their requests go out one by one in the order they were
  * made, and one key prefix, so a pending write can be counted and found among the other mutations.
  */

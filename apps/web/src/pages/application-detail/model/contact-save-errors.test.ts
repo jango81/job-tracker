@@ -25,6 +25,7 @@ describe('describeContactSaveFailure', () => {
         { pointer: '#/email', detail: 'server text that must not show' },
         { pointer: '#/email', detail: 'a second problem of the same field' },
       ]),
+      'add',
     );
 
     expect(failure).toEqual({
@@ -41,6 +42,7 @@ describe('describeContactSaveFailure', () => {
         { pointer: '#/name', detail: 'x' },
         { pointer: '#/contacts/0', detail: 'x' },
       ]),
+      'add',
     );
 
     expect(failure.fields.map((field) => field.field)).toEqual(['name']);
@@ -54,6 +56,7 @@ describe('describeContactSaveFailure', () => {
       problem(400, 'validation-error', [
         { pointer: '#/__proto__', detail: 'x' },
       ]),
+      'add',
     );
 
     expect(failure).toEqual({
@@ -64,31 +67,55 @@ describe('describeContactSaveFailure', () => {
   });
 
   it('shows the limit reason for a conflict', () => {
-    expect(describeContactSaveFailure(problem(409, 'conflict'))).toEqual({
-      fields: [],
-      alert:
-        'An application can have at most 20 contacts. Delete one to add another.',
-    });
+    expect(describeContactSaveFailure(problem(409, 'conflict'), 'add')).toEqual(
+      {
+        fields: [],
+        alert:
+          'An application can have at most 20 contacts. Delete one to add another.',
+      },
+    );
   });
 
   it('shows that the application is gone for application-not-found', () => {
     expect(
-      describeContactSaveFailure(problem(404, 'application-not-found')).alert,
+      describeContactSaveFailure(problem(404, 'application-not-found'), 'add')
+        .alert,
     ).toBe('This application no longer exists. It may have been deleted.');
   });
 
   it('shows the rate limit text for a rate-limited answer', () => {
-    expect(describeContactSaveFailure(problem(429, 'rate-limited')).alert).toBe(
-      'Too many requests. Wait a minute and try again.',
-    );
+    expect(
+      describeContactSaveFailure(problem(429, 'rate-limited'), 'add').alert,
+    ).toBe('Too many requests. Wait a minute and try again.');
   });
 
   it('shows the save failure text for a server error, and the network text for a network failure', () => {
-    expect(describeContactSaveFailure(problem(500, 'internal')).alert).toBe(
-      "Couldn't save the contact. Try again.",
-    );
     expect(
-      describeContactSaveFailure(new TypeError('Failed to fetch')).alert,
+      describeContactSaveFailure(problem(500, 'internal'), 'add').alert,
+    ).toBe("Couldn't save the contact. Try again.");
+    expect(
+      describeContactSaveFailure(new TypeError('Failed to fetch'), 'add').alert,
+    ).toBe("Couldn't save the contact. Try again.");
+  });
+});
+
+describe('describeContactSaveFailure by mode', () => {
+  it('shows that the contact is gone for resource-not-found when editing', () => {
+    expect(
+      describeContactSaveFailure(problem(404, 'resource-not-found'), 'edit'),
+    ).toEqual({ fields: [], alert: 'This contact no longer exists.' });
+  });
+
+  it('shows the save failure text, not the contact text, for resource-not-found when adding', () => {
+    expect(
+      describeContactSaveFailure(problem(404, 'resource-not-found'), 'add')
+        .alert,
+    ).toBe("Couldn't save the contact. Try again.");
+  });
+
+  it('gives the limit reason only for add, never for edit', () => {
+    expect(
+      describeContactSaveFailure(problem(409, 'conflict'), 'edit').alert,
     ).toBe("Couldn't save the contact. Try again.");
   });
 });

@@ -1,20 +1,29 @@
-import { formatWebLinkText, getInitials, parseWebLink } from '@/shared/lib';
+import type { Ref } from 'react';
+import { Pencil } from 'lucide-react';
 import type { RecruiterContact } from '@/entities/application';
-import { VisuallyHidden } from '@/shared/ui';
+import { formatWebLinkText, getInitials, parseWebLink } from '@/shared/lib';
+import { Button, VisuallyHidden } from '@/shared/ui';
 import { mailtoHref, telHref } from '../model/contact-links';
 import styles from './ContactItem.module.css';
 
 export interface ContactItemProps {
   contact: RecruiterContact;
+  /**
+   * Opens the edit form of this contact. It is absent while another form is open, so the row shows no
+   * action then.
+   */
+  onEdit?: () => void;
+  /** Receives the edit button, so the card can move the focus back to it when the form closes. */
+  editRef?: Ref<HTMLButtonElement>;
 }
 
 /**
- * One recruiter contact: initials, name, then the fields that are saved. The email and the phone are
- * links (`mailto:` and `tel:`); the profile link is shown only when it is an http or https link, and
- * any other saved value is shown as plain text. The note is plain text, with its line breaks kept.
- * Empty fields are left out.
+ * One recruiter contact: initials, name, then the fields that are saved, and an Edit button. The email
+ * and the phone are links (`mailto:` and `tel:`); the profile link is shown only when it is an http or
+ * https link, and any other saved value is shown as plain text. The note is plain text, with its line
+ * breaks kept. Empty fields are left out.
  */
-export function ContactItem({ contact }: ContactItemProps) {
+export function ContactItem({ contact, onEdit, editRef }: ContactItemProps) {
   const { name, email, phone, profileUrl, note } = contact;
   const profile = profileUrl === null ? null : parseWebLink(profileUrl);
   const phoneLink = phone === null ? null : telHref(phone);
@@ -60,6 +69,17 @@ export function ContactItem({ contact }: ContactItemProps) {
           <p className={styles.note}>{note}</p>
         ) : null}
       </div>
+      {onEdit ? (
+        <Button
+          ref={editRef}
+          variant="ghost"
+          className={styles.edit}
+          aria-label={`Edit ${name}`}
+          onClick={onEdit}
+        >
+          <Pencil size={16} aria-hidden="true" />
+        </Button>
+      ) : null}
     </li>
   );
 }

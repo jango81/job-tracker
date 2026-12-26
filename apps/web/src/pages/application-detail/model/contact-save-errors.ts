@@ -6,6 +6,9 @@ import { describeRequestFailure } from './request-failure';
 export type ContactFieldName =
   'name' | 'email' | 'phone' | 'profileUrl' | 'note';
 
+/** Add creates a contact; edit changes a saved one. The two answer some problems differently. */
+export type ContactSaveMode = 'add' | 'edit';
+
 export interface ContactFieldError {
   field: ContactFieldName;
   message: string;
@@ -25,6 +28,7 @@ const SOME_DETAILS_MESSAGE =
   'Some details could not be accepted. Check the form and try again.';
 const NOT_FOUND_MESSAGE =
   'This application no longer exists. It may have been deleted.';
+const CONTACT_GONE_MESSAGE = 'This contact no longer exists.';
 const LIMIT_MESSAGE = `An application can have at most ${CONTACT_LIMITS.maxPerApplication} contacts. Delete one to add another.`;
 
 /** Our own texts per field. The server detail names internal properties, so it is never shown. */
@@ -60,10 +64,13 @@ function alertOnly(message: string): ContactSaveFailure {
 }
 
 /**
- * Maps a failed add to what the form shows. It branches on the HTTP status and the problem `errorType`,
+ * Maps a failed save to what the form shows. It branches on the HTTP status and the problem `errorType`,
  * never on the server text. Pure: the form calls it when the save fails; the logging is separate.
  */
-export function describeContactSaveFailure(error: unknown): ContactSaveFailure {
+export function describeContactSaveFailure(
+  error: unknown,
+  mode: ContactSaveMode,
+): ContactSaveFailure {
   if (!(error instanceof ProblemDetailsError)) {
     return alertOnly(describeRequestFailure(error, SAVE_FAILED_MESSAGE));
   }
@@ -75,8 +82,11 @@ export function describeContactSaveFailure(error: unknown): ContactSaveFailure {
   if (status === 404 && errorType === 'application-not-found') {
     return alertOnly(NOT_FOUND_MESSAGE);
   }
-  if (status === 409 && errorType === 'conflict') {
+  if (mode === 'add' && status === 409 && errorType === 'conflict') {
     return alertOnly(LIMIT_MESSAGE);
+  }
+  if (mode === 'edit' && status === 404 && errorType === 'resource-not-found') {
+    return alertOnly(CONTACT_GONE_MESSAGE);
   }
   return alertOnly(describeRequestFailure(error, SAVE_FAILED_MESSAGE));
 }

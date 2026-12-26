@@ -14,7 +14,11 @@ import {
   buildBoard,
   buildBoardCard,
 } from '../../../../test/msw/handlers/board';
-import { addContactToCache, insertContact } from './cached-contacts';
+import {
+  addContactToCache,
+  insertContact,
+  replaceContactInCache,
+} from './cached-contacts';
 
 const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
 const CONTACT_ID = '3c8f2a1e-6d4b-4f7a-9e2c-5b1d0a9f8e7d';
@@ -134,6 +138,83 @@ describe('addContactToCache', () => {
       .catch(() => undefined);
 
     addContactToCache(
+      queryClient,
+      APPLICATION_ID,
+      buildContact({ id: CONTACT_ID }),
+    );
+
+    expect(
+      queryClient.getQueryData(applicationKeys.detail(APPLICATION_ID)),
+    ).toBeUndefined();
+  });
+});
+
+describe('replaceContactInCache', () => {
+  it('replaces the saved contact in place, keeps the API order, and sets the board count', () => {
+    const queryClient = newQueryClient();
+    const first = buildContact({
+      id: '30000000-0000-4000-8000-0000000000f1',
+      name: 'First',
+      createdAt: '2026-11-06T10:00:00.000Z',
+    });
+    const second = buildContact({
+      id: CONTACT_ID,
+      name: 'Before',
+      createdAt: '2026-11-07T10:00:00.000Z',
+    });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([first, second]),
+    );
+    queryClient.setQueryData(
+      applicationKeys.board(),
+      buildBoard({
+        applied: [buildBoardCard({ id: APPLICATION_ID, contactCount: 2 })],
+      }),
+    );
+
+    replaceContactInCache(queryClient, APPLICATION_ID, {
+      ...second,
+      name: 'After',
+    });
+
+    expect(
+      queryClient
+        .getQueryData<ApplicationDetail>(applicationKeys.detail(APPLICATION_ID))
+        ?.contacts.map((contact) => contact.name),
+    ).toEqual(['First', 'After']);
+    const card = queryClient
+      .getQueryData<ReturnType<typeof buildBoard>>(applicationKeys.board())
+      ?.columns.flatMap((column) => column.cards)
+      .find((item) => item.id === APPLICATION_ID);
+    expect(card?.contactCount).toBe(2);
+  });
+
+  it('does not bring back a contact that is no longer in the list', () => {
+    const queryClient = newQueryClient();
+    const other = buildContact({ id: '30000000-0000-4000-8000-0000000000f2' });
+    queryClient.setQueryData(
+      applicationKeys.detail(APPLICATION_ID),
+      detailWith([other]),
+    );
+
+    replaceContactInCache(
+      queryClient,
+      APPLICATION_ID,
+      buildContact({ id: CONTACT_ID }),
+    );
+
+    expect(
+      queryClient.getQueryData<ApplicationDetail>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.contacts,
+    ).toEqual([other]);
+  });
+
+  it('writes nothing when the detail is not cached', () => {
+    const queryClient = newQueryClient();
+
+    replaceContactInCache(
       queryClient,
       APPLICATION_ID,
       buildContact({ id: CONTACT_ID }),

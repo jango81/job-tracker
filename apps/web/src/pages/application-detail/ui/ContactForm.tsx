@@ -6,42 +6,66 @@ import type { RecruiterContact } from '@/entities/application';
 import { getSessionEpoch } from '@/shared/api';
 import { Button, FormField } from '@/shared/ui';
 import {
+  contactToFormValues,
   EMPTY_CONTACT_VALUES,
   toCreateContactBody,
+  toUpdateContactBody,
 } from '../model/contact-form-values';
 import {
   contactFormSchema,
   type ContactFormValues,
 } from '../model/contact-form.schema';
 import { describeContactSaveFailure } from '../model/contact-save-errors';
-import { useSaveContact } from '../model/use-save-contact';
+import { useSaveContact, type ContactWrite } from '../model/use-save-contact';
 import styles from './ContactForm.module.css';
+
+/** What the form is for: a new contact, or the changes to a saved one. */
+export type ContactFormTarget =
+  { kind: 'add' } | { kind: 'edit'; contact: RecruiterContact };
+
+/** A saved contact, with the kind of the form that saved it. */
+export interface SavedContact {
+  kind: 'add' | 'edit';
+  contact: RecruiterContact;
+}
 
 export interface ContactFormProps {
   applicationId: string;
   /**
-   * Called with the saved contact. `restoreFocus` is true when the focus was in the form, or nowhere,
-   * so the card can move it to the Add button when the form closes.
+   * The form's target. It is read once, when the form opens: a reload of the application changes neither
+   * the draft nor the contact the changes are compared with.
    */
-  onSaved: (contact: RecruiterContact, restoreFocus: boolean) => void;
-  /** Called by Cancel and Escape. Nothing is sent, and it does nothing while a save runs. */
-  onCancel: () => void;
+  target: ContactFormTarget;
+  /**
+   * Called with the saved contact. `restoreFocus` is true when the focus was in the form, or nowhere,
+   * so the card can move it back when the form closes.
+   */
+  onSaved: (saved: SavedContact, restoreFocus: boolean) => void;
+  /**
+   * Called by Cancel, Escape and by an edit that changes nothing, which sends nothing. `restoreFocus`
+   * is true when the focus should go back to where the form was opened from.
+   */
+  onClose: (restoreFocus: boolean) => void;
 }
 
 /**
- * The inline form for a new recruiter contact. It opens with the focus on the name and waits for the
- * server: while the save runs the form stays open and busy, Cancel and Escape do nothing, and the
- * typed values stay when the save fails. Server field errors go on their fields; the rest is one alert.
+ * The inline form for a recruiter contact: adding one, or editing one. It opens with the focus on the
+ * name and waits for the server: while the save runs the form stays open and busy, Cancel and Escape do
+ * nothing, and the typed values stay when the save fails. Server field errors go on their fields; the
+ * rest is one alert. An edit sends only the fields that changed.
  */
 export function ContactForm({
   applicationId,
+  target,
   onSaved,
-  onCancel,
+  onClose,
 }: ContactFormProps) {
+  // The target when the form opened; the card keeps it, so a reload does not reach the form.
+  const [start] = useState(target);
   const headingId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   // A submit sent before the form shows it is busy (a double Enter in one task) sends nothing. Cleared
-  // when the save fails; a saved contact closes the form, so it stays set then.
+  // when the save fails or nothing changed; a saved contact closes the form, so it stays set then.
   const sending = useRef(false);
   // The token session the form was opened in. A save that answers after it ended shows nothing.
   const [mountedIn] = useState(getSessionEpoch);
@@ -54,13 +78,45 @@ export function ContactForm({
     mode: 'onSubmit',
     reValidateMode: 'onChange',
     shouldFocusError: true,
-    defaultValues: EMPTY_CONTACT_VALUES,
+    defaultValues:
+      start.kind === 'add'
+        ? EMPTY_CONTACT_VALUES
+        : contactToFormValues(start.contact),
   });
   const { errors } = form.formState;
+  const isAdd = start.kind === 'add';
 
   useEffect(() => {
     form.setFocus('name');
   }, [form]);
+
+  function send(write: ContactWrite) {
+    save.mutate(write, {
+      onSuccess: (contact) => {
+        if (mountedIn !== getSessionEpoch()) {
+          sending.current = false;
+          return;
+        }
+        const active = document.activeElement;
+        const restoreFocus =
+          active === null ||
+          active === document.body ||
+          (formRef.current?.contains(active) ?? false);
+        onSaved({ kind: start.kind, contact }, restoreFocus);
+      },
+      onError: (error) => {
+        sending.current = false;
+        if (mountedIn !== getSessionEpoch()) return;
+        const failure = describeContactSaveFailure(error, start.kind);
+        for (const { field, message } of failure.fields) {
+          form.setError(field, { type: 'server', message });
+        }
+        const first = failure.fields[0];
+        if (first) form.setFocus(first.field);
+        setFormAlert(failure.alert);
+      },
+    });
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,34 +125,27 @@ export function ContactForm({
     setFormAlert(undefined);
     void form.handleSubmit(
       (values) => {
-        save.mutate(
-          { applicationId, body: toCreateContactBody(values) },
-          {
-            onSuccess: (contact) => {
-              if (mountedIn !== getSessionEpoch()) {
-                sending.current = false;
-                return;
-              }
-              const active = document.activeElement;
-              const restoreFocus =
-                active === null ||
-                active === document.body ||
-                (formRef.current?.contains(active) ?? false);
-              onSaved(contact, restoreFocus);
-            },
-            onError: (error) => {
-              sending.current = false;
-              if (mountedIn !== getSessionEpoch()) return;
-              const failure = describeContactSaveFailure(error);
-              for (const { field, message } of failure.fields) {
-                form.setError(field, { type: 'server', message });
-              }
-              const first = failure.fields[0];
-              if (first) form.setFocus(first.field);
-              setFormAlert(failure.alert);
-            },
-          },
-        );
+        if (start.kind === 'add') {
+          send({
+            kind: 'add',
+            applicationId,
+            body: toCreateContactBody(values),
+          });
+          return;
+        }
+        const body = toUpdateContactBody(values, start.contact);
+        if (Object.keys(body).length === 0) {
+          // Nothing changed: no request and no announcement, the form just closes.
+          sending.current = false;
+          onClose(true);
+          return;
+        }
+        send({
+          kind: 'edit',
+          applicationId,
+          contactId: start.contact.id,
+          body,
+        });
       },
       () => {
         sending.current = false;
@@ -110,7 +159,7 @@ export function ContactForm({
     event.preventDefault();
     event.stopPropagation();
     // The synchronous guard: a submit of this task is busy before the render shows it.
-    if (!sending.current) onCancel();
+    if (!sending.current) onClose(true);
   }
 
   return (
@@ -123,7 +172,7 @@ export function ContactForm({
       onKeyDown={handleKeyDown}
     >
       <h3 id={headingId} className={styles.title}>
-        New contact
+        {isAdd ? 'New contact' : 'Edit contact'}
       </h3>
 
       <FormField label="Name" required error={errors.name?.message}>
@@ -197,13 +246,13 @@ export function ContactForm({
           className={styles.button}
           aria-disabled={saving || undefined}
           onClick={() => {
-            if (!sending.current) onCancel();
+            if (!sending.current) onClose(true);
           }}
         >
           Cancel
         </Button>
         <Button type="submit" className={styles.button} loading={saving}>
-          Add contact
+          {isAdd ? 'Add contact' : 'Save contact'}
         </Button>
       </div>
     </form>
