@@ -1,4 +1,7 @@
-import { DESKTOP_QUERY } from '../src/shared/lib/viewport';
+import {
+  COARSE_POINTER_QUERY,
+  DESKTOP_QUERY,
+} from '../src/shared/lib/viewport';
 
 type Listener = (event: MediaQueryListEvent) => void;
 
@@ -63,5 +66,17 @@ export function installMatchMedia(initialDark = false): {
 export function installDesktopLayout(): ReturnType<typeof installMatchMedia> {
   const media = installMatchMedia();
   media.setMatch(DESKTOP_QUERY, true);
+  return media;
+}
+
+/**
+ * Installs the stub with a touch phone: the mobile layout (no `DESKTOP_QUERY`) and a coarse primary
+ * pointer, so the components that check the pointer show their touch variant.
+ */
+export function installTouchMobileLayout(): ReturnType<
+  typeof installMatchMedia
+> {
+  const media = installMatchMedia();
+  media.setMatch(COARSE_POINTER_QUERY, true);
   return media;
 }

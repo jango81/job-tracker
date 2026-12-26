@@ -7,6 +7,7 @@ import {
   installDesktopLayout,
   installMatchMedia,
 } from '../../../../test/match-media';
+import { DESKTOP_QUERY } from '@/shared/lib';
 import { buildApplication } from '../../../../test/msw/handlers/application';
 import { renderRoutes } from '../../../../test/render';
 import { ApplicationHeader } from './ApplicationHeader';
@@ -102,9 +103,6 @@ describe('ApplicationHeader', () => {
   });
 });
 
-// The desktop breakpoint query (DESKTOP_QUERY in shared/lib/viewport), as the test/match-media stub matches it.
-const DESKTOP = '(min-width: 768px)';
-
 describe('ApplicationHeader layouts', () => {
   it('shows one Edit link on mobile, in the top row', () => {
     installMatchMedia();
@@ -167,7 +165,7 @@ describe('ApplicationHeader layouts', () => {
     ).toBeInTheDocument();
 
     act(() => {
-      media.setMatch(DESKTOP, true);
+      media.setMatch(DESKTOP_QUERY, true);
     });
 
     expect(

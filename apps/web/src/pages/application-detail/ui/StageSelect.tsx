@@ -1,10 +1,18 @@
-import type { PointerEvent, KeyboardEvent } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import {
   type ApplicationStatus,
   isApplicationStatus,
   STAGE_OPTIONS,
 } from '@/entities/application';
 import { Select, VisuallyHidden } from '@/shared/ui';
+import { useHasCoarsePointer, useIsDesktop } from '@/shared/lib';
+import { NativeStageSelect } from './NativeStageSelect';
 import styles from './StageSelect.module.css';
 
 export interface StageSelectProps {
@@ -17,9 +25,14 @@ export interface StageSelectProps {
 }
 
 /**
- * The stage of the application as a select. The word "Stage" is a decorative prefix, so the select
- * is named "Stage" and its value is read once. The live region announces a stage change, and a press
- * on the select clears the last announcement, so the same change is announced again.
+ * The stage of the application as a select. On touch phones (narrower than the desktop breakpoint, with
+ * a coarse pointer) it is the browser's native select: a closed native select sends each arrow key as a
+ * change, and every change here is a saved move with a history entry, so a mouse on a narrow window keeps
+ * the Radix list. Only the control changes: the wrapper and the live region stay mounted, so the
+ * announcement and the clear-before-choice survive a swap. The word "Stage" is a decorative prefix, so the
+ * control is named "Stage" and its value is read once. A press on the control clears the last
+ * announcement, so the same change is announced again. When a swap happens while the focus is on the
+ * control, the focus moves to the new control, and only when it had fallen to the page body.
  */
 export function StageSelect({
   status,
@@ -27,9 +40,28 @@ export function StageSelect({
   onChoose,
   onOpen,
 }: StageSelectProps) {
-  // Capture phase: the clear runs before the trigger handles the key, so a choice made by typeahead
-  // (a letter on the closed select) sets the announcement after the clear. Only a press on the trigger
-  // itself counts: the options are portalled, and their presses are choices.
+  const isDesktop = useIsDesktop();
+  const hasCoarsePointer = useHasCoarsePointer();
+  const native = !isDesktop && hasCoarsePointer;
+
+  const radixRef = useRef<HTMLButtonElement>(null);
+  const nativeRef = useRef<HTMLSelectElement>(null);
+  // Whether the focus is on the control (or was, when the control left the page).
+  const focusOnControl = useRef(false);
+
+  useLayoutEffect(() => {
+    const control = native ? nativeRef.current : radixRef.current;
+    const active = document.activeElement;
+    if (!focusOnControl.current || control === null) return;
+    // Only when the focus fell to the page: focus that is on another element is left alone.
+    if (active === null || active === document.body) {
+      control.focus();
+    }
+  }, [native]);
+
+  // Capture phase: the clear runs before the control handles the key, so a choice made by typeahead
+  // (a letter on the closed select) sets the announcement after the clear. Only a press on the control
+  // itself counts: the Radix options are portalled, and their presses are choices.
   const onTrigger = (
     event: PointerEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>,
   ) => {
@@ -41,21 +73,47 @@ export function StageSelect({
     }
   };
 
+  // The focus is on the control until a blur that is a real move: to an element outside the wrapper, or to
+  // nothing while the control is still in the page. A control removed by the swap is not in the page any
+  // more, so its blur (if the browser sends one) leaves the flag alone.
+  const onFocus = () => {
+    focusOnControl.current = true;
+  };
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    const moved =
+      next instanceof Node
+        ? !event.currentTarget.contains(next)
+        : event.target instanceof Node && event.target.isConnected;
+    if (moved) focusOnControl.current = false;
+  };
+
   return (
     <div
       className={styles.stage}
       onPointerDownCapture={onTrigger}
       onKeyDownCapture={onTrigger}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
-      <Select
-        aria-label="Stage"
-        prefix="Stage"
-        options={STAGE_OPTIONS}
-        value={status}
-        onValueChange={(value) => {
-          if (isApplicationStatus(value)) onChoose(value);
-        }}
-      />
+      {native ? (
+        <NativeStageSelect
+          ref={nativeRef}
+          status={status}
+          onChoose={onChoose}
+        />
+      ) : (
+        <Select
+          ref={radixRef}
+          aria-label="Stage"
+          prefix="Stage"
+          options={STAGE_OPTIONS}
+          value={status}
+          onValueChange={(value) => {
+            if (isApplicationStatus(value)) onChoose(value);
+          }}
+        />
+      )}
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
     </div>
   );
