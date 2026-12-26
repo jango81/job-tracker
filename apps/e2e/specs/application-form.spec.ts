@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { usesMobileMenu } from '../support/app-shell.ts';
 import { createApplications } from '../support/applications.ts';
-import { card, cardsIn, stageColumn } from '../support/board.ts';
+import { card, cardsIn, stageColumn, stageOnBoard } from '../support/board.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 // The date inputs are read in the en-US order (month, day, year), and the next-step dates are
@@ -51,15 +51,6 @@ async function openNewForm(page: Page): Promise<void> {
   await expect(
     page.getByRole('heading', { name: 'New application' }),
   ).toBeVisible();
-}
-
-/** The column of a stage on desktop; on mobile, the stage tab is opened and its panel returned. */
-async function stageOnBoard(page: Page, stage: string): Promise<Locator> {
-  if (usesMobileMenu(page)) {
-    await page.getByRole('tab', { name: new RegExp(`^${stage} `) }).click();
-    return page.getByRole('tabpanel');
-  }
-  return stageColumn(page, stage);
 }
 
 /**
@@ -169,9 +160,11 @@ test.describe('application form', () => {
       .fill('https://lumo.example.com/jobs/42');
     await page.getByRole('button', { name: 'Add to board' }).click();
 
-    // The form replaces itself with the detail page of the new application. The detail page is not
-    // finished until section 18, so only the navigation is checked here.
+    // The form replaces itself with the detail page of the new application, which shows its role.
     await expect(page).toHaveURL(UUID_PATH);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Data Analyst' }),
+    ).toBeVisible();
 
     // Back returns to the board in the app, without a page load.
     await page.goBack();
@@ -243,7 +236,7 @@ test.describe('application form', () => {
     expect(saves).toEqual(['POST']);
   });
 
-  test('edits an application and shows the saved change on the board', async ({
+  test('edits an application and shows the saved change on the detail page and the board', async ({
     page,
     user,
   }) => {
@@ -259,8 +252,18 @@ test.describe('application form', () => {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 
-    // The change is checked on the board, because the detail page is not finished until section 18.
-    await page.goto('/');
+    // The detail page shows the saved role, and still after a reload.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Platform Engineer' }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Platform Engineer' }),
+    ).toBeVisible();
+
+    // Back to the board is a link of the app, so no page load happens here. The board is fetched when it
+    // opens, so it shows the saved role from the server, not a copy from before the edit.
+    await page.getByRole('link', { name: 'Back to board' }).click();
     const applied = await stageOnBoard(page, 'Applied');
     await expect(card(applied, 'Acme Corp')).toContainText('Platform Engineer');
     expect(saves).toEqual([`PATCH /api/v1/applications/${id}`]);

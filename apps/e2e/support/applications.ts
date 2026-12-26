@@ -11,6 +11,10 @@ export interface NewApplication {
   nextStepAt?: string;
   /** The next step's label. Left out when the application has no next step label. */
   nextStepLabel?: string;
+  /** The notes, as free text. Left out when the application has no notes. */
+  notes?: string;
+  /** The vacancy link. Left out when the application has no vacancy link. */
+  vacancyUrl?: string;
 }
 
 /**
