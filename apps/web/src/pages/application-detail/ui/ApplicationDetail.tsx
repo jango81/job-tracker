@@ -6,12 +6,14 @@ import {
   useApplicationLoad,
 } from '@/entities/application';
 import { getAppliedDate } from '../model/applied-date';
+import { getHistoryLoadFlags } from '../model/history-load-flags';
 import { useIsDeleting } from '../model/use-delete-application';
 import { useSaveNextStep } from '../model/use-save-next-step';
 import { useSaveNotes } from '../model/use-save-notes';
 import { ApplicationHeader } from './ApplicationHeader';
 import { NextStepCard } from './NextStepCard';
 import { NotesCard } from './NotesCard';
+import { StatusHistoryCard } from './StatusHistoryCard';
 import { VacancyCard } from './VacancyCard';
 import styles from './ApplicationDetail.module.css';
 
@@ -21,9 +23,9 @@ export interface ApplicationDetailProps {
 }
 
 /**
- * One application. The application decides what the page shows; the history only adds the Applied
- * date to the subtitle, so it never blocks the page. Keyed by `id` in the page, so a failure shown
- * for one application never carries over to another.
+ * One application. The application decides what the page shows; the history adds the Applied date to
+ * the subtitle and its own status history card, and never blocks the page. Keyed by `id` in the page,
+ * so a failure shown for one application never carries over to another.
  */
 export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const { application, load, notFoundNow, retry, dataUpdatedAt } =
@@ -33,6 +35,7 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
   const nextStep = useSaveNextStep(id);
   const notesSave = useSaveNotes(id);
   const history = useApplicationHistory(id);
+  const historyFlags = getHistoryLoadFlags(history);
   // A delete that is pending, or has succeeded on this page: while the application is still on screen,
   // no reload that answers not found replaces it. Without an application on screen, not found shows.
   const deleting = useIsDeleting(id);
@@ -109,6 +112,15 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
           onSave={(notes, announcement) => {
             notesSave.announce(announcement);
             notesSave.save({ notes });
+          }}
+        />
+        <StatusHistoryCard
+          items={history.data?.items}
+          status={application.status}
+          failed={historyFlags.failed}
+          retrying={historyFlags.retrying}
+          onRetry={() => {
+            void history.refetch();
           }}
         />
       </Frame>
