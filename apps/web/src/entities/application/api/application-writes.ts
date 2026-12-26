@@ -1,13 +1,13 @@
 import type { Mutation, QueryClient } from '@tanstack/react-query';
 import { describeLoadFailure } from '../model/application-load';
 import { applicationKeys } from './application.keys';
-import type { Application, ApplicationDetail } from './application.schema';
+import type { ApplicationDetail } from './application.schema';
 import type { Board, BoardCard } from './board.schema';
 
 /**
- * The writes of applications: a stage move, a next-step save and a delete. They share one mutation
- * scope, so their requests go out one by one in the order they were made, and one key prefix, so a
- * pending write can be counted and found among the other mutations.
+ * The writes of applications: a stage move, a next-step save, a notes save, a contact add and a
+ * delete. They share one mutation scope, so their requests go out one by one in the order they were
+ * made, and one key prefix, so a pending write can be counted and found among the other mutations.
  */
 export const applicationWriteKeys = {
   all: ['application-write'] as const,
@@ -53,9 +53,9 @@ export function cancelCachedReads(
 export function patchCachedApplication(
   queryClient: QueryClient,
   applicationId: string,
-  patch: Partial<Application>,
+  patch: Partial<ApplicationDetail>,
 ): void {
-  if (isNotFound(queryClient, applicationId)) return;
+  if (isApplicationNotFound(queryClient, applicationId)) return;
   queryClient.setQueryData<ApplicationDetail>(
     applicationKeys.detail(applicationId),
     (application) => application && { ...application, ...patch },
@@ -121,7 +121,10 @@ export function reloadApplicationAfterLastWrite(
 }
 
 /** Whether the cached application answered application-not-found on its last load. */
-function isNotFound(queryClient: QueryClient, applicationId: string): boolean {
+export function isApplicationNotFound(
+  queryClient: QueryClient,
+  applicationId: string,
+): boolean {
   const error = queryClient.getQueryState(
     applicationKeys.detail(applicationId),
   )?.error;

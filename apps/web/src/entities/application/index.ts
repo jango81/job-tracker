@@ -8,6 +8,7 @@ export {
   applicationWriteKeys,
   applicationWriteScope,
   cancelCachedReads,
+  isApplicationNotFound,
   patchCachedApplication,
   patchCachedCard,
   reloadApplicationAfterLastWrite,
@@ -32,6 +33,10 @@ export type {
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
 export type { RecruiterContact } from './api/recruiter-contact.schema';
+export {
+  createRecruiterContact,
+  type CreateRecruiterContactBody,
+} from './api/recruiter-contact.requests';
 export {
   getApplicationNextStepChip,
   getCardNextStep,
@@ -67,6 +72,7 @@ export {
   isApplicationStatus,
 } from './config/application-status';
 export { APPLICATION_LIMITS } from './config/application-limits';
+export { CONTACT_LIMITS } from './config/contact-limits';
 export {
   MULTI_LINE_TEXT_PATTERN,
   SINGLE_LINE_TEXT_PATTERN,

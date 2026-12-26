@@ -133,7 +133,10 @@ export function ApplicationDetail({ id }: ApplicationDetailProps) {
             notesSave.save({ notes });
           }}
         />
-        <RecruiterContactsCard contacts={application.contacts} />
+        <RecruiterContactsCard
+          applicationId={id}
+          contacts={application.contacts}
+        />
         <StatusHistoryCard
           items={history.data?.items}
           status={application.status}

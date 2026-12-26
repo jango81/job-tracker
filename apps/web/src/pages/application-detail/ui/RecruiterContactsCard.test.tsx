@@ -4,8 +4,15 @@ import type { RecruiterContact } from '@/entities/application';
 import { buildContact } from '../../../../test/msw/handlers/application';
 import { RecruiterContactsCard } from './RecruiterContactsCard';
 
+const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
+
 function renderCard(contacts: RecruiterContact[]) {
-  return render(<RecruiterContactsCard contacts={contacts} />);
+  return render(
+    <RecruiterContactsCard
+      applicationId={APPLICATION_ID}
+      contacts={contacts}
+    />,
+  );
 }
 
 /** The row at `index`; the test fails when the card has no row there. */
