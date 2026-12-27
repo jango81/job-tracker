@@ -30,6 +30,11 @@ type WorkerFixtures = {
 };
 
 type TestFixtures = {
+  /**
+   * Content Security Policy violations reported by the pages of the test. Filled by the
+   * collector below; a test that causes one on purpose must clear it before it ends.
+   */
+  cspViolations: string[];
   /** Clears the throttler counters before the test, so the rate limits start fresh. */
   resetRateLimits: void;
   /** Fresh credentials for one test; the account is not created yet. */
@@ -64,6 +69,39 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       }
     },
     { scope: 'worker' },
+  ],
+
+  // Collects the `securitypolicyviolation` events of every page of the test, so a blocked
+  // script or font fails the test that caused it. The pages run the production CSP of
+  // apps/web/vercel.json (vite preview applies it too). Auto: every test gets it.
+  cspViolations: [
+    async ({ context }, use) => {
+      const violations: string[] = [];
+      await context.exposeBinding(
+        'reportCspViolation',
+        (_source, report: string) => {
+          violations.push(report);
+        },
+      );
+      await context.addInitScript(() => {
+        window.addEventListener('securitypolicyviolation', (event) => {
+          const blocked = event.blockedURI || 'inline code';
+          const from = `${event.sourceFile}:${event.lineNumber}`;
+          const report = `${event.violatedDirective} blocked ${blocked} from ${from} sample "${event.sample}"`;
+          void (
+            window as unknown as {
+              reportCspViolation: (report: string) => Promise<void>;
+            }
+          ).reportCspViolation(report);
+        });
+      });
+      await use(violations);
+      baseExpect(
+        violations,
+        'the page reported Content Security Policy violations',
+      ).toEqual([]);
+    },
+    { auto: true },
   ],
 
   resetRateLimits: [

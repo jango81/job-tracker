@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
 import type { ProxyOptions } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { hostingHeaders } from './vite-hosting-headers.ts';
 
 const apiProxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:3000';
 
@@ -37,7 +38,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const isLanDev = mode === 'lan' && command === 'serve' && !isPreview;
 
   return {
-    plugins: [react()],
+    // `hostingHeaders` only acts on `vite preview`: the dev server stays without the CSP.
+    plugins: [react(), hostingHeaders()],
     // Resolves the `@/*` alias from the `paths` in tsconfig.app.json (found
     // through the references of tsconfig.json). Requires Vite 8.
     resolve: { tsconfigPaths: true },
@@ -64,7 +66,9 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // `--localstorage-file` and keeps Vitest from exposing the jsdom one.
       execArgv: ['--no-experimental-webstorage'],
       setupFiles: ['./test/setup.ts'],
-      include: ['src/**/*.test.{ts,tsx}'],
+      // `test/hosting` holds the tests of the Vercel config and of the preview header plugin,
+      // which live outside `src`.
+      include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.ts'],
     },
   };
 });

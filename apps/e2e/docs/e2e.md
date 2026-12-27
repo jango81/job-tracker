@@ -6,6 +6,7 @@ The e2e suite runs the real app in a browser: the built web app, the built api, 
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
 - [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, contact helper (`contacts.ts`), board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`)
+- [`apps/e2e/specs/hosting.spec.ts`](../specs/hosting.spec.ts) and [`apps/e2e/specs/csp-guard.spec.ts`](../specs/csp-guard.spec.ts): the production headers, and the proof that the CSP collector works
 - [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts), [`apps/e2e/specs/contacts.spec.ts`](../specs/contacts.spec.ts): the specs
 
 ## Commands
@@ -98,6 +99,7 @@ Specs import `test` and `expect` only from [`support/fixtures.ts`](../support/fi
 | Fixture           | Scope      | What it does                                                                                                                                                                                                   |
 | ----------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `redis`           | worker     | ioredis client for Redis DB 2; throws unless the index is exactly 2                                                                                                                                            |
+| `cspViolations`   | test, auto | Collects the Content Security Policy violations that the pages of the test report; the test fails at its end when there is one (see [Content Security Policy](#content-security-policy))                       |
 | `resetRateLimits` | test, auto | `flushdb` before every test, so the throttler counters start at zero                                                                                                                                           |
 | `credentials`     | test       | A fresh `e2e-<uuid>@example.test` email and the shared e2e password; the account is not created                                                                                                                |
 | `user`            | test       | Registers `credentials` with `page.request` (expects `201`) and checks that the `refresh_token` cookie (path `/api/v1/auth`) is in the browser context. Also gives the `accessToken` for api calls of the test |
@@ -178,6 +180,12 @@ The contact test of this spec (the Recruiter contacts block) loads the page 3 ti
 - At tablet widths, on the desktop project only (`test.describe` with a skip for the mobile project): at 831px the list shows alone with a table wider than 500px, a pick shows the detail alone, and the back control returns to the list with focus on the row, with no sideways scroll at any step. At 1249px the table and the first contact's detail show together, and after a resize to 1248px only the list shows.
 
 Each test loads the page once or twice, and the moves and the navigation inside the app load nothing, so the test stays within the refresh budget.
+
+### Content Security Policy
+
+`vite preview` sends the headers of [`apps/web/vercel.json`](../../web/vercel.json) (the file Vercel reads), so every e2e page runs under the production CSP: no `unsafe-eval`, and inline scripts only with the hash of the one in `index.html`. The `cspViolations` fixture collects the `securitypolicyviolation` events of all pages of a test, and the test fails when there is one. A new inline script, a font inlined as a `data:` URL or an `eval` shows up as a failing test, not as a console message. To fix one, change the code or the build, not the CSP.
+
+[`csp-guard.spec.ts`](../specs/csp-guard.spec.ts) causes a violation on purpose, checks that the collector saw it and clears it, so the collector is proven to work. [`hosting.spec.ts`](../specs/hosting.spec.ts) checks the document headers, a direct open of `/contacts`, the 404 of a missing asset, the `immutable` cache rule of the hashed assets and that the API proxy answers without the page's policies (the API keeps its own Helmet headers). What only Vercel does (the 404 of `/api/v1/health`, the proxy headers and the deployment branches) is checked on a real deployment, not here.
 
 ## Rate limits
 
