@@ -59,6 +59,9 @@ A push to `main` runs CI and then deploys the API. Each job starts only when the
 Good to know:
 
 - Runs on `main` go one at a time, and a started run always finishes. Only the newest waiting run is kept, so a commit in between may never be deployed on its own.
+- The image scan (Grype) runs next to the deploy and never blocks it, so a newly published CVE cannot stop an unrelated change. A failed scan still marks the run as failed.
+- A green scan means no HIGH or CRITICAL vulnerability with an available fix, not that there are no known vulnerabilities.
+- The scan always rebuilds the runtime stage, but Render may reuse its own cached `apk upgrade` layer (an assumption, not tested). For an urgent Alpine package fix, deploy manually with a cleared build cache or bump the Node base image.
 - The secrets live in the GitHub environment `production`, which only `main` may use.
 - Of the three deploy jobs, only migrate installs dependencies. They never share a runner with the Render, JWT, origin or Redis secrets.
 - Three good answers are needed because the old instance may still answer right after the deploy is live.

@@ -42,24 +42,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The api e2e tests run against a real PostgreSQL and Redis (see
-    # apps/api/vitest.config.e2e.ts). Images and digests match docker-compose.yml.
-    # The credentials below are throwaway test-only values for these ephemeral
-    # containers, not secrets; they must be at least 16 characters long.
-    services:
-      postgres:
-        image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: e2e-postgres-password-16+
-        ports:
-          - 5432:5432
-        options: >-
-          --security-opt no-new-privileges:true
-          --health-cmd "pg_isready -U test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-          --health-start-period 5s
+    # apps/api/vitest.config.e2e.ts). Both come from docker-compose.e2e.yml, the same
+    # stack as in web-e2e, so the images are pinned only in the compose files, where
+    # Dependabot updates them.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,18 +57,22 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      # Not a service container; see the comment in the action for the reason.
-      - name: Start Redis
-        uses: ./.github/actions/start-redis
-        with:
-          password: e2e-redis-password-16+
+      - name: Start the e2e PostgreSQL and Redis
+        run: docker compose -f docker-compose.e2e.yml up --detach --wait
 
+      # The ports and the throwaway test-only credentials of docker-compose.e2e.yml.
       - name: API e2e tests
         env:
+          POSTGRES_PORT: '15432'
           POSTGRES_USER: test
           POSTGRES_PASSWORD: e2e-postgres-password-16+
+          REDIS_PORT: '16379'
           REDIS_PASSWORD: e2e-redis-password-16+
         run: pnpm --filter @job-tracker/api test:e2e
+
+      - name: Show the e2e PostgreSQL and Redis logs
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs
 
   web-e2e:
     name: Web e2e tests (Playwright)
@@ -194,6 +183,47 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Fails on HIGH and CRITICAL vulnerabilities that already have a fix. Deliberately not in
+  # the needs of preflight, and must not be a required check: a newly published CVE must not
+  # block the deploy of an unrelated change.
+  image-scan:
+    name: Docker image scan (Grype)
+    # Runs after docker only to reuse its build cache.
+    needs: [docker]
+    # The scanner is third-party code: it must not write a cache that migrate restores.
+    cache-mode: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The runtime stage is always rebuilt: a cached "apk upgrade" layer would hide new fixes.
+      - name: Load the api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: job-tracker-api:scan
+          cache-from: type=gha
+          no-cache-filters: runtime
+
+      # The action pins its own Grype version, so Dependabot updates both together.
+      - name: Scan the api image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: job-tracker-api:scan
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
 
   # The next three jobs deploy the api only; Vercel builds and deploys the web app from main
   # on its own. Each job runs only when the previous one succeeded. Dependencies are
