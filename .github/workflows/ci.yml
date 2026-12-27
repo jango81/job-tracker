@@ -5,7 +5,8 @@ on:
   push:
     branches: [main]
 
-# Cancel superseded runs on pull requests; runs on main always finish.
+# Cancel superseded runs on pull requests. Runs on main go one at a time and a started
+# one always finishes, so deploys never overlap; only the newest waiting run is kept.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -193,3 +194,121 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # The next three jobs deploy the api only; Vercel builds and deploys the web app from main
+  # on its own. Each job runs only when the previous one succeeded. Dependencies are
+  # installed only in migrate, so they never share a runner with the Render, JWT, origin
+  # or Redis secrets.
+  # Re-running an old run on main redeploys its old commit. That works as a code rollback,
+  # but migrations are not reverted.
+  preflight:
+    name: Check the production secrets
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, test, web-e2e, build, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the production secrets
+        env:
+          POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          MIGRATION_POSTGRES_HOST: ${{ secrets.MIGRATION_POSTGRES_HOST }}
+          MIGRATION_POSTGRES_USER: ${{ secrets.MIGRATION_POSTGRES_USER }}
+          MIGRATION_POSTGRES_PASSWORD: ${{ secrets.MIGRATION_POSTGRES_PASSWORD }}
+          REDIS_HOST: ${{ secrets.REDIS_HOST }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
+          CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: bash .github/scripts/deploy-preflight.sh
+
+  migrate:
+    name: Run the database migrations
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the workspace
+        uses: ./.github/actions/setup
+
+      - name: Build the api for the migration CLI
+        run: pnpm --filter @job-tracker/api build
+
+      # The old code keeps running until the deploy is live, so every migration must be
+      # backward compatible: expand first, contract in a later release. Runs as the owner role.
+      - name: Run the database migrations
+        timeout-minutes: 5
+        env:
+          POSTGRES_HOST: ${{ secrets.MIGRATION_POSTGRES_HOST }}
+          POSTGRES_PORT: '5432'
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.MIGRATION_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.MIGRATION_POSTGRES_PASSWORD }}
+          POSTGRES_TLS: 'true'
+        run: bash .github/scripts/run-migrations.sh
+
+  deploy:
+    name: Deploy the api to production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [migrate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Replace the Render environment variables
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          NODE_ENV: production
+          POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+          POSTGRES_PORT: '5432'
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_TLS: 'true'
+          REDIS_HOST: ${{ secrets.REDIS_HOST }}
+          REDIS_PORT: '6379'
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          REDIS_TLS: 'true'
+          REDIS_DB: '0'
+          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          # The API accepts up to 3600, but the safety of already open tabs relies on at most 900.
+          JWT_ACCESS_TTL_SECONDS: '900'
+          ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
+          REQUIRE_ORIGIN_SECRET: 'true'
+          CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+        run: bash .github/scripts/render-env-vars.sh
+
+      - name: Deploy this commit and wait until it is live
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: bash .github/scripts/render-deploy.sh
