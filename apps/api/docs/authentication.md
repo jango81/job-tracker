@@ -217,7 +217,7 @@ Operational notes:
 
 - The proxy must strip any `X-Origin-Secret` that the client sends and set its own, and must overwrite `X-Forwarded-For`. Otherwise a client could pass the check or fake its IP.
 - Render's health check uses `GET /api/v1/health/live`, because `GET /api/v1/health` would get `403` from the public URL once `ORIGIN_SECRET` is set. The liveness route touches no dependency and does not keep Neon awake.
-- The image `HEALTHCHECK` (`apps/api/Dockerfile`) calls `GET /api/v1/health` on `127.0.0.1`. With `ORIGIN_SECRET` set in plain Docker, that call gets `403` and the container reports unhealthy. Keep `ORIGIN_SECRET` unset for plain Docker, or point the `HEALTHCHECK` at `/api/v1/health/live`, which checks only that the process answers.
+- The image `HEALTHCHECK` (`apps/api/Dockerfile`) calls `GET /api/v1/health` on `127.0.0.1` and sends the `X-Origin-Secret` header when `ORIGIN_SECRET` is set, so it works with and without the secret.
 
 ## Browser requirements
 

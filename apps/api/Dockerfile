@@ -75,11 +75,20 @@ USER node
 # Default port; the real value comes from the PORT environment variable.
 EXPOSE 3000
 
-# PORT is read when the check runs, so it follows the container configuration.
-# wget exits non-zero on HTTP 503, which the health endpoint returns when the
-# database or Redis is down.
+# Readiness: fails unless the health endpoint answers 2xx within 4 seconds; it returns 503
+# when the database or Redis is down. PORT and ORIGIN_SECRET are read when the check runs.
+# The secret is sent only when set, and never appears in the arguments or the output.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["sh", "-c", "wget -q -O /dev/null \"http://127.0.0.1:${PORT:-3000}/api/v1/health\""]
+    CMD ["node", "-e", "\
+const secret = process.env.ORIGIN_SECRET?.trim(); \
+fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/v1/health', { \
+  headers: secret ? { 'X-Origin-Secret': secret } : {}, \
+  redirect: 'manual', \
+  signal: AbortSignal.timeout(4000), \
+}).then( \
+  (res) => { console.log('HTTP ' + res.status); process.exit(res.ok ? 0 : 1); }, \
+  (error) => { console.log(error.name); process.exit(1); }, \
+);"]
 
 # Same command as `pnpm start:prod`, without the package manager as PID 1 wrapper.
 CMD ["node", "dist/main"]
