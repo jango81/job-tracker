@@ -95,7 +95,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### 3.1 CI workflow
 
-- [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. The api e2e tests run against a Postgres service container and a password-protected Redis container started in a step (service containers cannot set `--requirepass`), both pinned to the same digests as `docker-compose.yml`; their test-only `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are at least 16 characters.
+- [x] `ci.yml` on pull requests and pushes to `main`: pnpm with cache, `format:check`, `lint`, type check, unit tests, api e2e tests, api `build`. The api e2e tests run against the PostgreSQL and password-protected Redis of `docker-compose.e2e.yml` (since phase 10; before that, containers defined in the workflow); their test-only `POSTGRES_PASSWORD` and `REDIS_PASSWORD` are at least 16 characters.
 
 ### 3.2 Workflow hardening
 

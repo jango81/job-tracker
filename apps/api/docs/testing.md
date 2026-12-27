@@ -83,9 +83,8 @@ A rule is tested at one level (see the `backend-testing` skill). For `PATCH /app
 
 The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`:
 
-- **PostgreSQL** runs as a job service container (same image and digest as `docker-compose.yml`), with throwaway test-only credentials.
-- **Redis** is started with `docker run` in a step before the e2e tests, because a service container cannot override the command and Redis needs `--requirepass`. Same image, digest and hardening as `docker-compose.yml`.
-- The e2e step passes the matching `POSTGRES_USER`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`; there is no `.env` file in CI, so the remaining connection settings use the fallbacks from `vitest.config.e2e.ts`.
+- **PostgreSQL and Redis** come from `docker-compose.e2e.yml`, the stack of the web e2e suite, with throwaway test-only credentials. The images are pinned only in the compose files, where Dependabot updates them.
+- The e2e step passes the matching `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_PORT` and `REDIS_PASSWORD`; there is no `.env` file in CI, so the remaining connection settings use the fallbacks from `vitest.config.e2e.ts`.
 
 ## Related docs
 
