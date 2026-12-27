@@ -124,7 +124,9 @@ describe('opening and closing', () => {
     await openSearch(user());
 
     expect(
-      screen.getByRole('searchbox', { name: 'Search applications' }),
+      screen.getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
     ).toHaveFocus();
   });
 
@@ -163,7 +165,9 @@ describe('opening and closing', () => {
     const keyboard = user();
     const first = await openSearch(keyboard);
     await keyboard.type(
-      within(first).getByRole('searchbox', { name: 'Search applications' }),
+      within(first).getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
       'lumo',
     );
 
@@ -171,7 +175,9 @@ describe('opening and closing', () => {
     const dialog = await openSearch(keyboard);
 
     expect(
-      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+      within(dialog).getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
     ).toHaveValue('');
   });
 
@@ -182,7 +188,9 @@ describe('opening and closing', () => {
     const clicks = user();
     const dialog = await openSearch(clicks);
     await clicks.type(
-      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+      within(dialog).getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
       'lumo',
     );
 
@@ -208,7 +216,9 @@ describe('opening and closing', () => {
     const clicks = user();
     const dialog = await openSearch(clicks);
     await clicks.type(
-      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+      within(dialog).getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
       'lumo',
     );
     await clicks.click(

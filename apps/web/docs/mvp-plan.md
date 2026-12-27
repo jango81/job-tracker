@@ -602,9 +602,15 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 19.2 Search
 
-- [ ] Search by name, company and email.
-- [ ] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The contacts come from `GET /api/v1/contacts` (backend phase 12).
-- [ ] Tests: search.
+- [x] Search by name, company and email.
+  - Note (matcher): `matchesContactQuery` (`entities/application/model/match-contact-query.ts`) matches the name, the company of the application and the email, joined by a space as the board joins company and role, so a match may run from one field into the next. It uses `findMatchRanges`, so the rule is the board's: trimmed, case-insensitive, blank text matches all.
+  - Note (page): the search text is in `?q=` and is written with `replace` like the board's (`useContactSearch`); the selected `?contact=` is kept while typing and a pick keeps `?q=`. The subtitle counts the whole list; the live region says "{n} contacts shown", and a result with no row says "No contacts match “{q}”" in plain text, with no detail panel. On desktop a selected contact that is not shown gives way to the first shown one, and the URL keeps the id. The sign-in return path leaves out `q` for every page, as for the board.
+- [x] Mobile search (15.5) also covers contacts: add contacts to its results and the All / Applications / Contacts tabs. The contacts come from `GET /api/v1/contacts` (backend phase 12).
+  - Note (scope): the All / Applications / Contacts switch is a group of toggle buttons (`aria-pressed`, "Search in"), each with its count. The counts cover the whole search and show only while it is active; All has no number while one of the two parts has not loaded. A quick filter concerns applications only, so with one picked no contact shows and the Contacts count is 0. With the Contacts scope and a quick filter, the layer says "Quick filters apply to applications only." both on screen and in the announcement. The announcement follows the scope: "{n} contacts found" or "No contacts match" for Contacts, the applications only for Applications, both for All.
+  - Note (results): a contact row links to `/contacts?contact=<id>`. The contacts are listed in name order, as on the contacts page: `sortContacts` (`entities/application/model/sort-contacts.ts`) is shared by both. A failed or pending contacts load has its own message and does not hide the applications; with no retry button, as the layer's application failure has none either. The loading and the no-results texts wait for both parts. The field is named "Search applications and contacts" and the no-results hint reads "Try a company, a role or a contact’s name.", both from the design.
+  - Note (load): the contacts are requested only while the layer is open, as the board is.
+- [x] Tests: search.
+  - Tests: `match-contact-query.test.ts`, `ContactsPage.search.test.tsx`, `contact-search.test.ts` and `return-path.test.ts` (`toReturnTarget`); in the app shell, `MobileSearch.contacts.test.tsx` (scope and counts, links, marks, the quick filter, a failed and a pending contacts load, no request while closed), with the scope and result model in `find-matches.test.ts`, `search-scope.test.ts` and `highlight-match.test.ts`.
 
 ### 19.3 Empty states
 

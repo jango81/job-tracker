@@ -49,7 +49,7 @@ async function openWithBoard() {
   const keyboard = userEvent.setup();
   const dialog = await openSearch(keyboard);
   const field = within(dialog).getByRole('searchbox', {
-    name: 'Search applications',
+    name: 'Search applications and contacts',
   });
   return { keyboard, dialog, field, cards };
 }
@@ -148,7 +148,9 @@ describe('no results', () => {
     await keyboard.type(field, 'zzz');
 
     expect(screen.getByText('No results for “zzz”')).toBeInTheDocument();
-    expect(screen.getByText('Try a company or a role.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Try a company, a role or a contact’s name.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
@@ -167,7 +169,7 @@ describe('no results', () => {
       screen.getByText('No applications match this filter'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText('Try a company or a role.'),
+      screen.queryByText('Try a company, a role or a contact’s name.'),
     ).not.toBeInTheDocument();
   });
 });
@@ -470,7 +472,7 @@ describe('board data', () => {
     const keyboard = userEvent.setup();
     const dialog = await openSearch(keyboard);
     const field = within(dialog).getByRole('searchbox', {
-      name: 'Search applications',
+      name: 'Search applications and contacts',
     });
     // Without data the quick filters show no counts.
     expect(
@@ -503,7 +505,7 @@ describe('board data', () => {
     const keyboard = userEvent.setup();
     const dialog = await openSearch(keyboard);
     const field = within(dialog).getByRole('searchbox', {
-      name: 'Search applications',
+      name: 'Search applications and contacts',
     });
 
     await keyboard.type(field, 'lumo');

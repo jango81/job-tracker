@@ -15,6 +15,10 @@ export const QUICK_FILTERS: readonly QuickFilter[] = [
   'interview',
 ];
 
+/** The text shown and announced when a quick filter is picked with the Contacts scope. */
+export const QUICK_FILTER_CONTACTS_NOTICE =
+  'Quick filters apply to applications only.';
+
 export const QUICK_FILTER_LABELS: Readonly<Record<QuickFilter, string>> = {
   overdue: 'Overdue',
   soon: 'Due soon',

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { findMatchRanges } from '@/entities/application';
-import { highlightApplication, type TextSegment } from './highlight-match';
+import {
+  highlightApplication,
+  highlightFields,
+  type TextSegment,
+} from './highlight-match';
 
 /** The text of the marked runs, in order. */
 function markedText(segments: TextSegment[]): string[] {
@@ -115,5 +119,19 @@ describe('highlightApplication', () => {
 
     expect(markedText(text.company)).toEqual([]);
     expect(markedText(text.role)).toEqual([]);
+  });
+});
+
+describe('highlightFields', () => {
+  it('splits every field, and a match may run from one field into the next', () => {
+    const [name = [], company = [], email = []] = highlightFields(
+      ['Mia Laine', 'Lumo Health', ''],
+      'laine lumo',
+    );
+
+    expect(markedText(name)).toEqual(['Laine']);
+    expect(markedText(company)).toEqual(['Lumo']);
+    expect(markedText(email)).toEqual([]);
+    expect(email).toEqual([]);
   });
 });
