@@ -34,7 +34,7 @@ export type {
   StatusChange,
 } from './api/application-history.schema';
 export type { Board, BoardCard } from './api/board.schema';
-export type { ContactList, ContactListItem } from './api/contact-list.schema';
+export type { ContactListItem } from './api/contact-list.schema';
 export type { RecruiterContact } from './api/recruiter-contact.schema';
 export {
   createRecruiterContact,
@@ -59,6 +59,7 @@ export {
 } from './model/notes-field';
 export { webLinkProblem } from './model/web-link-field';
 export { boardPathForStage } from './model/board-path';
+export { contactPath } from './model/contact-path';
 export { countNextSteps } from './model/count-next-steps';
 export { describeLoadFailure, isApplicationId } from './model/application-load';
 export { useApplicationLoad } from './model/use-application-load';

@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import {
+  contactPath,
   contactSearchFields,
   type ContactListItem,
 } from '@/entities/application';
@@ -24,10 +25,7 @@ export function ContactMatch({ contact, query }: ContactMatchProps) {
   );
 
   return (
-    <Link
-      to={`/contacts?contact=${encodeURIComponent(contact.id)}`}
-      className={styles.link}
-    >
+    <Link to={contactPath(contact.id)} className={styles.link}>
       <span className={styles.avatar} aria-hidden="true">
         {getInitials(contact.name)}
       </span>
