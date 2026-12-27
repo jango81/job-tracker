@@ -273,7 +273,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [migrate]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     environment: production
     permissions:
       contents: read
@@ -312,3 +312,10 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
         run: bash .github/scripts/render-deploy.sh
+
+      # Live only means that the process answers; this fails when it has no database or Redis.
+      - name: Verify that the live api reaches PostgreSQL and Redis
+        env:
+          API_URL: https://job-tracker-api-cyy5.onrender.com
+          ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
+        run: bash .github/scripts/verify-dependencies.sh
