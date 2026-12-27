@@ -1,6 +1,6 @@
 # MVP plan: backend
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 This plan covers the backend of the Job Tracker MVP: phases 0–12, from infrastructure and error handling through authentication, job applications, the kanban board, status history, recruiter contacts and documentation. The frontend plan in [apps/web/docs/mvp-plan.md](../../web/docs/mvp-plan.md) numbers its phases 11–20 on its own, so phases 11 and 12 here are not the frontend phases with the same numbers.
 
@@ -284,19 +284,21 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ## 10. Dependabot
 
-**Branch:** `chore/dependabot`. To be done later, after phase 3 (CI). Workflow 6 (dependency changes): `devops-engineer`, then `security-reviewer`.
+**Branch:** `chore/dependabot`. Workflow 6 (dependency changes): `devops-engineer`, then `security-reviewer`.
 
 ### 10.1 Dependabot configuration
 
-- [ ] `.github/dependabot.yml` with the `npm` (pnpm workspace), `docker` and `github-actions` ecosystems. Weekly schedule, grouped minor and patch updates.
+- [x] `.github/dependabot.yml` with the `npm` (pnpm workspace), `docker` (the Dockerfile), `docker-compose` (a separate ecosystem) and `github-actions` ecosystems. Weekly schedule, grouped minor and patch updates, a 7-day cooldown for new releases. Major updates of the `node`, `postgres` and `redis` images are ignored: they are a manual decision.
 
 ### 10.2 Digest pinning
 
-- [ ] The base images in `apps/api/Dockerfile` and `docker-compose.yml` are pinned by digest; Dependabot keeps the digests up to date. It does not reliably update an image reference inside an `ARG` default, so the Dockerfile must use a literal `FROM node:...@sha256:...` line (today the digest lives in `ARG NODE_IMAGE`).
+- [x] The base images in `apps/api/Dockerfile`, `docker-compose.yml` and `docker-compose.e2e.yml` are pinned by digest, for Dependabot to update. It does not reliably update an image reference inside an `ARG` default, so the Dockerfile has one literal `FROM node:...@sha256:...` line, shared by the build and runtime stages. The Alpine version in the tags is bumped by hand.
+- [x] Dependabot does not update images in workflow `services` or action inputs, so the api e2e tests in CI use `docker-compose.e2e.yml` instead of their own copies of the PostgreSQL and Redis images.
 
 ### 10.3 Image scanning
 
-- [ ] Optional: scan the built Docker image for vulnerabilities (Trivy or Grype) in CI.
+- [x] Optional: the `image-scan` job in `ci.yml` scans the built Docker image with Grype and fails on HIGH and CRITICAL vulnerabilities that have a fix. It does not block the deploy.
+- [x] The scan passes. The fixable HIGH and CRITICAL vulnerabilities of the first scan were all in the base image: Node is updated to 24.24.0, and the runtime stage runs `apk upgrade`.
 
 ## 11. Logout by session
 

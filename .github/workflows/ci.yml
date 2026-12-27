@@ -184,6 +184,47 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Fails on HIGH and CRITICAL vulnerabilities that already have a fix. Deliberately not in
+  # the needs of preflight, and must not be a required check: a newly published CVE must not
+  # block the deploy of an unrelated change.
+  image-scan:
+    name: Docker image scan (Grype)
+    # Runs after docker only to reuse its build cache.
+    needs: [docker]
+    # The scanner is third-party code: it must not write a cache that migrate restores.
+    cache-mode: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The runtime stage is always rebuilt: a cached "apk upgrade" layer would hide new fixes.
+      - name: Load the api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: job-tracker-api:scan
+          cache-from: type=gha
+          no-cache-filters: runtime
+
+      # The action pins its own Grype version, so Dependabot updates both together.
+      - name: Scan the api image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: job-tracker-api:scan
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
+
   # The next three jobs deploy the api only; Vercel builds and deploys the web app from main
   # on its own. Each job runs only when the previous one succeeded. Dependencies are
   # installed only in migrate, so they never share a runner with the Render, JWT, origin
