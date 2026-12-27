@@ -347,4 +347,14 @@ describe('ContactsPage', () => {
       '/',
     );
   });
+
+  it('leaves out the subtitle and the search field while there are no contacts', async () => {
+    renderPage([]);
+
+    await screen.findByRole('heading', { level: 2, name: 'No contacts yet' });
+    expect(screen.queryByText(/people across/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('searchbox', { name: 'Search contacts' }),
+    ).not.toBeInTheDocument();
+  });
 });

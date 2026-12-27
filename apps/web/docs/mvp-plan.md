@@ -614,8 +614,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 19.3 Empty states
 
-- [ ] Empty states: "No contacts match" with "Clear search", and the page empty state.
-- [ ] Tests: empty states.
+- [x] Empty states: "No contacts match" with "Clear search", and the page empty state.
+  - Note (no match): the panel repeats the search text in its title and the field stays above it. "Clear search" empties `?q=`, keeps `?contact=` and moves focus to the search field, so a keyboard user stays in the search. The title is a paragraph, not a heading, so no level-2 heading shows while no row is shown.
+  - Note (page empty state): with no contact at all, the subtitle and the search field are left out, and the approved panel with "Go to board" is the only content.
+- [x] Tests: empty states.
+  - Tests: `ContactsPage.search.test.tsx` (the no-match panel, Clear search keeps the selection and focuses the field) and `ContactsPage.test.tsx` (the empty page without subtitle or search).
 
 ### 19.4 Mobile list and detail
 

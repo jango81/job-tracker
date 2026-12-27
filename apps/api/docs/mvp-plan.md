@@ -30,7 +30,7 @@ The plan is also the progress tracker:
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ✅   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ✅   |
 | 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
-| 12  | Contacts list                           | `feature/api-contacts-list`      | ⬜   |
+| 12  | Contacts list                           | `feature/api-contacts-list`      | ✅   |
 
 The board comes before recruiter contacts because it is the core of the product.
 

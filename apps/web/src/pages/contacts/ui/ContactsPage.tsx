@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   matchesContactQuery,
@@ -19,6 +19,7 @@ import { ContactDetail } from './ContactDetail';
 import { ContactSearch } from './ContactSearch';
 import { ContactsEmpty } from './ContactsEmpty';
 import { ContactsLoadError } from './ContactsLoadError';
+import { ContactsNoMatch } from './ContactsNoMatch';
 import { ContactsTable } from './ContactsTable';
 import styles from './ContactsPage.module.css';
 
@@ -37,6 +38,7 @@ export function ContactsPage() {
   const [params] = useSearchParams();
   const isDesktop = useIsDesktop();
   const search = useContactSearch();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const data = contacts.data;
   const sorted = useMemo(
     () => (data === undefined ? undefined : sortContacts(data.items)),
@@ -57,14 +59,18 @@ export function ContactsPage() {
       <header className={styles.header}>
         <div className={styles.heading}>
           <h1 className={styles.title}>Contacts</h1>
-          {sorted !== undefined ? (
+          {sorted !== undefined && sorted.length > 0 ? (
             <p className={styles.subtitle}>
               {describeSubtitle(sorted.length, countApplications(sorted))}
             </p>
           ) : null}
         </div>
         {sorted !== undefined && sorted.length > 0 ? (
-          <ContactSearch query={search.query} onChange={search.setQuery} />
+          <ContactSearch
+            query={search.query}
+            onChange={search.setQuery}
+            inputRef={searchInputRef}
+          />
         ) : null}
       </header>
       {/* Always mounted, so a change in the result is announced. Silent until there is data to count. */}
@@ -88,9 +94,13 @@ export function ContactsPage() {
       ) : sorted.length === 0 ? (
         <ContactsEmpty />
       ) : shown.length === 0 ? (
-        <p className={styles.noMatches}>
-          No contacts match “{search.query.trim()}”
-        </p>
+        <ContactsNoMatch
+          query={search.query.trim()}
+          onClear={() => {
+            search.setQuery('');
+            searchInputRef.current?.focus();
+          }}
+        />
       ) : (
         <ContactsList
           contacts={shown}

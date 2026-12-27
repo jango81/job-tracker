@@ -213,4 +213,38 @@ describe('ContactsPage search', () => {
       ),
     ).toHaveLength(2);
   });
+
+  it('explains the no-match state with a hint and a Clear search button', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const field = await searchField();
+
+    await user.type(field, 'zzz');
+
+    expect(screen.getByText('No contacts match “zzz”')).toBeInTheDocument();
+    expect(
+      screen.getByText('Check the spelling or clear the search.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Clear search' }),
+    ).toBeInTheDocument();
+  });
+
+  it('clears the search from the no-match state, keeps the selected contact, and focuses the field', async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage([`/contacts?contact=${ALEKSI_ID}`]);
+    const field = await searchField();
+    await user.type(field, 'zzz');
+    await screen.findByText('No contacts match “zzz”');
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect(field).toHaveValue('');
+    expect(field).toHaveFocus();
+    expect(router.state.location.search).toBe(`?contact=${ALEKSI_ID}`);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Aleksi Niemi' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Contacts' })).toBeInTheDocument();
+  });
 });
