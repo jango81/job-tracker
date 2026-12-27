@@ -1,9 +1,14 @@
 import type { Ref } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import type { RecruiterContact } from '@/entities/application';
-import { formatWebLinkText, getInitials, parseWebLink } from '@/shared/lib';
+import {
+  formatWebLinkText,
+  getInitials,
+  mailtoHref,
+  parseWebLink,
+  telHref,
+} from '@/shared/lib';
 import { Button, VisuallyHidden } from '@/shared/ui';
-import { mailtoHref, telHref } from '../model/contact-links';
 import styles from './ContactItem.module.css';
 
 export interface ContactItemProps {

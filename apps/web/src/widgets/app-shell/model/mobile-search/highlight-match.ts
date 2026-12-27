@@ -7,20 +7,37 @@ export interface TextSegment {
 }
 
 /**
+ * The fields of one result split into the runs to draw. The query is matched against the fields
+ * joined by a space, by the same rule as the list (`findMatchRanges`), so a match may cover the end
+ * of one field and the start of the next. A field with no match in it is one plain run.
+ */
+export function highlightFields(
+  fields: readonly string[],
+  query: string,
+): TextSegment[][] {
+  const ranges = findMatchRanges(fields.join(' '), query);
+  let offset = 0;
+  return fields.map((field) => {
+    const segments = toSegments(field, ranges, offset);
+    offset += field.length + 1;
+    return segments;
+  });
+}
+
+/**
  * The company and the role of an application, split into the runs to draw. The query is matched
- * against "company role" by the same rule as the list (`findMatchRanges`), so a match may cover the
- * end of the company and the start of the role. A part with no match in it is one plain run.
+ * against "company role" (see `highlightFields`).
  */
 export function highlightApplication(
   company: string,
   role: string,
   query: string,
 ): { company: TextSegment[]; role: TextSegment[] } {
-  const ranges = findMatchRanges(`${company} ${role}`, query);
-  return {
-    company: toSegments(company, ranges, 0),
-    role: toSegments(role, ranges, company.length + 1),
-  };
+  const [companySegments = [], roleSegments = []] = highlightFields(
+    [company, role],
+    query,
+  );
+  return { company: companySegments, role: roleSegments };
 }
 
 /** Cuts `text`, which starts at `offset` in the combined text, at the ranges that overlap it. */

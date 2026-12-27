@@ -70,13 +70,15 @@ export function SearchField({
         </span>
       )}
       <label className={styles.inputLabel}>
-        <VisuallyHidden>Search applications</VisuallyHidden>
+        <VisuallyHidden>Search applications and contacts</VisuallyHidden>
         <input
           ref={inputRef}
           type="search"
           className={styles.input}
           value={query}
-          placeholder={quick === null ? 'Company or role' : 'Narrow down…'}
+          placeholder={
+            quick === null ? 'Company, role or contact' : 'Narrow down…'
+          }
           autoComplete="off"
           enterKeyHint="search"
           onChange={(event) => {

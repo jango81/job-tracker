@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getReturnTarget } from './return-path';
+import { getReturnTarget, toReturnTarget } from './return-path';
 
 const BOARD = { pathname: '/', search: '', hash: '' };
 
@@ -101,5 +101,27 @@ describe('getReturnTarget', () => {
       search: '',
       hash: '',
     });
+  });
+});
+
+describe('toReturnTarget', () => {
+  it('leaves the search text out of the contacts page, and keeps the selected contact', () => {
+    expect(
+      toReturnTarget({
+        pathname: '/contacts',
+        search: '?q=mia&contact=abc',
+        hash: '',
+      }),
+    ).toEqual({ pathname: '/contacts', search: '?contact=abc', hash: '' });
+  });
+
+  it('leaves the search text out of the board and keeps the other parameters and the hash', () => {
+    expect(
+      toReturnTarget({
+        pathname: '/',
+        search: '?q=Lumo&filter=soon',
+        hash: '#top',
+      }),
+    ).toEqual({ pathname: '/', search: '?filter=soon', hash: '#top' });
   });
 });

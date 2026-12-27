@@ -5,8 +5,8 @@ Last updated: 2026-12-27
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`)
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts): the specs
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, contact helper (`contacts.ts`), board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`)
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts), [`apps/e2e/specs/contacts.spec.ts`](../specs/contacts.spec.ts): the specs
 
 ## Commands
 
@@ -163,7 +163,21 @@ The three tests in `sticky bars and keyboard focus` shorten the window to 560 px
 
 The `mobile` project is a touch device, so the stage select there is the native `<select>`: the spec chooses with `selectOption` and checks its value, while on desktop it opens the list. The system picker of a real phone is not covered. The saves wait with `saveRequest`, or `saveMove` for the stage. The two next-step tests fix the browser's `Date`; dates written by the server are never checked.
 
-The contacts test loads the page 3 times, the most a test may do (see [Rate limits](#rate-limits)). The others load it once or twice.
+The contact test of this spec (the Recruiter contacts block) loads the page 3 times, the most a test may do (see [Rate limits](#rate-limits)). The others load it once or twice. The contacts page spec is described in [Contacts page](#contacts-page).
+
+### Contacts page
+
+[`contacts.spec.ts`](../specs/contacts.spec.ts) covers the contacts page and its use of the app. Each test seeds its data through the api: `createApplications` for two applications and `createContact` ([`contacts.ts`](../support/contacts.ts)) for three contacts, Jane Recruiter linked to both applications and Mia Laine to Nimbus Labs. The tests cover:
+
+- The list on both projects: the rows of two applications, the subtitle "3 people across 2 applications" (one row per contact and application), and search that narrows the rows and keeps the subtitle.
+- A row opens its detail, and the application link in the detail opens that application.
+- A stage move made in the app (the `Move` button on the board, opened from the app navigation) shows on the contacts page afterwards. The page is not reloaded, so the cache refresh after the move is what the test checks.
+- Add contact opens the picker of applications and the chosen one opens its page.
+- On the mobile project only (`test.describe` with a skip for the desktop project): a pick shows the detail alone, the back control returns to the list with focus on the row, and a contact found in the mobile search opens its detail.
+- On the mobile project: the page never scrolls sideways, checked on the list, on the mobile detail and on the search result.
+- At tablet widths, on the desktop project only (`test.describe` with a skip for the mobile project): at 831px the list shows alone with a table wider than 500px, a pick shows the detail alone, and the back control returns to the list with focus on the row, with no sideways scroll at any step. At 1249px the table and the first contact's detail show together, and after a resize to 1248px only the list shows.
+
+Each test loads the page once or twice, and the moves and the navigation inside the app load nothing, so the test stays within the refresh budget.
 
 ## Rate limits
 

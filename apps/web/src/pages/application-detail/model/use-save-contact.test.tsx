@@ -20,7 +20,9 @@ import {
   buildApplication,
   buildContact,
   CONTACTS_URL,
+  updateContactSucceeds,
 } from '../../../../test/msw/handlers/application';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import {
   buildBoard,
   buildBoardCard,
@@ -31,6 +33,7 @@ import { server } from '../../../../test/msw/server';
 import { useSaveContact } from './use-save-contact';
 
 const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
+const CONTACT_ID = '3c8f2a1e-6d4b-4f7a-9e2c-5b1d0a9f8e7d';
 const DETAIL_PATH = `/api/v1/applications/${APPLICATION_ID}`;
 const BODY: CreateRecruiterContactBody = {
   name: 'Jane Recruiter',
@@ -163,6 +166,55 @@ describe('useSaveContact', () => {
     await waitFor(() =>
       expect(result.current.detail.application?.contacts).toHaveLength(1),
     );
+  });
+
+  it('marks the contact list stale after a contact is added', async () => {
+    serveDetail();
+    savesContacts();
+    const { queryClient, result } = renderSave((client) => {
+      client.setQueryData(applicationKeys.contacts(), buildContactList());
+    });
+    await waitFor(() =>
+      expect(result.current.detail.application).toBeDefined(),
+    );
+
+    await act(async () => {
+      await result.current.save.mutateAsync({
+        kind: 'add',
+        applicationId: APPLICATION_ID,
+        body: BODY,
+      });
+    });
+
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('marks the contact list stale after a contact is edited', async () => {
+    serveDetail();
+    server.use(
+      updateContactSucceeds(buildContact({ id: CONTACT_ID, name: 'Jane R.' })),
+    );
+    const { queryClient, result } = renderSave((client) => {
+      client.setQueryData(applicationKeys.contacts(), buildContactList());
+    });
+    await waitFor(() =>
+      expect(result.current.detail.application).toBeDefined(),
+    );
+
+    await act(async () => {
+      await result.current.save.mutateAsync({
+        kind: 'edit',
+        applicationId: APPLICATION_ID,
+        contactId: CONTACT_ID,
+        body: { name: 'Jane R.' },
+      });
+    });
+
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
   });
 
   it('logs a failed save with its event and status only, never the contact data', async () => {

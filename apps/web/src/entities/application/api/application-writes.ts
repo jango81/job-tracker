@@ -120,6 +120,23 @@ export function reloadApplicationAfterLastWrite(
   });
 }
 
+/**
+ * Loads the contact list again after a write that changes it: a contact add, edit or delete, an
+ * application delete, a stage move, or an edit of the company or role. Each of these writes calls it,
+ * whether or not another write is pending. It is not gated like the board: a gated reload is skipped
+ * while another write is pending, and that other write (such as a notes save) does not reload the
+ * contact list itself, so the list would stay stale. The list is never written optimistically.
+ *
+ * A load that is running may have read the list before this write was saved. Without an observer,
+ * invalidating joins that load, and it settles as fresh with the old list, so the running load is
+ * cancelled first. The cancel keeps the cached list, if there is one, and the invalidation marks it
+ * stale; a watched list then loads again at once. Neither call is awaited.
+ */
+export function reloadContactListAfterWrite(queryClient: QueryClient): void {
+  void queryClient.cancelQueries({ queryKey: applicationKeys.contacts() });
+  void queryClient.invalidateQueries({ queryKey: applicationKeys.contacts() });
+}
+
 /** Whether the cached application answered application-not-found on its last load. */
 export function isApplicationNotFound(
   queryClient: QueryClient,

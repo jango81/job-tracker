@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { type Board, type BoardCard } from '@/entities/application';
 import {
+  describeContactsFound,
   describeSearchResult,
   findApplicationMatches,
+  findContactMatches,
   isSearchActive,
 } from './find-matches';
+import { buildContactListItem } from '../../../../../test/msw/handlers/contacts';
 
 const NOW = new Date(2026, 10, 9, 10, 0);
 
@@ -81,5 +84,54 @@ describe('describeSearchResult', () => {
     expect(describeSearchResult(0)).toBe('No applications match');
     expect(describeSearchResult(1)).toBe('1 application found');
     expect(describeSearchResult(3)).toBe('3 applications found');
+  });
+});
+
+describe('findContactMatches', () => {
+  const mia = buildContactListItem({
+    name: 'Mia Laine',
+    email: 'mia@lumo.example',
+    application: { company: 'Lumo Health' },
+  });
+  const sara = buildContactListItem({
+    name: 'Sara Koski',
+    email: null,
+    application: { company: 'Acme Corp' },
+  });
+
+  it('keeps the contacts that match the text, in the order given', () => {
+    expect(findContactMatches([sara, mia], 'lumo')).toEqual([mia]);
+    expect(findContactMatches([sara, mia], 'a')).toEqual([sara, mia]);
+  });
+
+  it('keeps every contact for blank text', () => {
+    expect(findContactMatches([mia, sara], '   ')).toEqual([mia, sara]);
+  });
+});
+
+describe('describeSearchResult with contacts', () => {
+  it('reads the applications and the contacts found together', () => {
+    expect(describeSearchResult(1, 1)).toBe(
+      '1 application and 1 contact found',
+    );
+    expect(describeSearchResult(2, 0)).toBe('2 applications found');
+    expect(describeSearchResult(0, 3)).toBe('3 contacts found');
+    expect(describeSearchResult(3, 2)).toBe(
+      '3 applications and 2 contacts found',
+    );
+  });
+
+  it('says that neither kind matches when both counts are zero', () => {
+    expect(describeSearchResult(0, 0)).toBe(
+      'No applications or contacts match',
+    );
+  });
+});
+
+describe('describeContactsFound', () => {
+  it('counts the contacts alone', () => {
+    expect(describeContactsFound(0)).toBe('No contacts match');
+    expect(describeContactsFound(1)).toBe('1 contact found');
+    expect(describeContactsFound(2)).toBe('2 contacts found');
   });
 });

@@ -1,0 +1,77 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The heading takes the row, and the search field sits beside it; both wrap on narrow screens. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-page-title);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+}
+
+/*
+ * The page title for screen readers on the one-pane detail screen, where the list header is not
+ * shown.
+ */
+.hiddenTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.loading {
+  margin: 0;
+  color: var(--muted);
+}
+
+/*
+ * The table and the detail panel sit side by side. The detail panel renders only in two-pane mode
+ * (from 1249px, `TWO_PANE_QUERY`); below it the detail is a screen of its own, so the table alone
+ * fills the row. The 1249px breakpoint is in the component, not here.
+ */
+.layout {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.side {
+  flex: 0 0 340px;
+  min-width: 0;
+}

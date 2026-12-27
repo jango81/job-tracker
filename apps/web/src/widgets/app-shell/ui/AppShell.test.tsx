@@ -373,7 +373,9 @@ describe('recent searches and the session', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }));
     const dialog = await screen.findByRole('dialog', { name: 'Search' });
     await user.type(
-      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+      within(dialog).getByRole('searchbox', {
+        name: 'Search applications and contacts',
+      }),
       `${text}{Enter}`,
     );
     await user.keyboard('{Escape}');

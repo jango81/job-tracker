@@ -31,14 +31,14 @@ Follow every rule in CLAUDE.md, the "Frontend conventions" section of `apps/web/
 
 Code in `apps/web/src/` is split into layers, from top to bottom:
 
-| Layer      | Holds                                                                                              | Slices?           |
-| ---------- | -------------------------------------------------------------------------------------------------- | ----------------- |
-| `app`      | Providers (QueryClient, Toast), router, global styles and theme tokens                             | No, segments only |
-| `pages`    | One slice per route; composes widgets, features and entities                                       | Yes               |
-| `widgets`  | Large self-contained blocks used by pages (`app-shell`)                                            | Yes               |
-| `features` | One user action with business value (`move-application`, `reschedule-next-step`, `auth`)           | Yes               |
-| `entities` | Domain objects: types, queries, and their display components (`application`, `contact`, `session`) | Yes               |
-| `shared`   | Business-agnostic code: `api` client, `ui` kit, `lib` (theme, next-step helpers), `config`         | No, segments only |
+| Layer      | Holds                                                                                      | Slices?           |
+| ---------- | ------------------------------------------------------------------------------------------ | ----------------- |
+| `app`      | Providers (QueryClient, Toast), router, global styles and theme tokens                     | No, segments only |
+| `pages`    | One slice per route; composes widgets, features and entities                               | Yes               |
+| `widgets`  | Large self-contained blocks used by pages (`app-shell`)                                    | Yes               |
+| `features` | One user action with business value (`move-application`, `reschedule-next-step`, `auth`)   | Yes               |
+| `entities` | Domain objects: types, queries, and their display components (`application`, `session`)    | Yes               |
+| `shared`   | Business-agnostic code: `api` client, `ui` kit, `lib` (theme, next-step helpers), `config` | No, segments only |
 
 Rules:
 

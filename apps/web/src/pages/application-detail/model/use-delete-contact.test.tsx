@@ -21,6 +21,7 @@ import {
   CONTACT_URL,
   CONTACTS_URL,
 } from '../../../../test/msw/handlers/application';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import {
   buildBoard,
   buildBoardCard,
@@ -163,6 +164,26 @@ describe('useDeleteContact', () => {
     hold.open();
     await waitFor(() => expect(detail.reads()).toBe(2));
     await waitFor(() => expect(cachedNames(queryClient)).toEqual(['Second']));
+  });
+
+  it('marks the contact list stale after a contact is deleted', async () => {
+    serveDetail([FIRST, SECOND]);
+    server.use(
+      http.delete(CONTACT_URL, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { queryClient, result } = renderDelete([FIRST, SECOND]);
+    await settled(queryClient, result);
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+
+    act(() => {
+      result.current.delete.remove(FIRST);
+    });
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+      ).toBe(true),
+    );
   });
 
   it('puts a failed delete back in API order, and the board count of the list as it is now', async () => {

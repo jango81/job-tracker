@@ -34,6 +34,7 @@ import {
   buildBoardCard,
   MOVE_URL,
 } from '../../../../test/msw/handlers/board';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import { problemResponse } from '../../../../test/msw/handlers/auth';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
@@ -877,6 +878,61 @@ describe('ApplicationDetailPage delete, review round 1', () => {
     );
     board.open();
     await expectLandedOnBoard();
+  });
+
+  it('marks the cached contact list stale after the delete, since its contacts leave the list', async () => {
+    const user = userEvent.setup();
+    server.use(serveDelete());
+    const { queryClient } = renderDetail({ seedBoard: true });
+    await heading('Software Engineer');
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+
+    await pressDelete(user, await openDeleteDialog(user));
+
+    await expectLandedOnBoard();
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('marks the cached contact list stale when the page was left while the delete was pending', async () => {
+    const user = userEvent.setup();
+    const send = gate();
+    server.use(serveDelete({ hold: send }));
+    const { router, queryClient } = renderDetail({ seedBoard: true });
+    await heading('Software Engineer');
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    await pressDelete(user, await openDeleteDialog(user));
+
+    await act(async () => {
+      await router.navigate('/contacts');
+    });
+    send.open();
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+      ).toBe(true),
+    );
+    expect(router.state.location.pathname).toBe('/contacts');
+  });
+
+  it('marks the cached contact list stale when the delete fails', async () => {
+    const user = userEvent.setup();
+    server.use(deleteFails());
+    const { queryClient } = renderDetail({ seedBoard: true });
+    await heading('Software Engineer');
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    const dialog = await openDeleteDialog(user);
+
+    await pressDelete(user, dialog);
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      FALLBACK_ALERT,
+    );
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
   });
 
   it('sends the delete while offline and shows the failure at once', async () => {

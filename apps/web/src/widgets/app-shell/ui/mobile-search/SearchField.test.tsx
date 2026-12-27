@@ -18,7 +18,9 @@ function renderField(overrides: Partial<SearchFieldProps> = {}) {
   render(<SearchField {...props} />);
   return {
     props,
-    field: screen.getByRole('searchbox', { name: 'Search applications' }),
+    field: screen.getByRole('searchbox', {
+      name: 'Search applications and contacts',
+    }),
   };
 }
 

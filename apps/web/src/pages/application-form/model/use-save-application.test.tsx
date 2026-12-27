@@ -9,8 +9,10 @@ import {
 } from '@/entities/application';
 import {
   buildApplication,
+  createSucceeds,
   updateSucceeds,
 } from '../../../../test/msw/handlers/application';
+import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import { server } from '../../../../test/msw/server';
 import { useSaveApplication } from './use-save-application';
 
@@ -73,6 +75,49 @@ describe('useSaveApplication cache after an edit', () => {
         applicationKeys.detail(APPLICATION_ID),
       )?.role,
     ).toBe('Backend Developer');
+  });
+
+  it('marks the contact list stale after an edit saves, since it shows the company and the role', async () => {
+    const { queryClient, save } = renderSave();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    server.use(updateSucceeds(buildApplication({ id: APPLICATION_ID })));
+
+    await act(async () => {
+      await save.current.mutateAsync({
+        mode: 'edit',
+        id: APPLICATION_ID,
+        body: BODY,
+      });
+    });
+
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('leaves the contact list as it is after a new application is created', async () => {
+    const { queryClient, save } = renderSave();
+    queryClient.setQueryData(applicationKeys.contacts(), buildContactList());
+    server.use(createSucceeds(buildApplication({ id: APPLICATION_ID })));
+
+    await act(async () => {
+      await save.current.mutateAsync({
+        mode: 'create',
+        body: {
+          company: 'Lumo Health',
+          role: 'Backend Developer',
+          status: 'wishlist',
+          vacancyUrl: null,
+          nextStepAt: null,
+          nextStepLabel: null,
+          notes: null,
+        },
+      });
+    });
+
+    expect(
+      queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(false);
   });
 
   it('keeps the cached fields the answer does not have, such as the contacts', async () => {

@@ -16,6 +16,7 @@ import {
   patchCachedApplication,
   reloadApplicationAfterLastWrite,
   reloadBoardAfterLastWrite,
+  reloadContactListAfterWrite,
   type Application,
   type ApplicationStatus,
   type ApplicationWriteVariables,
@@ -178,6 +179,8 @@ export function useMoveApplication(): MoveApplication {
       // Only the last write of this application reloads it: a write of another card does not hold
       // it back.
       reloadApplicationAfterLastWrite(queryClient, variables.applicationId);
+      // Not gated: the stage shown in the contact list changed, even if a notes save waits.
+      reloadContactListAfterWrite(queryClient);
     },
   });
 

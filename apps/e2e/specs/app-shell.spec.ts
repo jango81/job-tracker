@@ -22,7 +22,9 @@ test.describe('app shell', () => {
       .click();
 
     await expect(page).toHaveURL(/\/contacts$/);
-    await expect(page.getByRole('heading', { name: 'Contacts' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Contacts', exact: true }),
+    ).toBeVisible();
   });
 
   test('never scrolls the page sideways, even when the columns do not fit', async ({
