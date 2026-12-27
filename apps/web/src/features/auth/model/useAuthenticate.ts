@@ -11,6 +11,7 @@ import {
 } from '@/entities/session';
 
 import { setAccessToken, startTokenSession } from '@/shared/api';
+import { waitForServer } from '@/shared/server-wake';
 import {
   login,
   logout,
@@ -49,6 +50,8 @@ export function useAuthenticate(
   return useMutation({
     mutationKey: authenticateMutationKey,
     mutationFn: async (credentials: Credentials): Promise<User> => {
+      // Before the request, so no credentials reach a sleeping API; see `shared/server-wake`.
+      await waitForServer();
       const request = mode === 'sign-in' ? login : register;
       const token = await request(credentials);
       try {

@@ -6,6 +6,7 @@ import {
   refreshAccessToken,
   setAccessToken,
 } from '@/shared/api';
+import { waitForServer } from '@/shared/server-wake';
 import { userSchema, type User } from './session.schema';
 
 /** The signed-in account, or a `ContractError` / `ProblemDetailsError` when the request fails. */
@@ -22,6 +23,8 @@ export async function fetchMe(signal?: AbortSignal): Promise<User> {
 export async function loadSession(signal?: AbortSignal): Promise<User | null> {
   try {
     if (getAccessToken() === null) {
+      // Before the refresh, so a sleeping API never gets it; see `shared/server-wake`.
+      await waitForServer(signal);
       await refreshAccessToken();
     }
     return await fetchMe(signal);
