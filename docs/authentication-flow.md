@@ -1,6 +1,6 @@
 # Authentication flow
 
-Last updated: 2026-12-12
+Last updated: 2026-12-27
 
 A short summary of how a client signs in and stays signed in. It does not repeat the reference: token claims, cookie flags, rate limits, error cases and the full sequence diagram are in [apps/api/docs/authentication.md](../apps/api/docs/authentication.md), and the error responses are in [apps/api/docs/errors.md](../apps/api/docs/errors.md).
 
@@ -179,7 +179,7 @@ The guard only decides access. The account (`SessionUser`) and Sign out (`useLog
 1. `beginLogout` raises the logout gate: `refreshAccessToken` now fails with `SessionEndedError` without a request, so the refresh cookie cannot rotate.
 2. `whenRefreshSettled` waits for every refresh already in flight, including those of an ended epoch.
 3. `POST /auth/logout`, inside the cross-tab refresh lock; not sent if the session ended while it waited (see "Cross-tab refresh lock").
-4. On success, `endSession(queryClient, { signedOut: true })`: ends the token session (which lowers the gate), clears every other cached query and mutation and sets `['me']` to `null`. The guard then redirects without a return path.
+4. On success, `endSession(queryClient, { reason: 'signed-out' })`: ends the token session (which lowers the gate), clears every other cached query and mutation, sets the signed-out flag and sets `['me']` to `null`, then announces `signed-out` to the other tabs. The guard redirects without a return path.
 5. On failure, `endLogout` lowers the gate, the session is kept, the failure is logged and a toast shows `signOutFailureMessage`.
 
 ### Error logging
@@ -199,7 +199,7 @@ The guard only decides access. The account (`SessionUser`) and Sign out (`useLog
 - **Refresh timeout after rotation:** if the server rotates the refresh cookie but the answer arrives after the 15 s timeout, the browser never stores the new cookie. The next refresh sends the old one, gets `401` and ends the session. This fails closed (no session survives that should not), but signs the user out unexpectedly. A server-side grace window for the previous token would remove it.
 - **Best-effort logout timeout:** when the logout after a failed account load gives up after 3 s, the server session may stay alive until the refresh cookie expires, and a later page load can restore it.
 - **Refresh cooldown per tab:** a `429` cooldown in one tab does not stop other tabs from refreshing; the lock only makes them take turns.
-- **Mutations pause while offline:** TanStack Query's default `networkMode: 'online'` pauses a mutation while `navigator.onLine` is false, so no request is sent and the request timeout never starts. Sign-in keeps its form busy, then submits by itself once the browser is back online. `networkMode: 'always'` for mutations would fail at once with the connection error instead; left as is for now.
+- **Some mutations pause while offline:** sign-in, sign-up, sign-out and the application form use TanStack Query's default `networkMode: 'online'`, which pauses a mutation while `navigator.onLine` is false, so no request is sent and the request timeout never starts. Sign-in keeps its form busy, then submits by itself once the browser is back online. The other application writes (moves, next-step and notes saves, contact writes and application deletes) set `networkMode: 'always'` and fail at once instead.
 - **Logout after a rotated token:** the API deletes the session by the current refresh-token hash, so a refresh the server handled just before the logout can leave the session alive. The logout gate narrows this on the client; the server fix is phase 11 in [apps/api/docs/mvp-plan.md](../apps/api/docs/mvp-plan.md).
 
 ## Related docs
