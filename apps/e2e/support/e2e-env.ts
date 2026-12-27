@@ -72,10 +72,13 @@ export function apiEnv(): Record<string, string> {
     POSTGRES_USER: E2E_POSTGRES.user,
     POSTGRES_PASSWORD: E2E_POSTGRES.password,
     POSTGRES_DB: E2E_POSTGRES_DB,
+    // The e2e containers are plain local ones without TLS.
+    POSTGRES_TLS: 'false',
     REDIS_HOST: E2E_REDIS.host,
     REDIS_PORT: String(E2E_REDIS.port),
     REDIS_PASSWORD: E2E_REDIS.password,
     REDIS_DB: String(E2E_REDIS_DB),
+    REDIS_TLS: 'false',
     JWT_ACCESS_SECRET: E2E_JWT_ACCESS_SECRET,
     // Pinned on purpose, although they equal the api defaults today: a change of a
     // default must not silently change the e2e run.
@@ -83,6 +86,11 @@ export function apiEnv(): Record<string, string> {
     REFRESH_TOKEN_TTL_SECONDS: '2592000',
     CORS_ORIGIN: E2E_WEB_URL,
     ERROR_TYPE_BASE_URL: 'https://job-tracker.example/errors',
+    // The e2e run has no trusted proxy in front of the api. A blank ORIGIN_SECRET turns the
+    // origin check off, and REQUIRE_ORIGIN_SECRET 'false' keeps the api from refusing to
+    // start without it. Pinning both keeps values from the outer environment out of the run.
+    ORIGIN_SECRET: '',
+    REQUIRE_ORIGIN_SECRET: 'false',
   };
 }
 

@@ -4,6 +4,7 @@ import request from 'supertest';
 import {
   API_PREFIX,
   DATABASE_DOWN_MESSAGE,
+  HEALTH_LIVE_PATH,
   HEALTH_PATH,
   HEALTH_ROUTE,
   REDIS_DOWN_MESSAGE,
@@ -123,5 +124,28 @@ describe('GET /api/v1/health (e2e)', () => {
     );
 
     expect(response.status).toBe(404);
+  });
+
+  describe('GET /api/v1/health/live', () => {
+    it('returns 200 with exactly { status: "ok" } and no access token', async () => {
+      const response = await request(app.getHttpServer()).get(HEALTH_LIVE_PATH);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'ok' });
+    });
+
+    it('returns 200 while both dependencies are down, without calling either indicator', async () => {
+      databaseResult.mockClear();
+      redisResult.mockClear();
+      databaseResult.mockResolvedValue(databaseDown);
+      redisResult.mockResolvedValue(redisDown);
+
+      const response = await request(app.getHttpServer()).get(HEALTH_LIVE_PATH);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'ok' });
+      expect(databaseResult).not.toHaveBeenCalled();
+      expect(redisResult).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { validateEnv } from './env.validation.js';
+import { validateDatabaseEnv, validateEnv } from './env.validation.js';
 
 const TEST_SECRET = 'test-secret-that-is-at-least-32-chars-long';
 const TEST_DB_PASSWORD = 'db-password-for-tests';
@@ -32,6 +32,22 @@ const PASSWORD_VARIABLES = ['POSTGRES_PASSWORD', 'REDIS_PASSWORD'] as const;
 /** Port variables that accept integers from 1 to 65535. */
 const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
 
+/** Boolean flags that accept only the strings `true` and `false`, default `false`. */
+const TLS_VARIABLES = ['POSTGRES_TLS', 'REDIS_TLS'] as const;
+
+/** Builds the database variables only; overrides replace single keys. */
+function buildDatabaseRawEnv(
+  overrides: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  return {
+    POSTGRES_HOST: 'localhost',
+    POSTGRES_USER: 'job_tracker',
+    POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+    POSTGRES_DB: 'job_tracker',
+    ...overrides,
+  };
+}
+
 /** Builds a complete, valid raw environment; overrides replace single keys. */
 function buildRawEnv(
   overrides: Record<string, string | undefined> = {},
@@ -49,6 +65,83 @@ function buildRawEnv(
     ...overrides,
   };
 }
+
+describe('validateDatabaseEnv', () => {
+  it('accepts the database variables alone and applies their defaults', () => {
+    const env = validateDatabaseEnv(buildDatabaseRawEnv());
+
+    expect(env).toMatchObject({
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_PORT: 5432,
+      POSTGRES_USER: 'job_tracker',
+      POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+      POSTGRES_DB: 'job_tracker',
+      POSTGRES_TLS: false,
+    });
+  });
+
+  it('ignores unrelated variables, including invalid ones, as a full process.env would contain them', () => {
+    const raw = buildDatabaseRawEnv({
+      NODE_ENV: 'not-a-real-environment',
+      PORT: 'abc',
+      JWT_ACCESS_SECRET: '',
+      REDIS_HOST: undefined,
+      PATH: '/usr/bin',
+    });
+
+    expect(() => validateDatabaseEnv(raw)).not.toThrow();
+  });
+
+  it('reads POSTGRES_TLS from the raw value, so "false" stays false', () => {
+    const env = validateDatabaseEnv(
+      buildDatabaseRawEnv({ POSTGRES_TLS: 'false' }),
+    );
+
+    expect(env.POSTGRES_TLS).toBe(false);
+  });
+
+  it('throws an error naming POSTGRES_PASSWORD when it is missing', () => {
+    const raw = buildDatabaseRawEnv({ POSTGRES_PASSWORD: undefined });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(/POSTGRES_PASSWORD/);
+  });
+
+  it('throws an error naming POSTGRES_PASSWORD, without its value, when it is too short', () => {
+    const shortPassword = 'short-pw-value';
+    const raw = buildDatabaseRawEnv({ POSTGRES_PASSWORD: shortPassword });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(/POSTGRES_PASSWORD/),
+      }),
+    );
+    expect(() => validateDatabaseEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining(shortPassword),
+      }),
+    );
+  });
+
+  it('still requires the database variables it declares', () => {
+    const raw = buildDatabaseRawEnv({ POSTGRES_HOST: undefined });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(/POSTGRES_HOST/);
+  });
+});
+
+describe('validateEnv against the database-only subset', () => {
+  it('rejects a missing database variable', () => {
+    const raw = buildRawEnv({ POSTGRES_DB: undefined });
+
+    expect(() => validateEnv(raw)).toThrow(/POSTGRES_DB/);
+  });
+
+  it('rejects a missing non-database variable', () => {
+    const raw = buildRawEnv({ JWT_ACCESS_SECRET: undefined });
+
+    expect(() => validateEnv(raw)).toThrow(/JWT_ACCESS_SECRET/);
+  });
+});
 
 describe('validateEnv', () => {
   it('returns typed values with defaults when only required variables are set', () => {
@@ -197,6 +290,154 @@ describe('validateEnv', () => {
       const raw = buildRawEnv({ REDIS_DB: db });
 
       expect(() => validateEnv(raw)).toThrow(/REDIS_DB/);
+    });
+  });
+
+  describe.each(TLS_VARIABLES)('%s', (name) => {
+    it('defaults to false when it is not set', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env[name]).toBe(false);
+    });
+
+    it('reads the value "true" as true', () => {
+      const env = validateEnv(buildRawEnv({ [name]: 'true' }));
+
+      expect(env[name]).toBe(true);
+    });
+
+    it('reads the value "false" as false, not as true', () => {
+      const env = validateEnv(buildRawEnv({ [name]: 'false' }));
+
+      expect(env[name]).toBe(false);
+    });
+
+    it.each(['yes', '1', '0', '', 'TRUE', 'False', ' true'])(
+      'rejects the value "%s"',
+      (flag) => {
+        const raw = buildRawEnv({ [name]: flag });
+
+        expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+      },
+    );
+
+    it('never includes the rejected value in the error message', () => {
+      const rejectedValue = 'enabled-please';
+      const raw = buildRawEnv({ [name]: rejectedValue });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(rejectedValue),
+        }),
+      );
+    });
+  });
+
+  describe('ORIGIN_SECRET', () => {
+    it('is undefined when it is not set, which turns the origin check off', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.ORIGIN_SECRET).toBeUndefined();
+    });
+
+    it.each(['', '   '])(
+      'is undefined when it is the blank value "%s"',
+      (blank) => {
+        const env = validateEnv(buildRawEnv({ ORIGIN_SECRET: blank }));
+
+        expect(env.ORIGIN_SECRET).toBeUndefined();
+      },
+    );
+
+    it('accepts a value of exactly 32 characters unchanged', () => {
+      const secret = 'a'.repeat(32);
+
+      const env = validateEnv(buildRawEnv({ ORIGIN_SECRET: secret }));
+
+      expect(env.ORIGIN_SECRET).toBe(secret);
+    });
+
+    it.each([
+      'secret with spaces inside 0123456789abcdef',
+      ' 0123456789abcdef0123456789abcdef',
+      'a'.repeat(32) + '\t',
+    ])(
+      'rejects a value with whitespace, and the message does not include it: %j',
+      (secret) => {
+        const raw = buildRawEnv({ ORIGIN_SECRET: secret });
+
+        expect(() => validateEnv(raw)).toThrow(
+          /ORIGIN_SECRET must not contain whitespace/,
+        );
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.not.stringContaining(secret),
+          }),
+        );
+      },
+    );
+
+    it('keeps REQUIRE_ORIGIN_SECRET off by default', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.REQUIRE_ORIGIN_SECRET).toBe(false);
+    });
+
+    it('accepts REQUIRE_ORIGIN_SECRET "true" together with a valid secret', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          REQUIRE_ORIGIN_SECRET: 'true',
+          ORIGIN_SECRET: 'a'.repeat(32),
+        }),
+      );
+
+      expect(env.REQUIRE_ORIGIN_SECRET).toBe(true);
+    });
+
+    it.each([undefined, '', '   '])(
+      'refuses to start with REQUIRE_ORIGIN_SECRET "true" when ORIGIN_SECRET is %j, and names both variables',
+      (secret) => {
+        const raw = buildRawEnv({
+          REQUIRE_ORIGIN_SECRET: 'true',
+          ORIGIN_SECRET: secret,
+        });
+
+        expect(() => validateEnv(raw)).toThrow(
+          /REQUIRE_ORIGIN_SECRET: ORIGIN_SECRET must be set when REQUIRE_ORIGIN_SECRET is true/,
+        );
+      },
+    );
+
+    it('allows a missing ORIGIN_SECRET when REQUIRE_ORIGIN_SECRET is "false"', () => {
+      const env = validateEnv(buildRawEnv({ REQUIRE_ORIGIN_SECRET: 'false' }));
+
+      expect(env.ORIGIN_SECRET).toBeUndefined();
+    });
+
+    it.each(['yes', '1', ''])(
+      'rejects REQUIRE_ORIGIN_SECRET of "%s"',
+      (flag) => {
+        const raw = buildRawEnv({ REQUIRE_ORIGIN_SECRET: flag });
+
+        expect(() => validateEnv(raw)).toThrow(/REQUIRE_ORIGIN_SECRET/);
+      },
+    );
+
+    it('rejects a value shorter than 32 characters and names the variable', () => {
+      const raw = buildRawEnv({ ORIGIN_SECRET: 'a'.repeat(31) });
+
+      expect(() => validateEnv(raw)).toThrow(/ORIGIN_SECRET/);
+    });
+
+    it('never includes the rejected value in the error message', () => {
+      const shortSecret = 'short-origin-secret';
+      const raw = buildRawEnv({ ORIGIN_SECRET: shortSecret });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(shortSecret),
+        }),
+      );
     });
   });
 

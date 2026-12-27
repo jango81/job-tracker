@@ -1,11 +1,17 @@
 import 'reflect-metadata';
 import { applyDecorators } from '@nestjs/common';
-import { plainToInstance, Transform } from 'class-transformer';
+import {
+  plainToInstance,
+  Transform,
+  type ClassConstructor,
+} from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
+  IsOptional,
   IsInt,
   IsString,
   IsUrl,
@@ -20,6 +26,7 @@ import {
 import { LOG_LEVELS } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { LogLevel } from '@/common/types.js';
+import { OriginSecretRequiredValidator } from './validators/origin-secret-required.validator.js';
 import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
@@ -31,6 +38,12 @@ const NON_BLANK_PATTERN = /\S/;
 /** Minimum length of infrastructure passwords (PostgreSQL, Redis). */
 const MIN_INFRASTRUCTURE_PASSWORD_LENGTH = 16;
 
+/** Minimum length of the origin secret shared with the trusted proxy. */
+const MIN_ORIGIN_SECRET_LENGTH = 32;
+
+/** A value without any whitespace. HTTP trims header values, so a secret with spaces can never match. */
+const NO_WHITESPACE_PATTERN = /^\S+$/;
+
 /**
  * Validates a required string that must not be empty or whitespace-only.
  * The message names the variable but never its value.
@@ -41,6 +54,35 @@ function IsNonBlankString(): PropertyDecorator {
     Matches(NON_BLANK_PATTERN, {
       message: '$property must not be empty or blank',
     }),
+  );
+}
+
+/**
+ * Converts a raw boolean flag. Only the exact strings `true` and `false` are accepted,
+ * and a missing value means `false`. Other values are returned unchanged so that
+ * `IsBoolean` rejects them. Converting from the raw value avoids
+ * `enableImplicitConversion`, which would turn the string `false` into `true`.
+ */
+function parseBooleanFlag(value: unknown): unknown {
+  if (value === undefined || value === 'false') {
+    return false;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  return value;
+}
+
+/**
+ * Declares a boolean flag variable: parsed from the raw value (see `parseBooleanFlag`)
+ * and validated as a boolean. Its message names the variable but never its value.
+ */
+function BooleanFlag(): PropertyDecorator {
+  return applyDecorators(
+    Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) =>
+      parseBooleanFlag(obj[key]),
+    ),
+    IsBoolean(),
   );
 }
 
@@ -59,27 +101,10 @@ function toTrimmedList(value: unknown): unknown {
 }
 
 /**
- * Environment variables of the API, validated once at startup.
- * The app refuses to boot when any of them is missing or invalid.
+ * PostgreSQL variables. The app and the migration CLI both need them. The CLI validates
+ * only these (see `validateDatabaseEnv`), so it never requires JWT or Redis secrets.
  */
-export class EnvironmentVariables {
-  /**
-   * Runtime environment. Required, with no default, so a deployment never runs
-   * with development behavior (such as pretty logs) by accident.
-   */
-  @IsEnum(Environment)
-  NODE_ENV: Environment;
-
-  /** TCP port the HTTP server listens on. */
-  @IsInt()
-  @Min(1)
-  @Max(65535)
-  PORT: number = 3000;
-
-  /** Minimum pino log level. */
-  @IsIn(LOG_LEVELS)
-  LOG_LEVEL: LogLevel = 'info';
-
+export class DatabaseEnvironmentVariables {
   /** Hostname or IP address of the PostgreSQL server. */
   @IsNonBlankString()
   POSTGRES_HOST: string;
@@ -103,6 +128,38 @@ export class EnvironmentVariables {
   @IsNonBlankString()
   POSTGRES_DB: string;
 
+  /**
+   * Whether the PostgreSQL connection uses TLS with certificate verification
+   * (`rejectUnauthorized: true`). Required for managed hosts such as Neon. Accepts only
+   * `true` or `false`; missing means `false`. Local compose and CI use plain connections.
+   */
+  @BooleanFlag()
+  POSTGRES_TLS: boolean = false;
+}
+
+/**
+ * Environment variables of the API, validated once at startup.
+ * The app refuses to boot when any of them is missing or invalid. It includes the
+ * database variables, which the migration CLI validates on its own.
+ */
+export class EnvironmentVariables extends DatabaseEnvironmentVariables {
+  /**
+   * Runtime environment. Required, with no default, so a deployment never runs
+   * with development behavior (such as pretty logs) by accident.
+   */
+  @IsEnum(Environment)
+  NODE_ENV: Environment;
+
+  /** TCP port the HTTP server listens on. */
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT: number = 3000;
+
+  /** Minimum pino log level. */
+  @IsIn(LOG_LEVELS)
+  LOG_LEVEL: LogLevel = 'info';
+
   /** Hostname or IP address of the Redis server. */
   @IsNonBlankString()
   REDIS_HOST: string;
@@ -117,6 +174,15 @@ export class EnvironmentVariables {
   @IsNonBlankString()
   @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   REDIS_PASSWORD: string;
+
+  /**
+   * Whether the Redis connection uses TLS. The server certificate is always verified
+   * (`rejectUnauthorized: true`) and SNI is sent from the host name. Required for managed
+   * hosts such as Upstash. Accepts only `true` or `false`; missing means `false`. Local
+   * compose and CI use plain connections.
+   */
+  @BooleanFlag()
+  REDIS_TLS: boolean = false;
 
   /**
    * Redis logical database index (0-15). Lets several environments, such as
@@ -180,6 +246,34 @@ export class EnvironmentVariables {
     allow_fragments: false,
   })
   ERROR_TYPE_BASE_URL: string = 'https://job-tracker.example/errors';
+
+  /**
+   * Secret that the trusted proxy (Vercel) sends as the `X-Origin-Secret` header with every
+   * proxied request. When set, the API rejects requests without the matching header, and
+   * trusts the leftmost `X-Forwarded-For` entry as the client IP. Missing or blank means
+   * off: the API then serves direct requests and ignores `X-Forwarded-For`. At least 32
+   * characters when set, and no whitespace: HTTP trims header values, so such a secret could
+   * never match.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MinLength(MIN_ORIGIN_SECRET_LENGTH)
+  @Matches(NO_WHITESPACE_PATTERN, {
+    message: '$property must not contain whitespace',
+  })
+  ORIGIN_SECRET?: string;
+
+  /**
+   * Makes `ORIGIN_SECRET` mandatory: startup fails when it is missing or blank. Hosting sets
+   * it to `true`, so a lost secret cannot silently disable the origin check. Compose, CI and
+   * local runs keep the default `false`.
+   */
+  @BooleanFlag()
+  @Validate(OriginSecretRequiredValidator)
+  REQUIRE_ORIGIN_SECRET: boolean = false;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */
@@ -193,20 +287,19 @@ function describeErrors(errors: ValidationError[]): string[] {
 }
 
 /**
- * Validates and converts raw environment variables.
+ * Converts raw values into `target` and validates them. Shared by every validation entry
+ * point, so they convert and report errors the same way.
  *
- * Used as the `validate` hook of `ConfigModule` and by the TypeORM CLI data source.
- * Error messages name the failing variables and rules but never include their values,
- * so secrets cannot leak into logs.
- *
- * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @param target - The class that declares the variables and their rules.
+ * @param raw - Raw key/value pairs. Keys the class does not declare are ignored.
  * @returns The typed, validated configuration with defaults applied.
  * @throws Error listing every invalid variable.
  */
-export function validateEnv(
+function convertAndValidate<T extends object>(
+  target: ClassConstructor<T>,
   raw: Record<string, unknown>,
-): EnvironmentVariables {
-  const config = plainToInstance(EnvironmentVariables, raw, {
+): T {
+  const config = plainToInstance(target, raw, {
     enableImplicitConversion: true,
     exposeDefaultValues: true,
   });
@@ -221,4 +314,35 @@ export function validateEnv(
     );
   }
   return config;
+}
+
+/**
+ * Validates and converts raw environment variables.
+ *
+ * Used as the `validate` hook of `ConfigModule`. Error messages name the failing variables
+ * and rules but never include their values, so secrets cannot leak into logs.
+ *
+ * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @returns The typed, validated configuration with defaults applied.
+ * @throws Error listing every invalid variable.
+ */
+export function validateEnv(
+  raw: Record<string, unknown>,
+): EnvironmentVariables {
+  return convertAndValidate(EnvironmentVariables, raw);
+}
+
+/**
+ * Validates and converts only the database variables, for the TypeORM CLI data source.
+ * Other variables in `raw` (such as a full `process.env`) are ignored, so the CLI needs
+ * no JWT or Redis configuration.
+ *
+ * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @returns The typed, validated database configuration with defaults applied.
+ * @throws Error listing every invalid database variable.
+ */
+export function validateDatabaseEnv(
+  raw: Record<string, unknown>,
+): DatabaseEnvironmentVariables {
+  return convertAndValidate(DatabaseEnvironmentVariables, raw);
 }

@@ -16,6 +16,10 @@ export interface CreateTestAppOptions {
  * connected to the real PostgreSQL e2e database and Redis test database
  * (see `vitest.config.e2e.ts`). Reset their state with `TestInfrastructure`.
  *
+ * Configuration is read by the real `ConfigModule` when `AppModule` is first imported,
+ * so the origin secret of a suite is set through `process.env` before the import (see
+ * `origin-secret.e2e-spec.ts`), not through an override.
+ *
  * @returns An initialized app; close it in `afterAll`/`afterEach`.
  */
 export async function createTestApp(

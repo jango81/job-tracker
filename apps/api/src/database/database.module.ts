@@ -32,6 +32,7 @@ const DATABASE_CONNECT_RETRY_DELAY_MS = 1000;
           POSTGRES_USER: config.get('POSTGRES_USER', { infer: true }),
           POSTGRES_PASSWORD: config.get('POSTGRES_PASSWORD', { infer: true }),
           POSTGRES_DB: config.get('POSTGRES_DB', { infer: true }),
+          POSTGRES_TLS: config.get('POSTGRES_TLS', { infer: true }),
         }),
         autoLoadEntities: true,
         retryAttempts: DATABASE_CONNECT_RETRY_ATTEMPTS,

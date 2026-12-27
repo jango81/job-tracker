@@ -50,6 +50,8 @@ export default defineConfig({
       REDIS_DB: String(E2E_REDIS_DB),
       JWT_ACCESS_SECRET: 'e2e-test-secret-that-is-at-least-32-chars',
       CORS_ORIGIN: 'http://allowed.test',
+      // Blank, as in .env.example: the origin check is off. origin-secret.e2e-spec.ts sets its own.
+      ORIGIN_SECRET: '',
     },
   },
 });

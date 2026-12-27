@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/PostgresDataSourceOptions.js';
 import { DATABASE_CONNECT_TIMEOUT_MS } from '@/common/constants.js';
-import type { EnvironmentVariables } from '@/config/env.validation.js';
+import type { DatabaseEnvironmentVariables } from '@/config/env.validation.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 
 /**
@@ -18,20 +18,15 @@ import { TypeOrmPinoLogger } from './typeorm.logger.js';
  * error (host, user).
  *
  * The connection is configured with separate host, port, user, password and database
- * fields rather than a connection string.
+ * fields rather than a connection string. When `POSTGRES_TLS` is on, the connection uses
+ * TLS and the server certificate is always verified (`rejectUnauthorized: true`); when it
+ * is off, the connection is plain (`ssl: false`). Certificate verification is never disabled.
  *
  * @param env - Validated configuration; only the `POSTGRES_*` variables are used.
  * @returns PostgreSQL data source options.
  */
 export function buildTypeOrmOptions(
-  env: Pick<
-    EnvironmentVariables,
-    | 'POSTGRES_HOST'
-    | 'POSTGRES_PORT'
-    | 'POSTGRES_USER'
-    | 'POSTGRES_PASSWORD'
-    | 'POSTGRES_DB'
-  >,
+  env: DatabaseEnvironmentVariables,
 ): PostgresDataSourceOptions {
   const logger = new TypeOrmPinoLogger();
   return {
@@ -41,6 +36,7 @@ export function buildTypeOrmOptions(
     username: env.POSTGRES_USER,
     password: env.POSTGRES_PASSWORD,
     database: env.POSTGRES_DB,
+    ssl: env.POSTGRES_TLS ? { rejectUnauthorized: true } : false,
     synchronize: false,
     migrationsRun: false,
     installExtensions: false,

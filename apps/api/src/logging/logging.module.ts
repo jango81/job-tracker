@@ -2,13 +2,17 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
-import { HEALTH_PATH } from '@/common/constants.js';
+import { HEALTH_LIVE_PATH, HEALTH_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { ErrorLogSerializer } from './error-log-serializer.js';
 
-/** Request paths that are polled frequently and are not access-logged. */
-const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH]);
+/**
+ * Request paths that are polled frequently and are not access-logged. Matched exactly
+ * (after the query string is removed), so a prefix such as `/api/v1/health/anything` is
+ * still logged.
+ */
+const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH, HEALTH_LIVE_PATH]);
 
 /**
  * Paths removed from every log line. The serializers below already drop all headers,
@@ -18,6 +22,7 @@ const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH]);
 const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-origin-secret"]',
   'res.headers["set-cookie"]',
 ];
 

@@ -8,11 +8,30 @@ const DATABASE_ENV = {
   POSTGRES_USER: 'job_tracker',
   POSTGRES_PASSWORD: 'db-password-for-tests',
   POSTGRES_DB: 'job_tracker_test',
+  POSTGRES_TLS: false,
 };
 
 describe('buildTypeOrmOptions', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('disables SSL when POSTGRES_TLS is off', () => {
+    const options = buildTypeOrmOptions({
+      ...DATABASE_ENV,
+      POSTGRES_TLS: false,
+    });
+
+    expect(options.ssl).toBe(false);
+  });
+
+  it('enables SSL with certificate verification when POSTGRES_TLS is on', () => {
+    const options = buildTypeOrmOptions({
+      ...DATABASE_ENV,
+      POSTGRES_TLS: true,
+    });
+
+    expect(options.ssl).toEqual({ rejectUnauthorized: true });
   });
 
   it('disables synchronize and automatic migration runs', () => {

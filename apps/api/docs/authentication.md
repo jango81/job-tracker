@@ -179,7 +179,7 @@ The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`co
 
 `JwtAuthGuard` (`apps/api/src/auth/guards/jwt-auth.guard.ts`) is registered as an `APP_GUARD` in `AuthModule`, so **every route requires an access token by default**. A forgotten decorator fails closed with `401`.
 
-- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh, logout and `GET /api/v1/health`.
+- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh, logout, `GET /api/v1/health` and `GET /api/v1/health/live`.
 - Every failure (no token, bad signature, expired, invalid claims) becomes the same `InvalidAccessTokenException` (`unauthenticated`, 401).
 - `@CurrentUser()` (`apps/api/src/common/decorators/current-user.decorator.ts`) injects the `AuthenticatedUser`. Handlers pass `userId` from it to services and never read a user id from the body or query; this is the basis of the per-user ownership checks.
 
@@ -187,21 +187,37 @@ The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`co
 
 `ThrottlingModule` registers `AppThrottlerGuard` (`apps/api/src/throttling/app-throttler.guard.ts`) as a global guard. `AppModule` imports `ThrottlingModule` before `AuthModule`, so the rate limit runs **before** authentication and also counts requests with invalid tokens.
 
-| Route                 | Limit per client IP | Constant            |
-| --------------------- | ------------------- | ------------------- |
-| `POST /auth/login`    | 5 per minute        | `LOGIN_THROTTLE`    |
-| `POST /auth/register` | 5 per minute        | `REGISTER_THROTTLE` |
-| `POST /auth/refresh`  | 10 per minute       | `REFRESH_THROTTLE`  |
-| `POST /auth/logout`   | 10 per minute       | `LOGOUT_THROTTLE`   |
-| every other route     | 100 per minute      | `DEFAULT_THROTTLE`  |
-| `GET /api/v1/health`  | not limited         | `@SkipThrottle()`   |
+| Route                     | Limit per client IP | Constant            |
+| ------------------------- | ------------------- | ------------------- |
+| `POST /auth/login`        | 5 per minute        | `LOGIN_THROTTLE`    |
+| `POST /auth/register`     | 5 per minute        | `REGISTER_THROTTLE` |
+| `POST /auth/refresh`      | 10 per minute       | `REFRESH_THROTTLE`  |
+| `POST /auth/logout`       | 10 per minute       | `LOGOUT_THROTTLE`   |
+| every other route         | 100 per minute      | `DEFAULT_THROTTLE`  |
+| `GET /api/v1/health`      | not limited         | `@SkipThrottle()`   |
+| `GET /api/v1/health/live` | not limited         | `@SkipThrottle()`   |
 
 The constants live in `apps/api/src/throttling/throttling.constants.ts`.
 
 - Counters are stored in Redis through the shared client (`ThrottlerConfigFactory`, `@nest-lab/throttler-storage-redis`), so all API instances share them.
 - Over the limit: `429 rate-limited` with `Retry-After` and `retryAfterSeconds`.
 - **Fails closed:** if Redis fails, the request is rejected with `503 service-unavailable` instead of passing unlimited. The health endpoint is not limited, so it still answers.
-- The client IP is the socket address (`request.ip`); no proxy is trusted yet. Behind a reverse proxy all clients would share one counter until proxy trust is configured.
+- The client IP is `request.ip`: the socket address by default. When `ORIGIN_SECRET` is set, trust proxy is on and `request.ip` is the leftmost `X-Forwarded-For` entry (see "Trusted proxy and origin secret" below). Without the secret, behind a reverse proxy all clients would share one counter.
+
+## Trusted proxy and origin secret
+
+In production the browser reaches the API through Vercel (a rewrite), and Render's edge forwards to the API. Without a proxy setting, `req.ip` would be the proxy's address, so all users would share one rate-limit bucket and one session IP. Trusting `X-Forwarded-For` blindly is unsafe, because the Render URL is public and a direct caller can forge the header.
+
+The fix uses two parts, controlled by `ORIGIN_SECRET` (optional, at least 32 characters, `openssl rand -hex 32`):
+
+- **Set:** the proxy sends the same value as the `X-Origin-Secret` header on every proxied request, and overwrites `X-Forwarded-For` with the real client. The API answers `403 forbidden` to any request without the matching header, except `GET` and `HEAD` on `/api/v1/health/live` (exact path, query string allowed). Only then is `X-Forwarded-For` trusted: `req.ip` is its leftmost entry, which feeds the rate limits and the stored session IP. The check runs before CORS, body parsing, rate limiting and guards, so a rejected request creates no counter and parses no body. The header is compared as SHA-256 digests with `timingSafeEqual`, and a repeated or missing header is rejected.
+- **Not set** (local, docker compose, CI): the API serves direct requests, trust proxy stays off, and `X-Forwarded-For` is ignored. Set `REQUIRE_ORIGIN_SECRET=true` in hosting: startup then fails when `ORIGIN_SECRET` is missing or blank, so a lost secret cannot silently switch the check off. Compose, CI and local runs keep the default `false`.
+
+Operational notes:
+
+- The proxy must strip any `X-Origin-Secret` that the client sends and set its own, and must overwrite `X-Forwarded-For`. Otherwise a client could pass the check or fake its IP.
+- Render's health check uses `GET /api/v1/health/live`, because `GET /api/v1/health` would get `403` from the public URL once `ORIGIN_SECRET` is set. The liveness route touches no dependency and does not keep Neon awake.
+- The image `HEALTHCHECK` (`apps/api/Dockerfile`) calls `GET /api/v1/health` on `127.0.0.1`. With `ORIGIN_SECRET` set in plain Docker, that call gets `403` and the container reports unhealthy. Keep `ORIGIN_SECRET` unset for plain Docker, or point the `HEALTHCHECK` at `/api/v1/health/live`, which checks only that the process answers.
 
 ## Browser requirements
 
