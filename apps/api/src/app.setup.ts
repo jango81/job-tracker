@@ -26,7 +26,7 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
  * against exactly the production setup. Nest logs go through pino. The order of the
  * middleware matters: the request id comes first so that every later step,
  * including body parser errors, can use it. The origin secret check follows helmet and
- * comes before CORS, body and cookie parsing, so a rejected request costs nothing.
+ * comes before CORS, body and cookie parsing, so a rejected request skips them.
  *
  * Trust proxy is enabled only when `ORIGIN_SECRET` is set. Behind the trusted proxy
  * (Vercel rewrites to the API), Express then takes `req.ip` from the leftmost

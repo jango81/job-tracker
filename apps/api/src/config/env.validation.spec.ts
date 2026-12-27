@@ -357,6 +357,72 @@ describe('validateEnv', () => {
       expect(env.ORIGIN_SECRET).toBe(secret);
     });
 
+    it.each([
+      'secret with spaces inside 0123456789abcdef',
+      ' 0123456789abcdef0123456789abcdef',
+      'a'.repeat(32) + '\t',
+    ])(
+      'rejects a value with whitespace, and the message does not include it: %j',
+      (secret) => {
+        const raw = buildRawEnv({ ORIGIN_SECRET: secret });
+
+        expect(() => validateEnv(raw)).toThrow(
+          /ORIGIN_SECRET must not contain whitespace/,
+        );
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.not.stringContaining(secret),
+          }),
+        );
+      },
+    );
+
+    it('keeps REQUIRE_ORIGIN_SECRET off by default', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.REQUIRE_ORIGIN_SECRET).toBe(false);
+    });
+
+    it('accepts REQUIRE_ORIGIN_SECRET "true" together with a valid secret', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          REQUIRE_ORIGIN_SECRET: 'true',
+          ORIGIN_SECRET: 'a'.repeat(32),
+        }),
+      );
+
+      expect(env.REQUIRE_ORIGIN_SECRET).toBe(true);
+    });
+
+    it.each([undefined, '', '   '])(
+      'refuses to start with REQUIRE_ORIGIN_SECRET "true" when ORIGIN_SECRET is %j, and names both variables',
+      (secret) => {
+        const raw = buildRawEnv({
+          REQUIRE_ORIGIN_SECRET: 'true',
+          ORIGIN_SECRET: secret,
+        });
+
+        expect(() => validateEnv(raw)).toThrow(
+          /REQUIRE_ORIGIN_SECRET: ORIGIN_SECRET must be set when REQUIRE_ORIGIN_SECRET is true/,
+        );
+      },
+    );
+
+    it('allows a missing ORIGIN_SECRET when REQUIRE_ORIGIN_SECRET is "false"', () => {
+      const env = validateEnv(buildRawEnv({ REQUIRE_ORIGIN_SECRET: 'false' }));
+
+      expect(env.ORIGIN_SECRET).toBeUndefined();
+    });
+
+    it.each(['yes', '1', ''])(
+      'rejects REQUIRE_ORIGIN_SECRET of "%s"',
+      (flag) => {
+        const raw = buildRawEnv({ REQUIRE_ORIGIN_SECRET: flag });
+
+        expect(() => validateEnv(raw)).toThrow(/REQUIRE_ORIGIN_SECRET/);
+      },
+    );
+
     it('rejects a value shorter than 32 characters and names the variable', () => {
       const raw = buildRawEnv({ ORIGIN_SECRET: 'a'.repeat(31) });
 

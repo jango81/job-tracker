@@ -26,6 +26,7 @@ import {
 import { LOG_LEVELS } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { LogLevel } from '@/common/types.js';
+import { OriginSecretRequiredValidator } from './validators/origin-secret-required.validator.js';
 import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
@@ -39,6 +40,9 @@ const MIN_INFRASTRUCTURE_PASSWORD_LENGTH = 16;
 
 /** Minimum length of the origin secret shared with the trusted proxy. */
 const MIN_ORIGIN_SECRET_LENGTH = 32;
+
+/** A value without any whitespace. HTTP trims header values, so a secret with spaces can never match. */
+const NO_WHITESPACE_PATTERN = /^\S+$/;
 
 /**
  * Validates a required string that must not be empty or whitespace-only.
@@ -248,7 +252,8 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
    * proxied request. When set, the API rejects requests without the matching header, and
    * trusts the leftmost `X-Forwarded-For` entry as the client IP. Missing or blank means
    * off: the API then serves direct requests and ignores `X-Forwarded-For`. At least 32
-   * characters when set.
+   * characters when set, and no whitespace: HTTP trims header values, so such a secret could
+   * never match.
    */
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' && value.trim() === '' ? undefined : value,
@@ -256,7 +261,19 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
   @IsOptional()
   @IsString()
   @MinLength(MIN_ORIGIN_SECRET_LENGTH)
+  @Matches(NO_WHITESPACE_PATTERN, {
+    message: '$property must not contain whitespace',
+  })
   ORIGIN_SECRET?: string;
+
+  /**
+   * Makes `ORIGIN_SECRET` mandatory: startup fails when it is missing or blank. Hosting sets
+   * it to `true`, so a lost secret cannot silently disable the origin check. Compose, CI and
+   * local runs keep the default `false`.
+   */
+  @BooleanFlag()
+  @Validate(OriginSecretRequiredValidator)
+  REQUIRE_ORIGIN_SECRET: boolean = false;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */

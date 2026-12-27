@@ -43,7 +43,7 @@ pnpm install
 cp apps/api/.env.example apps/api/.env
 ```
 
-Four values in `apps/api/.env` are empty on purpose, and the API refuses to start until you set them: `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (at least 16 characters) and `JWT_ACCESS_SECRET` (at least 32 characters). Generate them with `openssl rand -base64 24` (`openssl rand -base64 48` for the JWT secret). Every variable is described in [`apps/api/.env.example`](apps/api/.env.example).
+Three values in `apps/api/.env` are empty on purpose, and the API refuses to start until you set them: `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (at least 16 characters) and `JWT_ACCESS_SECRET` (at least 32 characters). Generate them with `openssl rand -base64 24` (`openssl rand -base64 48` for the JWT secret). `ORIGIN_SECRET` is optional and stays empty locally. Every variable is described in [`apps/api/.env.example`](apps/api/.env.example).
 
 ### Start the app
 

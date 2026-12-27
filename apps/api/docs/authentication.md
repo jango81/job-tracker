@@ -210,8 +210,8 @@ In production the browser reaches the API through Vercel (a rewrite), and Render
 
 The fix uses two parts, controlled by `ORIGIN_SECRET` (optional, at least 32 characters, `openssl rand -hex 32`):
 
-- **Set:** the proxy sends the same value as the `X-Origin-Secret` header on every proxied request, and overwrites `X-Forwarded-For` with the real client. The API answers `403 forbidden` to any request without the matching header, except `GET /api/v1/health/live` (exact path, query string allowed). Only then is `X-Forwarded-For` trusted: `req.ip` is its leftmost entry, which feeds the rate limits and the stored session IP. The check runs before rate limiting and body parsing, so rejected requests cost nothing and create no counter. The header is compared as SHA-256 digests with `timingSafeEqual`, and a repeated or missing header is rejected.
-- **Not set** (local, docker compose, CI): the API serves direct requests, trust proxy stays off, and `X-Forwarded-For` is ignored. In production without the secret the API logs one WARN at startup.
+- **Set:** the proxy sends the same value as the `X-Origin-Secret` header on every proxied request, and overwrites `X-Forwarded-For` with the real client. The API answers `403 forbidden` to any request without the matching header, except `GET` and `HEAD` on `/api/v1/health/live` (exact path, query string allowed). Only then is `X-Forwarded-For` trusted: `req.ip` is its leftmost entry, which feeds the rate limits and the stored session IP. The check runs before CORS, body parsing, rate limiting and guards, so a rejected request creates no counter and parses no body. The header is compared as SHA-256 digests with `timingSafeEqual`, and a repeated or missing header is rejected.
+- **Not set** (local, docker compose, CI): the API serves direct requests, trust proxy stays off, and `X-Forwarded-For` is ignored. Set `REQUIRE_ORIGIN_SECRET=true` in hosting: startup then fails when `ORIGIN_SECRET` is missing or blank, so a lost secret cannot silently switch the check off. Compose, CI and local runs keep the default `false`.
 
 Operational notes:
 

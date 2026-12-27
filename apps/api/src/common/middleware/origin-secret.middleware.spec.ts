@@ -76,6 +76,46 @@ describe('OriginSecretMiddleware', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  it('passes HEAD on the exact liveness path without a secret', () => {
+    const next = vi.fn<(error?: unknown) => void>();
+
+    buildMiddleware(true).handle(
+      { ...buildRequest(HEALTH_LIVE_PATH), method: 'HEAD' },
+      undefined,
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it('rejects POST on the liveness path without a secret, because the exemption is for GET and HEAD', () => {
+    const next = vi.fn<(error?: unknown) => void>();
+
+    buildMiddleware(true).handle(
+      { ...buildRequest(HEALTH_LIVE_PATH), method: 'POST' },
+      undefined,
+      next,
+    );
+
+    expect(next.mock.calls[0]?.[0]).toBeInstanceOf(
+      OriginSecretRejectedException,
+    );
+  });
+
+  it('cuts a rejected path to 200 characters in the log', () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    const longPath = '/api/v1/' + 'x'.repeat(500);
+    const next = vi.fn<(error?: unknown) => void>();
+
+    buildMiddleware(true).handle(buildRequest(longPath), undefined, next);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ path: longPath.slice(0, 200) }),
+    );
+  });
+
   it('rejects a trailing-slash variant of the liveness path without a secret', () => {
     const next = vi.fn<(error?: unknown) => void>();
 

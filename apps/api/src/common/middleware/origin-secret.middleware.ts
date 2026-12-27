@@ -7,6 +7,12 @@ import { OriginSecretPolicy } from './origin-secret.policy.js';
 /** Lower-case form of the header name, as Node exposes it on `req.headers`. */
 const ORIGIN_SECRET_HEADER_KEY = ORIGIN_SECRET_HEADER.toLowerCase();
 
+/** Longest path written to the rejection log; longer paths are cut, so a log line stays small. */
+const MAX_LOGGED_PATH_LENGTH = 200;
+
+/** Methods that the liveness exemption applies to. Express serves HEAD through GET routes. */
+const LIVENESS_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
+
 /** The request members the origin secret check reads. */
 export type OriginSecretRequest = Pick<
   Request,
@@ -19,8 +25,9 @@ export type OriginSecretRequest = Pick<
  * liveness path, so the rejection is a problem document with the request id, and no
  * rate-limit counter or body parsing happens for it.
  *
- * The liveness path is exempt because platform probes poll it without the secret. It
- * never touches a dependency or a counter, so exempting it opens nothing.
+ * The liveness path is exempt for GET and HEAD only, because platform probes poll it
+ * without the secret. It never touches a dependency or a counter, so exempting it opens
+ * nothing.
  */
 @Injectable()
 export class OriginSecretMiddleware {
@@ -42,7 +49,7 @@ export class OriginSecretMiddleware {
     _res: unknown,
     next: NextFunction,
   ): void => {
-    if (!this.policy.isEnabled() || this.pathOf(req) === HEALTH_LIVE_PATH) {
+    if (!this.policy.isEnabled() || this.isLivenessProbe(req)) {
       next();
       return;
     }
@@ -54,15 +61,22 @@ export class OriginSecretMiddleware {
     next(new OriginSecretRejectedException());
   };
 
+  /** Exact liveness path, for GET or HEAD only. */
+  private isLivenessProbe(req: OriginSecretRequest): boolean {
+    return (
+      LIVENESS_METHODS.has(req.method) && this.pathOf(req) === HEALTH_LIVE_PATH
+    );
+  }
+
   /**
    * Logs a rejected request at WARN: it is a denied security decision. Only method, path
-   * (no query string) and the request id are written.
+   * (no query string, cut to `MAX_LOGGED_PATH_LENGTH`) and the request id are written.
    */
   private logRejection(req: OriginSecretRequest): void {
     this.logger.warn({
       msg: 'request rejected without origin secret',
       method: req.method,
-      path: this.pathOf(req),
+      path: this.pathOf(req).slice(0, MAX_LOGGED_PATH_LENGTH),
       requestId: req.id,
     });
   }
