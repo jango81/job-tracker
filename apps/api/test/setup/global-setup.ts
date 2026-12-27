@@ -20,6 +20,7 @@ type PostgresConnectionSettings = Pick<
   | 'POSTGRES_USER'
   | 'POSTGRES_PASSWORD'
   | 'POSTGRES_DB'
+  | 'POSTGRES_TLS'
 >;
 
 /**
@@ -96,6 +97,7 @@ export default async function setup(project: TestProject): Promise<void> {
     POSTGRES_USER: env.POSTGRES_USER,
     POSTGRES_PASSWORD: env.POSTGRES_PASSWORD,
     POSTGRES_DB: env.POSTGRES_DB,
+    POSTGRES_TLS: env.POSTGRES_TLS,
   };
   await new E2eDatabaseProvisioner(
     connection,

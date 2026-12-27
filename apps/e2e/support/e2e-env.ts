@@ -72,10 +72,13 @@ export function apiEnv(): Record<string, string> {
     POSTGRES_USER: E2E_POSTGRES.user,
     POSTGRES_PASSWORD: E2E_POSTGRES.password,
     POSTGRES_DB: E2E_POSTGRES_DB,
+    // The e2e containers are plain local ones without TLS.
+    POSTGRES_TLS: 'false',
     REDIS_HOST: E2E_REDIS.host,
     REDIS_PORT: String(E2E_REDIS.port),
     REDIS_PASSWORD: E2E_REDIS.password,
     REDIS_DB: String(E2E_REDIS_DB),
+    REDIS_TLS: 'false',
     JWT_ACCESS_SECRET: E2E_JWT_ACCESS_SECRET,
     // Pinned on purpose, although they equal the api defaults today: a change of a
     // default must not silently change the e2e run.

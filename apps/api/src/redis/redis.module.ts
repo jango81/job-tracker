@@ -10,15 +10,11 @@ import { Redis } from 'ioredis';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
-
-/** Upper bound for establishing a TCP connection to Redis, in milliseconds. */
-const REDIS_CONNECT_TIMEOUT_MS = 2000;
+import { buildRedisOptions } from './redis.options.js';
 
 /**
  * Creates the shared Redis client.
  *
- * Commands fail fast while Redis is unreachable (no offline queue, one retry), so a
- * Redis outage degrades features and the health check instead of hanging requests.
  * Connection errors are logged once per outage, without connection details (host, port, password).
  *
  * @param config - Validated configuration service.
@@ -28,15 +24,15 @@ function createRedisClient(
   config: ConfigService<EnvironmentVariables, true>,
 ): Redis {
   const logger = new Logger('Redis');
-  const client = new Redis({
-    host: config.get('REDIS_HOST', { infer: true }),
-    port: config.get('REDIS_PORT', { infer: true }),
-    password: config.get('REDIS_PASSWORD', { infer: true }),
-    db: config.get('REDIS_DB', { infer: true }),
-    maxRetriesPerRequest: 1,
-    enableOfflineQueue: false,
-    connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
-  });
+  const client = new Redis(
+    buildRedisOptions({
+      REDIS_HOST: config.get('REDIS_HOST', { infer: true }),
+      REDIS_PORT: config.get('REDIS_PORT', { infer: true }),
+      REDIS_PASSWORD: config.get('REDIS_PASSWORD', { infer: true }),
+      REDIS_DB: config.get('REDIS_DB', { infer: true }),
+      REDIS_TLS: config.get('REDIS_TLS', { infer: true }),
+    }),
+  );
 
   const errorCodes = new ErrorCodeReader();
   let unavailable = false;

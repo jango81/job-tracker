@@ -32,6 +32,9 @@ const PASSWORD_VARIABLES = ['POSTGRES_PASSWORD', 'REDIS_PASSWORD'] as const;
 /** Port variables that accept integers from 1 to 65535. */
 const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
 
+/** Boolean flags that accept only the strings `true` and `false`, default `false`. */
+const TLS_VARIABLES = ['POSTGRES_TLS', 'REDIS_TLS'] as const;
+
 /** Builds a complete, valid raw environment; overrides replace single keys. */
 function buildRawEnv(
   overrides: Record<string, string | undefined> = {},
@@ -197,6 +200,46 @@ describe('validateEnv', () => {
       const raw = buildRawEnv({ REDIS_DB: db });
 
       expect(() => validateEnv(raw)).toThrow(/REDIS_DB/);
+    });
+  });
+
+  describe.each(TLS_VARIABLES)('%s', (name) => {
+    it('defaults to false when it is not set', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env[name]).toBe(false);
+    });
+
+    it('reads the value "true" as true', () => {
+      const env = validateEnv(buildRawEnv({ [name]: 'true' }));
+
+      expect(env[name]).toBe(true);
+    });
+
+    it('reads the value "false" as false, not as true', () => {
+      const env = validateEnv(buildRawEnv({ [name]: 'false' }));
+
+      expect(env[name]).toBe(false);
+    });
+
+    it.each(['yes', '1', '0', '', 'TRUE', 'False', ' true'])(
+      'rejects the value "%s"',
+      (flag) => {
+        const raw = buildRawEnv({ [name]: flag });
+
+        expect(() => validateEnv(raw)).toThrow(new RegExp(name));
+      },
+    );
+
+    it('never includes the rejected value in the error message', () => {
+      const rejectedValue = 'enabled-please';
+      const raw = buildRawEnv({ [name]: rejectedValue });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(rejectedValue),
+        }),
+      );
     });
   });
 

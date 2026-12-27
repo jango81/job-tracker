@@ -18,7 +18,9 @@ import { TypeOrmPinoLogger } from './typeorm.logger.js';
  * error (host, user).
  *
  * The connection is configured with separate host, port, user, password and database
- * fields rather than a connection string.
+ * fields rather than a connection string. When `POSTGRES_TLS` is on, the connection uses
+ * TLS and the server certificate is always verified (`rejectUnauthorized: true`); when it
+ * is off, the connection is plain (`ssl: false`). Certificate verification is never disabled.
  *
  * @param env - Validated configuration; only the `POSTGRES_*` variables are used.
  * @returns PostgreSQL data source options.
@@ -31,6 +33,7 @@ export function buildTypeOrmOptions(
     | 'POSTGRES_USER'
     | 'POSTGRES_PASSWORD'
     | 'POSTGRES_DB'
+    | 'POSTGRES_TLS'
   >,
 ): PostgresDataSourceOptions {
   const logger = new TypeOrmPinoLogger();
@@ -41,6 +44,7 @@ export function buildTypeOrmOptions(
     username: env.POSTGRES_USER,
     password: env.POSTGRES_PASSWORD,
     database: env.POSTGRES_DB,
+    ssl: env.POSTGRES_TLS ? { rejectUnauthorized: true } : false,
     synchronize: false,
     migrationsRun: false,
     installExtensions: false,

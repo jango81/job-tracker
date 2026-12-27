@@ -4,6 +4,7 @@ import { plainToInstance, Transform } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -41,6 +42,35 @@ function IsNonBlankString(): PropertyDecorator {
     Matches(NON_BLANK_PATTERN, {
       message: '$property must not be empty or blank',
     }),
+  );
+}
+
+/**
+ * Converts a raw boolean flag. Only the exact strings `true` and `false` are accepted,
+ * and a missing value means `false`. Other values are returned unchanged so that
+ * `IsBoolean` rejects them. Converting from the raw value avoids
+ * `enableImplicitConversion`, which would turn the string `false` into `true`.
+ */
+function parseBooleanFlag(value: unknown): unknown {
+  if (value === undefined || value === 'false') {
+    return false;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  return value;
+}
+
+/**
+ * Declares a boolean flag variable: parsed from the raw value (see `parseBooleanFlag`)
+ * and validated as a boolean. Its message names the variable but never its value.
+ */
+function BooleanFlag(): PropertyDecorator {
+  return applyDecorators(
+    Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) =>
+      parseBooleanFlag(obj[key]),
+    ),
+    IsBoolean(),
   );
 }
 
@@ -103,6 +133,14 @@ export class EnvironmentVariables {
   @IsNonBlankString()
   POSTGRES_DB: string;
 
+  /**
+   * Whether the PostgreSQL connection uses TLS with certificate verification
+   * (`rejectUnauthorized: true`). Required for managed hosts such as Neon. Accepts only
+   * `true` or `false`; missing means `false`. Local compose and CI use plain connections.
+   */
+  @BooleanFlag()
+  POSTGRES_TLS: boolean = false;
+
   /** Hostname or IP address of the Redis server. */
   @IsNonBlankString()
   REDIS_HOST: string;
@@ -117,6 +155,14 @@ export class EnvironmentVariables {
   @IsNonBlankString()
   @MinLength(MIN_INFRASTRUCTURE_PASSWORD_LENGTH)
   REDIS_PASSWORD: string;
+
+  /**
+   * Whether the Redis connection uses TLS with certificate verification (`tls: {}`).
+   * Required for managed hosts such as Upstash. Accepts only `true` or `false`; missing
+   * means `false`. Local compose and CI use plain connections.
+   */
+  @BooleanFlag()
+  REDIS_TLS: boolean = false;
 
   /**
    * Redis logical database index (0-15). Lets several environments, such as
