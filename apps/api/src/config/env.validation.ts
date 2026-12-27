@@ -1,6 +1,10 @@
 import 'reflect-metadata';
 import { applyDecorators } from '@nestjs/common';
-import { plainToInstance, Transform } from 'class-transformer';
+import {
+  plainToInstance,
+  Transform,
+  type ClassConstructor,
+} from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
@@ -89,27 +93,10 @@ function toTrimmedList(value: unknown): unknown {
 }
 
 /**
- * Environment variables of the API, validated once at startup.
- * The app refuses to boot when any of them is missing or invalid.
+ * PostgreSQL variables. The app and the migration CLI both need them. The CLI validates
+ * only these (see `validateDatabaseEnv`), so it never requires JWT or Redis secrets.
  */
-export class EnvironmentVariables {
-  /**
-   * Runtime environment. Required, with no default, so a deployment never runs
-   * with development behavior (such as pretty logs) by accident.
-   */
-  @IsEnum(Environment)
-  NODE_ENV: Environment;
-
-  /** TCP port the HTTP server listens on. */
-  @IsInt()
-  @Min(1)
-  @Max(65535)
-  PORT: number = 3000;
-
-  /** Minimum pino log level. */
-  @IsIn(LOG_LEVELS)
-  LOG_LEVEL: LogLevel = 'info';
-
+export class DatabaseEnvironmentVariables {
   /** Hostname or IP address of the PostgreSQL server. */
   @IsNonBlankString()
   POSTGRES_HOST: string;
@@ -140,6 +127,30 @@ export class EnvironmentVariables {
    */
   @BooleanFlag()
   POSTGRES_TLS: boolean = false;
+}
+
+/**
+ * Environment variables of the API, validated once at startup.
+ * The app refuses to boot when any of them is missing or invalid. It includes the
+ * database variables, which the migration CLI validates on its own.
+ */
+export class EnvironmentVariables extends DatabaseEnvironmentVariables {
+  /**
+   * Runtime environment. Required, with no default, so a deployment never runs
+   * with development behavior (such as pretty logs) by accident.
+   */
+  @IsEnum(Environment)
+  NODE_ENV: Environment;
+
+  /** TCP port the HTTP server listens on. */
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT: number = 3000;
+
+  /** Minimum pino log level. */
+  @IsIn(LOG_LEVELS)
+  LOG_LEVEL: LogLevel = 'info';
 
   /** Hostname or IP address of the Redis server. */
   @IsNonBlankString()
@@ -239,20 +250,19 @@ function describeErrors(errors: ValidationError[]): string[] {
 }
 
 /**
- * Validates and converts raw environment variables.
+ * Converts raw values into `target` and validates them. Shared by every validation entry
+ * point, so they convert and report errors the same way.
  *
- * Used as the `validate` hook of `ConfigModule` and by the TypeORM CLI data source.
- * Error messages name the failing variables and rules but never include their values,
- * so secrets cannot leak into logs.
- *
- * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @param target - The class that declares the variables and their rules.
+ * @param raw - Raw key/value pairs. Keys the class does not declare are ignored.
  * @returns The typed, validated configuration with defaults applied.
  * @throws Error listing every invalid variable.
  */
-export function validateEnv(
+function convertAndValidate<T extends object>(
+  target: ClassConstructor<T>,
   raw: Record<string, unknown>,
-): EnvironmentVariables {
-  const config = plainToInstance(EnvironmentVariables, raw, {
+): T {
+  const config = plainToInstance(target, raw, {
     enableImplicitConversion: true,
     exposeDefaultValues: true,
   });
@@ -267,4 +277,35 @@ export function validateEnv(
     );
   }
   return config;
+}
+
+/**
+ * Validates and converts raw environment variables.
+ *
+ * Used as the `validate` hook of `ConfigModule`. Error messages name the failing variables
+ * and rules but never include their values, so secrets cannot leak into logs.
+ *
+ * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @returns The typed, validated configuration with defaults applied.
+ * @throws Error listing every invalid variable.
+ */
+export function validateEnv(
+  raw: Record<string, unknown>,
+): EnvironmentVariables {
+  return convertAndValidate(EnvironmentVariables, raw);
+}
+
+/**
+ * Validates and converts only the database variables, for the TypeORM CLI data source.
+ * Other variables in `raw` (such as a full `process.env`) are ignored, so the CLI needs
+ * no JWT or Redis configuration.
+ *
+ * @param raw - Raw key/value pairs, usually `process.env` merged with `.env`.
+ * @returns The typed, validated database configuration with defaults applied.
+ * @throws Error listing every invalid database variable.
+ */
+export function validateDatabaseEnv(
+  raw: Record<string, unknown>,
+): DatabaseEnvironmentVariables {
+  return convertAndValidate(DatabaseEnvironmentVariables, raw);
 }

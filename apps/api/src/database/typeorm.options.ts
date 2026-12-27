@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/PostgresDataSourceOptions.js';
 import { DATABASE_CONNECT_TIMEOUT_MS } from '@/common/constants.js';
-import type { EnvironmentVariables } from '@/config/env.validation.js';
+import type { DatabaseEnvironmentVariables } from '@/config/env.validation.js';
 import { TypeOrmPinoLogger } from './typeorm.logger.js';
 
 /**
@@ -26,15 +26,7 @@ import { TypeOrmPinoLogger } from './typeorm.logger.js';
  * @returns PostgreSQL data source options.
  */
 export function buildTypeOrmOptions(
-  env: Pick<
-    EnvironmentVariables,
-    | 'POSTGRES_HOST'
-    | 'POSTGRES_PORT'
-    | 'POSTGRES_USER'
-    | 'POSTGRES_PASSWORD'
-    | 'POSTGRES_DB'
-    | 'POSTGRES_TLS'
-  >,
+  env: DatabaseEnvironmentVariables,
 ): PostgresDataSourceOptions {
   const logger = new TypeOrmPinoLogger();
   return {

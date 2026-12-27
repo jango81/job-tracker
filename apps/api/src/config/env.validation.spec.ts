@@ -1,4 +1,4 @@
-import { validateEnv } from './env.validation.js';
+import { validateDatabaseEnv, validateEnv } from './env.validation.js';
 
 const TEST_SECRET = 'test-secret-that-is-at-least-32-chars-long';
 const TEST_DB_PASSWORD = 'db-password-for-tests';
@@ -35,6 +35,19 @@ const PORT_VARIABLES = ['POSTGRES_PORT', 'REDIS_PORT'] as const;
 /** Boolean flags that accept only the strings `true` and `false`, default `false`. */
 const TLS_VARIABLES = ['POSTGRES_TLS', 'REDIS_TLS'] as const;
 
+/** Builds the database variables only; overrides replace single keys. */
+function buildDatabaseRawEnv(
+  overrides: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  return {
+    POSTGRES_HOST: 'localhost',
+    POSTGRES_USER: 'job_tracker',
+    POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+    POSTGRES_DB: 'job_tracker',
+    ...overrides,
+  };
+}
+
 /** Builds a complete, valid raw environment; overrides replace single keys. */
 function buildRawEnv(
   overrides: Record<string, string | undefined> = {},
@@ -52,6 +65,83 @@ function buildRawEnv(
     ...overrides,
   };
 }
+
+describe('validateDatabaseEnv', () => {
+  it('accepts the database variables alone and applies their defaults', () => {
+    const env = validateDatabaseEnv(buildDatabaseRawEnv());
+
+    expect(env).toMatchObject({
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_PORT: 5432,
+      POSTGRES_USER: 'job_tracker',
+      POSTGRES_PASSWORD: TEST_DB_PASSWORD,
+      POSTGRES_DB: 'job_tracker',
+      POSTGRES_TLS: false,
+    });
+  });
+
+  it('ignores unrelated variables, including invalid ones, as a full process.env would contain them', () => {
+    const raw = buildDatabaseRawEnv({
+      NODE_ENV: 'not-a-real-environment',
+      PORT: 'abc',
+      JWT_ACCESS_SECRET: '',
+      REDIS_HOST: undefined,
+      PATH: '/usr/bin',
+    });
+
+    expect(() => validateDatabaseEnv(raw)).not.toThrow();
+  });
+
+  it('reads POSTGRES_TLS from the raw value, so "false" stays false', () => {
+    const env = validateDatabaseEnv(
+      buildDatabaseRawEnv({ POSTGRES_TLS: 'false' }),
+    );
+
+    expect(env.POSTGRES_TLS).toBe(false);
+  });
+
+  it('throws an error naming POSTGRES_PASSWORD when it is missing', () => {
+    const raw = buildDatabaseRawEnv({ POSTGRES_PASSWORD: undefined });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(/POSTGRES_PASSWORD/);
+  });
+
+  it('throws an error naming POSTGRES_PASSWORD, without its value, when it is too short', () => {
+    const shortPassword = 'short-pw-value';
+    const raw = buildDatabaseRawEnv({ POSTGRES_PASSWORD: shortPassword });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(/POSTGRES_PASSWORD/),
+      }),
+    );
+    expect(() => validateDatabaseEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining(shortPassword),
+      }),
+    );
+  });
+
+  it('still requires the database variables it declares', () => {
+    const raw = buildDatabaseRawEnv({ POSTGRES_HOST: undefined });
+
+    expect(() => validateDatabaseEnv(raw)).toThrow(/POSTGRES_HOST/);
+  });
+});
+
+describe('validateEnv against the database-only subset', () => {
+  it('rejects a missing database variable', () => {
+    const raw = buildRawEnv({ POSTGRES_DB: undefined });
+
+    expect(() => validateEnv(raw)).toThrow(/POSTGRES_DB/);
+  });
+
+  it('rejects a missing non-database variable', () => {
+    const raw = buildRawEnv({ JWT_ACCESS_SECRET: undefined });
+
+    expect(() => validateEnv(raw)).toThrow(/JWT_ACCESS_SECRET/);
+  });
+});
 
 describe('validateEnv', () => {
   it('returns typed values with defaults when only required variables are set', () => {
