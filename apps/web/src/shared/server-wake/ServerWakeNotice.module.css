@@ -1,0 +1,36 @@
+/*
+ * A fixed layer over the page: the layout does not move when the notice appears. While empty it
+ * has no height and no box, so it takes no space. Clicks pass through it.
+ */
+.region {
+  position: fixed;
+  z-index: 30;
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  left: max(var(--space-4), env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .region {
+    right: var(--space-5);
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    left: auto;
+    width: 380px;
+  }
+}
+
+/* Same surface as the toasts. No animation, so reduced motion needs no rule. */
+.message {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-toast);
+  font-size: var(--font-size-label);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

@@ -8,11 +8,9 @@ import {
   SLOW_WAIT_AFTER_MS,
   WAIT_LIMIT_MS,
 } from './config';
-import {
-  ServerWaitTimeoutError,
-  serverWakeStore,
-  waitForServer,
-} from './index';
+import { waitForServer } from './wait-for-server';
+import { ServerWaitTimeoutError } from './server-wait-timeout-error';
+import { serverWakeStore } from './slow-wait';
 
 const LIVE_URL = '/api/v1/health/live';
 

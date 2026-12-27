@@ -8,6 +8,7 @@ import {
   watchSessionChangesElsewhere,
 } from '@/entities/session';
 import { onSessionExpired } from '@/shared/api';
+import { ServerWakeNotice } from '@/shared/server-wake';
 import styles from './RootLayout.module.css';
 
 /**
@@ -32,14 +33,18 @@ export function RootLayout() {
 
   useEffect(() => watchSessionChangesElsewhere(queryClient), [queryClient]);
 
-  if (session.status === 'pending') {
-    return (
-      <div className={styles.loader} role="status" aria-label="Loading…">
-        <Loader2 className={styles.spinner} size={24} aria-hidden="true" />
-        <span className={styles.visuallyHidden}>Loading…</span>
-      </div>
-    );
-  }
-
-  return <Outlet />;
+  // The notice sits outside the branch, so it stays mounted when the session state changes.
+  return (
+    <>
+      {session.status === 'pending' ? (
+        <div className={styles.loader} role="status" aria-label="Loading…">
+          <Loader2 className={styles.spinner} size={24} aria-hidden="true" />
+          <span className={styles.visuallyHidden}>Loading…</span>
+        </div>
+      ) : (
+        <Outlet />
+      )}
+      <ServerWakeNotice />
+    </>
+  );
 }
