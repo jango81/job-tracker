@@ -1,6 +1,6 @@
 # Authentication
 
-Last updated: 2026-11-07
+Last updated: 2026-12-28
 
 How the Job Tracker API authenticates users: access tokens, refresh token sessions, the global guard and the rate limits around them. The error responses are described in [errors.md, "Authentication errors"](./errors.md#authentication-errors); this document does not repeat them.
 
@@ -221,8 +221,8 @@ Operational notes:
 
 ## Browser requirements
 
-- **Same-site deployment:** the cookie is `SameSite=Strict`, so the web app and the API must be on the same site (same registrable domain, for example `app.example.com` and `api.example.com`, or one origin). Together with JSON-only request bodies, this is the CSRF protection.
-- **CORS with credentials:** `configureApp` enables CORS for the origins in `CORS_ORIGIN` with `credentials: true` and allows the `Authorization` header. The web app must send auth requests with credentials (`fetch(..., { credentials: 'include' })`) so the browser stores and sends the cookie.
+- **Same-site deployment:** the cookie is `SameSite=Strict`, so the web app and the API must be on the same site (same registrable domain, for example `app.example.com` and `api.example.com`, or one origin). Production uses one origin: the browser calls `/api/*` on the web app's address and Vercel proxies it to Render (see [docs/deployment.md](../../../docs/deployment.md)), so the cookie belongs to the web app's address. Together with JSON-only request bodies, this is the CSRF protection.
+- **CORS with credentials:** `configureApp` enables CORS for the origins in `CORS_ORIGIN` with `credentials: true` and allows the `Authorization` header. A web app on another origin must send auth requests with `credentials: 'include'`, so the browser stores and sends the cookie. Our web app calls its own origin, so `same-origin` is enough.
 - **Secure cookie on localhost:** the cookie is always `Secure`. Chrome and Firefox accept Secure cookies from `http://localhost`, but Safari may reject them; use another browser or HTTPS for local development in that case.
 - **Access token storage:** keep the access token in memory, not in `localStorage`; after a page reload, call `POST /auth/refresh` to get a new one.
 
@@ -246,4 +246,5 @@ Auth events are logged with user and session ids and a failure reason only. The 
 ## Related docs
 
 - [errors.md](./errors.md): problem document format; ["Authentication errors"](./errors.md#authentication-errors) lists the 401, 409, 429 and 503 responses of these endpoints.
+- [docs/deployment.md](../../../docs/deployment.md): the production setup, including how to rotate `ORIGIN_SECRET`.
 - [testing.md](./testing.md): unit and e2e tests, including the PostgreSQL and Redis they need.

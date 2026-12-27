@@ -326,11 +326,12 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ## Out of scope for the MVP
 
+Two items left this list. Deployment is done, see [docs/deployment.md](../../../docs/deployment.md). Rate limits and session IPs use the real client address: with `ORIGIN_SECRET` set, the API trusts `X-Forwarded-For` from the proxy, see [authentication.md, "Trusted proxy and origin secret"](./authentication.md#trusted-proxy-and-origin-secret).
+
 - User-defined columns, server-side search and filters, archive.
 - Next step reminders (BullMQ on the same Redis).
 - Password change and reset, email verification.
 - Listing and revoking active sessions, refresh token reuse detection.
-- A `TRUST_PROXY` setting, so rate limits and stored session IPs use the client address behind a reverse proxy (today the socket address is used).
 - A per-email key for the login rate limit, so one account cannot be brute-forced from many IPs.
 - Cleanup of expired sessions (today an expired session is deleted only when its refresh token is used).
 - A per-user write limit or a cap on applications per user: today writes are limited only per client IP (100 requests per minute), so the total number of applications and contacts of one account is unbounded (contacts are capped at 20 per application).
@@ -338,4 +339,4 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 - A per-user cap on the number of applications, and per-user (instead of per-IP) throttling on authenticated write routes.
 - Database timeouts: `lock_timeout`, `statement_timeout` and pool connection timeouts, with SQLSTATE `55P03` (lock not available) mapped to a retryable problem. Not part of the MVP phases, but planned as its own `fix/` or `chore/` branch rather than left out.
 - License inventory: `pause@0.0.1`, a transitive dependency of `passport`, declares no license.
-- Deployment, AI vacancy matching, interview prep.
+- AI vacancy matching, interview prep.
