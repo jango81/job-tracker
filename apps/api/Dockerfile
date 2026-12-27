@@ -18,15 +18,17 @@ ARG NODE_IMAGE=node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c7
 # base: Node plus the pnpm version pinned in the root package.json ("packageManager")
 # ---------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS base
-# Keep in sync with "packageManager" in the root package.json.
-ARG PNPM_VERSION=12.16.1
+WORKDIR /repo
+# Read from package.json, so the image, CI and local runs always use the same pnpm.
+# The build fails when the field is missing. A "+sha..." suffix is dropped for npm.
 # Installed from npm instead of corepack: corepack is not bundled with newer Node
 # releases, and a pinned global install behaves the same everywhere.
-RUN npm install --global --no-fund --no-audit pnpm@${PNPM_VERSION}
+COPY package.json ./
+RUN pnpm_spec="$(node -p 'require("./package.json").packageManager.split("+")[0]')" \
+    && npm install --global --no-fund --no-audit "${pnpm_spec}"
 ENV npm_config_store_dir=/pnpm/store
-WORKDIR /repo
 # Install manifests first so the dependency layer is cached until they change.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 
 # ---------------------------------------------------------------------------
