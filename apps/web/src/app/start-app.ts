@@ -1,3 +1,5 @@
+// This file must not import schema (zod) modules: it is evaluated in the entry chunk, before the
+// app loads, and a schema created there would probe eval before zod is configured.
 import { logger } from '@/shared/lib';
 
 /** The module that mounts the app. main.tsx loads it with a dynamic import (see zod-jitless.ts). */

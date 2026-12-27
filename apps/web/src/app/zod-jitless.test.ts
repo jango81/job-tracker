@@ -13,14 +13,14 @@ describe('zod without eval', () => {
 describe('the entry module', () => {
   const main = readFileSync(join(import.meta.dirname, '../main.tsx'), 'utf8');
 
-  it('imports the zod setting first, and no app module statically', () => {
-    // Static imports run before the entry's own code. The zod setting must come first, and the
-    // app (which holds the schema modules) must only be loaded by the dynamic import below.
+  it('has exactly these static imports, the zod setting first, so the app loads after it', () => {
+    // Static imports run before the entry's own code. The app (which holds the schema modules)
+    // is only loaded by the dynamic import of render-app, never statically.
     const staticImports = main.match(/^import\b[^;]*;/gm) ?? [];
-    expect(staticImports[0]).toBe("import './app/zod-jitless';");
-    expect(staticImports).not.toContainEqual(
-      expect.stringMatching(/render-app|App'|router/),
-    );
+    expect(staticImports).toEqual([
+      "import './app/zod-jitless';",
+      "import { startApp } from './app/start-app';",
+    ]);
   });
 
   it('loads the app with a dynamic import of render-app', () => {

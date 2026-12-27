@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   expect as baseExpect,
   test as base,
+  type BrowserContext,
   type Page,
 } from '@playwright/test';
 import { Redis } from 'ioredis';
@@ -62,6 +63,15 @@ async function letPendingReportsArrive(page: Page): Promise<void> {
   }
 }
 
+/**
+ * Lets every open page of the context deliver its pending CSP reports to the collector. Call it
+ * before reading `cspViolations`: a violation caused by the last action of a test is queued in
+ * its page, and its report reaches this process after the action has returned.
+ */
+export async function settleCspReports(context: BrowserContext): Promise<void> {
+  await Promise.all(context.pages().map(letPendingReportsArrive));
+}
+
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   redis: [
     async ({}, use) => {
@@ -115,10 +125,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         });
       });
       await use(violations);
-      // A violation caused by the last action of a test is queued in its page, and its report
-      // reaches this process after the test body has returned. Each open page first gets one
-      // macrotask, which lets the queued reports arrive, then the check runs.
-      await Promise.all(context.pages().map(letPendingReportsArrive));
+      await settleCspReports(context);
       baseExpect(
         violations,
         'the page reported Content Security Policy violations',

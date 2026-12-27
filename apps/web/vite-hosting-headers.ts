@@ -67,6 +67,9 @@ export type ResponsePlan =
   | { kind: 'rewrite'; target: string; headers: Headers }
   | { kind: 'not-found'; headers: Headers };
 
+// `@vercel/routing-utils` does not document a default for a missing `caseSensitive`. The preview
+// treats a missing value as case-sensitive; Vercel may not. Routes that need either behavior set
+// `caseSensitive` explicitly (the health route sets `false`).
 function matcherFor(route: { src: string; caseSensitive?: boolean }): Matcher {
   let pattern: RegExp;
   try {
