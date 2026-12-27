@@ -175,6 +175,7 @@ The contact test of this spec (the Recruiter contacts block) loads the page 3 ti
 - Add contact opens the picker of applications and the chosen one opens its page.
 - On the mobile project only (`test.describe` with a skip for the desktop project): a pick shows the detail alone, the back control returns to the list with focus on the row, and a contact found in the mobile search opens its detail.
 - On the mobile project: the page never scrolls sideways, checked on the list, on the mobile detail and on the search result.
+- At tablet widths, on the desktop project only (`test.describe` with a skip for the mobile project): at 831px the list shows alone with a table wider than 500px, a pick shows the detail alone, and the back control returns to the list with focus on the row, with no sideways scroll at any step. At 1249px the table and the first contact's detail show together, and after a resize to 1248px only the list shows.
 
 Each test loads the page once or twice, and the moves and the navigation inside the app load nothing, so the test stays within the refresh budget.
 
