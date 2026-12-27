@@ -656,11 +656,11 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 20.1 README
 
-- [ ] README: the web app in the stack, quick start and commands (including unit and e2e tests), screenshots of the board in light and dark.
+- [x] README: the web app in the stack, quick start and commands (including unit and e2e tests), screenshots of the board in light and dark.
 
 ### 20.2 Frontend architecture doc
 
-- [ ] `docs/`: frontend architecture (routes, query keys, the optimistic move flow, the auth refresh flow).
+- [x] `docs/`: frontend architecture (routes, query keys, the optimistic move flow, the auth refresh flow).
 
 ## Out of scope for the MVP
 
