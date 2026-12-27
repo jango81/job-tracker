@@ -19,9 +19,10 @@ export class OriginSecretPolicy {
    * @param config - Validated configuration; reads `ORIGIN_SECRET` once.
    */
   constructor(config: ConfigService<EnvironmentVariables, true>) {
-    const secret = config.get('ORIGIN_SECRET', { infer: true });
-    this.expectedDigest =
-      secret === undefined ? undefined : OriginSecretPolicy.digest(secret);
+    const secret: unknown = config.get('ORIGIN_SECRET', { infer: true });
+    this.expectedDigest = OriginSecretPolicy.isConfigured(secret)
+      ? OriginSecretPolicy.digest(secret)
+      : undefined;
   }
 
   /**
@@ -40,13 +41,27 @@ export class OriginSecretPolicy {
    * @returns `true` only when the check is on and the value equals the secret.
    */
   matches(header: string | string[] | undefined): boolean {
-    if (this.expectedDigest === undefined || typeof header !== 'string') {
+    if (
+      this.expectedDigest === undefined ||
+      typeof header !== 'string' ||
+      header === ''
+    ) {
       return false;
     }
     return timingSafeEqual(
       OriginSecretPolicy.digest(header),
       this.expectedDigest,
     );
+  }
+
+  /**
+   * Whether a value counts as a configured secret. Missing, empty and whitespace-only
+   * values do not. `ConfigService` falls back to the raw `process.env` value when the
+   * validated one is `undefined`, so a blank variable can reach here as `''`; this check
+   * makes the policy safe whatever the source.
+   */
+  private static isConfigured(secret: unknown): secret is string {
+    return typeof secret === 'string' && secret.trim() !== '';
   }
 
   /** SHA-256 digest of a value; the same length for every input. */
