@@ -451,7 +451,7 @@ describe('AuthService', () => {
   });
 
   describe('logout', () => {
-    it('deletes the session by the hash of the refresh token', async () => {
+    it('deletes the session by the current or the previous hash of the refresh token', async () => {
       deleteSessionRows.mockResolvedValue({
         raw: [{ id: SESSION_ID, user_id: USER_ID }],
       });
@@ -459,7 +459,7 @@ describe('AuthService', () => {
       await service.logout(REFRESH_TOKEN);
 
       expect(deleteWhere).toHaveBeenCalledWith(
-        'refresh_token_hash = :refreshTokenHash',
+        'refresh_token_hash = :refreshTokenHash OR previous_refresh_token_hash = :refreshTokenHash',
         { refreshTokenHash: refreshTokens.hash(REFRESH_TOKEN) },
       );
     });

@@ -94,7 +94,7 @@ All migrations are in `apps/api/src/database/migrations/`.
 - `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)`: the chronological history of one application.
 - `IDX_recruiter_contacts_application_id_created_at` on `(application_id, created_at)`: contacts of one application and their count on the board.
 - `UQ_sessions_refresh_token_hash` (unique) and `IDX_sessions_user_id`: look up a session by the hashed refresh token, and by its user.
-- `IDX_sessions_previous_refresh_token_hash` (plain, not unique) on `previous_refresh_token_hash`: the hash of the token a session was last rotated from.
+- `IDX_sessions_previous_refresh_token_hash` (plain, not unique) on `previous_refresh_token_hash`: the hash of the token a session was last rotated from. Logout uses this index, with `refresh_token_hash`, to find the session of a token rotated once.
 - `CHECK` constraints reject blank `company`, `role` and contact `name`, negative `position`, and links that do not start with `http://` or `https://`.
 - Deleting a user deletes its sessions and applications; deleting an application deletes its history and contacts.
 

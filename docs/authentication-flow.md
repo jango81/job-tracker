@@ -1,6 +1,6 @@
 # Authentication flow
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 A short summary of how a client signs in and stays signed in. It does not repeat the reference: token claims, cookie flags, rate limits, error cases and the full sequence diagram are in [apps/api/docs/authentication.md](../apps/api/docs/authentication.md), and the error responses are in [apps/api/docs/errors.md](../apps/api/docs/errors.md).
 
@@ -36,7 +36,7 @@ The server stores only the SHA-256 hash of the refresh token, in the `sessions` 
 1. **Register or log in.** The API creates a session row and returns an access token in the body and the refresh token in the cookie. Register answers `409` for a taken email; login answers the same `401` for an unknown email and a wrong password.
 2. **Call the API.** The client sends the access token. `JwtAuthGuard` protects every route by default; only routes marked `@Public()` skip it. Handlers take the user id from the token (`@CurrentUser()`), never from the request, which is the basis of the per-user ownership checks.
 3. **Refresh.** When the access token expires, the client calls `POST /api/v1/auth/refresh`. The refresh token is rotated: a conditional `UPDATE` replaces its hash, and the old token stops working at once. The session's absolute expiry does not move. Clients must run one refresh at a time (single-flight), because two parallel refreshes race and one gets `401`.
-4. **Log out.** `POST /api/v1/auth/logout` needs only the cookie, deletes that session (unless a refresh rotated the token just before; see [Known limits](#known-limits)) and always clears the cookie (`204`). The access token stays valid until it expires, so the client discards it.
+4. **Log out.** `POST /api/v1/auth/logout` needs only the cookie, deletes that session, also when a refresh rotated the token once since the client got it (the server keeps the hash of the previous token; see [Known limits](#known-limits) for two rotations), and always clears the cookie (`204`). The access token stays valid until it expires, so the client discards it.
 
 Login, register, refresh and logout have their own strict rate limits per client IP; every other route allows 100 requests per minute.
 
@@ -240,7 +240,7 @@ The guard only decides access. The account (`SessionUser`) and Sign out (`useLog
 - **Best-effort logout timeout:** when the logout after a failed account load gives up after 3 s, the server session may stay alive until the refresh cookie expires, and a later page load can restore it.
 - **Refresh cooldown per tab:** a `429` cooldown in one tab does not stop other tabs from refreshing; the lock only makes them take turns.
 - **Some mutations pause while offline:** sign-in, sign-up, sign-out and the application form use TanStack Query's default `networkMode: 'online'`, which pauses a mutation while `navigator.onLine` is false, so no request is sent and the request timeout never starts. Sign-in keeps its form busy, then submits by itself once the browser is back online. The other application writes (moves, next-step and notes saves, contact writes and application deletes) set `networkMode: 'always'` and fail at once instead.
-- **Logout after a rotated token:** the API deletes the session by the current refresh-token hash, so a refresh the server handled just before the logout can leave the session alive. The logout gate narrows this on the client; the server fix is phase 11 in [apps/api/docs/mvp-plan.md](../apps/api/docs/mvp-plan.md).
+- **Logout after two rotations:** the server keeps only the hash of the token before the last rotation. A client that logs out with a token rotated twice or more finds no session, so the session with the newer token stays alive until it expires or the user logs out again. The logout gate and the cross-tab lock keep the web client from sending an old cookie in normal use.
 
 ## Related docs
 

@@ -178,8 +178,11 @@ export class AuthService {
   }
 
   /**
-   * Ends the session that owns the refresh token. It never fails: a missing or
-   * unknown token (already logged out, rotated or expired) is a no-op, so repeating
+   * Ends the session that owns the refresh token, matching either its current hash or
+   * the hash it had before the last rotation. So a token that was rotated once still
+   * ends the session, even when the client logs out with the token it held just before
+   * a refresh. An older token (rotated twice or more) is a no-op. It never fails: a
+   * missing or unknown token (already logged out, expired) is a no-op too, so repeating
    * it is harmless and the caller learns nothing about the token. The access token
    * stays valid until it expires (tokens are stateless).
    *
@@ -189,15 +192,20 @@ export class AuthService {
     if (refreshToken === undefined || refreshToken.length === 0) {
       return;
     }
-    // One statement deletes by the token hash and returns the row, so a refresh that
-    // rotates the token between a lookup and a delete cannot slip through.
+    // One statement deletes by either hash and returns the row. If a refresh holds the
+    // row lock, this DELETE waits and PostgreSQL re-checks the WHERE against the row's
+    // new version (READ COMMITTED). That version keeps the token's hash as its previous
+    // hash, so the session still ends.
     const result = await this.sessions
       .createQueryBuilder()
       .delete()
       .from(Session)
-      .where('refresh_token_hash = :refreshTokenHash', {
-        refreshTokenHash: this.refreshTokens.hash(refreshToken),
-      })
+      .where(
+        'refresh_token_hash = :refreshTokenHash OR previous_refresh_token_hash = :refreshTokenHash',
+        {
+          refreshTokenHash: this.refreshTokens.hash(refreshToken),
+        },
+      )
       .returning(['id', 'user_id'])
       .execute();
     const deleted = this.firstDeletedSession(result.raw);
