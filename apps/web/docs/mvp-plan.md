@@ -643,7 +643,10 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 19.6 E2E
 
-- [ ] E2E: contacts from two applications are listed; search narrows the list; a row opens its detail with a link to the application.
+- [x] E2E: contacts from two applications are listed; search narrows the list; a row opens its detail with a link to the application.
+  - Note (scope): `apps/e2e/specs/contacts.spec.ts` covers the subtitle and the search, a row and its application link, a stage move made in the app shown on the page without a reload, Add contact, and on mobile the pick and back, and a contact found in the mobile search. Both projects run it, with the mobile-only tests skipped on desktop. Data comes from the api helpers `createApplications` and `createContact`.
+  - Note (budget): each test loads the page at most twice, within the refresh budget of the e2e config.
+- [x] Tests: e2e (`apps/e2e/specs/contacts.spec.ts`, described in `apps/e2e/docs/e2e.md`).
 
 ## 20. Frontend documentation
 
