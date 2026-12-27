@@ -15,6 +15,7 @@ import {
 } from '../model/contact-list';
 import { describeContactResult } from '../model/contact-search';
 import { useContactSearch } from '../model/use-contact-search';
+import { AddContactDialog } from './AddContactDialog';
 import { BackToContacts } from './BackToContacts';
 import { ContactDetail } from './ContactDetail';
 import { ContactSearch } from './ContactSearch';
@@ -92,6 +93,7 @@ export function ContactsPage() {
             </p>
           ) : null}
         </div>
+        <AddContactDialog />
         {sorted !== undefined && sorted.length > 0 ? (
           <ContactSearch
             query={search.query}

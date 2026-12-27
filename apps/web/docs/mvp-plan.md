@@ -632,7 +632,13 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 19.5 Add contact link
 
-- [ ] `Add contact` leads to the application it belongs to (contacts are created on the detail page).
+- [x] `Add contact` leads to the application it belongs to (contacts are created on the detail page).
+  - Note (button): a header button, on desktop and on the narrow list, shown also while the list is empty, loading or failed. It opens the dialog "Choose an application" (the `Dialog` wrapper) with the applications of `useBoard`, in stage order, each with its company, role and stage. The text narrows them with `matchesApplicationQuery`, as the board does. A row links to `/applications/:id`. The detail page has no anchor or URL state that opens its contact form, so the link only opens the page, and that page is not changed.
+  - Note (states): loading; a failed load with Try again; no applications yet, with "Add application" to `/applications/new`; no match. The board is requested only while the dialog is open.
+  - Note (limit): an application at the contact limit (`CONTACT_LIMITS.maxPerApplication`, 20) is shown as full, with its count and the reason. Its row still links to its page, where a contact can be removed, so it is not a dead end.
+  - Note (focus): the search field gets focus when the dialog opens; Escape closes it, and focus returns to the button.
+- [x] Tests: add contact.
+  - Tests: `AddContactDialog.test.tsx` (the dialog, its states, the link, the full application, Escape and focus, the button on an empty list and on a narrow screen) and `application-picker.test.ts` (the order, the text match, the limit).
 
 ### 19.6 E2E
 
