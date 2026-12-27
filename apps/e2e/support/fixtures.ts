@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { expect as baseExpect, test as base } from '@playwright/test';
+import {
+  expect as baseExpect,
+  test as base,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
 import { Redis } from 'ioredis';
 import { E2E_REDIS, E2E_REDIS_DB } from './e2e-env.ts';
 
@@ -30,6 +35,11 @@ type WorkerFixtures = {
 };
 
 type TestFixtures = {
+  /**
+   * Content Security Policy violations reported by the pages of the test. Filled by the
+   * collector below; a test that causes one on purpose must clear it before it ends.
+   */
+  cspViolations: string[];
   /** Clears the throttler counters before the test, so the rate limits start fresh. */
   resetRateLimits: void;
   /** Fresh credentials for one test; the account is not created yet. */
@@ -37,6 +47,30 @@ type TestFixtures = {
   /** A user registered through the api, whose refresh cookie is in the test's browser context. */
   user: RegisteredUser;
 };
+
+/**
+ * Waits one macrotask in a page, so the reports it queued are sent before the CSP check. A page
+ * that closed or is navigating cannot run the wait; its reports are not pending any more.
+ */
+async function letPendingReportsArrive(page: Page): Promise<void> {
+  if (page.isClosed()) return;
+  try {
+    await page.evaluate(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+    );
+  } catch {
+    // The page closed or navigated while the wait ran.
+  }
+}
+
+/**
+ * Lets every open page of the context deliver its pending CSP reports to the collector. Call it
+ * before reading `cspViolations`: a violation caused by the last action of a test is queued in
+ * its page, and its report reaches this process after the action has returned.
+ */
+export async function settleCspReports(context: BrowserContext): Promise<void> {
+  await Promise.all(context.pages().map(letPendingReportsArrive));
+}
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   redis: [
@@ -64,6 +98,40 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       }
     },
     { scope: 'worker' },
+  ],
+
+  // Collects the `securitypolicyviolation` events of every page of the test, so a blocked
+  // script or font fails the test that caused it. The pages run the production CSP of
+  // apps/web/vercel.json (vite preview applies it too). Auto: every test gets it.
+  cspViolations: [
+    async ({ context }, use) => {
+      const violations: string[] = [];
+      await context.exposeBinding(
+        'reportCspViolation',
+        (_source, report: string) => {
+          violations.push(report);
+        },
+      );
+      await context.addInitScript(() => {
+        window.addEventListener('securitypolicyviolation', (event) => {
+          const blocked = event.blockedURI || 'inline code';
+          const from = `${event.sourceFile}:${event.lineNumber}`;
+          const report = `${event.violatedDirective} blocked ${blocked} from ${from} sample "${event.sample}"`;
+          void (
+            window as unknown as {
+              reportCspViolation: (report: string) => Promise<void>;
+            }
+          ).reportCspViolation(report);
+        });
+      });
+      await use(violations);
+      await settleCspReports(context);
+      baseExpect(
+        violations,
+        'the page reported Content Security Policy violations',
+      ).toEqual([]);
+    },
+    { auto: true },
   ],
 
   resetRateLimits: [

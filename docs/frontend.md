@@ -6,7 +6,7 @@ How the web app (`apps/web`) works: its layers, routes and cache keys, what happ
 
 Entry points:
 
-- `apps/web/src/main.tsx`: mounts `App` and the root error handlers
+- `apps/web/src/main.tsx`: starts the app; `apps/web/src/app/start-app.ts` shows a message when the start fails, `apps/web/src/app/render-app.tsx` mounts `App` with the root error handlers
 - `apps/web/src/app/App.tsx`: the providers (query client, toasts, router)
 - `apps/web/src/app/router/routes.tsx`: every route
 - `apps/web/src/app/query/query-client.ts`: the query defaults
@@ -15,7 +15,7 @@ Entry points:
 ## Architecture
 
 ```text
- main.tsx -> App: QueryClientProvider > ToastProvider > RouterProvider
+ main.tsx -> render-app -> App: QueryClientProvider > ToastProvider > RouterProvider
                                                            |
  pages  ----------- (inside widgets/app-shell) <-----------+
    |  read: useBoard, useApplication, ...     write: useMoveApplication, page mutations

@@ -13,7 +13,7 @@ export function reportReactError(kind: ReactErrorKind, error: unknown): void {
 }
 
 /**
- * The error handlers of the app root, passed to `createRoot` in `main.tsx`.
+ * The error handlers of the app root, passed to `createRoot` in `render-app.tsx`.
  *
  * A caught render error is not logged here: the root error boundary (`RouteErrorPage`) logs it
  * once as `route error`, and it also sees failed chunk loads that React never reports as caught.

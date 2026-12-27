@@ -1,17 +1,7 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from '@/app/App';
-import { reactRootErrorHandlers } from '@/app/report-react-error';
+// zod is configured first, before any schema module is evaluated (see zod-jitless.ts). The app is
+// loaded after it by a dynamic import, so a failed load shows a message on #root (start-app.ts).
+// Do not add static imports of the app to this file.
+import './app/zod-jitless';
+import { startApp } from './app/start-app';
 
-const rootElement = document.getElementById('root');
-if (!rootElement) {
-  throw new Error('Root element "#root" was not found in index.html.');
-}
-
-// React reports errors through these handlers instead of writing the raw error object to the
-// console. See `report-react-error.ts`.
-createRoot(rootElement, reactRootErrorHandlers).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void startApp(() => import('./app/render-app'));

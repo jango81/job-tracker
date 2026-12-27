@@ -42,4 +42,5 @@ docs
 **/*.spec.ts
 **/Dockerfile
 docker-compose*.yml
+render.yaml
 .dockerignore

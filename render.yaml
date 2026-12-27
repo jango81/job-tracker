@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+
+# Render Blueprint for the API. PostgreSQL and Redis are hosted elsewhere.
+#
+# After creating the Blueprint, turn Auto Sync off in its settings: a sync redeploys
+# the changed service and would bypass the CI order (migrations first, then deploy).
+
+previews:
+  generation: 'off'
+
+services:
+  - type: web
+    name: job-tracker-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    # The build context is the repository root (see apps/api/Dockerfile).
+    dockerContext: .
+    dockerfilePath: ./apps/api/Dockerfile
+    # Liveness only: it touches neither PostgreSQL nor Redis.
+    healthCheckPath: /api/v1/health/live
+    # CI triggers every deploy. Quoted, because YAML reads a bare off as false.
+    autoDeployTrigger: 'off'
+    # No envVars on purpose: CI sends every variable through the Render API, the single
+    # source of truth. A sync keeps variables that are missing here. Render sets PORT.

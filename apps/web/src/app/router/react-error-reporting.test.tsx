@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 /**
- * Mounts the router the way `main.tsx` does: `createRoot` with the app's own error handlers, so the
+ * Mounts the router the way `render-app.tsx` does: `createRoot` with the app's own error handlers, so the
  * test sees what reaches the console in the real app, not in the test renderer.
  */
 function mountLikeApp(router: ReturnType<typeof createMemoryRouter>): void {
