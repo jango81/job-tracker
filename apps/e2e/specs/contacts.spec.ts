@@ -162,7 +162,7 @@ test.describe('contacts page', () => {
   test.describe('narrow screen', () => {
     test.skip(
       ({ isMobile }) => !isMobile,
-      'The detail replaces the list, and the mobile search is the top bar, on narrow screens only.',
+      'These tests cover the phone layout: the detail replaces the list, and the mobile search is the top bar.',
     );
 
     test('a pick shows the detail alone, and the back control returns to the list', async ({
@@ -206,6 +206,64 @@ test.describe('contacts page', () => {
       await expect(
         page.getByRole('heading', { level: 2, name: 'Mia Laine' }),
       ).toBeVisible();
+      await expectNoSidewaysScroll(page);
+    });
+  });
+
+  test.describe('tablet width', () => {
+    test.use({ viewport: { width: 831, height: 960 } });
+    test.skip(
+      ({ isMobile }) => isMobile,
+      'The phone layout has its own narrow-screen tests; this is the desktop project at a tablet width.',
+    );
+
+    test('at 831px the table keeps its width, and a pick shows the detail alone until Back', async ({
+      page,
+      user,
+    }) => {
+      await seedContacts(page, user);
+      await page.goto('/contacts');
+
+      const table = page.getByRole('table', { name: 'Contacts' });
+      await expect(table).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
+      expect((await table.boundingBox())?.width ?? 0).toBeGreaterThan(500);
+      await expectNoSidewaysScroll(page);
+
+      await page.getByRole('link', { name: 'Mia Laine' }).click();
+
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Mia Laine' }),
+      ).toBeVisible();
+      await expect(table).toBeHidden();
+      await expectNoSidewaysScroll(page);
+
+      await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+
+      await expect(table).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Mia Laine' })).toBeFocused();
+      await expectNoSidewaysScroll(page);
+    });
+
+    test('the table and the first detail sit side by side at 1249px, and only the list is shown at 1248px', async ({
+      page,
+      user,
+    }) => {
+      await seedContacts(page, user);
+      await page.setViewportSize({ width: 1249, height: 960 });
+      await page.goto('/contacts');
+
+      const table = page.getByRole('table', { name: 'Contacts' });
+      await expect(table).toBeVisible();
+      // Jane Recruiter sorts first, so the two-pane layout shows her detail without a pick.
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Jane Recruiter' }),
+      ).toBeVisible();
+
+      await page.setViewportSize({ width: 1248, height: 960 });
+
+      await expect(table).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
       await expectNoSidewaysScroll(page);
     });
   });
