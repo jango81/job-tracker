@@ -138,8 +138,9 @@ export function createAuthRefresh(
    * it, without a network call. Callers that need a token again later can retry then.
    */
   async function refreshAccessToken(): Promise<string> {
-    // While a logout is running the refresh cookie must not rotate, or the server would keep the
-    // session that the logout is ending. See `beginLogout` in `token-store.ts`.
+    // Refreshes are refused while a logout runs. The server ends the session after one rotation of
+    // the refresh cookie, but not after two, so the gate must stop the cookie from rotating. See
+    // `beginLogout` in `token-store.ts`.
     if (isLogoutInProgress()) {
       throw new SessionEndedError();
     }
