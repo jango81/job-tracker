@@ -12,6 +12,7 @@ Entry points:
 - `apps/web/src/shared/lib/index.ts` (`useTheme`, `getNextStepTone`, `formatNextStepLabel`)
 - `apps/web/src/shared/ui/index.ts` (the public API of the UI kit)
 - `apps/web/src/app/App.tsx` (mounts `ToastProvider`)
+- `apps/web/src/shared/server-wake/ServerWakeNotice.tsx` (notice while the API wakes up, outside the kit)
 
 ## Architecture
 
@@ -117,6 +118,16 @@ Behavior notes:
 - `ThemeToggle`: `aria-label` is "Switch to light theme" or "Switch to dark theme" depending on the current theme; the icon is decorative.
 - `SideSheet`: `title` is the accessible name of the dialog and is visually hidden. The panel is mounted only while open (plus its exit animation), so a closed sheet adds nothing to the DOM. Escape and a press on the scrim call `onOpenChange(false)`; focus is trapped and returns on close, and `onCloseAutoFocus` can take over where focus goes. Its animations stop under `prefers-reduced-motion`.
 - Motion and focus: `--duration` is `0ms` when the user prefers reduced motion; a global `:focus-visible` ring is defined in `global.css`.
+
+### ServerWakeNotice
+
+`ServerWakeNotice` (`apps/web/src/shared/server-wake/`) tells the user that the API may be waking up. It is not in `shared/ui`, because everything about the cold start stays in one folder that can be deleted; see [Waiting for a sleeping API](./authentication-flow.md#waiting-for-a-sleeping-api).
+
+- Mounted once, in `RootLayout`, next to the loader or the page, so it works on every route, including `/login`. It takes no props.
+- It shows while a `waitForServer` call has been running for 3 s or more, and disappears when the last such wait ends, for any reason.
+- The `role="status"` region is always in the DOM and empty until then, so screen readers announce the text when it appears.
+- It is a fixed layer at the bottom of the screen (bottom right from 768px) with `z-index: 30`: above the page, the mobile top bar and the new application button, below dialogs, menus and toasts (50 and up). It has `pointer-events: none`, so clicks pass through.
+- It renders nothing unless the app is built with `VITE_API_COLD_START=true`.
 
 ## Data flow
 

@@ -48,6 +48,7 @@ How `apps/web` keeps the session. Entry points:
 - `apps/web/src/shared/api/client.ts` (`api`) and `apps/web/src/shared/api/auth-refresh.ts` (`createAuthRefresh`): bearer header, 401 refresh and retry
 - `apps/web/src/entities/session` (`useMe`, `startSession`, `endSession`, `watchSessionChangesElsewhere`): the session query and session changes across tabs
 - `apps/web/src/features/auth` (`useAuthenticate`, `useLogout` behind `SignOutButton`): sign in, sign up, sign out
+- `apps/web/src/shared/server-wake` (`waitForServer`, `ServerWakeNotice`): optional wait for a sleeping API, off by default
 - `apps/web/src/app/router` (`components/RootLayout`, `components/RequireSession`, `components/RedirectIfSignedIn`, `return-path.ts`): loader and route guards
 
 ```text
@@ -67,6 +68,7 @@ How `apps/web` keeps the session. Entry points:
 - `api` uses axios's `fetch` adapter with `timeout: DEFAULT_REQUEST_TIMEOUT_MS` (15 s). The adapter runs the timeout on its own timer and sends `credentials: 'same-origin'`, so the refresh cookie goes along.
 - A timed-out request fails with an `AxiosError` (`ETIMEDOUT`) and no response, so `isNetworkFailure` is true and the user sees the generic connection error. A timed-out refresh is handled as a transient failure and starts the 5 s cooldown, but see "Refresh timeout after rotation" in the known limits.
 - The fetch adapter keeps the `Request` it sent (with the `Authorization` header) on `error.request` and `error.response.request`; the secret scrub removes both.
+- With the cold-start flag on, a wait for the API can come before a refresh or a sign-in. It has its own limits (10 s per poll, 90 s in total) and does not count towards the 15 s; see [Waiting for a sleeping API](#waiting-for-a-sleeping-api).
 - The best-effort logout after a failed account load waits only `BEST_EFFORT_LOGOUT_TIMEOUT_MS` (3 s), so the sign-in form is not held busy. The sign-out button uses the default timeout.
 - Tests run on jsdom with Node's `fetch`; `test/setup.ts` resolves relative request URLs against the page, as a browser does.
 
@@ -78,7 +80,7 @@ How `apps/web` keeps the session. Entry points:
 
 ### Session bootstrap
 
-`useMe` (`entities/session/api/use-me.ts`) runs one query (`['me']`, never stale, no automatic retry) through `loadSession` (`session.requests.ts`): if no access token is in memory it refreshes first, then calls `GET /auth/me`.
+`useMe` (`entities/session/api/use-me.ts`) runs one query (`['me']`, never stale, no automatic retry) through `loadSession` (`session.requests.ts`): if no access token is in memory it refreshes first, then calls `GET /auth/me`. With the cold-start flag on, it waits for the API before that refresh, so `pending` can last up to 90 s longer; a failed wait is an "any other failure" below, and "Try again" waits again.
 
 | Result                          | `SessionState`                                                        |
 | ------------------------------- | --------------------------------------------------------------------- |
@@ -86,6 +88,44 @@ How `apps/web` keeps the session. Entry points:
 | Account loaded                  | `authenticated` with the user                                         |
 | `401` from the refresh or `/me` | `anonymous` (with `signedOut` set when the session ended by sign-out) |
 | Any other failure               | `error` with `retry` ("Try again") and `retryAt` after a rate limit   |
+
+### Waiting for a sleeping API
+
+The API host (Render's free tier) sleeps after 15 minutes without requests and needs about a minute to wake up, but a request times out after 15 s. A longer refresh timeout is not the answer: if the page is reloaded while a refresh is held, the server may still rotate the cookie without the browser getting the new one, and the user is signed out. So the client first waits until the API is awake, with requests that change nothing.
+
+`waitForServer(signal?)` in `apps/web/src/shared/server-wake/` polls the public `GET /api/v1/health/live`, which touches neither PostgreSQL nor Redis. It runs in two places:
+
+- `loadSession`, before the refresh, only when no access token is in memory
+- `useAuthenticate`, before login and register
+
+| Outcome                                                                              | What happens                                                                      |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `200` with `{ "status": "ok" }`                                                      | The wait ends and the refresh or sign-in is sent                                  |
+| Any other answer (`502`, `503`, `504`, or the HTML page of a host that is waking up) | Next poll after 3 s                                                               |
+| No answer to a poll within 10 s                                                      | The poll is aborted; next poll after 3 s                                          |
+| Network failure                                                                      | The wait fails at once with that error                                            |
+| 90 s in total                                                                        | The wait fails with `ServerWaitTimeoutError`                                      |
+| The caller aborts `signal`                                                           | The wait stops at once with the abort reason (only `loadSession` passes a signal) |
+
+- A failed wait sends neither the refresh nor the credentials. On page load the session state becomes `error`; the sign-in form shows its generic connection message.
+- The wait runs before the [cross-tab refresh lock](#cross-tab-refresh-lock) is taken, so a waiting tab never blocks the others.
+- After 3 s of waiting, `ServerWakeNotice` explains the delay; see [the UI kit](./web-ui-kit.md#serverwakenotice).
+
+**Build flag.** The wait is on only when the web app is built with `VITE_API_COLD_START=true` (exactly `true`). It is off by default: no request, no notice, and the build drops the polling and notice code. Only an unused schema and an empty function remain in the bundle.
+
+**Token lifetime limit.** Keep `JWT_ACCESS_TTL_SECONDS` at 900 or less. The API accepts 60 to 3600, so nothing enforces this. The wait does not cover bearer requests from a tab that is already signed in: the host can hold such a request while it wakes up and pass it to the API after the browser gave up on it. After 15 idle minutes every access token has expired, so the late request gets `401` instead of running a change the user believes has failed.
+
+- 900 is the boundary, with no margin; a lower value is safer.
+- This holds only for sleep after idling. After a deploy, crash or restart a token can still be valid while the API starts, so a held request can run late. The lifetime cannot prevent that.
+- The limit is not what protects the refresh. In an open tab a refresh follows a `401` the API has just returned or a finished `waitForServer`, so the API is awake whatever the lifetime.
+- `POST /auth/logout` is an exception: it needs only the cookie, so a late sign-out still ends the server session, although the tab reported a failure.
+
+**How to remove it:**
+
+1. Delete `apps/web/src/shared/server-wake/` (its tests and the flag's type are inside).
+2. Remove the import and the `waitForServer` call from `entities/session/api/session.requests.ts` and `features/auth/model/useAuthenticate.ts`.
+3. Remove the import and `<ServerWakeNotice />` from `app/router/components/RootLayout.tsx`.
+4. Delete the tests next to them: `session.requests.server-wake.test.ts` (it covers only `loadSession` with the flag off and on), `useAuthenticate.server-wake.test.tsx` and `RootLayout.server-wake.test.tsx`.
 
 ### 401 handling
 
