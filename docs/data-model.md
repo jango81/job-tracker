@@ -33,6 +33,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         char refresh_token_hash UK "SHA-256, 64 chars"
+        char previous_refresh_token_hash "nullable, SHA-256, 64 chars"
         timestamptz expires_at
         timestamptz created_at
         timestamptz last_used_at
@@ -77,13 +78,13 @@ erDiagram
 
 ## Tables
 
-| Table                | Purpose                                                           | Entity               | Migration                                                                                 |
-| -------------------- | ----------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------- |
-| `users`              | Accounts (unique lowercase email, argon2id password hash)         | `User`               | `1794076597915-CreateUsers.ts`                                                            |
-| `sessions`           | One refresh-token session per login                               | `Session`            | `1794077002251-CreateSessions.ts`                                                         |
-| `applications`       | Job applications; each one is a card with a column and a position | `Application`        | `1794091937981-CreateApplications.ts`, then `1794160257480-RenameBoardOrderToPosition.ts` |
-| `status_history`     | One row per status change of an application                       | `StatusHistoryEntry` | `1794092277069-CreateStatusHistory.ts`                                                    |
-| `recruiter_contacts` | Recruiters and other contacts of an application                   | `RecruiterContact`   | `1794240739795-CreateRecruiterContacts.ts`                                                |
+| Table                | Purpose                                                           | Entity               | Migration                                                                                     |
+| -------------------- | ----------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| `users`              | Accounts (unique lowercase email, argon2id password hash)         | `User`               | `1794076597915-CreateUsers.ts`                                                                |
+| `sessions`           | One refresh-token session per login                               | `Session`            | `1794077002251-CreateSessions.ts`, then `1798412472160-AddSessionPreviousRefreshTokenHash.ts` |
+| `applications`       | Job applications; each one is a card with a column and a position | `Application`        | `1794091937981-CreateApplications.ts`, then `1794160257480-RenameBoardOrderToPosition.ts`     |
+| `status_history`     | One row per status change of an application                       | `StatusHistoryEntry` | `1794092277069-CreateStatusHistory.ts`                                                        |
+| `recruiter_contacts` | Recruiters and other contacts of an application                   | `RecruiterContact`   | `1794240739795-CreateRecruiterContacts.ts`                                                    |
 
 All migrations are in `apps/api/src/database/migrations/`.
 
@@ -93,6 +94,7 @@ All migrations are in `apps/api/src/database/migrations/`.
 - `IDX_status_history_application_id_changed_at` on `(application_id, changed_at)`: the chronological history of one application.
 - `IDX_recruiter_contacts_application_id_created_at` on `(application_id, created_at)`: contacts of one application and their count on the board.
 - `UQ_sessions_refresh_token_hash` (unique) and `IDX_sessions_user_id`: look up a session by the hashed refresh token, and by its user.
+- `IDX_sessions_previous_refresh_token_hash` (plain, not unique) on `previous_refresh_token_hash`: the hash of the token a session was last rotated from.
 - `CHECK` constraints reject blank `company`, `role` and contact `name`, negative `position`, and links that do not start with `http://` or `https://`.
 - Deleting a user deletes its sessions and applications; deleting an application deletes its history and contacts.
 

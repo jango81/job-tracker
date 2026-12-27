@@ -427,6 +427,7 @@ describe('AuthService', () => {
         },
         {
           refreshTokenHash: refreshTokens.hash(issued.refreshToken),
+          previousRefreshTokenHash: refreshTokens.hash(REFRESH_TOKEN),
           lastUsedAt: NOW,
         },
       );

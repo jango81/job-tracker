@@ -160,7 +160,11 @@ export class AuthService {
         refreshTokenHash: currentHash,
         expiresAt: MoreThan(now),
       },
-      { refreshTokenHash: this.refreshTokens.hash(nextToken), lastUsedAt: now },
+      {
+        refreshTokenHash: this.refreshTokens.hash(nextToken),
+        previousRefreshTokenHash: currentHash,
+        lastUsedAt: now,
+      },
     );
     if (result.affected !== 1) {
       throw this.rejectRefresh(AuthFailureReason.ROTATION_CONFLICT, session);
@@ -256,6 +260,7 @@ export class AuthService {
     return {
       id: randomUUID(),
       refreshTokenHash: this.refreshTokens.hash(refreshToken),
+      previousRefreshTokenHash: null,
       expiresAt,
       userAgent: client.userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
       ip: client.ip ?? null,
