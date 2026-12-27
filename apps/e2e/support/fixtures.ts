@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { expect as baseExpect, test as base } from '@playwright/test';
+import {
+  expect as baseExpect,
+  test as base,
+  type Page,
+} from '@playwright/test';
 import { Redis } from 'ioredis';
 import { E2E_REDIS, E2E_REDIS_DB } from './e2e-env.ts';
 
@@ -42,6 +46,21 @@ type TestFixtures = {
   /** A user registered through the api, whose refresh cookie is in the test's browser context. */
   user: RegisteredUser;
 };
+
+/**
+ * Waits one macrotask in a page, so the reports it queued are sent before the CSP check. A page
+ * that closed or is navigating cannot run the wait; its reports are not pending any more.
+ */
+async function letPendingReportsArrive(page: Page): Promise<void> {
+  if (page.isClosed()) return;
+  try {
+    await page.evaluate(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+    );
+  } catch {
+    // The page closed or navigated while the wait ran.
+  }
+}
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
   redis: [
@@ -96,6 +115,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         });
       });
       await use(violations);
+      // A violation caused by the last action of a test is queued in its page, and its report
+      // reaches this process after the test body has returned. Each open page first gets one
+      // macrotask, which lets the queued reports arrive, then the check runs.
+      await Promise.all(context.pages().map(letPendingReportsArrive));
       baseExpect(
         violations,
         'the page reported Content Security Policy violations',
