@@ -86,6 +86,9 @@ export function apiEnv(): Record<string, string> {
     REFRESH_TOKEN_TTL_SECONDS: '2592000',
     CORS_ORIGIN: E2E_WEB_URL,
     ERROR_TYPE_BASE_URL: 'https://job-tracker.example/errors',
+    // Blank turns the origin check off. The e2e run has no trusted proxy in front of the
+    // api, and a blank value keeps one from the outer environment out of the run.
+    ORIGIN_SECRET: '',
   };
 }
 

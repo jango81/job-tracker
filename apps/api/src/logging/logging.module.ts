@@ -22,6 +22,7 @@ const AUTO_LOGGING_IGNORED_PATHS = new Set([HEALTH_PATH, HEALTH_LIVE_PATH]);
 const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-origin-secret"]',
   'res.headers["set-cookie"]',
 ];
 

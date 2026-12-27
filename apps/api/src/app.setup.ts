@@ -11,6 +11,8 @@ import {
   REQUEST_ID_HEADER,
 } from './common/constants.js';
 import type { EnvironmentVariables } from './config/env.validation.js';
+import { OriginSecretMiddleware } from './common/middleware/origin-secret.middleware.js';
+import { OriginSecretPolicy } from './common/middleware/origin-secret.policy.js';
 import { ValidationExceptionFactory } from './exceptions/validation-exception-factory.js';
 import { requestIdMiddleware } from './logging/request-id.js';
 import { setupSwagger } from './swagger.js';
@@ -22,7 +24,15 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
  * Applies the HTTP pipeline shared by `main.ts` and the e2e tests, so tests run
  * against exactly the production setup. Nest logs go through pino. The order of the
  * middleware matters: the request id comes first so that every later step,
- * including body parser errors, can use it.
+ * including body parser errors, can use it. The origin secret check follows helmet and
+ * comes before CORS, body and cookie parsing, so a rejected request costs nothing.
+ *
+ * Trust proxy is enabled only when `ORIGIN_SECRET` is set. Behind the trusted proxy
+ * (Vercel rewrites to the API), Express then takes `req.ip` from the leftmost
+ * `X-Forwarded-For` entry, so rate limits and stored session IPs use the real client.
+ * That header is trusted only after the origin secret check has passed: the API is
+ * public, and without the secret any caller could forge it. Without the secret (local,
+ * compose, CI) trust proxy stays off and `X-Forwarded-For` is ignored.
  *
  * The API accepts JSON bodies only. Create the app with `bodyParser: false`, so the
  * size-limited JSON parser registered here is the only one and Nest does not add its
@@ -37,10 +47,15 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
 export function configureApp(app: NestExpressApplication): void {
   const config =
     app.get<ConfigService<EnvironmentVariables, true>>(ConfigService);
+  const originSecret = app.get(OriginSecretPolicy);
 
   app.useLogger(app.get(Logger));
   app.use(requestIdMiddleware);
   app.use(helmet());
+  if (originSecret.isEnabled()) {
+    app.set('trust proxy', true);
+  }
+  app.use(app.get(OriginSecretMiddleware).handle);
   app.enableCors({
     origin: config.get('CORS_ORIGIN', { infer: true }),
     credentials: true,

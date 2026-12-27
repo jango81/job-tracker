@@ -333,6 +333,48 @@ describe('validateEnv', () => {
     });
   });
 
+  describe('ORIGIN_SECRET', () => {
+    it('is undefined when it is not set, which turns the origin check off', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.ORIGIN_SECRET).toBeUndefined();
+    });
+
+    it.each(['', '   '])(
+      'is undefined when it is the blank value "%s"',
+      (blank) => {
+        const env = validateEnv(buildRawEnv({ ORIGIN_SECRET: blank }));
+
+        expect(env.ORIGIN_SECRET).toBeUndefined();
+      },
+    );
+
+    it('accepts a value of exactly 32 characters unchanged', () => {
+      const secret = 'a'.repeat(32);
+
+      const env = validateEnv(buildRawEnv({ ORIGIN_SECRET: secret }));
+
+      expect(env.ORIGIN_SECRET).toBe(secret);
+    });
+
+    it('rejects a value shorter than 32 characters and names the variable', () => {
+      const raw = buildRawEnv({ ORIGIN_SECRET: 'a'.repeat(31) });
+
+      expect(() => validateEnv(raw)).toThrow(/ORIGIN_SECRET/);
+    });
+
+    it('never includes the rejected value in the error message', () => {
+      const shortSecret = 'short-origin-secret';
+      const raw = buildRawEnv({ ORIGIN_SECRET: shortSecret });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(shortSecret),
+        }),
+      );
+    });
+  });
+
   it('rejects an empty JWT_ACCESS_SECRET', () => {
     const raw = buildRawEnv({ JWT_ACCESS_SECRET: '' });
 

@@ -11,6 +11,7 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
+  IsOptional,
   IsInt,
   IsString,
   IsUrl,
@@ -35,6 +36,9 @@ const NON_BLANK_PATTERN = /\S/;
 
 /** Minimum length of infrastructure passwords (PostgreSQL, Redis). */
 const MIN_INFRASTRUCTURE_PASSWORD_LENGTH = 16;
+
+/** Minimum length of the origin secret shared with the trusted proxy. */
+const MIN_ORIGIN_SECRET_LENGTH = 32;
 
 /**
  * Validates a required string that must not be empty or whitespace-only.
@@ -237,6 +241,21 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
     allow_fragments: false,
   })
   ERROR_TYPE_BASE_URL: string = 'https://job-tracker.example/errors';
+
+  /**
+   * Secret that the trusted proxy (Vercel) sends as the `X-Origin-Secret` header with every
+   * proxied request. When set, the API rejects requests without the matching header, and
+   * trusts the leftmost `X-Forwarded-For` entry as the client IP. Missing or blank means
+   * off: the API then serves direct requests and ignores `X-Forwarded-For`. At least 32
+   * characters when set.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MinLength(MIN_ORIGIN_SECRET_LENGTH)
+  ORIGIN_SECRET?: string;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */

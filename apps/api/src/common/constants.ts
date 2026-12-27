@@ -31,6 +31,9 @@ export const BODY_SIZE_LIMIT = '100kb';
 /** Header that carries the correlation id in both directions. */
 export const REQUEST_ID_HEADER = 'X-Request-Id';
 
+/** Header that the trusted proxy uses to prove a request came through it (see `ORIGIN_SECRET`). */
+export const ORIGIN_SECRET_HEADER = 'X-Origin-Secret';
+
 /** Path of the Swagger UI; the JSON document is served at `${SWAGGER_PATH}-json`. */
 export const SWAGGER_PATH = `${API_PREFIX}/docs`;
 
