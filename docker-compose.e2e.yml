@@ -22,7 +22,7 @@ name: job-tracker-e2e
 
 services:
   postgres:
-    image: postgres:17.11-alpine3.24@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
     security_opt:
       - no-new-privileges:true
     environment:
@@ -42,7 +42,7 @@ services:
       start_period: 5s
 
   redis:
-    image: redis:7.4.12-alpine3.21@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+    image: redis:7.4.12-alpine3.21@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
     security_opt:
       - no-new-privileges:true
     # The custom command below bypasses the image entrypoint that normally drops root,
