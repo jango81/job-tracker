@@ -2,7 +2,11 @@ import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DESKTOP_QUERY } from '@/shared/lib';
-import { installMatchMedia } from '../../../../test/match-media';
+import { TWO_PANE_QUERY } from '../model/use-is-two-pane';
+import {
+  installDesktopLayout,
+  installMatchMedia,
+} from '../../../../test/match-media';
 import {
   buildContactList,
   buildContactListItem,
@@ -57,7 +61,7 @@ function table() {
   return screen.findByRole('table', { name: 'Contacts' });
 }
 
-describe('ContactsPage on narrow screens', () => {
+describe('ContactsPage in one-pane mode', () => {
   let media: ReturnType<typeof installMatchMedia>;
 
   beforeEach(() => {
@@ -154,12 +158,12 @@ describe('ContactsPage on narrow screens', () => {
     expect(await screen.findByText('Board page')).toBeInTheDocument();
   });
 
-  it('keeps the selection and the search when the screen is resized across 768px', async () => {
+  it('keeps the selection and the search when the screen is resized across 1249px', async () => {
     const { router } = renderPage([`/contacts?q=e&contact=${MIA_ID}`]);
     await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
 
     act(() => {
-      media.setMatch(DESKTOP_QUERY, true);
+      media.setMatch(TWO_PANE_QUERY, true);
     });
 
     expect(await table()).toBeInTheDocument();
@@ -193,12 +197,12 @@ describe('ContactsPage on narrow screens', () => {
     expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
   });
 
-  it('keeps the typed text and the field focus after a resize to desktop and back, when a detail was open before the resize', async () => {
+  it('keeps the typed text and the field focus after a resize to two-pane and back, when a detail was open before the resize', async () => {
     const user = userEvent.setup();
     renderPage([`/contacts?contact=${MIA_ID}`]);
     await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
     act(() => {
-      media.setMatch(DESKTOP_QUERY, true);
+      media.setMatch(TWO_PANE_QUERY, true);
     });
     const desktopField = await screen.findByRole('searchbox', {
       name: 'Search contacts',
@@ -209,7 +213,7 @@ describe('ContactsPage on narrow screens', () => {
     ).toBeInTheDocument();
 
     act(() => {
-      media.setMatch(DESKTOP_QUERY, false);
+      media.setMatch(TWO_PANE_QUERY, false);
     });
     const field = await screen.findByRole('searchbox', {
       name: 'Search contacts',
@@ -221,26 +225,26 @@ describe('ContactsPage on narrow screens', () => {
     expect(field).toHaveFocus();
   });
 
-  it('does not move focus to the row when the list mounts again on a resize from desktop', async () => {
+  it('does not move focus to the row when the list mounts again on a resize from two-pane', async () => {
     const { router } = renderPage([`/contacts?contact=${MIA_ID}`]);
     await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
 
     act(() => {
-      media.setMatch(DESKTOP_QUERY, true);
+      media.setMatch(TWO_PANE_QUERY, true);
     });
     await table();
     await act(async () => {
       await router.navigate('/contacts');
     });
     act(() => {
-      media.setMatch(DESKTOP_QUERY, false);
+      media.setMatch(TWO_PANE_QUERY, false);
     });
 
     expect(await table()).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
   });
 
-  it('drops the contact from the URL when the search is cleared on a narrow screen, so the list stays', async () => {
+  it('drops the contact from the URL when the search is cleared in one-pane mode, so the list stays', async () => {
     const user = userEvent.setup();
     const { router } = renderPage([`/contacts?q=zzz&contact=${MIA_ID}`]);
     const field = await screen.findByRole('searchbox', {
@@ -277,7 +281,7 @@ describe('ContactsPage on narrow screens', () => {
     expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
   });
 
-  it('moves focus to the page heading when the contact of an open narrow detail is gone after a refetch', async () => {
+  it('moves focus to the page heading when the contact of an open one-pane detail is gone after a refetch', async () => {
     const { queryClient } = renderPage([`/contacts?contact=${MIA_ID}`]);
     await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
     server.use(contactsReturns(buildContactList([aleksi])));
@@ -292,16 +296,16 @@ describe('ContactsPage on narrow screens', () => {
     ).toHaveFocus();
   });
 
-  it('replaces the entry with the list when a detail picked on desktop is shown on a narrow screen', async () => {
+  it('replaces the entry with the list when a detail picked in two-pane mode is shown in one-pane mode', async () => {
     const user = userEvent.setup();
-    media.setMatch(DESKTOP_QUERY, true);
+    media.setMatch(TWO_PANE_QUERY, true);
     const { router } = renderPage();
     await user.click(await screen.findByRole('link', { name: 'Mia Laine' }));
     await user.click(screen.getByRole('link', { name: 'Aleksi Niemi' }));
     expect(router.state.location.search).toBe(`?contact=${ALEKSI_ID}`);
 
     act(() => {
-      media.setMatch(DESKTOP_QUERY, false);
+      media.setMatch(TWO_PANE_QUERY, false);
     });
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Aleksi Niemi' }),
@@ -311,5 +315,64 @@ describe('ContactsPage on narrow screens', () => {
     expect(await table()).toBeInTheDocument();
     expect(router.state.location.search).toBe('');
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+});
+
+describe('ContactsPage with the sidebar shown, one pane', () => {
+  // The desktop breakpoint of the app shell matches, but the page is below its two-pane breakpoint.
+  beforeEach(() => {
+    installDesktopLayout();
+  });
+
+  it('shows the list alone, with no detail, when no contact is in the URL', async () => {
+    const { router } = renderPage();
+
+    expect(await table()).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('replaces the list with the picked contact, and moves focus to its name', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('link', { name: 'Mia Laine' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Mia Laine' }),
+    ).toHaveFocus();
+    expect(
+      screen.queryByRole('table', { name: 'Contacts' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('returns from the detail to the list through the back control, with focus on the row', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('link', { name: 'Mia Laine' }));
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+
+    await user.click(screen.getByRole('button', { name: 'Contacts' }));
+
+    expect(await table()).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mia Laine' })).toHaveFocus();
+  });
+
+  it('keeps the detail alone when the screen is resized across 768px', async () => {
+    // Starts from the mobile stub, with a contact open in the URL; then the app shell's breakpoint matches.
+    const media = installMatchMedia();
+    renderPage([`/contacts?contact=${MIA_ID}`]);
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, true);
+    });
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Mia Laine' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('table', { name: 'Contacts' }),
+    ).not.toBeInTheDocument();
   });
 });

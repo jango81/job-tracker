@@ -4,7 +4,7 @@ import { buildContactsSearch, readContactsSearch } from './contact-search';
 
 /**
  * The search text, and whether the URL does not show it yet. `keepSelection` is the screen the text
- * was typed on: an edit on a narrow screen drops the selected contact from the URL.
+ * was typed on: an edit in one-pane mode (below 1249px) drops the selected contact from the URL.
  */
 interface SearchStore {
   query: string;
@@ -19,8 +19,9 @@ interface SearchStore {
  * Back) reads the text again from the URL.
  *
  * The selected contact stays in the URL while the user edits the text only when `keepSelection` is
- * set (desktop). On a narrow screen the list is the whole screen, so an edit drops `?contact=`: a
- * contact that the new text brings back must not replace the list under the user's hands.
+ * set (two-pane mode, from 1249px). In one-pane mode the list is the whole screen, so an edit drops
+ * `?contact=`: a contact that the new text brings back must not replace the list under the user's
+ * hands.
  */
 export function useContactSearch({
   keepSelection,
@@ -66,7 +67,7 @@ export function useContactSearch({
 
   return {
     query: store.query,
-    // The contact the URL names, read in render. While a narrow edit is not in the URL yet, it is
+    // The contact the URL names, read in render. While a one-pane edit is not in the URL yet, it is
     // none: the URL still has the contact for one commit, and that commit must not show its detail.
     contactId:
       store.dirty && !store.keepSelection

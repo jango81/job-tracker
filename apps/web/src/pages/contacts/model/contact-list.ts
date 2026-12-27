@@ -17,8 +17,9 @@ export function describeSubtitle(people: number, applications: number): string {
 
 /**
  * The contact the detail panel shows. The contact named by `selectedId` wins when it is in the list.
- * Otherwise the first contact is shown when `fallbackToFirst` is set (desktop, where a panel always
- * has a contact), and nothing is shown when it is not. `sorted` must be in the order of `sortContacts`.
+ * Otherwise the first contact is shown when `fallbackToFirst` is set (two-pane mode, where a panel
+ * always has a contact), and nothing is shown when it is not. `sorted` must be in the order of
+ * `sortContacts`.
  */
 export function pickSelectedContact(
   sorted: readonly ContactListItem[],

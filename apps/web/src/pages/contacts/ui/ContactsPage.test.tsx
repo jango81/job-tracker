@@ -15,6 +15,7 @@ import {
 } from '../../../../test/msw/handlers/contacts';
 import { renderRoutes } from '../../../../test/render';
 import { server } from '../../../../test/msw/server';
+import { TWO_PANE_QUERY } from '../model/use-is-two-pane';
 import { ContactsPage } from './ContactsPage';
 
 const LUMO = '40000000-0000-4000-8000-0000000000b1';
@@ -77,7 +78,7 @@ function dataRows() {
 
 describe('ContactsPage', () => {
   beforeEach(() => {
-    installDesktopLayout();
+    installDesktopLayout().setMatch(TWO_PANE_QUERY, true);
   });
 
   it('lists the contacts in name order, with the company, the role and the stage as text', async () => {
@@ -189,7 +190,7 @@ describe('ContactsPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the first contact for an unknown id on desktop, and leaves the URL as it is', async () => {
+  it('shows the first contact for an unknown id in two-pane mode, and leaves the URL as it is', async () => {
     const { router } = renderPage([mia, aleksi], ['/contacts?contact=missing']);
 
     expect(
@@ -198,7 +199,7 @@ describe('ContactsPage', () => {
     expect(router.state.location.search).toBe('?contact=missing');
   });
 
-  it('shows no detail on a narrow screen until a contact is picked', async () => {
+  it('shows no detail in one-pane mode until a contact is picked', async () => {
     const user = userEvent.setup();
     installMatchMedia();
     renderPage([mia, aleksi]);

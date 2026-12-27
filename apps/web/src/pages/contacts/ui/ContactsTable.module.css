@@ -106,6 +106,16 @@
   width: 22%;
 }
 
+/*
+ * Up to the two-pane breakpoint (1249px, `TWO_PANE_QUERY`) the table has the row to itself, so the
+ * company column gets more room.
+ */
+@media (max-width: 1248px) {
+  .companyColumn {
+    width: 28%;
+  }
+}
+
 @media (max-width: 767px) {
   .companyColumn {
     display: none;

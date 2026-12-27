@@ -18,23 +18,25 @@ export interface ContactsTableProps {
   /** The search text, kept in the link so a pick does not clear it. */
   query: string;
   /**
-   * Holds the id of the row to focus when the table mounts: the row the user left for a narrow
+   * Holds the id of the row to focus when the table mounts: the row the user left for a one-pane
    * detail. Leave it out otherwise. The id is cleared once it is used.
    */
   restoreFocusRef?: RefObject<string | null>;
   /**
-   * The location state a pick carries. Only the narrow list sets it (`LIST_ORIGIN_STATE`), because
-   * only there does the entry before a detail show the list.
+   * The location state a pick carries. Only the one-pane list sets it (`LIST_ORIGIN_STATE`),
+   * because only there does the entry before a detail show the list.
    */
   pickState?: typeof LIST_ORIGIN_STATE;
-  /** Called when the remembered row is not in the table: the page then moves focus to its heading. */
+  /**
+   * Called when the remembered row is not in the table: the page then moves focus to its heading.
+   */
   onRestoreMissed?: () => void;
 }
 
 /**
  * The contacts as a table. The name is a link that selects the contact (`?contact=<id>`, with the
  * search text kept as `?q=`), so the selection works from the keyboard and is announced. A person
- * linked to two applications has two rows. On narrow screens the company column is hidden, so the
+ * linked to two applications has two rows. Below 768px the company column is hidden, so the
  * table never scrolls sideways; the company is shown in the detail panel.
  */
 export function ContactsTable({
@@ -48,10 +50,10 @@ export function ContactsTable({
   const nameLinks = useRef(new Map<string, HTMLAnchorElement>());
   const mounted = useRef(false);
 
-  // The list appears again after a narrow detail: the row the user left gets focus, once. Only the
-  // first run counts: a later change of the prop (a resize to narrow) does not take focus from the
-  // search field. The id is cleared after use, so a later mount (the rows coming back after a no-match
-  // while the user types) does not focus that row either.
+  // The list appears again after a one-pane detail: the row the user left gets focus, once. Only
+  // the first run counts: a later change of the prop (a resize to one-pane) does not take focus
+  // from the search field. The id is cleared after use, so a later mount (the rows coming back
+  // after a no-match while the user types) does not focus that row either.
   useEffect(() => {
     if (mounted.current) return;
     mounted.current = true;

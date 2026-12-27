@@ -17,7 +17,7 @@ import styles from './ContactDetail.module.css';
 
 export interface ContactDetailProps {
   contact: ContactListItem;
-  /** Moves focus to the name when the panel mounts: the narrow detail screen does this. */
+  /** Moves focus to the name when the panel mounts: the one-pane detail screen does this. */
   focusHeading?: boolean;
 }
 

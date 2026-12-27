@@ -5,7 +5,7 @@ import {
   useContacts,
   type ContactListItem,
 } from '@/entities/application';
-import { getQueryLoadState, useIsDesktop } from '@/shared/lib';
+import { getQueryLoadState } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
 import {
   countApplications,
@@ -15,6 +15,7 @@ import {
 import { LIST_ORIGIN_STATE } from '../model/contact-return';
 import { describeContactResult } from '../model/contact-search';
 import { useContactSearch } from '../model/use-contact-search';
+import { useIsTwoPane } from '../model/use-is-two-pane';
 import { AddContactDialog } from './AddContactDialog';
 import { BackToContacts } from './BackToContacts';
 import { ContactDetail } from './ContactDetail';
@@ -29,25 +30,30 @@ import styles from './ContactsPage.module.css';
  * The contacts of the signed-in user across applications: a table, and a detail panel beside it. The
  * selected contact is in the URL (`?contact=<id>`), so a link opens it and Back undoes a selection.
  * The search text is in the URL too (`?q=`), and it narrows the rows by name, company and email; the
- * subtitle keeps counting the whole list. On desktop, with no or a contact that is not shown, the
- * first shown contact is displayed without changing the URL; with no row at all there is no detail.
+ * subtitle keeps counting the whole list. In two-pane mode (from 1249px, `TWO_PANE_QUERY`), with no
+ * contact or one that is not shown, the first shown contact is displayed without changing the URL;
+ * with no row at all there is no detail.
  *
- * Below 768px the list and the detail are two screens: a contact named in the URL replaces the list
- * (an unknown one shows the list), and the back control returns to it with the search kept.
+ * Below 1249px the list and the detail are two screens ("one pane"): a contact named in the URL
+ * replaces the list (an unknown one shows the list), and the back control returns to it with the
+ * search kept.
  *
  * A failed first load shows its error until the list arrives, with the busy Try again while a retry
  * runs; a retry that had the focus hands it to the heading when the list arrives.
  */
 export function ContactsPage() {
   const contacts = useContacts();
-  const isDesktop = useIsDesktop();
-  const search = useContactSearch({ keepSelection: isDesktop });
+  // Two-pane mode is its own breakpoint (1249px), not the app's desktop one (768px).
+  const isTwoPane = useIsTwoPane();
+  const search = useContactSearch({ keepSelection: isTwoPane });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Whether the Try again button holds the focus. It is removed when the list arrives, so the
   // heading takes the focus then; focus that moved elsewhere is left alone.
   const retryFocused = useRef(false);
-  /** The contact whose detail was last open on a narrow screen; the list focuses its row on return. */
+  /**
+   * The contact whose detail was last open in one-pane mode; the list focuses its row on return.
+   */
   const lastDetailId = useRef<string | null>(null);
   const data = contacts.data;
   const sorted = useMemo(
@@ -90,28 +96,29 @@ export function ContactsPage() {
     }
   }, [data]);
 
-  // The contact the detail shows: on narrow screens only one named in the URL, never a fallback.
+  // The contact the detail shows: in one-pane mode only one named in the URL, never a fallback.
   const selected =
     shown === undefined
       ? undefined
-      : pickSelectedContact(shown, search.contactId, isDesktop);
+      : pickSelectedContact(shown, search.contactId, isTwoPane);
   const selectedId = selected?.id;
 
-  // A resize to desktop forgets the remembered row: the list it leads back to is not a narrow return.
+  // A resize to two-pane mode forgets the remembered row: the list it leads back to is not a
+  // one-pane return.
   useEffect(() => {
-    if (isDesktop) {
+    if (isTwoPane) {
       lastDetailId.current = null;
     } else if (selectedId !== undefined) {
       lastDetailId.current = selectedId;
     }
-  }, [isDesktop, selectedId]);
+  }, [isTwoPane, selectedId]);
 
-  // The list screen after a narrow detail, with no row to show: the remembered contact is not
+  // The list screen after a one-pane detail, with no row to show: the remembered contact is not
   // there, so the heading takes the focus and the remembered id is forgotten. With rows, the table
   // takes the id when it mounts (its own effect runs first), so nothing is left to do here.
   const rowsShown = shown !== undefined && shown.length > 0;
   const onListScreen =
-    !isDesktop && selectedId === undefined && shown !== undefined;
+    !isTwoPane && selectedId === undefined && shown !== undefined;
   useEffect(() => {
     if (!onListScreen || rowsShown) return;
     if (lastDetailId.current !== null) {
@@ -124,8 +131,8 @@ export function ContactsPage() {
     headingRef.current?.focus();
   };
 
-  if (!isDesktop && selected !== undefined) {
-    // On narrow screens the detail is a screen of its own, so the list is not rendered with it.
+  if (!isTwoPane && selected !== undefined) {
+    // In one-pane mode the detail is a screen of its own, so the list is not rendered with it.
     return (
       <div className={styles.page}>
         <h1 className={styles.hiddenTitle}>Contacts</h1>
@@ -194,9 +201,9 @@ export function ContactsPage() {
           contacts={shown}
           query={search.query}
           selected={selected}
-          restoreFocusRef={isDesktop ? undefined : lastDetailId}
+          restoreFocusRef={isTwoPane ? undefined : lastDetailId}
           onRestoreMissed={focusHeading}
-          pickState={isDesktop ? undefined : LIST_ORIGIN_STATE}
+          pickState={isTwoPane ? undefined : LIST_ORIGIN_STATE}
         />
       )}
     </div>
@@ -208,11 +215,11 @@ interface ContactsListProps {
   contacts: readonly ContactListItem[];
   query: string;
   selected: ContactListItem | undefined;
-  /** Holds the row to focus when the list appears again after a narrow detail. */
+  /** Holds the row to focus when the list appears again after a one-pane detail. */
   restoreFocusRef: RefObject<string | null> | undefined;
   /** Called when the remembered row is not in the list. */
   onRestoreMissed: () => void;
-  /** The location state of a pick: set only on a narrow screen, where the list is the entry. */
+  /** The location state of a pick: set only in one-pane mode, where the list is the entry. */
   pickState: typeof LIST_ORIGIN_STATE | undefined;
 }
 

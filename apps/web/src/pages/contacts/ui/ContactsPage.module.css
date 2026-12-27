@@ -34,7 +34,10 @@
   color: var(--muted);
 }
 
-/* The page title for screen readers on the narrow detail screen, where the list header is not shown. */
+/*
+ * The page title for screen readers on the one-pane detail screen, where the list header is not
+ * shown.
+ */
 .hiddenTitle {
   position: absolute;
   width: 1px;
@@ -50,11 +53,15 @@
   color: var(--muted);
 }
 
-/* The table and the detail panel stack on narrow screens and sit side by side from 768px. */
+/*
+ * The table and the detail panel sit side by side. The detail panel renders only in two-pane mode
+ * (from 1249px, `TWO_PANE_QUERY`); below it the detail is a screen of its own, so the table alone
+ * fills the row. The 1249px breakpoint is in the component, not here.
+ */
 .layout {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  flex-direction: row;
+  align-items: flex-start;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -65,17 +72,6 @@
 }
 
 .side {
-  flex: none;
+  flex: 0 0 340px;
   min-width: 0;
-}
-
-@media (min-width: 768px) {
-  .layout {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-
-  .side {
-    flex: 0 0 340px;
-  }
 }

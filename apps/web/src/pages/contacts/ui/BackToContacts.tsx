@@ -10,10 +10,10 @@ export interface BackToContactsProps {
 }
 
 /**
- * The back control of the contact detail on narrow screens. A detail picked from the list pops its
- * history entry, so the list is not pushed a second time. Any other detail (opened by a link or from
- * the mobile search) has no list entry before it, so its entry is replaced by the list: the control
- * never leaves the contacts page.
+ * The back control of the contact detail in one-pane mode (below 1249px). A detail picked from the
+ * list pops its history entry, so the list is not pushed a second time. Any other detail (opened by
+ * a link or from the mobile search) has no list entry before it, so its entry is replaced by the
+ * list: the control never leaves the contacts page.
  */
 export function BackToContacts({ query }: BackToContactsProps) {
   const location = useLocation();

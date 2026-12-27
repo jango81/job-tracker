@@ -9,6 +9,7 @@ import {
 } from '../../../../test/msw/handlers/contacts';
 import { server } from '../../../../test/msw/server';
 import { renderRoutes } from '../../../../test/render';
+import { TWO_PANE_QUERY } from '../model/use-is-two-pane';
 import { ContactsPage } from './ContactsPage';
 
 const LUMO = '40000000-0000-4000-8000-0000000000b1';
@@ -58,7 +59,7 @@ function searchField() {
 
 describe('ContactsPage search', () => {
   beforeEach(() => {
-    installDesktopLayout();
+    installDesktopLayout().setMatch(TWO_PANE_QUERY, true);
   });
 
   it('narrows the rows to the contacts whose name matches, ignoring case', async () => {

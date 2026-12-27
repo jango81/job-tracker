@@ -1,7 +1,8 @@
 /**
- * The location state of a contact link picked from the list on a narrow screen. It marks that the
- * history entry before the detail is the list, so the detail's back control can pop that entry instead
- * of pushing a new one. Picks on desktop carry no state (the list is not a screen of its own there).
+ * The location state of a contact link picked from the list in one-pane mode (below 1249px). It
+ * marks that the history entry before the detail is the list, so the detail's back control can pop
+ * that entry instead of pushing a new one. Picks in two-pane mode carry no state (the list is not a
+ * screen of its own there).
  */
 export const LIST_ORIGIN_STATE = { fromList: true } as const;
 
