@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBoard } from '@/entities/application';
-import { useIsDesktop } from '@/shared/lib';
+import { getQueryLoadState, useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
 import { countActiveApplications } from '../model/count-active-applications';
 import {
@@ -9,7 +9,6 @@ import {
   filterBoard,
   isBoardEmpty,
 } from '../model/filter-board';
-import { getBoardLoadState } from '../model/board-load-state';
 import { useBoardFilters } from '../model/use-board-filters';
 import { useMoveApplication } from '@/features/move-application';
 import { useStagePicker } from '../model/use-stage-picker';
@@ -70,7 +69,7 @@ export function BoardPage() {
   // Whether a failure has been shown. It is kept across renders, so a load that goes offline and
   // runs again keeps the error on screen. It is set during render, so no frame shows the skeleton.
   const [failureShown, setFailureShown] = useState(false);
-  const load = getBoardLoadState(
+  const load = getQueryLoadState(
     {
       hasData: data !== undefined,
       isError: board.isError,

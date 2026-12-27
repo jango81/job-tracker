@@ -209,6 +209,7 @@ export function SearchLayer({ userId, inputRef, onClose }: SearchLayerProps) {
             contacts={results.contacts}
             query={query.trim()}
             searching={active}
+            scope={scope}
             now={now}
           />
         ) : null}

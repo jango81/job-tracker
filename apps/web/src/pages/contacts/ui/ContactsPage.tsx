@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   matchesContactQuery,
   sortContacts,
   useContacts,
   type ContactListItem,
 } from '@/entities/application';
-import { useIsDesktop } from '@/shared/lib';
+import { getQueryLoadState, useIsDesktop } from '@/shared/lib';
 import { VisuallyHidden } from '@/shared/ui';
 import {
   countApplications,
@@ -35,13 +34,19 @@ import styles from './ContactsPage.module.css';
  *
  * Below 768px the list and the detail are two screens: a contact named in the URL replaces the list
  * (an unknown one shows the list), and the back control returns to it with the search kept.
+ *
+ * A failed first load shows its error until the list arrives, with the busy Try again while a retry
+ * runs; a retry that had the focus hands it to the heading when the list arrives.
  */
 export function ContactsPage() {
   const contacts = useContacts();
-  const [params] = useSearchParams();
   const isDesktop = useIsDesktop();
   const search = useContactSearch({ keepSelection: isDesktop });
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Whether the Try again button holds the focus. It is removed when the list arrives, so the
+  // heading takes the focus then; focus that moved elsewhere is left alone.
+  const retryFocused = useRef(false);
   /** The contact whose detail was last open on a narrow screen; the list focuses its row on return. */
   const lastDetailId = useRef<string | null>(null);
   const data = contacts.data;
@@ -59,18 +64,65 @@ export function ContactsPage() {
     [sorted, search.query],
   );
 
+  // Whether a failure has been shown. It is kept across renders, so a retry keeps the error on screen.
+  // It is set during render, so no frame shows the loading text instead.
+  const [failureShown, setFailureShown] = useState(false);
+  const load = getQueryLoadState(
+    {
+      hasData: data !== undefined,
+      isError: contacts.isError,
+      errorUpdateCount: contacts.errorUpdateCount,
+      fetchStatus: contacts.fetchStatus,
+    },
+    failureShown,
+  );
+  if (load.failureShown !== failureShown) {
+    setFailureShown(load.failureShown);
+  }
+
+  useEffect(() => {
+    if (data === undefined || !retryFocused.current) return;
+    retryFocused.current = false;
+    // Only when the focus was really lost with the button. Any other element the user moved to keeps it.
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      headingRef.current?.focus();
+    }
+  }, [data]);
+
   // The contact the detail shows: on narrow screens only one named in the URL, never a fallback.
   const selected =
     shown === undefined
       ? undefined
-      : pickSelectedContact(shown, params.get('contact'), isDesktop);
+      : pickSelectedContact(shown, search.contactId, isDesktop);
   const selectedId = selected?.id;
 
+  // A resize to desktop forgets the remembered row: the list it leads back to is not a narrow return.
   useEffect(() => {
-    if (!isDesktop && selectedId !== undefined) {
+    if (isDesktop) {
+      lastDetailId.current = null;
+    } else if (selectedId !== undefined) {
       lastDetailId.current = selectedId;
     }
   }, [isDesktop, selectedId]);
+
+  // The list screen after a narrow detail, with no row to show: the remembered contact is not
+  // there, so the heading takes the focus and the remembered id is forgotten. With rows, the table
+  // takes the id when it mounts (its own effect runs first), so nothing is left to do here.
+  const rowsShown = shown !== undefined && shown.length > 0;
+  const onListScreen =
+    !isDesktop && selectedId === undefined && shown !== undefined;
+  useEffect(() => {
+    if (!onListScreen || rowsShown) return;
+    if (lastDetailId.current !== null) {
+      lastDetailId.current = null;
+      headingRef.current?.focus();
+    }
+  }, [onListScreen, rowsShown]);
+
+  const focusHeading = () => {
+    headingRef.current?.focus();
+  };
 
   if (!isDesktop && selected !== undefined) {
     // On narrow screens the detail is a screen of its own, so the list is not rendered with it.
@@ -87,7 +139,9 @@ export function ContactsPage() {
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.heading}>
-          <h1 className={styles.title}>Contacts</h1>
+          <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+            Contacts
+          </h1>
           {sorted !== undefined && sorted.length > 0 ? (
             <p className={styles.subtitle}>
               {describeSubtitle(sorted.length, countApplications(sorted))}
@@ -111,10 +165,14 @@ export function ContactsPage() {
       </VisuallyHidden>
 
       {sorted === undefined || shown === undefined ? (
-        contacts.isError ? (
+        load.loadFailed ? (
           <ContactsLoadError
-            retrying={contacts.isFetching}
+            errorUpdateCount={contacts.errorUpdateCount}
+            retrying={load.retrying}
             onRetry={() => void contacts.refetch()}
+            onRetryFocusChange={(focused) => {
+              retryFocused.current = focused;
+            }}
           />
         ) : (
           <p role="status" className={styles.loading}>
@@ -137,6 +195,7 @@ export function ContactsPage() {
           query={search.query}
           selected={selected}
           restoreFocusRef={isDesktop ? undefined : lastDetailId}
+          onRestoreMissed={focusHeading}
           pickState={isDesktop ? undefined : LIST_ORIGIN_STATE}
         />
       )}
@@ -151,6 +210,8 @@ interface ContactsListProps {
   selected: ContactListItem | undefined;
   /** Holds the row to focus when the list appears again after a narrow detail. */
   restoreFocusRef: RefObject<string | null> | undefined;
+  /** Called when the remembered row is not in the list. */
+  onRestoreMissed: () => void;
   /** The location state of a pick: set only on a narrow screen, where the list is the entry. */
   pickState: typeof LIST_ORIGIN_STATE | undefined;
 }
@@ -160,6 +221,7 @@ function ContactsList({
   query,
   selected,
   restoreFocusRef,
+  onRestoreMissed,
   pickState,
 }: ContactsListProps) {
   return (
@@ -170,6 +232,7 @@ function ContactsList({
           selectedId={selected?.id}
           query={query}
           restoreFocusRef={restoreFocusRef}
+          onRestoreMissed={onRestoreMissed}
           pickState={pickState}
         />
       </div>

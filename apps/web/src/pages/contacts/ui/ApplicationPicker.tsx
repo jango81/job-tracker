@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { useMemo, useState, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import {
   APPLICATION_STATUS_LABELS,
@@ -7,6 +7,7 @@ import {
   StageDot,
   useBoard,
 } from '@/entities/application';
+import { getQueryLoadState } from '@/shared/lib';
 import { Button, ButtonLink, VisuallyHidden } from '@/shared/ui';
 import {
   filterApplications,
@@ -18,7 +19,7 @@ import styles from './ApplicationPicker.module.css';
 
 export interface ApplicationPickerProps {
   /** The search field, which the dialog focuses when it opens. */
-  inputRef: Ref<HTMLInputElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
 }
 
 /**
@@ -28,6 +29,32 @@ export interface ApplicationPickerProps {
 export function ApplicationPicker({ inputRef }: ApplicationPickerProps) {
   const board = useBoard();
   const [query, setQuery] = useState('');
+  // Whether the load failed. It is kept across renders, so a retry keeps the error on screen; it is
+  // set during render, so no frame shows the loading text instead.
+  const [failureShown, setFailureShown] = useState(false);
+  const load = getQueryLoadState(
+    {
+      hasData: board.data !== undefined,
+      isError: board.isError,
+      errorUpdateCount: board.errorUpdateCount,
+      fetchStatus: board.fetchStatus,
+    },
+    failureShown,
+  );
+  if (load.failureShown !== failureShown) {
+    setFailureShown(load.failureShown);
+  }
+  // Whether the Try again button holds the focus. The applications replace the panel, so the focus
+  // goes to the search field, which stays in the dialog, when the button held it.
+  const retryFocused = useRef(false);
+  useEffect(() => {
+    if (board.data === undefined || !retryFocused.current) return;
+    retryFocused.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      inputRef.current?.focus();
+    }
+  }, [board.data, inputRef]);
   const applications = useMemo(
     () => (board.data === undefined ? undefined : listApplications(board.data)),
     [board.data],
@@ -56,9 +83,13 @@ export function ApplicationPicker({ inputRef }: ApplicationPickerProps) {
       </label>
 
       {applications === undefined ? (
-        board.isError ? (
+        load.loadFailed ? (
           <section className={styles.state}>
-            <p role="alert" className={styles.stateTitle}>
+            <p
+              key={board.errorUpdateCount}
+              role="alert"
+              className={styles.stateTitle}
+            >
               We could not load your applications
             </p>
             <p className={styles.stateText}>
@@ -66,8 +97,14 @@ export function ApplicationPicker({ inputRef }: ApplicationPickerProps) {
             </p>
             <Button
               variant="secondary"
-              loading={board.isFetching}
+              loading={load.retrying}
               onClick={() => void board.refetch()}
+              onFocus={() => {
+                retryFocused.current = true;
+              }}
+              onBlur={() => {
+                retryFocused.current = false;
+              }}
             >
               Try again
             </Button>

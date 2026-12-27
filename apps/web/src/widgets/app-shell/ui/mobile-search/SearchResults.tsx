@@ -5,6 +5,8 @@ import type {
   ContactListItem,
 } from '@/entities/application';
 import { ApplicationMatch } from './ApplicationMatch';
+import { describeNoResults } from '../../model/mobile-search/no-results-copy';
+import type { SearchScope } from '../../model/mobile-search/search-scope';
 import { ContactMatch } from './ContactMatch';
 import styles from './SearchResults.module.css';
 
@@ -29,6 +31,8 @@ export interface SearchResultsProps {
   query: string;
   /** Whether a search is on. Without one, no no-results text is shown. */
   searching: boolean;
+  /** The scope the user picked; the no-results text names the kind of result it searched. */
+  scope: SearchScope;
   now: Date;
 }
 
@@ -42,6 +46,7 @@ export function SearchResults({
   contacts,
   query,
   searching,
+  scope,
   now,
 }: SearchResultsProps) {
   const applicationsHeadingId = useId();
@@ -49,6 +54,7 @@ export function SearchResults({
   const ready =
     applications.loadState === 'loaded' && contacts.loadState === 'loaded';
   const total = applications.matches.length + contacts.matches.length;
+  const noResults = describeNoResults(scope, query);
 
   return (
     <>
@@ -118,10 +124,8 @@ export function SearchResults({
             </p>
           ) : (
             <>
-              <p className={styles.emptyTitle}>No results for “{query}”</p>
-              <p className={styles.emptyHint}>
-                Try a company, a role or a contact’s name.
-              </p>
+              <p className={styles.emptyTitle}>{noResults.title}</p>
+              <p className={styles.emptyHint}>{noResults.hint}</p>
             </>
           )}
         </div>

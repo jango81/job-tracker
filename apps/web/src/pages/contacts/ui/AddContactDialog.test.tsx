@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -175,6 +175,85 @@ describe('AddContactDialog', () => {
       await within(dialog).findByRole('link', { name: /Acme Corp/ }),
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the error and the busy Try again while a retry runs, and moves focus to the search field inside the dialog when the applications arrive', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(BOARD_URL, () => unavailableResponse(BOARD_URL)),
+      contactsReturns(buildContactList([])),
+    );
+    renderRoutes(routes, { initialEntries: ['/contacts'] });
+    const dialog = await openDialog(user);
+    const retry = await within(dialog).findByRole('button', {
+      name: 'Try again',
+    });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        await held;
+        return HttpResponse.json(buildBoard({ applied: [acme] }));
+      }),
+    );
+
+    await user.click(retry);
+
+    await waitFor(() => {
+      expect(retry).toHaveAttribute('aria-busy', 'true');
+    });
+    expect(retry).toHaveFocus();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'We could not load your applications',
+    );
+
+    release();
+
+    expect(
+      await within(dialog).findByRole('link', { name: /Acme Corp/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('searchbox', { name: 'Search applications' }),
+    ).toHaveFocus();
+  });
+
+  it('keeps the error with Try again focused inside the dialog when the retry fails again', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(BOARD_URL, () => unavailableResponse(BOARD_URL)),
+      contactsReturns(buildContactList([])),
+    );
+    renderRoutes(routes, { initialEntries: ['/contacts'] });
+    const dialog = await openDialog(user);
+    const retry = await within(dialog).findByRole('button', {
+      name: 'Try again',
+    });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(BOARD_URL, async () => {
+        await held;
+        return unavailableResponse(BOARD_URL);
+      }),
+    );
+
+    await user.click(retry);
+    await waitFor(() => {
+      expect(retry).toHaveAttribute('aria-busy', 'true');
+    });
+    release();
+
+    await waitFor(() => {
+      expect(retry).not.toHaveAttribute('aria-busy');
+    });
+    expect(retry).toHaveFocus();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'We could not load your applications',
+    );
   });
 
   it('says there are no applications yet, with a link to add one', async () => {

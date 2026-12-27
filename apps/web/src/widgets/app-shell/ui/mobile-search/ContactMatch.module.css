@@ -25,7 +25,7 @@
   width: 40px;
   height: 40px;
   border-radius: var(--radius-pill);
-  background: var(--accentSoft);
+  background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--font-size-label);
   font-weight: 700;

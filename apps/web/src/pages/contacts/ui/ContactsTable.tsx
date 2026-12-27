@@ -27,6 +27,8 @@ export interface ContactsTableProps {
    * only there does the entry before a detail show the list.
    */
   pickState?: typeof LIST_ORIGIN_STATE;
+  /** Called when the remembered row is not in the table: the page then moves focus to its heading. */
+  onRestoreMissed?: () => void;
 }
 
 /**
@@ -41,6 +43,7 @@ export function ContactsTable({
   query,
   restoreFocusRef,
   pickState,
+  onRestoreMissed,
 }: ContactsTableProps) {
   const nameLinks = useRef(new Map<string, HTMLAnchorElement>());
   const mounted = useRef(false);
@@ -55,8 +58,10 @@ export function ContactsTable({
     const id = restoreFocusRef?.current;
     if (restoreFocusRef === undefined || !id) return;
     restoreFocusRef.current = null;
-    nameLinks.current.get(id)?.focus();
-  }, [restoreFocusRef]);
+    const link = nameLinks.current.get(id);
+    if (link) link.focus();
+    else onRestoreMissed?.();
+  }, [restoreFocusRef, onRestoreMissed]);
 
   return (
     <div className={styles.wrap}>

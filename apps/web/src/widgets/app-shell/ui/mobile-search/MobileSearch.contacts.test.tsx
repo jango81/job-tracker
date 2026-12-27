@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { createElement } from 'react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { problemResponse } from '../../../../../test/msw/handlers/auth';
@@ -14,10 +15,13 @@ import {
   contactsReturns,
 } from '../../../../../test/msw/handlers/contacts';
 import { server } from '../../../../../test/msw/server';
+import { renderRoutes } from '../../../../../test/render';
+import { MobileSearchPage } from '../../../../../test/mobile-search-page';
 import {
   buildSearchBoard,
   openSearch,
   renderMobileSearch,
+  SEARCH_USER_ID,
   SEARCH_NOW,
 } from '../../../../../test/mobile-search';
 
@@ -235,6 +239,52 @@ describe('contact results', () => {
       screen.queryByRole('heading', { name: /Contacts ·/ }),
     ).not.toBeInTheDocument();
   });
+  it('follows a picked contact result while the contacts page shows another contact, and Back returns to that one', async () => {
+    const user = userEvent.setup();
+    const { board, cards } = buildSearchBoard();
+    const { mia, sara } = buildContacts(cards.lumo.id, cards.nimbus.id);
+    server.use(
+      boardReturns(board),
+      contactsReturns(buildContactList([mia, sara])),
+    );
+    const { router } = renderRoutes(
+      [
+        {
+          element: createElement(MobileSearchPage, {
+            userId: SEARCH_USER_ID,
+            Search: MobileSearch,
+          }),
+          children: [
+            {
+              path: '/contacts',
+              element: createElement('p', null, 'Contacts page'),
+            },
+          ],
+        },
+      ],
+      { initialEntries: [`/contacts?contact=${MIA_ID}`] },
+    );
+    const dialog = await openSearch(user);
+    await user.type(
+      within(dialog).getByRole('searchbox', { name: FIELD_NAME }),
+      'sara',
+    );
+
+    await user.click(
+      await within(dialog).findByRole('link', { name: /Sara Koski/ }),
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe(`?contact=${SARA_ID}`);
+    });
+    expect(router.state.location.pathname).toBe('/contacts');
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+
+    expect(router.state.location.search).toBe(`?contact=${MIA_ID}`);
+  });
 });
 
 describe('quick filter', () => {
@@ -446,6 +496,40 @@ describe('messages of the scopes', () => {
       'aria-live',
       'polite',
     );
+  });
+});
+
+describe('no-results text of the scopes', () => {
+  it('hints at a company or a role, and says no application matches, with Applications picked and a text only a contact has', async () => {
+    const user = userEvent.setup();
+    const { field, dialog } = await openWithData(user);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Applications' }),
+    );
+
+    await user.type(field, 'mia');
+
+    expect(
+      await screen.findByText('No applications match “mia”'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Try a company or a role.')).toBeInTheDocument();
+    expect(screen.queryByText(/contact’s name/)).not.toBeInTheDocument();
+  });
+
+  it('says no contact matches, and hints at the contact fields, with Contacts picked and no match', async () => {
+    const user = userEvent.setup();
+    const { field, dialog } = await openWithData(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Contacts' }));
+
+    await user.type(field, 'zzz');
+
+    expect(
+      await screen.findByText('No contacts match “zzz”'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Try a contact’s name, company or email.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No results for/)).not.toBeInTheDocument();
   });
 });
 

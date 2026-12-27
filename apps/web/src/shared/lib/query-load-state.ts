@@ -1,8 +1,8 @@
 import type { FetchStatus } from '@tanstack/react-query';
 
-/** The parts of a board query result that decide what the page shows while it loads. */
-export interface BoardLoadStatus {
-  /** Whether the board has data, from this load or an earlier one. */
+/** The parts of a query result that decide what a page shows while its first load runs. */
+export interface QueryLoadStatus {
+  /** Whether the query has data, from this load or an earlier one. */
   hasData: boolean;
   isError: boolean;
   /** How many times a load failed. It stays set when a retry starts, unlike `isError`. */
@@ -10,10 +10,10 @@ export interface BoardLoadStatus {
   fetchStatus: FetchStatus;
 }
 
-export interface BoardLoadState {
+export interface QueryLoadState {
   /** Shows the skeleton: no data yet, and no failure has been shown yet. */
   skeleton: boolean;
-  /** Shows the error with its retry. Sticky: once shown, it stays until the board has data. */
+  /** Shows the error with its retry. Sticky: once shown, it stays until the query has data. */
   loadFailed: boolean;
   /** A retry of a failed load is running: the error stays on screen, with its button busy. */
   retrying: boolean;
@@ -25,15 +25,15 @@ export interface BoardLoadState {
 }
 
 /**
- * The state of the first board load. A failure is shown as soon as the load fails, cannot run
- * (paused, offline) or fails again, and it stays shown until the board has data. TanStack Query
+ * The state of a first load. A failure is shown as soon as the load fails, cannot run (paused,
+ * offline) or fails again, and it stays shown until the query has data. TanStack Query
  * clears the error and the paused state when a load runs again, so the page must remember that it
  * showed a failure. `failureShownBefore` is what the page remembered from its previous render.
  */
-export function getBoardLoadState(
-  status: BoardLoadStatus,
+export function getQueryLoadState(
+  status: QueryLoadStatus,
   failureShownBefore: boolean,
-): BoardLoadState {
+): QueryLoadState {
   if (status.hasData) {
     return {
       skeleton: false,

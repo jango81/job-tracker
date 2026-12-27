@@ -108,6 +108,7 @@
 .stateTitle {
   margin: 0;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .stateText {

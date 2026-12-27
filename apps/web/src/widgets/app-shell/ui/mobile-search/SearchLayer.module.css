@@ -11,6 +11,15 @@
   background: var(--surface);
 }
 
+/*
+ * The field takes the room left of Cancel and may shrink below its text: a long unbroken search text
+ * must not push Cancel past the edge of the screen.
+ */
+.bar > .stagger {
+  flex: 1;
+  min-width: 0;
+}
+
 .cancel {
   flex: none;
   height: var(--control-height);

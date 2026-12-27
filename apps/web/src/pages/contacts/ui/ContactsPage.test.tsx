@@ -332,6 +332,80 @@ describe('ContactsPage', () => {
     );
   });
 
+  it('keeps the error, the busy Try again and its focus while the retry runs, then moves focus to the heading', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(CONTACT_LIST_URL, () => unavailableResponse(CONTACT_LIST_URL)),
+    );
+    renderRoutes(routes, { initialEntries: ['/contacts'] });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(CONTACT_LIST_URL, async () => {
+        await held;
+        return HttpResponse.json(buildContactList([mia]));
+      }),
+    );
+
+    await user.click(retry);
+
+    await waitFor(() => {
+      expect(retry).toHaveAttribute('aria-busy', 'true');
+    });
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We could not load your contacts',
+    );
+
+    release();
+
+    expect(
+      await screen.findByRole('table', { name: 'Contacts' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Contacts' }),
+    ).toHaveFocus();
+  });
+
+  it('keeps the error with Try again focused when the retry fails again', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(CONTACT_LIST_URL, () => unavailableResponse(CONTACT_LIST_URL)),
+    );
+    renderRoutes(routes, { initialEntries: ['/contacts'] });
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(CONTACT_LIST_URL, async () => {
+        await held;
+        return unavailableResponse(CONTACT_LIST_URL);
+      }),
+    );
+
+    await user.click(retry);
+    await waitFor(() => {
+      expect(retry).toHaveAttribute('aria-busy', 'true');
+    });
+    release();
+
+    await waitFor(() => {
+      expect(retry).not.toHaveAttribute('aria-busy');
+    });
+    expect(retry).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'We could not load your contacts',
+    );
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Contacts' }),
+    ).toBeInTheDocument();
+  });
+
   it('shows the empty state with a link to the board when there are no contacts', async () => {
     renderPage([]);
 

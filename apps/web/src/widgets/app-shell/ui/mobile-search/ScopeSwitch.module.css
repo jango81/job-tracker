@@ -37,7 +37,7 @@
 
 .option[aria-pressed='true'] {
   border-color: var(--accent);
-  background: var(--accentSoft);
+  background: var(--accent-soft);
 }
 
 .option:focus-visible {

@@ -66,6 +66,12 @@ export function useContactSearch({
 
   return {
     query: store.query,
+    // The contact the URL names, read in render. While a narrow edit is not in the URL yet, it is
+    // none: the URL still has the contact for one commit, and that commit must not show its detail.
+    contactId:
+      store.dirty && !store.keepSelection
+        ? null
+        : readContactsSearch(location.search).contactId,
     setQuery: (query: string) => {
       setStore({ query, dirty: true, keepSelection });
     },

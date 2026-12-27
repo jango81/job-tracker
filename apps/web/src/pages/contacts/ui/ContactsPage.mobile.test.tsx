@@ -193,6 +193,34 @@ describe('ContactsPage on narrow screens', () => {
     expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
   });
 
+  it('keeps the typed text and the field focus after a resize to desktop and back, when a detail was open before the resize', async () => {
+    const user = userEvent.setup();
+    renderPage([`/contacts?contact=${MIA_ID}`]);
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, true);
+    });
+    const desktopField = await screen.findByRole('searchbox', {
+      name: 'Search contacts',
+    });
+    await user.type(desktopField, 'sara');
+    expect(
+      await screen.findByText('No contacts match “sara”'),
+    ).toBeInTheDocument();
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, false);
+    });
+    const field = await screen.findByRole('searchbox', {
+      name: 'Search contacts',
+    });
+    expect(field).toHaveFocus();
+    await user.keyboard('xy');
+
+    expect(field).toHaveValue('saraxy');
+    expect(field).toHaveFocus();
+  });
+
   it('does not move focus to the row when the list mounts again on a resize from desktop', async () => {
     const { router } = renderPage([`/contacts?contact=${MIA_ID}`]);
     await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
@@ -224,6 +252,44 @@ describe('ContactsPage on narrow screens', () => {
     expect(await table()).toBeInTheDocument();
     expect(router.state.location.search).toBe('');
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
+  });
+
+  it('does not move focus to a row left for a detail when the rows come back after a no-match, Back included', async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage(['/contacts?q=zzz']);
+    await screen.findByText('No contacts match “zzz”');
+    await act(async () => {
+      await router.navigate(`/contacts?contact=${MIA_ID}`);
+    });
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await screen.findByText('No contacts match “zzz”');
+    const field = screen.getByRole('searchbox', { name: 'Search contacts' });
+
+    await user.clear(field);
+
+    expect(await table()).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
+  });
+
+  it('moves focus to the page heading when the contact of an open narrow detail is gone after a refetch', async () => {
+    const { queryClient } = renderPage([`/contacts?contact=${MIA_ID}`]);
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+    server.use(contactsReturns(buildContactList([aleksi])));
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+    });
+
+    expect(await table()).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Contacts' }),
+    ).toHaveFocus();
   });
 
   it('replaces the entry with the list when a detail picked on desktop is shown on a narrow screen', async () => {
