@@ -181,10 +181,11 @@ export class AuthService {
    * Ends the session that owns the refresh token, matching either its current hash or
    * the hash it had before the last rotation. So a token that was rotated once still
    * ends the session, even when the client logs out with the token it held just before
-   * a refresh. An older token (rotated twice or more) is a no-op. It never fails: a
-   * missing or unknown token (already logged out, expired) is a no-op too, so repeating
-   * it is harmless and the caller learns nothing about the token. The access token
-   * stays valid until it expires (tokens are stateless).
+   * a refresh. An older token (rotated twice or more) is a no-op. There is no expiry
+   * check: an expired session whose row still exists is deleted too. It never fails: a
+   * missing or unknown token (already logged out, or its row is gone) is a no-op, so
+   * repeating it is harmless and the caller learns nothing about the token. The access
+   * token stays valid until it expires (tokens are stateless).
    *
    * @param refreshToken - Token from the cookie, if any.
    */

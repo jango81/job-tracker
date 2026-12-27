@@ -27,8 +27,12 @@ const UUID_PATTERN =
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** Refresh requests sent at once with the same token in the race test. */
 const CONCURRENT_REFRESHES = 2;
-/** How long the race test polls for a backend queued on the row lock (vitest default is 1 s). */
-const LOCK_WAIT_TIMEOUT_MS = 5000;
+/**
+ * How long the race test polls for a backend queued on the row lock. It must stay below
+ * the test timeout (Vitest default 5 s), so a missed lock reports the failed assertion
+ * instead of a timeout.
+ */
+const LOCK_WAIT_TIMEOUT_MS = 2500;
 /** Lifetime that makes an access token expired the moment it is signed. */
 const ALREADY_EXPIRED_SECONDS = -60;
 /** Claims of the expired access token; logout must not care whose token it is. */
@@ -530,6 +534,18 @@ describe('auth endpoints (e2e)', () => {
       expect(refreshed.status).toBe(200);
       expect(loggedOut.status).toBe(204);
       expect(sessions).toHaveLength(0);
+    });
+
+    it('does not end the session when logged out with a token rotated twice', async () => {
+      const { refreshToken } = await registerSession();
+      const rotatedOnce = await rotate(refreshToken);
+      await rotate(rotatedOnce);
+
+      const response = await logout(refreshToken);
+
+      const sessions = await app.get(DataSource).getRepository(Session).find();
+      expect(response.status).toBe(204);
+      expect(sessions).toHaveLength(1);
     });
 
     it('keeps the other sessions of the same user and the sessions of other users', async () => {
