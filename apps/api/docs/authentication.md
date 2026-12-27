@@ -179,7 +179,7 @@ The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`co
 
 `JwtAuthGuard` (`apps/api/src/auth/guards/jwt-auth.guard.ts`) is registered as an `APP_GUARD` in `AuthModule`, so **every route requires an access token by default**. A forgotten decorator fails closed with `401`.
 
-- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh, logout and `GET /api/v1/health`.
+- `@Public()` (`apps/api/src/common/decorators/public.decorator.ts`) on a handler or controller skips the guard. Public today: register, login, refresh, logout, `GET /api/v1/health` and `GET /api/v1/health/live`.
 - Every failure (no token, bad signature, expired, invalid claims) becomes the same `InvalidAccessTokenException` (`unauthenticated`, 401).
 - `@CurrentUser()` (`apps/api/src/common/decorators/current-user.decorator.ts`) injects the `AuthenticatedUser`. Handlers pass `userId` from it to services and never read a user id from the body or query; this is the basis of the per-user ownership checks.
 
@@ -187,14 +187,15 @@ The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`co
 
 `ThrottlingModule` registers `AppThrottlerGuard` (`apps/api/src/throttling/app-throttler.guard.ts`) as a global guard. `AppModule` imports `ThrottlingModule` before `AuthModule`, so the rate limit runs **before** authentication and also counts requests with invalid tokens.
 
-| Route                 | Limit per client IP | Constant            |
-| --------------------- | ------------------- | ------------------- |
-| `POST /auth/login`    | 5 per minute        | `LOGIN_THROTTLE`    |
-| `POST /auth/register` | 5 per minute        | `REGISTER_THROTTLE` |
-| `POST /auth/refresh`  | 10 per minute       | `REFRESH_THROTTLE`  |
-| `POST /auth/logout`   | 10 per minute       | `LOGOUT_THROTTLE`   |
-| every other route     | 100 per minute      | `DEFAULT_THROTTLE`  |
-| `GET /api/v1/health`  | not limited         | `@SkipThrottle()`   |
+| Route                     | Limit per client IP | Constant            |
+| ------------------------- | ------------------- | ------------------- |
+| `POST /auth/login`        | 5 per minute        | `LOGIN_THROTTLE`    |
+| `POST /auth/register`     | 5 per minute        | `REGISTER_THROTTLE` |
+| `POST /auth/refresh`      | 10 per minute       | `REFRESH_THROTTLE`  |
+| `POST /auth/logout`       | 10 per minute       | `LOGOUT_THROTTLE`   |
+| every other route         | 100 per minute      | `DEFAULT_THROTTLE`  |
+| `GET /api/v1/health`      | not limited         | `@SkipThrottle()`   |
+| `GET /api/v1/health/live` | not limited         | `@SkipThrottle()`   |
 
 The constants live in `apps/api/src/throttling/throttling.constants.ts`.
 

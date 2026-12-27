@@ -62,6 +62,15 @@ export const HEALTH_ROUTE = 'health';
 /** Full request path of the health endpoint, `/api/v1/health`. */
 export const HEALTH_PATH = `/${API_PREFIX}/v${API_VERSION}/${HEALTH_ROUTE}`;
 
+/** Route segment of the liveness endpoint, relative to the health route. */
+export const HEALTH_LIVE_SEGMENT = 'live';
+
+/**
+ * Full request path of the liveness endpoint, `/api/v1/health/live`. It never touches
+ * a dependency, so probes can poll it without waking or loading PostgreSQL and Redis.
+ */
+export const HEALTH_LIVE_PATH = `${HEALTH_PATH}/${HEALTH_LIVE_SEGMENT}`;
+
 /** Maximum time a single dependency check may take before it counts as down. */
 export const HEALTH_CHECK_TIMEOUT_MS = 1000;
 
