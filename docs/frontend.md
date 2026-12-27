@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 How the web app (`apps/web`) works: its layers, routes and cache keys, what happens when a card moves, and how the session stays alive. The look of the app and the shared components are in [the UI kit doc](./web-ui-kit.md).
 
@@ -25,7 +25,7 @@ Entry points:
    +----------------> shared/api (axios) <------+
                       bearer token, 401 refresh, typed errors
                                |
-                               v  /api/v1 (same origin, proxied by Vite)
+                               v  /api/v1 (same origin, proxied by Vite; by Vercel in production)
                               API
 ```
 
