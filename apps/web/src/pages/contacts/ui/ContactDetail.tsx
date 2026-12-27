@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   APPLICATION_STATUS_LABELS,
@@ -17,6 +17,8 @@ import styles from './ContactDetail.module.css';
 
 export interface ContactDetailProps {
   contact: ContactListItem;
+  /** Moves focus to the name when the panel mounts: the narrow detail screen does this. */
+  focusHeading?: boolean;
 }
 
 /**
@@ -24,11 +26,16 @@ export interface ContactDetailProps {
  * is linked to, and its note. Empty fields are left out. The email and the phone are links; the
  * profile is a link only when it is an http or https link, and any other saved value is plain text.
  */
-export function ContactDetail({ contact }: ContactDetailProps) {
+export function ContactDetail({ contact, focusHeading }: ContactDetailProps) {
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { name, email, phone, profileUrl, note, application } = contact;
   const profile = profileUrl ? parseWebLink(profileUrl) : null;
   const phoneLink = phone ? telHref(phone) : null;
+
+  useEffect(() => {
+    if (focusHeading) headingRef.current?.focus();
+  }, [focusHeading]);
 
   return (
     <aside aria-labelledby={headingId} className={styles.panel}>
@@ -36,7 +43,12 @@ export function ContactDetail({ contact }: ContactDetailProps) {
         <span aria-hidden="true" className={styles.avatar}>
           {getInitials(name)}
         </span>
-        <h2 id={headingId} className={styles.name}>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          id={headingId}
+          className={styles.name}
+        >
           {name}
         </h2>
       </div>

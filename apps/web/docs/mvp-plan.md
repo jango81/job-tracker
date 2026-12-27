@@ -597,7 +597,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 - [x] A read-only list of the user's contacts across applications; a person linked to two applications appears twice. No "Last contact" and no "Log contact". Desktop: header "Contacts" with "{n} people across {m} applications", a table (Name, Company, Application with a stage dot), and a detail panel (email, phone, a "Profile" link, the linked application, the note). No role filter chips.
 - [x] Tests: selection (a row shows its detail).
-- Note (selection): the selected contact is in the URL (`?contact=<id>`), set by a push, so Back undoes a selection. The name is the link that selects, so the keyboard and screen readers get it too. On desktop a missing or unknown id shows the first contact without changing the URL; on narrow screens the detail shows only after a pick, until 19.4 gives it its own screen. The table drops the Company column below 768 px; the detail panel shows the company.
+- Note (selection): the selected contact is in the URL (`?contact=<id>`), set by a push, so Back undoes a selection. The name is the link that selects, so the keyboard and screen readers get it too. On desktop a missing or unknown id shows the first contact without changing the URL; below 768px the list and the detail are separate screens (19.4), so a contact in the URL replaces the list. The table drops the Company column below 768 px; the detail panel shows the company.
 - Note (order and counts): the list is in name order (case ignored, ties by id). `{n}` counts the rows, one per contact and application, and `{m}` counts the distinct applications.
 
 ### 19.2 Search
@@ -622,7 +622,13 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 19.4 Mobile list and detail
 
-- [ ] Mobile: a list with search; a row opens the contact detail.
+- [x] Mobile: a list with search; a row opens the contact detail.
+  - Note (screens): below 768px the list and the detail are two screens, never stacked. A contact named in `?contact=` replaces the list; an id that is not shown (unknown, or hidden by the search) shows the list. The app shell's top bar stays, and the page title is kept for screen readers only.
+  - Note (back): the back control "Contacts" returns to the list with `?q=` kept and puts focus on the row the user came from. A row link carries `{ fromList: true }` as location state, so a detail picked from the list pops its history entry and the list is not pushed a second time; browser Back does the same. A detail with no list entry before it (a link, the mobile search) replaces its entry with the list, so the control never leaves the page.
+  - Note (focus): the detail's name takes focus when it opens. The page remembers the last detail it showed (a ref, not state), and the table focuses that row when it mounts again.
+  - Note (scroll and resize): the list's scroll position is not restored, because the app has no scroll restoration pattern yet. The selection and the search live in the URL and the search store, so a resize across 768px keeps both.
+- [x] Tests: narrow screens.
+  - Tests: `ContactsPage.mobile.test.tsx` (the screen that shows, an unknown id, a pick and its focus, the back control with browser Back and the history entries, a resize across 768px) and `contact-return.test.ts` (the list-origin state).
 
 ### 19.5 Add contact link
 

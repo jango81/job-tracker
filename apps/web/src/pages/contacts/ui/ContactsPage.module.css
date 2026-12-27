@@ -34,6 +34,17 @@
   color: var(--muted);
 }
 
+/* The page title for screen readers on the narrow detail screen, where the list header is not shown. */
+.hiddenTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .loading {
   margin: 0;
   color: var(--muted);

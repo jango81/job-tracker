@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   matchesContactQuery,
@@ -15,6 +15,7 @@ import {
 } from '../model/contact-list';
 import { describeContactResult } from '../model/contact-search';
 import { useContactSearch } from '../model/use-contact-search';
+import { BackToContacts } from './BackToContacts';
 import { ContactDetail } from './ContactDetail';
 import { ContactSearch } from './ContactSearch';
 import { ContactsEmpty } from './ContactsEmpty';
@@ -24,14 +25,14 @@ import { ContactsTable } from './ContactsTable';
 import styles from './ContactsPage.module.css';
 
 /**
- * The contacts of the signed-in user across applications: a table, and a detail panel beside it
- * (below it on narrow screens). The selected contact is in the URL (`?contact=<id>`), so a link opens
- * it and Back undoes a selection. The search text is in the URL too (`?q=`), and it narrows the rows
- * by name, company and email; the subtitle keeps counting the whole list. On desktop, with no or a
- * contact that is not shown, the first shown contact is displayed without changing the URL; with no
- * row at all there is no detail. On narrow screens nothing is shown until a contact is picked.
+ * The contacts of the signed-in user across applications: a table, and a detail panel beside it. The
+ * selected contact is in the URL (`?contact=<id>`), so a link opens it and Back undoes a selection.
+ * The search text is in the URL too (`?q=`), and it narrows the rows by name, company and email; the
+ * subtitle keeps counting the whole list. On desktop, with no or a contact that is not shown, the
+ * first shown contact is displayed without changing the URL; with no row at all there is no detail.
  *
- * Adding a contact and the separate narrow-screen list and detail are not here yet.
+ * Below 768px the list and the detail are two screens: a contact named in the URL replaces the list
+ * (an unknown one shows the list), and the back control returns to it with the search kept.
  */
 export function ContactsPage() {
   const contacts = useContacts();
@@ -39,6 +40,8 @@ export function ContactsPage() {
   const isDesktop = useIsDesktop();
   const search = useContactSearch();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  /** The contact whose detail was last open on a narrow screen; the list focuses its row on return. */
+  const lastDetailId = useRef<string | null>(null);
   const data = contacts.data;
   const sorted = useMemo(
     () => (data === undefined ? undefined : sortContacts(data.items)),
@@ -53,6 +56,30 @@ export function ContactsPage() {
           ),
     [sorted, search.query],
   );
+
+  // The contact the detail shows: on narrow screens only one named in the URL, never a fallback.
+  const selected =
+    shown === undefined
+      ? undefined
+      : pickSelectedContact(shown, params.get('contact'), isDesktop);
+  const selectedId = selected?.id;
+
+  useEffect(() => {
+    if (!isDesktop && selectedId !== undefined) {
+      lastDetailId.current = selectedId;
+    }
+  }, [isDesktop, selectedId]);
+
+  if (!isDesktop && selected !== undefined) {
+    // On narrow screens the detail is a screen of its own, so the list is not rendered with it.
+    return (
+      <div className={styles.page}>
+        <h1 className={styles.hiddenTitle}>Contacts</h1>
+        <BackToContacts query={search.query} />
+        <ContactDetail contact={selected} focusHeading />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.page}>
@@ -105,11 +132,8 @@ export function ContactsPage() {
         <ContactsList
           contacts={shown}
           query={search.query}
-          selected={pickSelectedContact(
-            shown,
-            params.get('contact'),
-            isDesktop,
-          )}
+          selected={selected}
+          restoreFocusRef={isDesktop ? undefined : lastDetailId}
         />
       )}
     </div>
@@ -121,9 +145,16 @@ interface ContactsListProps {
   contacts: readonly ContactListItem[];
   query: string;
   selected: ContactListItem | undefined;
+  /** Holds the row to focus when the list appears again after a narrow detail. */
+  restoreFocusRef: RefObject<string | null> | undefined;
 }
 
-function ContactsList({ contacts, query, selected }: ContactsListProps) {
+function ContactsList({
+  contacts,
+  query,
+  selected,
+  restoreFocusRef,
+}: ContactsListProps) {
   return (
     <div className={styles.layout}>
       <div className={styles.main}>
@@ -131,6 +162,7 @@ function ContactsList({ contacts, query, selected }: ContactsListProps) {
           contacts={contacts}
           selectedId={selected?.id}
           query={query}
+          restoreFocusRef={restoreFocusRef}
         />
       </div>
       {selected !== undefined ? (
