@@ -16,7 +16,7 @@
 # Dependabot updates both, so keep the reference literal in FROM, not in an ARG. It never
 # changes the "-alpine3.24" suffix or the Node major (.github/dependabot.yml): bump by hand.
 # ---------------------------------------------------------------------------
-FROM node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS node-base
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS node-base
 
 # ---------------------------------------------------------------------------
 # base: Node plus the pnpm version pinned in the root package.json ("packageManager")
@@ -60,6 +60,10 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # runtime: slim image, non-root user
 # ---------------------------------------------------------------------------
 FROM node-base AS runtime
+# Alpine publishes security fixes faster than the Node image is rebuilt. Trade-off: the
+# result is not reproducible, and the cached layer is refreshed only when an earlier layer
+# changes, usually with a new Node image.
+RUN apk upgrade --no-cache
 ENV NODE_ENV=production
 WORKDIR /app
 
