@@ -17,14 +17,26 @@ import { LOGIN_THROTTLE } from '@/throttling/throttling.constants.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
-/** Secret the trusted proxy would send; long enough for the env rules. */
-const ORIGIN_SECRET = 'origin-secret-for-e2e-tests-0123456789';
+/**
+ * This suite runs with `ORIGIN_SECRET` set. The variable is set before any import, because
+ * `ConfigModule` reads `process.env` when `AppModule` is first imported, which happens
+ * through the static import of `create-test-app`. The previous value (the blank one from
+ * `vitest.config.e2e.ts`) is restored after the suite, so no other suite sees the secret.
+ * The blank state is covered by `origin-secret-off.e2e-spec.ts`.
+ */
+const { ORIGIN_SECRET, previousOriginSecret } = vi.hoisted(() => {
+  const secret = 'origin-secret-for-e2e-tests-0123456789';
+  const previous = process.env.ORIGIN_SECRET;
+  process.env.ORIGIN_SECRET = secret;
+  return { ORIGIN_SECRET: secret, previousOriginSecret: previous };
+});
+
 const WRONG_ORIGIN_SECRET = 'origin-secret-for-e2e-tests-9876543210';
 /** Client addresses that the proxy reports in `X-Forwarded-For`. */
 const FORWARDED_CLIENT = '203.0.113.10';
 const OTHER_FORWARDED_CLIENT = '198.51.100.20';
-/** Loopback socket address of the supertest connection, as Express reports it. */
-const SOCKET_CLIENT_PATTERN = /127\.0\.0\.1$/;
+/** A forwarded value that is not an IP address; the session must store no IP for it. */
+const NOT_AN_IP = 'unknown';
 
 const AUTH_PATH = `/${API_PREFIX}/v${API_VERSION}/${AUTH_ROUTE}`;
 const LOGIN_PATH = `${AUTH_PATH}/login`;
@@ -60,7 +72,7 @@ describe('origin secret check (e2e)', () => {
   let redis: Redis;
 
   beforeAll(async () => {
-    app = await createTestApp({ originSecret: ORIGIN_SECRET });
+    app = await createTestApp();
     infrastructure = new TestInfrastructure(app);
     redis = app.get<Redis>(REDIS_CLIENT);
   });
@@ -71,6 +83,11 @@ describe('origin secret check (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+    if (previousOriginSecret === undefined) {
+      delete process.env.ORIGIN_SECRET;
+    } else {
+      process.env.ORIGIN_SECRET = previousOriginSecret;
+    }
   });
 
   describe('rejected requests', () => {
@@ -183,6 +200,15 @@ describe('origin secret check (e2e)', () => {
       expect(sessions).toHaveLength(1);
       expect(sessions[0].ip).toBe(FORWARDED_CLIENT);
     });
+
+    it('stores no IP in the session when the forwarded value is not an IP address', async () => {
+      const response = await register(NOT_AN_IP);
+
+      expect(response.status).toBe(201);
+      const sessions = await app.get(DataSource).getRepository(Session).find();
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0].ip).toBeNull();
+    });
   });
 
   /** Sends a login through the proxy: with the secret and the given forwarded client. */
@@ -199,66 +225,6 @@ describe('origin secret check (e2e)', () => {
     return request(app.getHttpServer())
       .post(REGISTER_PATH)
       .set(ORIGIN_SECRET_HEADER, ORIGIN_SECRET)
-      .set(FORWARDED_FOR_HEADER, forwardedFor)
-      .send(REGISTER_BODY);
-  }
-});
-
-describe('without ORIGIN_SECRET (e2e)', () => {
-  let app: NestExpressApplication;
-  let infrastructure: TestInfrastructure;
-
-  beforeAll(async () => {
-    app = await createTestApp();
-    infrastructure = new TestInfrastructure(app);
-  });
-
-  beforeEach(async () => {
-    await infrastructure.reset();
-  });
-
-  afterAll(async () => {
-    await app.close();
-  });
-
-  it('serves requests without any secret header', async () => {
-    const response = await request(app.getHttpServer()).get(HEALTH_PATH);
-
-    expect(response.status).toBe(200);
-  });
-
-  it('ignores X-Forwarded-For, so every caller shares the socket address limit', async () => {
-    for (let attempt = 0; attempt < LOGIN_THROTTLE.limit; attempt += 1) {
-      await login(FORWARDED_CLIENT);
-    }
-
-    const other = await login(OTHER_FORWARDED_CLIENT);
-
-    expect(other.status).toBe(429);
-  });
-
-  it('stores the socket address, not the forwarded one, with the session', async () => {
-    const response = await register(FORWARDED_CLIENT);
-
-    expect(response.status).toBe(201);
-    const sessions = await app.get(DataSource).getRepository(Session).find();
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0].ip).not.toBe(FORWARDED_CLIENT);
-    expect(sessions[0].ip).toMatch(SOCKET_CLIENT_PATTERN);
-  });
-
-  /** Sends a login with the given forwarded header, which must be ignored here. */
-  function login(forwardedFor: string): request.Test {
-    return request(app.getHttpServer())
-      .post(LOGIN_PATH)
-      .set(FORWARDED_FOR_HEADER, forwardedFor)
-      .send(LOGIN_BODY);
-  }
-
-  /** Sends a registration with the given forwarded header, which must be ignored here. */
-  function register(forwardedFor: string): request.Test {
-    return request(app.getHttpServer())
-      .post(REGISTER_PATH)
       .set(FORWARDED_FOR_HEADER, forwardedFor)
       .send(REGISTER_BODY);
   }
