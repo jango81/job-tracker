@@ -13,6 +13,7 @@ import {
   describeSubtitle,
   pickSelectedContact,
 } from '../model/contact-list';
+import { LIST_ORIGIN_STATE } from '../model/contact-return';
 import { describeContactResult } from '../model/contact-search';
 import { useContactSearch } from '../model/use-contact-search';
 import { AddContactDialog } from './AddContactDialog';
@@ -39,7 +40,7 @@ export function ContactsPage() {
   const contacts = useContacts();
   const [params] = useSearchParams();
   const isDesktop = useIsDesktop();
-  const search = useContactSearch();
+  const search = useContactSearch({ keepSelection: isDesktop });
   const searchInputRef = useRef<HTMLInputElement>(null);
   /** The contact whose detail was last open on a narrow screen; the list focuses its row on return. */
   const lastDetailId = useRef<string | null>(null);
@@ -136,6 +137,7 @@ export function ContactsPage() {
           query={search.query}
           selected={selected}
           restoreFocusRef={isDesktop ? undefined : lastDetailId}
+          pickState={isDesktop ? undefined : LIST_ORIGIN_STATE}
         />
       )}
     </div>
@@ -149,6 +151,8 @@ interface ContactsListProps {
   selected: ContactListItem | undefined;
   /** Holds the row to focus when the list appears again after a narrow detail. */
   restoreFocusRef: RefObject<string | null> | undefined;
+  /** The location state of a pick: set only on a narrow screen, where the list is the entry. */
+  pickState: typeof LIST_ORIGIN_STATE | undefined;
 }
 
 function ContactsList({
@@ -156,6 +160,7 @@ function ContactsList({
   query,
   selected,
   restoreFocusRef,
+  pickState,
 }: ContactsListProps) {
   return (
     <div className={styles.layout}>
@@ -165,6 +170,7 @@ function ContactsList({
           selectedId={selected?.id}
           query={query}
           restoreFocusRef={restoreFocusRef}
+          pickState={pickState}
         />
       </div>
       {selected !== undefined ? (

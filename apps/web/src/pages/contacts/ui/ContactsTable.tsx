@@ -19,9 +19,14 @@ export interface ContactsTableProps {
   query: string;
   /**
    * Holds the id of the row to focus when the table mounts: the row the user left for a narrow
-   * detail. Leave it out otherwise.
+   * detail. Leave it out otherwise. The id is cleared once it is used.
    */
   restoreFocusRef?: RefObject<string | null>;
+  /**
+   * The location state a pick carries. Only the narrow list sets it (`LIST_ORIGIN_STATE`), because
+   * only there does the entry before a detail show the list.
+   */
+  pickState?: typeof LIST_ORIGIN_STATE;
 }
 
 /**
@@ -35,14 +40,22 @@ export function ContactsTable({
   selectedId,
   query,
   restoreFocusRef,
+  pickState,
 }: ContactsTableProps) {
   const nameLinks = useRef(new Map<string, HTMLAnchorElement>());
+  const mounted = useRef(false);
 
-  // Runs when the table mounts: the list appears again after a narrow detail, and the row the user
-  // left gets focus. The ref object is stable, so later renders (typing in the search) do not run it.
+  // The list appears again after a narrow detail: the row the user left gets focus, once. Only the
+  // first run counts: a later change of the prop (a resize to narrow) does not take focus from the
+  // search field. The id is cleared after use, so a later mount (the rows coming back after a no-match
+  // while the user types) does not focus that row either.
   useEffect(() => {
+    if (mounted.current) return;
+    mounted.current = true;
     const id = restoreFocusRef?.current;
-    if (id) nameLinks.current.get(id)?.focus();
+    if (restoreFocusRef === undefined || !id) return;
+    restoreFocusRef.current = null;
+    nameLinks.current.get(id)?.focus();
   }, [restoreFocusRef]);
 
   return (
@@ -79,7 +92,7 @@ export function ContactsTable({
                           contactId: contact.id,
                         }),
                       }}
-                      state={LIST_ORIGIN_STATE}
+                      state={pickState}
                       aria-current={selected ? 'true' : undefined}
                       className={styles.nameLink}
                     >

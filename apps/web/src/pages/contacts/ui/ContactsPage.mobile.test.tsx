@@ -171,4 +171,79 @@ describe('ContactsPage on narrow screens', () => {
     ).toHaveValue('e');
     expect(router.state.location.search).toBe(`?q=e&contact=${MIA_ID}`);
   });
+
+  it('keeps focus in the search field when the rows come back after a no-match, and does not focus the row again', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('link', { name: 'Mia Laine' }));
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+    await user.click(screen.getByRole('button', { name: 'Contacts' }));
+    await table();
+    const field = screen.getByRole('searchbox', { name: 'Search contacts' });
+
+    await user.type(field, 'miaq');
+    expect(
+      await screen.findByText('No contacts match “miaq”'),
+    ).toBeInTheDocument();
+    await user.type(field, '{Backspace}');
+
+    expect(await table()).toBeInTheDocument();
+    expect(field).toHaveValue('mia');
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
+  });
+
+  it('does not move focus to the row when the list mounts again on a resize from desktop', async () => {
+    const { router } = renderPage([`/contacts?contact=${MIA_ID}`]);
+    await screen.findByRole('heading', { level: 2, name: 'Mia Laine' });
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, true);
+    });
+    await table();
+    await act(async () => {
+      await router.navigate('/contacts');
+    });
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, false);
+    });
+
+    expect(await table()).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mia Laine' })).not.toHaveFocus();
+  });
+
+  it('drops the contact from the URL when the search is cleared on a narrow screen, so the list stays', async () => {
+    const user = userEvent.setup();
+    const { router } = renderPage([`/contacts?q=zzz&contact=${MIA_ID}`]);
+    const field = await screen.findByRole('searchbox', {
+      name: 'Search contacts',
+    });
+
+    await user.clear(field);
+
+    expect(await table()).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+
+  it('replaces the entry with the list when a detail picked on desktop is shown on a narrow screen', async () => {
+    const user = userEvent.setup();
+    media.setMatch(DESKTOP_QUERY, true);
+    const { router } = renderPage();
+    await user.click(await screen.findByRole('link', { name: 'Mia Laine' }));
+    await user.click(screen.getByRole('link', { name: 'Aleksi Niemi' }));
+    expect(router.state.location.search).toBe(`?contact=${ALEKSI_ID}`);
+
+    act(() => {
+      media.setMatch(DESKTOP_QUERY, false);
+    });
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Aleksi Niemi' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Contacts' }));
+
+    expect(await table()).toBeInTheDocument();
+    expect(router.state.location.search).toBe('');
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
 });

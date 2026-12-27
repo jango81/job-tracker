@@ -2,25 +2,38 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { buildContactsSearch, readContactsSearch } from './contact-search';
 
-/** The search text, and whether the URL does not show it yet. */
+/**
+ * The search text, and whether the URL does not show it yet. `keepSelection` is the screen the text
+ * was typed on: an edit on a narrow screen drops the selected contact from the URL.
+ */
 interface SearchStore {
   query: string;
   dirty: boolean;
+  keepSelection: boolean;
 }
 
 /**
  * The search text of the contacts page, kept in `?q=`. It follows the board search: the typed text
  * is the source while the user works and is mirrored to the URL with `replace`, so typing never
- * loses characters and the history does not grow. The selected contact is kept in the URL too. A
- * navigation that is not a replace (a row picked, Back) reads the text again from the URL.
+ * loses characters and the history does not grow. A navigation that is not a replace (a row picked,
+ * Back) reads the text again from the URL.
+ *
+ * The selected contact stays in the URL while the user edits the text only when `keepSelection` is
+ * set (desktop). On a narrow screen the list is the whole screen, so an edit drops `?contact=`: a
+ * contact that the new text brings back must not replace the list under the user's hands.
  */
-export function useContactSearch() {
+export function useContactSearch({
+  keepSelection,
+}: {
+  keepSelection: boolean;
+}) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const [store, setStore] = useState<SearchStore>(() => ({
     query: readContactsSearch(location.search).query,
     dirty: false,
+    keepSelection,
   }));
   // The location the text was last read for.
   const [seenKey, setSeenKey] = useState(location.key);
@@ -31,6 +44,7 @@ export function useContactSearch() {
       setStore({
         query: readContactsSearch(location.search).query,
         dirty: false,
+        keepSelection,
       });
     }
   }
@@ -39,7 +53,9 @@ export function useContactSearch() {
     if (!store.dirty) return;
     const search = buildContactsSearch({
       query: store.query,
-      contactId: readContactsSearch(location.search).contactId,
+      contactId: store.keepSelection
+        ? readContactsSearch(location.search).contactId
+        : null,
     });
     if (search === location.search) return;
     navigate(
@@ -51,7 +67,7 @@ export function useContactSearch() {
   return {
     query: store.query,
     setQuery: (query: string) => {
-      setStore({ query, dirty: true });
+      setStore({ query, dirty: true, keepSelection });
     },
   };
 }
