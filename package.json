@@ -11,14 +11,12 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "knip": "knip",
-    "depcheck": "depcheck apps/api && depcheck apps/web && depcheck apps/e2e",
     "lint:fix": "turbo run lint:fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
   },
   "devDependencies": {
-    "depcheck": "^1.4.7",
     "husky": "^9.1.7",
     "knip": "^6.44.1",
     "lint-staged": "^17.6.0",
