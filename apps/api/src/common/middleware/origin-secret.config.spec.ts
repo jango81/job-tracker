@@ -8,10 +8,9 @@ import { OriginSecretPolicy } from './origin-secret.policy.js';
 
 /**
  * Regression tests through the real `ConfigModule` and `ConfigService`, not a hand-made
- * ConfigService. `ConfigService.get` returns the validated value, and falls back to the raw
- * `process.env` value only when the validated one is `undefined`. A blank `ORIGIN_SECRET`
- * is validated as `undefined`, so it reaches the policy as the raw `''`. The policy must
- * keep the check off for it.
+ * ConfigService. `ConfigService.get` returns the validated value and does not read the raw
+ * `process.env` value for it. A blank `ORIGIN_SECRET` is validated as `undefined`, so the
+ * policy receives `undefined`. The policy must keep the check off for it.
  */
 
 /** Every variable `validateEnv` requires; the rest has defaults. */
