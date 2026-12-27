@@ -26,7 +26,8 @@ WORKDIR /repo
 COPY package.json ./
 RUN pnpm_spec="$(node -p 'require("./package.json").packageManager.split("+")[0]')" \
     && npm install --global --no-fund --no-audit "${pnpm_spec}"
-ENV npm_config_store_dir=/pnpm/store
+# Must match the cache mounts below. pnpm ignores the npm_config_* prefix.
+ENV pnpm_config_store_dir=/pnpm/store
 # Install manifests first so the dependency layer is cached until they change.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
