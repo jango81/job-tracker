@@ -52,8 +52,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // credentials. `vite preview` reuses `server.proxy`.
       // `API_PROXY_TARGET` is read when Vite starts (not a `VITE_*` variable, so it
       // never reaches the bundle). The e2e run points preview at its own api port.
+      // The key is the same regex as the `^/api/(.*)$` route of vercel.json, so `/apiary`
+      // is not proxied in dev or preview either (a key starting with `^` is a regex in Vite).
       proxy: {
-        '/api': isLanDev ? lanApiProxy : apiProxyTarget,
+        '^/api/': isLanDev ? lanApiProxy : apiProxyTarget,
       },
     },
     test: {

@@ -3,25 +3,41 @@ import { join } from 'node:path';
 import { expect, test } from '../support/fixtures.ts';
 
 // The response headers of `vite preview` come from apps/web/vercel.json, the file Vercel reads
-// too. These specs check the production headers in a real browser: the CSP of the document,
-// the SPA fallback, the 404 of a missing asset and the cache rule of the hashed assets.
+// too: vite-hosting-headers.ts runs the same `routes` in the same order. These specs check the
+// production headers in a real browser. Preview emulates Vercel here, so these checks cover the
+// preview server's answers, not the Vercel platform itself; apps/e2e/docs/e2e.md lists what only
+// a deployment can show.
 
-interface HeaderRule {
-  source: string;
-  headers: { key: string; value: string }[];
+interface VercelRoute {
+  src?: string;
+  status?: number;
+  headers?: Record<string, string>;
 }
 
-const vercelConfig: { headers: HeaderRule[] } = JSON.parse(
+const vercelConfig: { routes: VercelRoute[] } = JSON.parse(
   readFileSync(join(import.meta.dirname, '../../web/vercel.json'), 'utf8'),
 );
 
-function headersOf(source: string): { key: string; value: string }[] {
-  return (
-    vercelConfig.headers.find((rule) => rule.source === source)?.headers ?? []
-  );
+/** The response headers of the route with this `src`. Throws when the route or its headers are missing. */
+function headersOf(src: string): Record<string, string> {
+  const route = vercelConfig.routes.find((candidate) => candidate.src === src);
+  if (route?.headers === undefined) {
+    throw new Error(`vercel.json has no headers route with src "${src}"`);
+  }
+  return route.headers;
 }
 
-const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+/** One header value of a route. Throws when the header is missing, so it can never be undefined. */
+function headerOf(src: string, key: string): string {
+  const value = headersOf(src)[key];
+  if (value === undefined) {
+    throw new Error(`vercel.json route "${src}" has no ${key} header`);
+  }
+  return value;
+}
+
+const PAGE_HEADERS = headersOf('^/(.*)$');
+const IMMUTABLE_CACHE = headerOf('^/assets/(.*)$', 'Cache-Control');
 
 test.describe('hosting headers', () => {
   test('the document carries the security headers and the CSP of vercel.json', async ({
@@ -31,7 +47,7 @@ test.describe('hosting headers', () => {
     const headers = response?.headers() ?? {};
 
     expect(response?.status()).toBe(200);
-    for (const { key, value } of headersOf('/(.*)')) {
+    for (const [key, value] of Object.entries(PAGE_HEADERS)) {
       expect(headers[key.toLowerCase()], key).toBe(value);
     }
   });
@@ -51,13 +67,21 @@ test.describe('hosting headers', () => {
     ).toBeVisible();
   });
 
-  test('answers a missing asset with 404, not with the app page', async ({
+  test('answers a missing asset with 404, the security headers and no year-long cache', async ({
     page,
   }) => {
+    // Preview emulates Vercel here: the security headers run before the filesystem step, and
+    // the cache rule only after a file was found. So a missing asset is never cached as immutable,
+    // even when a browser keeps a 404 after a rollback.
     const response = await page.request.get('/assets/missing-e2e-asset.js');
+    const headers = response.headers();
 
     expect(response.status()).toBe(404);
-    expect(response.headers()['content-type'] ?? '').not.toContain('text/html');
+    expect(headers['content-type'] ?? '').not.toContain('text/html');
+    expect(headers['cache-control'] ?? '').not.toContain('immutable');
+    expect(headers['content-security-policy']).toBe(
+      PAGE_HEADERS['Content-Security-Policy'],
+    );
   });
 
   test('caches the hashed assets for a year as immutable', async ({ page }) => {
@@ -71,6 +95,18 @@ test.describe('hosting headers', () => {
     expect(response.headers()['cache-control']).toBe(IMMUTABLE_CACHE);
   });
 
+  test('answers the health route with 404 and keeps the liveness route on the api', async ({
+    page,
+  }) => {
+    // The preview server runs the health route of vercel.json, so the readiness route is not
+    // public. The liveness route goes through the proxy to the api.
+    const readiness = await page.request.get('/api/v1/health');
+    const liveness = await page.request.get('/api/v1/health/live');
+
+    expect(readiness.status()).toBe(404);
+    expect(liveness.status()).toBe(200);
+  });
+
   test('does not add the page policies to the proxied api responses', async ({
     page,
   }) => {
@@ -78,15 +114,13 @@ test.describe('hosting headers', () => {
     // must not happen is the page's policy and referrer policy being added to them.
     const response = await page.request.get('/api/v1/health/live');
     const headers = response.headers();
-    const pageCsp = headersOf('/(.*)').find(
-      ({ key }) => key === 'Content-Security-Policy',
-    )?.value;
-    const pageReferrer = headersOf('/(.*)').find(
-      ({ key }) => key === 'Referrer-Policy',
-    )?.value;
 
     expect(response.status()).toBe(200);
-    expect(headers['content-security-policy']).not.toBe(pageCsp);
-    expect(headers['referrer-policy']).not.toBe(pageReferrer);
+    expect(headers['content-security-policy']).not.toBe(
+      PAGE_HEADERS['Content-Security-Policy'],
+    );
+    expect(headers['referrer-policy']).not.toBe(
+      PAGE_HEADERS['Referrer-Policy'],
+    );
   });
 });
