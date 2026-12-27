@@ -6,18 +6,22 @@
 # file live there. Build from the repo root:
 #   docker build -f apps/api/Dockerfile -t job-tracker-api .
 #
-# Stages: base -> build (all deps, nest build) -> prod-deps (production deps only)
-#         -> runtime (prod deps + dist, non-root).
+# Stages: node-base (the pinned Node image) -> base (adds pnpm)
+#         -> build (all deps, nest build) and prod-deps (production deps only);
+#         node-base -> runtime (prod deps + dist, non-root).
 # No secrets are baked in: configuration is passed as environment variables at run time.
 
-# Pinned by tag and digest (multi-arch index). Bump both together; Dependabot
-# (docker ecosystem) is meant to update the digest, see docker-compose.yml.
-ARG NODE_IMAGE=node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
+# ---------------------------------------------------------------------------
+# node-base: the only external image, pinned by tag and digest (multi-arch index).
+# Dependabot updates both, so keep the reference literal in FROM, not in an ARG. It never
+# changes the "-alpine3.24" suffix or the Node major (.github/dependabot.yml): bump by hand.
+# ---------------------------------------------------------------------------
+FROM node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS node-base
 
 # ---------------------------------------------------------------------------
 # base: Node plus the pnpm version pinned in the root package.json ("packageManager")
 # ---------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS base
+FROM node-base AS base
 WORKDIR /repo
 # Read from package.json, so the image, CI and local runs always use the same pnpm.
 # The build fails when the field is missing. A "+sha..." suffix is dropped for npm.
@@ -55,7 +59,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # ---------------------------------------------------------------------------
 # runtime: slim image, non-root user
 # ---------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS runtime
+FROM node-base AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
