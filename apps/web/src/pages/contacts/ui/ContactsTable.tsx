@@ -5,22 +5,29 @@ import {
   type ContactListItem,
 } from '@/entities/application';
 import { getInitials } from '@/shared/lib';
+import { buildContactsSearch } from '../model/contact-search';
 import styles from './ContactsTable.module.css';
 
 export interface ContactsTableProps {
-  /** The contacts in display order (see `sortContacts`). */
+  /** The contacts in display order (see `sortContacts`), already narrowed by the search. */
   contacts: readonly ContactListItem[];
   /** The id of the contact the detail panel shows; its name link is marked as the current one. */
   selectedId: string | undefined;
+  /** The search text, kept in the link so a pick does not clear it. */
+  query: string;
 }
 
 /**
- * The contacts as a table. The name is a link that selects the contact (`?contact=<id>`), so the
- * selection works from the keyboard and is announced. A person linked to two applications has two
- * rows. On narrow screens the company column is hidden, so the table never scrolls sideways; the
- * company is shown in the detail panel.
+ * The contacts as a table. The name is a link that selects the contact (`?contact=<id>`, with the
+ * search text kept as `?q=`), so the selection works from the keyboard and is announced. A person
+ * linked to two applications has two rows. On narrow screens the company column is hidden, so the
+ * table never scrolls sideways; the company is shown in the detail panel.
  */
-export function ContactsTable({ contacts, selectedId }: ContactsTableProps) {
+export function ContactsTable({
+  contacts,
+  selectedId,
+  query,
+}: ContactsTableProps) {
   return (
     <div className={styles.wrap}>
       <table className={styles.table} aria-label="Contacts">
@@ -45,7 +52,12 @@ export function ContactsTable({ contacts, selectedId }: ContactsTableProps) {
                       {getInitials(contact.name)}
                     </span>
                     <Link
-                      to={`?contact=${encodeURIComponent(contact.id)}`}
+                      to={{
+                        search: buildContactsSearch({
+                          query,
+                          contactId: contact.id,
+                        }),
+                      }}
                       aria-current={selected ? 'true' : undefined}
                       className={styles.nameLink}
                     >

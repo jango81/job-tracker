@@ -5,8 +5,18 @@
   min-width: 0;
 }
 
+/* The heading takes the row, and the search field sits beside it; both wrap on narrow screens. */
 .header {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -24,7 +34,8 @@
   color: var(--muted);
 }
 
-.loading {
+.loading,
+.noMatches {
   margin: 0;
   color: var(--muted);
 }

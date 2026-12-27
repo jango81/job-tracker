@@ -67,6 +67,11 @@ export {
   matchesApplicationQuery,
 } from './model/match-application-query';
 export {
+  contactSearchFields,
+  matchesContactQuery,
+} from './model/match-contact-query';
+export { sortContacts } from './model/sort-contacts';
+export {
   APPLICATION_STATUSES,
   DEFAULT_STAGE,
   APPLICATION_STATUS_LABELS,
