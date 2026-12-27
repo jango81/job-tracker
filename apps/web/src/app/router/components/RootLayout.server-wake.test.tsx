@@ -30,15 +30,16 @@ const NOTICE_TEXT =
 const NEW_TOKEN = buildAccessToken('new-token');
 const TOKEN = buildAccessToken('access-token-from-login');
 const CREDENTIALS = { email: 'jane.doe@example.com', password: 'password1' };
-/** Longer than the three seconds the wait needs to turn slow. */
-const SLOW_TIMEOUT_MS = 6_000;
+/** The wait turns slow after 3 s and polls again after 3 s (see `shared/server-wake`). */
+const SLOW_WAIT_MS = 3_000;
+const POLL_RETRY_MS = 3_000;
 
 /** The requests that reached the server, in order. */
 let order: string[] = [];
 
 /**
  * Answers the liveness probe with each answer in turn; the last one repeats. HTML stands for a host
- * that is still waking up: two of them keep the wait slow for about three seconds.
+ * that is still waking up.
  */
 function serveHealth(...answers: Array<'html' | 'ok'>): void {
   let index = 0;
@@ -76,8 +77,7 @@ function serveSignIn(): void {
   );
 }
 
-async function signIn(): Promise<void> {
-  const user = userEvent.setup();
+async function signIn(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.type(screen.getByLabelText('Email'), CREDENTIALS.email);
   await user.type(screen.getByLabelText('Password'), CREDENTIALS.password);
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -93,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setAccessToken(null);
   vi.unstubAllEnvs();
 });
@@ -122,7 +123,7 @@ describe('RootLayout with the build flag off', () => {
     renderRoutes(routes, { initialEntries: ['/login'] });
     await screen.findByRole('heading', { level: 1, name: 'Welcome back' });
 
-    await signIn();
+    await signIn(userEvent.setup());
 
     await waitFor(() => {
       expect(order).toContain('me');
@@ -135,54 +136,56 @@ describe('RootLayout with the build flag off', () => {
 describe('RootLayout with the build flag on', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_API_COLD_START', 'true');
+    // The wait is timed by the fake clock. The clock keeps moving with real time, so the screen
+    // queries still resolve; the steps below are advanced explicitly.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
   it('shows the notice next to the loader during the initial load, then removes it', async () => {
     serveSession();
+    // The probes answer at 0 s (HTML), 3 s (HTML) and 6 s (live).
     serveHealth('html', 'html', 'ok');
 
     renderRoutes(routes, { initialEntries: ['/'] });
-
     expect(
-      await screen.findByText(NOTICE_TEXT, {}, { timeout: SLOW_TIMEOUT_MS }),
+      await screen.findByRole('status', { name: 'Loading…' }),
     ).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(SLOW_WAIT_MS);
+    expect(screen.getByText(NOTICE_TEXT)).toBeInTheDocument();
     expect(
       screen.getByRole('status', { name: 'Loading…' }),
     ).toBeInTheDocument();
 
+    await vi.advanceTimersByTimeAsync(POLL_RETRY_MS);
     expect(
-      await screen.findByRole(
-        'heading',
-        { level: 1, name: 'Board' },
-        { timeout: SLOW_TIMEOUT_MS },
-      ),
+      await screen.findByRole('heading', { level: 1, name: 'Board' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(NOTICE_TEXT)).not.toBeInTheDocument();
     expect(order).toEqual(['health', 'health', 'health', 'refresh', 'me']);
-  }, 15_000);
+  });
 
   it('shows the notice on /login during a sign-in, and sends the credentials only after the wait', async () => {
     server.use(refreshFails());
     serveSignIn();
-    // The first probe belongs to the initial load and is live; the next probes are slow, then live.
+    // The first probe belongs to the initial load and is live; the sign-in probes are slow, then live.
     serveHealth('ok', 'html', 'html', 'ok');
     renderRoutes(routes, { initialEntries: ['/login'] });
     await screen.findByRole('heading', { level: 1, name: 'Welcome back' });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
-    await signIn();
+    await signIn(user);
 
-    expect(
-      await screen.findByText(NOTICE_TEXT, {}, { timeout: SLOW_TIMEOUT_MS }),
-    ).toBeInTheDocument();
+    // The probes answer at 0 s (HTML), 3 s (HTML) and 6 s (live) after the sign-in is pressed.
+    await vi.advanceTimersByTimeAsync(SLOW_WAIT_MS);
+    expect(screen.getByText(NOTICE_TEXT)).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toBeEnabled();
     expect(order).not.toContain('login');
 
-    await waitFor(
-      () => {
-        expect(order).toContain('me');
-      },
-      { timeout: SLOW_TIMEOUT_MS },
-    );
+    await vi.advanceTimersByTimeAsync(POLL_RETRY_MS);
+    await waitFor(() => {
+      expect(order).toContain('me');
+    });
     expect(order).toEqual([
       'health',
       'health',
@@ -192,5 +195,5 @@ describe('RootLayout with the build flag on', () => {
       'me',
     ]);
     expect(screen.queryByText(NOTICE_TEXT)).not.toBeInTheDocument();
-  }, 15_000);
+  });
 });

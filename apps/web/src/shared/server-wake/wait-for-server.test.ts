@@ -196,11 +196,20 @@ describe('waitForServer with the build flag on', () => {
   });
 
   it('aborts the poll in flight at the 90 s limit and rejects with ServerWaitTimeoutError', async () => {
-    probeAnswers(hang);
+    // Polls start at 0, 3, 16, 29, 42, 55, 68 and 81 s. The last one hangs past the limit.
+    probeAnswers(status(503), hang);
+    let settled = false;
+    const outcome = settle(waitForServer()).then((value) => {
+      settled = true;
+      return value;
+    });
 
-    const outcome = settle(waitForServer());
-    await vi.advanceTimersByTimeAsync(WAIT_LIMIT_MS);
+    await vi.advanceTimersByTimeAsync(WAIT_LIMIT_MS - 1);
+    expect(settled).toBe(false);
+    expect(requests).toBe(8);
 
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
     const result = await outcome;
     expect(result.ok).toBe(false);
     if (result.ok) {
@@ -259,15 +268,17 @@ describe('waitForServer with the build flag on', () => {
     expect(requests).toBe(0);
   });
 
-  it('lets concurrent callers wait independently and resolve on the same live answer', async () => {
+  it('lets concurrent callers poll independently', async () => {
+    // Two requests at 0 s (one 503, one live), then the caller that got the 503 polls again at 3 s.
     probeAnswers(status(503), liveOk);
 
     const first = settle(waitForServer());
     const second = settle(waitForServer());
-    await vi.advanceTimersByTimeAsync(POLL_RETRY_DELAY_MS * 2);
+    await vi.advanceTimersByTimeAsync(POLL_RETRY_DELAY_MS);
 
     await expect(first).resolves.toEqual({ ok: true });
     await expect(second).resolves.toEqual({ ok: true });
+    expect(requests).toBe(3);
   });
 });
 
