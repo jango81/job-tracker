@@ -1,4 +1,8 @@
-import { QueryClient, type Mutation } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryObserver,
+  type Mutation,
+} from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { ProblemDetailsError } from '@/shared/api';
 import {
@@ -23,7 +27,10 @@ import {
   removeCachedCard,
 } from './application-writes';
 import type { Board } from './board.schema';
-import { buildContactList } from '../../../../test/msw/handlers/contacts';
+import {
+  buildContactList,
+  buildContactListItem,
+} from '../../../../test/msw/handlers/contacts';
 
 function newQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -566,5 +573,73 @@ describe('reloadContactListAfterWrite', () => {
 
     second.open();
     await vi.waitFor(() => expect(secondWrite.state.status).toBe('success'));
+  });
+});
+
+describe('reloadContactListAfterWrite with a load that is running', () => {
+  it('does not keep a list that the running load read before the write, so the next read loads it again', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    const beforeWrite = buildContactList([
+      buildContactListItem({ name: 'Read Before Write' }),
+    ]);
+    const afterWrite = buildContactList([
+      buildContactListItem({ name: 'Saved After Write' }),
+    ]);
+    const answer = gate();
+    // A load that started before the write and answers with the list as it was then.
+    const running = queryClient.prefetchQuery({
+      queryKey: applicationKeys.contacts(),
+      queryFn: async () => {
+        await answer.opened;
+        return beforeWrite;
+      },
+    });
+
+    reloadContactListAfterWrite(queryClient);
+    answer.open();
+    await running;
+
+    const next = await queryClient.fetchQuery({
+      queryKey: applicationKeys.contacts(),
+      queryFn: () => afterWrite,
+      staleTime: 30_000,
+    });
+    expect(next).toEqual(afterWrite);
+  });
+
+  it('loads the list again after the write while a page watches it, and shows the list read after the write', async () => {
+    const queryClient = newQueryClient();
+    const beforeWrite = buildContactList([
+      buildContactListItem({ name: 'Read Before Write' }),
+    ]);
+    const afterWrite = buildContactList([
+      buildContactListItem({ name: 'Saved After Write' }),
+    ]);
+    const answer = gate();
+    let reads = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: applicationKeys.contacts(),
+      queryFn: async () => {
+        reads += 1;
+        if (reads === 1) {
+          await answer.opened;
+          return beforeWrite;
+        }
+        return afterWrite;
+      },
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    await vi.waitFor(() => expect(reads).toBe(1));
+
+    reloadContactListAfterWrite(queryClient);
+    answer.open();
+
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data).toEqual(afterWrite),
+    );
+    unsubscribe();
+    expect(reads).toBe(2);
   });
 });

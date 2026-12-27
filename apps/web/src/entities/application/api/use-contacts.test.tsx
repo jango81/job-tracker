@@ -87,4 +87,34 @@ describe('useContacts', () => {
     expect(result.current.fetchStatus).toBe('idle');
     expect(queryClient.getQueryData(['contacts'])).toBeUndefined();
   });
+
+  it('keeps a list that answers after the session ended out of the cache', async () => {
+    let requested: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      requested = resolve;
+    });
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      contactsReturns(buildContactList([buildContactListItem()]), async () => {
+        requested();
+        await held;
+      }),
+    );
+    const { queryClient, result } = renderUseContacts();
+    await started;
+
+    // What `endSession` does while the request is still running.
+    endTokenSession();
+    queryClient.removeQueries({ queryKey: ['contacts'] });
+    answer();
+
+    await waitFor(() => {
+      expect(queryClient.isFetching()).toBe(0);
+    });
+    expect(result.current.data).toBeUndefined();
+    expect(queryClient.getQueryData(['contacts'])).toBeUndefined();
+  });
 });
