@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type Repository } from 'typeorm';
+import { onTestFinished } from 'vitest';
 import { Session } from '@/auth/entities/session.entity.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
 import { LOGOUT_THROTTLE } from '@/throttling/throttling.constants.js';
@@ -26,6 +27,12 @@ const UUID_PATTERN =
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** Refresh requests sent at once with the same token in the race test. */
 const CONCURRENT_REFRESHES = 2;
+/**
+ * How long the race test polls for a backend queued on the row lock. It must stay below
+ * the test timeout (Vitest default 5 s), so a missed lock reports the failed assertion
+ * instead of a timeout.
+ */
+const LOCK_WAIT_TIMEOUT_MS = 2500;
 /** Lifetime that makes an access token expired the moment it is signed. */
 const ALREADY_EXPIRED_SECONDS = -60;
 /** Claims of the expired access token; logout must not care whose token it is. */
@@ -302,6 +309,16 @@ describe('auth endpoints (e2e)', () => {
       expect(response.status).toBe(200);
     });
 
+    it('keeps the rotated refresh token usable after a replay of the previous token is refused', async () => {
+      const { refreshToken } = await registerSession();
+      const rotatedToken = await rotate(refreshToken);
+      await refresh(refreshToken);
+
+      const response = await refresh(rotatedToken);
+
+      expect(response.status).toBe(200);
+    });
+
     describe('with two concurrent requests for the same token', () => {
       afterEach(() => {
         vi.restoreAllMocks();
@@ -441,6 +458,113 @@ describe('auth endpoints (e2e)', () => {
       expect(loggedOut.status).toBe(204);
       expect(refreshed.status).toBe(401);
       expect(sessions).toHaveLength(0);
+    });
+
+    it('ends the session when it is logged out with the token that was rotated just before', async () => {
+      const { refreshToken } = await registerSession();
+      await rotate(refreshToken);
+
+      const response = await logout(refreshToken);
+
+      const sessions = await app.get(DataSource).getRepository(Session).find();
+      expect(response.status).toBe(204);
+      expect(sessions).toHaveLength(0);
+    });
+
+    it('refuses both the previous and the rotated refresh token after logout with the previous one', async () => {
+      const { refreshToken } = await registerSession();
+      const rotatedToken = await rotate(refreshToken);
+      await logout(refreshToken);
+
+      const withPrevious = await refresh(refreshToken);
+      const withRotated = await refresh(rotatedToken);
+
+      expect(withPrevious.status).toBe(401);
+      expect(withRotated.status).toBe(401);
+    });
+
+    it('waits for a rotation that commits after logout read the row and still ends the session', async () => {
+      const { refreshToken } = await registerSession();
+      const dataSource = app.get(DataSource);
+      const sessionsRepository = app.get<Repository<Session>>(
+        getRepositoryToken(Session),
+      );
+      let signalRotated!: () => void;
+      const rotated = new Promise<void>((resolve) => {
+        signalRotated = resolve;
+      });
+      let releaseRotation!: () => void;
+      const released = new Promise<void>((resolve) => {
+        releaseRotation = resolve;
+      });
+      // Keeps the rotation transaction open, and its row lock held, until the test releases it.
+      onTestFinished(() => releaseRotation());
+      vi.spyOn(sessionsRepository, 'update').mockImplementation(
+        async (criteria, values) =>
+          dataSource.transaction(async (manager) => {
+            const result = await manager.update(Session, criteria, values);
+            signalRotated();
+            await released;
+            return result;
+          }),
+      );
+      // A supertest request is lazy; `Promise.resolve` calls `then`, which sends it.
+      const pendingRefresh = Promise.resolve(refresh(refreshToken));
+      await rotated;
+
+      const pendingLogout = Promise.resolve(logout(refreshToken));
+      // The logout DELETE must queue behind the uncommitted rotation before it is released.
+      await vi.waitFor(
+        async () => {
+          const waiting: { count: number }[] = await dataSource.query(
+            `SELECT count(*)::int AS count FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          );
+          expect(waiting[0].count).toBeGreaterThan(0);
+        },
+        { timeout: LOCK_WAIT_TIMEOUT_MS },
+      );
+      releaseRotation();
+      const [refreshed, loggedOut] = await Promise.all([
+        pendingRefresh,
+        pendingLogout,
+      ]);
+
+      const sessions = await dataSource.getRepository(Session).find();
+      expect(refreshed.status).toBe(200);
+      expect(loggedOut.status).toBe(204);
+      expect(sessions).toHaveLength(0);
+    });
+
+    it('does not end the session when logged out with a token rotated twice', async () => {
+      const { refreshToken } = await registerSession();
+      const rotatedOnce = await rotate(refreshToken);
+      await rotate(rotatedOnce);
+
+      const response = await logout(refreshToken);
+
+      const sessions = await app.get(DataSource).getRepository(Session).find();
+      expect(response.status).toBe(204);
+      expect(sessions).toHaveLength(1);
+    });
+
+    it('keeps the other sessions of the same user and the sessions of other users', async () => {
+      const { refreshToken } = await registerSession();
+      await rotate(refreshToken);
+      const otherSessionOfSameUser = await login();
+      const otherSessionToken =
+        readRefreshCookie(otherSessionOfSameUser)?.value ?? '';
+      const otherUser = await register('other.person@example.com');
+      const otherUserToken = readRefreshCookie(otherUser)?.value ?? '';
+
+      await logout(refreshToken);
+
+      const remaining = await app.get(DataSource).getRepository(Session).find();
+      expect(
+        remaining.map((session) => session.refreshTokenHash).toSorted(),
+      ).toEqual(
+        [sha256Hex(otherSessionToken), sha256Hex(otherUserToken)].toSorted(),
+      );
     });
 
     it('returns 204 and clears the cookie without a refresh token cookie', async () => {

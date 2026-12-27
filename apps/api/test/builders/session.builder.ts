@@ -20,6 +20,7 @@ export function buildSession(overrides: Partial<Session> = {}): Session {
     id: SESSION_ID,
     userId: USER_ID,
     refreshTokenHash: '0'.repeat(64),
+    previousRefreshTokenHash: null,
     expiresAt: SESSION_EXPIRES_AT,
     createdAt: SESSION_CREATED_AT,
     lastUsedAt: SESSION_CREATED_AT,

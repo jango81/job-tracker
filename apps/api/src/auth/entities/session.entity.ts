@@ -7,14 +7,20 @@ import {
   PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
+import {
+  SESSIONS_PREVIOUS_REFRESH_TOKEN_HASH_INDEX,
+  SESSIONS_REFRESH_TOKEN_HASH_UNIQUE,
+  SESSIONS_USER_FOREIGN_KEY,
+  SESSIONS_USER_ID_INDEX,
+} from './session.constraints.js';
 
 /**
  * A login session of a user: one refresh token, stored as its SHA-256 hash only.
  * Internal only: never returned from the API. Deleting the user deletes its sessions.
  */
 @Entity({ name: 'sessions' })
-@Unique('UQ_sessions_refresh_token_hash', ['refreshTokenHash'])
-@Index('IDX_sessions_user_id', ['userId'])
+@Unique(SESSIONS_REFRESH_TOKEN_HASH_UNIQUE, ['refreshTokenHash'])
+@Index(SESSIONS_USER_ID_INDEX, ['userId'])
 export class Session {
   /**
    * Session id; carried as `sid` in access tokens. Assigned by the app (`randomUUID`
@@ -29,12 +35,27 @@ export class Session {
    * it, so the auth module does not depend on the internal files of the users module.
    */
   @Column({ name: 'user_id', type: 'uuid' })
-  @ForeignKey('User', { name: 'FK_sessions_user_id', onDelete: 'CASCADE' })
+  @ForeignKey('User', { name: SESSIONS_USER_FOREIGN_KEY, onDelete: 'CASCADE' })
   userId: string;
 
   /** SHA-256 hash of the current refresh token, 64 lowercase hex characters. */
   @Column({ name: 'refresh_token_hash', type: 'char', length: 64 })
   refreshTokenHash: string;
+
+  /**
+   * SHA-256 hash of the token the session was last rotated from, 64 lowercase hex
+   * characters; `null` if the session has not been rotated since this column was added.
+   * Used by logout only, so a client that logs out with the token it held just before a
+   * rotation still ends its session. Refresh never accepts this hash.
+   */
+  @Index(SESSIONS_PREVIOUS_REFRESH_TOKEN_HASH_INDEX)
+  @Column({
+    name: 'previous_refresh_token_hash',
+    type: 'char',
+    length: 64,
+    nullable: true,
+  })
+  previousRefreshTokenHash: string | null;
 
   /** Absolute end of the session; refreshing does not move it. */
   @Column({ name: 'expires_at', type: 'timestamptz' })

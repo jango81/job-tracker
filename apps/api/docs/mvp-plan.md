@@ -306,8 +306,10 @@ The column was named `board_order` until migration `RenameBoardOrderToPosition17
 
 ### 11.1 Logout survives a rotated refresh token
 
-- [ ] `AuthService.logout` deletes the session by the current refresh-token hash, and `refresh()` rotates that hash on the same row. A refresh that the server handles just before the logout makes the logout delete nothing, and the browser can keep the rotated cookie. The web client already blocks new refreshes during a logout (logout gate), but the server should end the session regardless: put the session id in the refresh token (`<sessionId>.<secret>`) and delete by id after a constant-time hash check, or keep the previous hash and match either one in `logout`.
-- [ ] Tests: logout with a token that was rotated a moment before still deletes the session; a later refresh with either cookie is refused.
+- [x] `AuthService.logout` deletes the session by the current refresh-token hash, and `refresh()` rotates that hash on the same row. A refresh that the server handles just before the logout makes the logout delete nothing, and the browser can keep the rotated cookie. The web client already blocks new refreshes during a logout (logout gate), but the server should end the session regardless: put the session id in the refresh token (`<sessionId>.<secret>`) and delete by id after a constant-time hash check, or keep the previous hash and match either one in `logout`.
+- [x] Tests: logout with a token that was rotated a moment before still deletes the session; a later refresh with either cookie is refused.
+
+The previous-hash option was chosen (`sessions.previous_refresh_token_hash`). A `<sessionId>.<secret>` token checked against the current hash would still fail after a rotation, so the session id alone does not fix the race. Only one rotation back is covered; see [authentication.md, "Logout"](./authentication.md#logout).
 
 ## 12. Contacts list
 

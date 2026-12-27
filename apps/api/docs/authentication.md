@@ -92,8 +92,9 @@ Created by `RefreshTokenService` (`apps/api/src/auth/refresh-token.service.ts`) 
 
 ## Sessions
 
-One row in `sessions` per login (`Session` entity in `apps/api/src/auth/entities/session.entity.ts`, migration `apps/api/src/database/migrations/1794077002251-CreateSessions.ts`): `id` (the `sid` claim), `user_id` (foreign key to `users`, `ON DELETE CASCADE`, indexed), `refresh_token_hash`, `expires_at`, `created_at`, `last_used_at`, `user_agent` (truncated to 512 characters) and `ip`. Sessions are never returned by the API.
+One row in `sessions` per login (`Session` entity in `apps/api/src/auth/entities/session.entity.ts`, migrations `apps/api/src/database/migrations/1794077002251-CreateSessions.ts` and `apps/api/src/database/migrations/1798412472160-AddSessionPreviousRefreshTokenHash.ts`): `id` (the `sid` claim), `user_id` (foreign key to `users`, `ON DELETE CASCADE`, indexed), `refresh_token_hash`, `previous_refresh_token_hash` (nullable, indexed), `expires_at`, `created_at`, `last_used_at`, `user_agent` (truncated to 512 characters) and `ip`. Sessions are never returned by the API.
 
+- **Previous token hash:** on every rotation `previous_refresh_token_hash` takes the hash of the token being replaced; it is `null` until the first rotation after the column was added. Logout matches it (see [Logout](#logout)); refresh never accepts it, and only `refresh_token_hash` is checked.
 - **Absolute expiry:** `expires_at` is set to now + `REFRESH_TOKEN_TTL_SECONDS` (3600 to 7776000, default 2592000 = 30 days) at register or login, and refresh never moves it. After that the user must log in again.
 - **Several sessions per user:** every login opens a new session (for example one per device); logout ends only the current one.
 
@@ -120,7 +121,7 @@ One row in `sessions` per login (`Session` entity in `apps/api/src/auth/entities
 
 1. Rejects a missing token, or one whose hash matches no session, with `401`.
 2. Deletes an expired session and rejects with `401`.
-3. Rotates the token with **one conditional UPDATE** on `sessions`: `WHERE id = ? AND refresh_token_hash = <current hash> AND expires_at > now`, setting the new hash and `last_used_at`. If no row was updated (the token was already rotated by another request), it rejects with `401`.
+3. Rotates the token with **one conditional UPDATE** on `sessions`: `WHERE id = ? AND refresh_token_hash = <current hash> AND expires_at > now`, setting the new hash, `previous_refresh_token_hash` to the replaced hash and `last_used_at`. If no row was updated (the token was already rotated by another request), it rejects with `401`.
 4. Returns a new access token and sets the new cookie, with `Max-Age` computed from the unchanged `expires_at`.
 
 The old refresh token stops working as soon as the UPDATE commits. Every rejection is logged with a reason (`AuthFailureReason` in `apps/api/src/auth/enums/auth-failure-reason.enum.ts`) and user and session ids only; the client always gets the same `401`. A missing cookie (`missing-refresh-token`) is routine for signed-out visitors and is logged at DEBUG; the other reasons are logged at WARN.
@@ -129,7 +130,11 @@ The old refresh token stops working as soon as the UPDATE commits. Every rejecti
 
 ### Logout
 
-`POST /auth/logout` is public: it needs only the refresh token cookie, so it works when the access token is missing or has expired. `AuthService.logout` deletes the session by the hash of the cookie's token in one `DELETE ... RETURNING` statement, so a concurrent refresh cannot rotate the token between a lookup and the delete. The controller **always** clears the cookie and returns `204`, also when the cookie is missing or the session is unknown (already logged out, rotated or expired). The response therefore reveals nothing about the token, and repeating logout is harmless. It has its own rate limit (`LOGOUT_THROTTLE`, 10 per minute per IP).
+`POST /auth/logout` is public: it needs only the refresh token cookie, so it works when the access token is missing or has expired. `AuthService.logout` deletes the session whose `refresh_token_hash` or `previous_refresh_token_hash` equals the hash of the cookie's token, in one `DELETE ... RETURNING` statement. So a token that was rotated once still ends its session, also when a refresh rotates it just before the logout. If a refresh holds the row lock, the DELETE waits and PostgreSQL re-checks it against the row's new version (READ COMMITTED), which still keeps the token's hash as its previous hash.
+
+Only one rotation back is covered: a token rotated twice or more matches nothing, and its logout is a no-op. Logout has no expiry check, so an expired session whose row still exists is deleted too. The controller **always** clears the cookie and returns `204`, also when the cookie is missing or the session is unknown (already logged out, rotated twice or more, or its row is gone). The response therefore reveals nothing about the token, and repeating logout is harmless. It has its own rate limit (`LOGOUT_THROTTLE`, 10 per minute per IP).
+
+**Security note:** whoever holds the previous token can force a logout of that session. This window lasts until the session's next rotation moves the hash on, or until the session row is deleted if it never rotates again. It gives no access: refresh still accepts only the current token, and no data or access token comes from it.
 
 Because the guard is stateless, **the access token stays valid until it expires** (at most `JWT_ACCESS_TTL_SECONDS`) after logout. The client must discard it.
 
@@ -163,12 +168,12 @@ sequenceDiagram
     B->>A: POST /api/v1/auth/refresh (Cookie: refresh_token)
     A->>R: count request (refresh: 10/min per IP)
     A->>DB: SELECT session by token hash
-    A->>DB: UPDATE sessions SET new hash WHERE id, old hash, expires_at > now
+    A->>DB: UPDATE sessions SET new hash, previous hash = old hash WHERE id, old hash, expires_at > now
     A-->>B: 200 {accessToken, ...} + Set-Cookie new refresh_token (same session end)
 
     B->>A: POST /api/v1/auth/logout (Cookie: refresh_token, no access token needed)
     A->>R: count request (logout: 10/min per IP)
-    A->>DB: DELETE session WHERE token hash RETURNING id, user_id (one statement)
+    A->>DB: DELETE session WHERE current hash OR previous hash = token hash RETURNING id, user_id (one statement)
     A-->>B: 204 + cleared refresh_token cookie (always)
     Note over B,A: The access token stays valid until exp; the client discards it
 ```
