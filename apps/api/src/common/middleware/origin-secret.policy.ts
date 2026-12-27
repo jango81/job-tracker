@@ -56,9 +56,10 @@ export class OriginSecretPolicy {
 
   /**
    * Whether a value counts as a configured secret. Missing, empty and whitespace-only
-   * values do not. `ConfigService` falls back to the raw `process.env` value when the
-   * validated one is `undefined`, so a blank variable can reach here as `''`; this check
-   * makes the policy safe whatever the source.
+   * values do not. `validateEnv` maps a blank `ORIGIN_SECRET` to `undefined`, and
+   * `ConfigService` returns that validated value without reading the raw `process.env`
+   * value, so a blank secret does not reach here. This check is a safeguard: it keeps the
+   * policy off for a blank value whatever the source.
    */
   private static isConfigured(secret: unknown): secret is string {
     return typeof secret === 'string' && secret.trim() !== '';

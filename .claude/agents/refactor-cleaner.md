@@ -32,7 +32,6 @@ Follow CLAUDE.md; in particular, you never commit yourself. After each batch, pr
 - If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read; use `graphify path` / `graphify explain` to see callers and relationships.
 - Run detection tools (installed as root devDependencies, versions pinned in `pnpm-lock.yaml`):
   - `pnpm knip` - unused files, exports, dependencies (workspace-aware).
-  - `pnpm depcheck` - unused dependencies in `apps/api`, `apps/web` and `apps/e2e`.
   - `pnpm lint` - oxlint, including unused variables and imports.
   - `pnpm typecheck` - baseline type check of all workspaces.
 - Run `pnpm test` to record the baseline. If tests fail before you start, stop and report; do not clean on a red baseline.
