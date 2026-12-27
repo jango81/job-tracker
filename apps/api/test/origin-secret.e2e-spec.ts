@@ -89,6 +89,13 @@ describe('origin secret check (e2e)', () => {
       });
     });
 
+    it('sets no-store on the 403 of a request without the secret', async () => {
+      const response = await request(app.getHttpServer()).get(HEALTH_PATH);
+
+      expect(response.status).toBe(403);
+      expect(response.headers['cache-control']).toBe('no-store');
+    });
+
     it('writes no rate-limit counter for a request without the secret', async () => {
       await request(app.getHttpServer()).get(HEALTH_PATH);
 

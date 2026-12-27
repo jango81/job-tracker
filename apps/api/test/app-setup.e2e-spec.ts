@@ -3,14 +3,18 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Type } from 'class-transformer';
 import { IsInt } from 'class-validator';
 import request from 'supertest';
+import { AUTH_ROUTE } from '@/auth/auth.constants.js';
 import {
   API_PREFIX,
   API_VERSION,
+  HEALTH_LIVE_PATH,
   HEALTH_PATH,
   REQUEST_ID_HEADER,
   SWAGGER_PATH,
 } from '@/common/constants.js';
 import { createTestApp } from './utils/create-test-app.js';
+import { registerUser, TEST_USER_PASSWORD } from './utils/test-users.js';
+import { TestInfrastructure } from './utils/test-infrastructure.js';
 import { Public } from '@/common/decorators/public.decorator.js';
 
 const FIXTURE_ROUTE = 'test-fixtures';
@@ -151,6 +155,79 @@ describe('HTTP pipeline (e2e)', () => {
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ count: 5, type: 'number' });
     });
+  });
+
+  describe('Cache-Control', () => {
+    const NO_STORE = 'no-store';
+    /** Value Terminus writes on the health report, which still contains `no-store`. */
+    const TERMINUS_CACHE_CONTROL = 'no-cache, no-store, must-revalidate';
+    const AUTH_PATH = `/${API_PREFIX}/v${API_VERSION}/${AUTH_ROUTE}`;
+    const ME_PATH = `${AUTH_PATH}/me`;
+    const UNKNOWN_PATH = `/${API_PREFIX}/v${API_VERSION}/unknown-route`;
+
+    beforeEach(async () => {
+      await new TestInfrastructure(app).reset();
+    });
+
+    it('sets no-store on a successful authenticated response', async () => {
+      const user = await registerUser(app, 'cache.me@example.com');
+
+      const response = await request(app.getHttpServer())
+        .get(ME_PATH)
+        .set('Authorization', `Bearer ${user.accessToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe(NO_STORE);
+    });
+
+    it('sets no-store on a successful login response', async () => {
+      const email = 'cache.login@example.com';
+      await registerUser(app, email);
+
+      const response = await request(app.getHttpServer())
+        .post(`${AUTH_PATH}/login`)
+        .send({ email, password: TEST_USER_PASSWORD });
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe(NO_STORE);
+    });
+
+    // Terminus sets its own Cache-Control on the health report. Its value still forbids
+    // storing (it contains no-store), so the report keeps it instead of ours.
+    it.each([
+      {
+        label: 'a 401 without a token',
+        path: ME_PATH,
+        status: 401,
+        cacheControl: NO_STORE,
+      },
+      {
+        label: 'a 404 for an unknown route',
+        path: UNKNOWN_PATH,
+        status: 404,
+        cacheControl: NO_STORE,
+      },
+      {
+        label: 'the health report',
+        path: HEALTH_PATH,
+        status: 200,
+        cacheControl: TERMINUS_CACHE_CONTROL,
+      },
+      {
+        label: 'the liveness route',
+        path: HEALTH_LIVE_PATH,
+        status: 200,
+        cacheControl: NO_STORE,
+      },
+    ])(
+      'sets Cache-Control $cacheControl on $label',
+      async ({ path, status, cacheControl }) => {
+        const response = await request(app.getHttpServer()).get(path);
+
+        expect(response.status).toBe(status);
+        expect(response.headers['cache-control']).toBe(cacheControl);
+      },
+    );
   });
 
   describe('OpenAPI', () => {

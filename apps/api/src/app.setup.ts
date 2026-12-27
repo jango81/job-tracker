@@ -11,6 +11,7 @@ import {
   REQUEST_ID_HEADER,
 } from './common/constants.js';
 import type { EnvironmentVariables } from './config/env.validation.js';
+import { NoStoreMiddleware } from './common/middleware/no-store.middleware.js';
 import { OriginSecretMiddleware } from './common/middleware/origin-secret.middleware.js';
 import { OriginSecretPolicy } from './common/middleware/origin-secret.policy.js';
 import { ValidationExceptionFactory } from './exceptions/validation-exception-factory.js';
@@ -34,6 +35,10 @@ const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
  * public, and without the secret any caller could forge it. Without the secret (local,
  * compose, CI) trust proxy stays off and `X-Forwarded-For` is ignored.
  *
+ * Every response carries `Cache-Control: no-store`, set by the middleware right after the
+ * request id, so errors, 404s, preflights and `/health/live` are covered too. Express ETags
+ * are off, because nothing is cached to revalidate.
+ *
  * The API accepts JSON bodies only. Create the app with `bodyParser: false`, so the
  * size-limited JSON parser registered here is the only one and Nest does not add its
  * defaults (which include a urlencoded parser).
@@ -51,6 +56,9 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.useLogger(app.get(Logger));
   app.use(requestIdMiddleware);
+  app.use(new NoStoreMiddleware().handle);
+  // ETags are useless with `no-store` (nothing is cached to revalidate), so they are off.
+  app.set('etag', false);
   app.use(helmet());
   if (originSecret.isEnabled()) {
     app.set('trust proxy', true);
