@@ -1,9 +1,7 @@
-// The only static import: it configures zod. The app is loaded below with a dynamic import, so
-// it starts after zod is configured. A static import of the app here would let the bundler
-// evaluate the schema modules first, and zod would probe `eval` when they are created.
-// See zod-jitless.ts. Do not add static imports of the app to this file.
+// zod is configured first, before any schema module is evaluated (see zod-jitless.ts). The app is
+// loaded after it by a dynamic import, so a failed load shows a message on #root (start-app.ts).
+// Do not add static imports of the app to this file.
 import './app/zod-jitless';
+import { startApp } from './app/start-app';
 
-void import('./app/render-app').then(({ renderApp }) => {
-  renderApp();
-});
+void startApp(() => import('./app/render-app'));
