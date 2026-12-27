@@ -1,0 +1,97 @@
+# Weekly dependency updates.
+#
+# - Minor and patch updates of an ecosystem arrive as one grouped pull request, major
+#   updates as separate ones. Security updates are not grouped.
+# - cooldown: a release must be 7 days old before it is proposed, so a compromised release
+#   has time to be found and pulled. Security updates of npm and github-actions are not
+#   delayed. Images have no security updates, so their fixes wait too: bump an image by hand
+#   for an urgent CVE.
+# - Not covered, bump by hand: "packageManager" (pnpm) in package.json, the overrides in
+#   pnpm-workspace.yaml, and the Alpine version in the image tags (Dependabot only proposes
+#   tags with the same suffix, such as "-alpine3.24").
+
+version: 2
+
+updates:
+  # The whole pnpm workspace: one lockfile at the root covers apps/*.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Follows the Node major of the api image and CI.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # "/" covers .github/workflows only, so the local composite actions are listed too.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions-minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # The base image of the api.
+  - package-ecosystem: docker
+    directory: /apps/api
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Also changes the Node version of CI and of @types/node.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  # docker-compose.yml and docker-compose.e2e.yml, updated in the same pull request.
+  # No update-types in the group, so it also takes updates that change only the digest.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      compose-images:
+        patterns: ['*']
+    ignore:
+      # A new PostgreSQL major cannot read the existing data directory, and production is
+      # a hosted PostgreSQL that must be upgraded first.
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+      - dependency-name: redis
+        update-types: ['version-update:semver-major']
+      # Built locally, not published in any registry.
+      - dependency-name: job-tracker-api
