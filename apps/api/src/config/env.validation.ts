@@ -172,9 +172,10 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
   REDIS_PASSWORD: string;
 
   /**
-   * Whether the Redis connection uses TLS with certificate verification (`tls: {}`).
-   * Required for managed hosts such as Upstash. Accepts only `true` or `false`; missing
-   * means `false`. Local compose and CI use plain connections.
+   * Whether the Redis connection uses TLS. The server certificate is always verified
+   * (`rejectUnauthorized: true`) and SNI is sent from the host name. Required for managed
+   * hosts such as Upstash. Accepts only `true` or `false`; missing means `false`. Local
+   * compose and CI use plain connections.
    */
   @BooleanFlag()
   REDIS_TLS: boolean = false;

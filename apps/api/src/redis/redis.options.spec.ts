@@ -15,11 +15,27 @@ describe('buildRedisOptions', () => {
     expect(options).not.toHaveProperty('tls');
   });
 
-  it('passes an empty tls object when REDIS_TLS is on, which keeps certificate verification', () => {
+  it('verifies the server certificate and sends SNI from the host name when REDIS_TLS is on', () => {
     const options = buildRedisOptions({ ...REDIS_ENV, REDIS_TLS: true });
 
-    expect(options.tls).toEqual({});
+    expect(options.tls).toEqual({
+      rejectUnauthorized: true,
+      servername: 'redis.test',
+    });
   });
+
+  it.each(['10.0.0.5', '::1'])(
+    'verifies the certificate but omits SNI for the IP address %s',
+    (host) => {
+      const options = buildRedisOptions({
+        ...REDIS_ENV,
+        REDIS_HOST: host,
+        REDIS_TLS: true,
+      });
+
+      expect(options.tls).toEqual({ rejectUnauthorized: true });
+    },
+  );
 
   it('keeps the connection settings and the fail-fast options when TLS is on', () => {
     const options = buildRedisOptions({ ...REDIS_ENV, REDIS_TLS: true });
