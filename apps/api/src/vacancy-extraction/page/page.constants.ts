@@ -6,6 +6,7 @@ export const PAGE_LOADER_OPTIONS = Symbol('PAGE_LOADER_OPTIONS');
 /** Production limits of the page loader. */
 export const DEFAULT_PAGE_LOADER_OPTIONS: PageLoaderOptions = {
   allowedPorts: [80, 443],
+  maxUrlLength: 2048,
   maxRedirects: 3,
   maxBodyBytes: 2 * 1024 * 1024,
   // RFC 9309 asks crawlers to read at least 500 KiB.

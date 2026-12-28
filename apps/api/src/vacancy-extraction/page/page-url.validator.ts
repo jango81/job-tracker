@@ -22,8 +22,8 @@ export class PageUrlValidator {
   ) {}
 
   /**
-   * Parses and checks a URL: `http` or `https`, no credentials, an allowed port and, for a
-   * literal IP host, a public address. Parsing also turns decimal, hex, octal and short
+   * Parses and checks a URL: `http` or `https`, no credentials, a limited length, an
+   * allowed port and, for a literal IP host, a public address. Parsing also turns decimal, hex, octal and short
    * IPv4 notations into the standard form before the check.
    *
    * @param input - Untrusted URL.
@@ -41,6 +41,11 @@ export class PageUrlValidator {
       url.password !== ''
     ) {
       throw new PageLoadError(PageFailureReason.INVALID_URL);
+    }
+    // Checked after parsing, which can triple the length. The path of a redirect target is
+    // chosen by the server, and the work of matching robots.txt rules grows with it.
+    if (url.href.length > this.options.maxUrlLength) {
+      throw new PageLoadError(PageFailureReason.URL_TOO_LONG);
     }
     const port = url.port === '' ? defaultPort : Number(url.port);
     if (!this.options.allowedPorts.includes(port)) {

@@ -287,6 +287,38 @@ describe('RobotsPolicy.startRead', () => {
     ).rejects.toEqual(DISALLOWED);
   });
 
+  it('refuses when the rules are too expensive to match', async () => {
+    const rules = `Disallow: /*${'%22'.repeat(20)}c\n`.repeat(6_000);
+
+    await expect(check(answer(`User-agent: *\n${rules}`))).rejects.toEqual(
+      UNAVAILABLE,
+    );
+  });
+
+  describe('a large ordinary file', () => {
+    const plain = Array.from(
+      { length: 8_000 },
+      (_, i) => `Disallow: /category-${i}/private/`,
+    );
+    const wildcard = Array.from(
+      { length: 1_000 },
+      (_, i) => `Disallow: /list-${i}/*?sort=`,
+    );
+    const robotsTxt = ['User-agent: *', ...plain, ...wildcard].join('\n');
+
+    it('allows a URL that no rule matches', async () => {
+      await expect(
+        check(answer(robotsTxt), '/category-7999/ad'),
+      ).resolves.toBeUndefined();
+    });
+
+    it('applies its last rule', async () => {
+      await expect(
+        check(answer(robotsTxt), '/list-999/ads?sort=new'),
+      ).rejects.toEqual(DISALLOWED);
+    });
+  });
+
   // Without the reducer this file needs gigabytes of memory.
   it('survives thousands of agents above thousands of rules', async () => {
     const agents = Array.from(

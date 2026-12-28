@@ -2,6 +2,8 @@
 export interface PageLoaderOptions {
   /** Ports the loader may connect to. */
   readonly allowedPorts: readonly number[];
+  /** Longest URL the loader requests, in characters after percent-encoding. */
+  readonly maxUrlLength: number;
   /** Most redirects followed for one URL. */
   readonly maxRedirects: number;
   /** Largest accepted response body, in bytes. */

@@ -194,6 +194,18 @@ describe('GuardedHttpClient.get', () => {
       ).rejects.toEqual(failure(PageFailureReason.INVALID_URL));
     });
 
+    it('accepts a URL of exactly 2048 characters and refuses a longer one', async () => {
+      resolve.mockResolvedValue([PRIVATE_ADDRESS]);
+      const url = 'http://jobs.test/'.padEnd(2048, 'a');
+
+      await expect(createClient([80]).get(buildRequest(url))).rejects.toEqual(
+        failure(PageFailureReason.FORBIDDEN_ADDRESS),
+      );
+      await expect(
+        createClient([80]).get(buildRequest(`${url}a`)),
+      ).rejects.toEqual(failure(PageFailureReason.URL_TOO_LONG));
+    });
+
     it.each([
       'http://jobs.test:22/',
       'http://jobs.test:8080/',
@@ -422,6 +434,22 @@ describe('GuardedHttpClient.get', () => {
       ).rejects.toEqual(failure(PageFailureReason.INVALID_URL));
     });
 
+    it.each([
+      { label: 'raw', path: 'a'.repeat(2048) },
+      { label: 'only after percent-encoding', path: '"'.repeat(700) },
+    ])(
+      'does not request a target that is too long $label',
+      async ({ path }) => {
+        const onRequest = vi.fn(redirectTo(`/${path}`));
+        const port = await localServers.serve(onRequest);
+
+        await expect(
+          createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
+        ).rejects.toEqual(failure(PageFailureReason.URL_TOO_LONG));
+        expect(onRequest).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('refuses a redirect without a Location', async () => {
       const port = await localServers.serve((_request, response) => {
         response.writeHead(302).end();
@@ -559,6 +587,30 @@ describe('GuardedHttpClient.get', () => {
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
       ).rejects.toEqual(failure(PageFailureReason.BAD_STATUS, 101));
+    });
+
+    it('refuses a flood of informational responses', async () => {
+      const port = await localServers.serveRaw((socket) =>
+        socket.write('HTTP/1.1 100 C\r\n\r\n'.repeat(1000)),
+      );
+
+      await expect(
+        createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
+      ).rejects.toEqual(failure(PageFailureReason.BAD_STATUS, 100));
+    });
+
+    it('accepts a few informational responses before the page', async () => {
+      const port = await localServers.serveRaw((socket) =>
+        socket.end(
+          `HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${PAGE_HTML.length}\r\n\r\n${PAGE_HTML}`,
+        ),
+      );
+
+      const response = await createClient([port]).get(
+        buildRequest(`http://jobs.test:${port}/`),
+      );
+
+      expect(response.body.toString()).toBe(PAGE_HTML);
     });
 
     it.each([

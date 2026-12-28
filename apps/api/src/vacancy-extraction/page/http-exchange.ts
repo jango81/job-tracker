@@ -17,6 +17,8 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
   301, 302, 303, 307, 308,
 ]);
 const SWITCHING_PROTOCOLS = 101;
+/** Most 1xx answers before the real one; servers send one or two (100, 103). */
+const MAX_INFORMATIONAL_RESPONSES = 10;
 
 /**
  * One GET request and its response, without following redirects. It holds the state of a
@@ -32,6 +34,7 @@ export class HttpExchange {
   private reject: (reason: unknown) => void;
   private settled = false;
   private handshaking = false;
+  private informationalResponses = 0;
 
   constructor(private readonly params: HttpExchangeParams) {
     this.secure = params.url.protocol === 'https:';
@@ -87,6 +90,9 @@ export class HttpExchange {
     this.request.on('socket', (socket) => this.trackHandshake(socket));
     this.request.on('error', (error) => this.failWith(error));
     this.request.on('response', (response) => this.onResponse(response));
+    this.request.on('information', ({ statusCode }) =>
+      this.countInformational(statusCode),
+    );
     // Without this listener a 101 answer leaves the request pending.
     this.request.on('upgrade', (_response, socket) => {
       socket.on('error', () => undefined);
@@ -97,6 +103,14 @@ export class HttpExchange {
     this.request.on('close', () =>
       this.refuse(PageFailureReason.CONNECTION_FAILURE),
     );
+  }
+
+  /** Endless 1xx answers would keep the event loop busy without counting as a body. */
+  private countInformational(status: number): void {
+    this.informationalResponses += 1;
+    if (this.informationalResponses > MAX_INFORMATIONAL_RESPONSES) {
+      this.refuse(PageFailureReason.BAD_STATUS, status);
+    }
   }
 
   private trackHandshake(socket: Socket): void {

@@ -2,6 +2,7 @@
 export enum PageFailureReason {
   /** Not an absolute `http(s)` URL, or it contains credentials. */
   INVALID_URL = 'invalid-url',
+  URL_TOO_LONG = 'url-too-long',
   FORBIDDEN_PORT = 'forbidden-port',
   /** The host is, or resolves to, at least one address that is not public. */
   FORBIDDEN_ADDRESS = 'forbidden-address',
@@ -21,6 +22,6 @@ export enum PageFailureReason {
   /** Elements are nested deeper than any real page needs. */
   TOO_DEEP = 'too-deep',
   ROBOTS_DISALLOWED = 'robots-disallowed',
-  /** `robots.txt` could not be read, so nobody knows whether the page may be. */
+  /** `robots.txt` could not be read or costs too much to apply, so the page is not read. */
   ROBOTS_UNAVAILABLE = 'robots-unavailable',
 }

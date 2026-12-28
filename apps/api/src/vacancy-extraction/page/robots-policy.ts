@@ -55,7 +55,8 @@ export class RobotsPolicy {
     const url = `${origin}/robots.txt`;
     let body: Buffer;
     try {
-      // No `beforeRequest` here: robots.txt itself needs no permission.
+      // No `beforeRequest` here: robots.txt itself needs no permission. It follows at most
+      // 3 redirects like any page, not the 5 of RFC 9309: on purpose, it errs towards refusing.
       ({ body } = await this.client.get({
         url,
         accept: 'text/plain',
