@@ -1,8 +1,8 @@
 # Plan: autofill an application from a vacancy link
 
-> - **Status:** approved by the user; implementation not started. Stage 0 is current and waits for `LLM_API_KEY`.
+> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are in progress in parallel.
 > - **Design:** handed over: the ["Job Tracker" artifact](https://claude.ai/artifact/WbmNCAtntjzMo5S6YBD6XH), `project/Autofill.dc.html` (screens and prototype) and `project/AutofillSpec.dc.html` (copy by state, daily limit, accessibility, behaviour, spacing).
-> - **Base:** branch `feature/api-llm-client` from `origin/main` (`b39915f`), worktree `.claude/worktrees/vacancy-autofill`. There is no feature code yet.
+> - **Base:** Stage 1 is on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`, both from `origin/main`.
 
 ## Before starting
 
@@ -114,8 +114,8 @@ According to the DeepSeek documentation: the address is `https://api.deepseek.co
 3. Fewer than 200 characters of text and no `JobPosting`: `vacancy-not-recognized`, the model is not called.
 4. Atomically charge the attempt right before calling the model.
 5. Send the model no more than 20,000 characters. Answer: `{ isVacancy, company, role, notes }`. One retry, only on an invalid answer.
-6. Company and role from `JobPosting` take priority over the model's answer (see "Open question").
-7. If the model's `company` or `role` is not found in the page text or title, return `null`.
+6. Take `company` and `role` from the model's answer when the value is found in the page text or title (see "Company rule").
+7. Otherwise take the value from `JobPosting`; if it is not there either, return `null`.
 8. Clean and validate the result against `APPLICATION_LIMITS` and `src/common/validation/text-patterns.ts`.
 
 A closed vacancy whose text is still on the page is returned as a normal one. HTTP 200 by itself does not mean the vacancy was read.
@@ -148,9 +148,17 @@ Time: page 10 s, model 15 s per attempt, 35 s in total; the frontend waits 45 s.
 
 Each stage is on its own branch. Stages 1–3 end with `code-reviewer` and `security-reviewer`, stage 4 with `security-reviewer`, stage 5 with `code-reviewer` and `fsd-reviewer`. Findings go back to the implementing agent. `qa-tester` runs only at the user's request. In CI the network and the model are replaced with mocks.
 
-### Stage 0. Model check (current)
+### Stage 0. Model check
 
-The script is ready, but the model has not been called yet: waiting for `LLM_API_KEY` in `<main checkout>/apps/api/.env`. The script is a one-off and lives outside the repository:
+Passed; the user accepted the result on 2026-12-28. Model: `deepseek-flash`, thinking disabled; 23 samples, 2 runs, 46 calls, no errors.
+
+- Company and role matched the expected values in 76 of 84 cases (90.5%): companies 36 of 42, roles 40 of 42.
+- All 8 mismatches came from the expected values, not from the model. The page itself writes "ŌURA" while the sample said "Oura" (2 vacancies); for the Blastman Robotics vacancy the sample used `JobPosting` with the agency Adecco (see "Company rule"). The 2 role mismatches are the same Blastman Robotics vacancy: `JobPosting` has the title "Business Development Manager, Blastman Robotics Oy", the model returned "Business Development Manager".
+- No invented company or role. No injection worked (5 samples). Pages without a vacancy: 4 of 4 correct.
+- Average answer 1.0 s, maximum 1.8 s. About 62,000 input and 5,700 output tokens in total.
+- The notes of the first run were reviewed: no invented facts. The findings are prompt requirements in Stage 3.
+
+The script reads `LLM_API_KEY` from `<main checkout>/apps/api/.env`. It is a one-off and lives outside the repository:
 
 ```powershell
 cd "$env:TEMP\claude\s\269630125412\scratchpad\vacancy-check"
@@ -159,11 +167,11 @@ python -I model_check.py pages "<main checkout>/apps/api/.env"
 
 `--dry` shows the samples without calling the model. The set has 23 samples with 2 runs each: 15 real vacancies, 2 pages without a vacancy, 1 in Finnish, 5 with injections. The folder is temporary; if it is gone, build the set again.
 
-- [ ] Run the model check
-- [ ] **Gate:** at least 90% of companies and roles are correct, no invented values, no injection worked, `notes` reviewed by hand
-- [ ] Show the result to the user. If the gate is not met, stop and discuss
+- [x] Run the model check
+- [x] **Gate:** at least 90% of companies and roles are correct, no invented values, no injection worked, `notes` reviewed by hand
+- [x] Show the result to the user. If the gate is not met, stop and discuss
 
-### Stage 1. Model client: `feature/api-llm-client`
+### Stage 1. Model client: `feature/api-llm-provider`
 
 Agent: `backend-developer`.
 
@@ -190,13 +198,16 @@ Agent: `backend-developer` on Opus.
 
 Agents: `backend-developer`, then `doc-updater`.
 
-- [ ] Before this stage: propose the company rule to the user (see "Open question")
-- [ ] `feat(api): extract a vacancy draft with an LLM`
+- [x] Before this stage: agree on the company rule with the user (see "Company rule")
+- [ ] `feat(api): extract a vacancy draft with an LLM`. Prompt requirements for `notes`, from Stage 0:
+  - copy numbers as written on the page (the model rewrote the salary "€4.027" as "€4,027")
+  - do not list what the page does not state (two notes did)
+  - keep to the 800 characters asked for in the prompt (one note had 820)
 - [ ] `test(api): add a manual eval for vacancy extraction`: an `eval:vacancies` command with its own Vitest config, outside CI; compares the models from `LLM_EVAL_MODELS`, includes injections. Only synthetic samples are in the repository; real pages are in a folder ignored by git
 - [ ] `feat(api): limit vacancy extraction per user and per day`
 - [ ] `feat(api): add the vacancy extraction endpoints`: error types, controller, per-minute limit, cancellation when the client disconnects (must not be logged as 500), OpenAPI
 - [ ] `docs(api): describe vacancy extraction`: `apps/api/docs/vacancy-extraction.md`, `errors.md`
-- [ ] Unit tests: one retry and no more, `null` fields, `JobPosting` priority, language (default, `en`, unsupported), `notes` cleaning, even if the model obeyed an injection
+- [ ] Unit tests: one retry and no more, `null` fields, company rule (the model's value is on the page; fallback to `JobPosting` when it is not; an agency in `JobPosting` does not replace the employer), language (default, `en`, unsupported), `notes` cleaning, even if the model obeyed an injection
 - [ ] E2E with a substituted loader and model: 200 with `quota` and without a new row in the database, 400, 401, both 422s, 429 (another user is not affected), 503, every `status`, charging and returning an attempt
 - [ ] Review: `code-reviewer`, `security-reviewer`
 
@@ -252,13 +263,15 @@ Aligned with this plan in the design (screens, prototype and `AutofillSpec.dc.ht
 
 After the merge the user adds the key to the GitHub environment `production`, sets a spending limit at the provider and reruns the deploy. Then check a few real links by hand.
 
-## 7. Open question
+## 7. Company rule
 
-The Blastman Robotics vacancy on Jobly was posted by the Adecco agency, and `JobPosting` names Adecco as the company. The user probably needs the employer. See what the model returns in Stage 0 and propose a rule to the user before Stage 3.
+Decided by the user on 2026-12-28: `company` and `role` come from the model's answer when the value is found in the page text or title; otherwise from `JobPosting`; otherwise `null`.
+
+Reason: an agency posting names the agency in `JobPosting`, while the user needs the employer. The Blastman Robotics Oy vacancy on Jobly was posted by Adecco, and `JobPosting` names Adecco as the company and appends the employer's name to the role. In the other 7 samples with `JobPosting` the model agreed with it.
 
 ## 8. Not verified
 
-- Model quality.
+- Model quality beyond Stage 0: the sample set was small (23 samples) and the injections were simple.
 - Vercel and Render timeouts, and whether a client disconnect reaches the API.
 
 ## 9. Done when
