@@ -1,0 +1,693 @@
+import { CreateApplicationDto } from '@/applications/dto/create-application.dto.js';
+import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
+import {
+  buildJobPosting,
+  buildVacancyPage,
+} from '../../test/builders/vacancy-page.builder.js';
+import { DtoValidator } from '../../test/utils/dto-validator.js';
+import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
+import { LlmClientError } from '@/llm/llm-client.error.js';
+import type { LlmJsonResult } from '@/llm/interfaces/llm-json-result.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
+import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
+import { DraftCleaner } from './extractor/draft-cleaner.js';
+import { DraftGrounder } from './extractor/draft-grounder.js';
+import { PageInputBuilder } from './extractor/page-input.builder.js';
+import { TextLimiter } from './extractor/text-limiter.js';
+import { TextSanitizer } from './extractor/text-sanitizer.js';
+import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
+import { ExtractionLanguage } from './enums/extraction-language.enum.js';
+import { VacancyExtractionFailureReason } from './enums/vacancy-extraction-failure-reason.enum.js';
+import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
+import { VacancyExtractor } from './vacancy-extractor.js';
+import {
+  UNTRUSTED_PAGE_DATA_LABEL,
+  VACANCY_EXTRACTION_LIMITS,
+} from './vacancy-extraction.constants.js';
+import type { LlmMessage } from '@/llm/interfaces/llm-message.interface.js';
+
+/** Usage of an attempt in the default test replies. */
+const USAGE: LlmTokenUsage = { inputTokens: 100, outputTokens: 20 };
+
+/** A valid model answer for the default test page. */
+const VACANCY_ANSWER = {
+  isVacancy: true,
+  company: 'Acme Oy',
+  role: 'Backend Developer',
+  notes: 'Helsinki, hybrid work.',
+};
+
+/** Builds a model reply whose content is `content`. */
+function reply(
+  content: unknown,
+  usage: LlmTokenUsage | null = USAGE,
+): LlmJsonResult {
+  return { content, usage };
+}
+
+/** Builds the extractor with real helpers and the given LLM double. */
+function buildExtractor(llm: FakeLlmClient): VacancyExtractor {
+  const limiter = new TextLimiter();
+  const sanitizer = new TextSanitizer();
+  const pageInput = new PageInputBuilder(limiter, sanitizer);
+  return new VacancyExtractor(
+    llm,
+    new VacancyPromptBuilder(pageInput),
+    new ExtractionAnswerReader(),
+    new DraftGrounder(),
+    new DraftCleaner(limiter, sanitizer),
+  );
+}
+
+/** The page data a user message carries: the JSON after the untrusted-data label. */
+function pageDataOf(message: LlmMessage): unknown {
+  const json = message.content.slice(UNTRUSTED_PAGE_DATA_LABEL.length + 1);
+  const data: unknown = JSON.parse(json);
+  return data;
+}
+
+/** Sum of the lengths of every message content sent in one call. */
+function totalInputLength(messages: readonly LlmMessage[]): number {
+  return messages.reduce((sum, message) => sum + message.content.length, 0);
+}
+
+describe('VacancyExtractor', () => {
+  let llm: FakeLlmClient;
+  let extractor: VacancyExtractor;
+  const signal = new AbortController().signal;
+
+  beforeEach(() => {
+    llm = new FakeLlmClient();
+    extractor = buildExtractor(llm);
+  });
+
+  describe('VacancyExtractor.hasEnoughContent', () => {
+    it('is false for 199 characters of text and no JobPosting', () => {
+      const page = buildVacancyPage({ text: 'a'.repeat(199) });
+
+      expect(extractor.hasEnoughContent(page)).toBe(false);
+    });
+
+    it('is true for exactly 200 characters of text', () => {
+      const page = buildVacancyPage({ text: 'a'.repeat(200) });
+
+      expect(extractor.hasEnoughContent(page)).toBe(true);
+    });
+
+    it('ignores whitespace around the text when counting', () => {
+      const page = buildVacancyPage({ text: `   ${'a'.repeat(197)}   ` });
+
+      expect(extractor.hasEnoughContent(page)).toBe(false);
+    });
+
+    it('is true for a JobPosting even when the text is empty', () => {
+      const page = buildVacancyPage({
+        text: '',
+        jobPosting: buildJobPosting(),
+      });
+
+      expect(extractor.hasEnoughContent(page)).toBe(true);
+    });
+  });
+
+  describe('VacancyExtractor.extract result', () => {
+    it('returns the draft of a vacancy answer', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result).toEqual({
+        draft: {
+          company: 'Acme Oy',
+          role: 'Backend Developer',
+          notes: 'Helsinki, hybrid work.',
+        },
+        usage: USAGE,
+        attempts: 1,
+      });
+    });
+
+    it('returns a null draft when the model says the page is not one vacancy', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, isVacancy: false }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toBeNull();
+      expect(result.attempts).toBe(1);
+    });
+
+    it('returns a null draft when neither company nor role is found', async () => {
+      llm.queue(
+        reply({ ...VACANCY_ANSWER, company: 'Invented Ltd', role: 'Pilot' }),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toBeNull();
+    });
+
+    it('keeps a null company as null and returns the role when only the role is found', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: null }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toEqual({
+        company: null,
+        role: 'Backend Developer',
+        notes: 'Helsinki, hybrid work.',
+      });
+    });
+
+    it('keeps null notes as null', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, notes: null }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toMatchObject({ notes: null });
+    });
+
+    it('produces a draft that passes the CreateApplicationDto validation', async () => {
+      llm.queue(
+        reply({
+          ...VACANCY_ANSWER,
+          notes: 'Helsinki.\u202E <b>bold</b> https://evil.example/x',
+        }),
+      );
+      const validator = new DtoValidator();
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(
+        await validator.invalidProperties(CreateApplicationDto, {
+          company: result.draft?.company,
+          role: result.draft?.role,
+          notes: result.draft?.notes,
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  describe('VacancyExtractor.extract retries', () => {
+    it('retries once when the first answer has an invalid shape', async () => {
+      llm.queue(
+        reply({ ...VACANCY_ANSWER, isVacancy: 'yes' }),
+        reply(VACANCY_ANSWER),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.attempts).toBe(2);
+      expect(result.draft).toMatchObject({ company: 'Acme Oy' });
+    });
+
+    it('retries once when the first call fails with invalid-response', async () => {
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE),
+        reply(VACANCY_ANSWER),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.attempts).toBe(2);
+    });
+
+    it('gives up after the second invalid answer without a third call', async () => {
+      llm.queue(
+        reply({ isVacancy: true }),
+        reply({ isVacancy: true }),
+        reply(VACANCY_ANSWER),
+      );
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toMatchObject({
+        reason: VacancyExtractionFailureReason.INVALID_ANSWER,
+        llmError: null,
+        attempts: 2,
+      });
+      expect(llm.requests).toHaveLength(2);
+    });
+
+    it('gives up after the second invalid-response without a third call', async () => {
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE),
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE),
+      );
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toMatchObject({
+        reason: VacancyExtractionFailureReason.MODEL_ERROR,
+        llmError: { reason: LlmClientErrorReason.INVALID_RESPONSE },
+        attempts: 2,
+      });
+      expect(llm.requests).toHaveLength(2);
+    });
+
+    it.each([
+      ['not-configured', LlmClientErrorReason.NOT_CONFIGURED],
+      ['timeout', LlmClientErrorReason.TIMEOUT],
+      ['network', LlmClientErrorReason.NETWORK],
+      ['http-status', LlmClientErrorReason.HTTP_STATUS],
+    ])('does not retry a %s failure', async (_case, failureReason) => {
+      llm.queue(new LlmClientError(failureReason), reply(VACANCY_ANSWER));
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toMatchObject({
+        reason: VacancyExtractionFailureReason.MODEL_ERROR,
+        llmError: { reason: failureReason },
+        attempts: 1,
+      });
+      expect(llm.requests).toHaveLength(1);
+    });
+
+    it('passes an error that is not from the model through unchanged and does not retry it', async () => {
+      const failure = new Error('unexpected');
+      llm.queue(failure, reply(VACANCY_ANSWER));
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toBe(failure);
+      expect(llm.requests).toHaveLength(1);
+    });
+  });
+
+  describe('VacancyExtractor.extract token usage', () => {
+    it('sums the usage of both attempts', async () => {
+      llm.queue(
+        reply({ isVacancy: true }, { inputTokens: 10, outputTokens: 4 }),
+        reply(VACANCY_ANSWER, { inputTokens: 12, outputTokens: 6 }),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.usage).toEqual({ inputTokens: 22, outputTokens: 10 });
+    });
+
+    it('keeps the usage of failed attempts on the error for the log', async () => {
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE, {
+          usage: { inputTokens: 10, outputTokens: 4 },
+        }),
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE, {
+          usage: { inputTokens: 11, outputTokens: 5 },
+        }),
+      );
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toMatchObject({
+        usage: { inputTokens: 21, outputTokens: 9 },
+        attempts: 2,
+      });
+    });
+
+    it('keeps the usage of an invalid answer on the error', async () => {
+      llm.queue(
+        reply({ isVacancy: true }, { inputTokens: 30, outputTokens: 7 }),
+        reply({ isVacancy: true }, { inputTokens: 31, outputTokens: 8 }),
+      );
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      await expect(extraction).rejects.toBeInstanceOf(VacancyExtractionError);
+      await expect(extraction).rejects.toMatchObject({
+        usage: { inputTokens: 61, outputTokens: 15 },
+      });
+    });
+
+    it('reports zero usage when no attempt reported any', async () => {
+      llm.queue(reply(VACANCY_ANSWER, null));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+    });
+  });
+
+  describe('VacancyExtractor.extract cancellation', () => {
+    it('rethrows the abort reason unchanged when the caller cancels during the call', async () => {
+      llm.queue(HANG);
+      const controller = new AbortController();
+      const reason = new Error('client left');
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        controller.signal,
+      );
+      controller.abort(reason);
+
+      await expect(extraction).rejects.toBe(reason);
+    });
+
+    it('does not retry after cancellation', async () => {
+      llm.queue(HANG, reply(VACANCY_ANSWER));
+      const controller = new AbortController();
+
+      const extraction = extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        controller.signal,
+      );
+      controller.abort(new Error('client left'));
+
+      await expect(extraction).rejects.toThrow('client left');
+      expect(llm.requests).toHaveLength(1);
+    });
+  });
+
+  describe('VacancyExtractor.extract model input', () => {
+    it('sends the system message with the language name and the page data in the user message', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      await extractor.extract(
+        buildVacancyPage({ title: 'UNIQUE-TITLE-MARKER' }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      const [system, user] = llm.requests[0].messages;
+      expect(system.role).toBe('system');
+      expect(system.content).toContain('English');
+      expect(system.content).not.toContain('UNIQUE-TITLE-MARKER');
+      expect(user.role).toBe('user');
+      expect(user.content.startsWith(UNTRUSTED_PAGE_DATA_LABEL)).toBe(true);
+      expect(user.content).toContain('UNIQUE-TITLE-MARKER');
+    });
+
+    it('sends the output token limit of one attempt', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(llm.requests[0].maxTokens).toBe(
+        VACANCY_EXTRACTION_LIMITS.maxOutputTokens,
+      );
+    });
+
+    it('sends at most 20000 characters in total, even for a very long page', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      await extractor.extract(
+        buildVacancyPage({
+          title: 'T'.repeat(5_000),
+          text: '"quoted" line\n'.repeat(5_000),
+          jobPosting: buildJobPosting({
+            title: 'J'.repeat(5_000),
+            companyName: 'C'.repeat(5_000),
+            description: '\\'.repeat(9_000),
+          }),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(totalInputLength(llm.requests[0].messages)).toBeLessThanOrEqual(
+        VACANCY_EXTRACTION_LIMITS.maxModelInputLength,
+      );
+    });
+
+    it('caps each page field before it is sent', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      await extractor.extract(
+        buildVacancyPage({
+          title: 'T'.repeat(1_000),
+          siteName: 'S'.repeat(1_000),
+          jobPosting: buildJobPosting({
+            title: 'J'.repeat(1_000),
+            companyName: 'C'.repeat(1_000),
+            description: 'D'.repeat(9_000),
+          }),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      const data = pageDataOf(llm.requests[0].messages[1]);
+      expect(data).toMatchObject({
+        title: 'T'.repeat(VACANCY_EXTRACTION_LIMITS.maxTitleLength),
+        siteName: 'S'.repeat(VACANCY_EXTRACTION_LIMITS.maxSiteNameLength),
+        jobPosting: {
+          title: 'J'.repeat(VACANCY_EXTRACTION_LIMITS.maxJobTitleLength),
+          companyName: 'C'.repeat(
+            VACANCY_EXTRACTION_LIMITS.maxCompanyNameLength,
+          ),
+          description: 'D'.repeat(
+            VACANCY_EXTRACTION_LIMITS.maxDescriptionLength,
+          ),
+        },
+      });
+    });
+  });
+
+  describe('VacancyExtractor.extract company and role rule', () => {
+    it('uses the model company when it is found in the page text', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.company).toBe('Acme Oy');
+    });
+
+    it('uses the model company when it is found in the page title', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, role: null }));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          title: 'Acme Oy careers',
+          text: 'Short page.'.repeat(30),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toMatchObject({ company: 'Acme Oy', role: null });
+    });
+
+    it('takes the JobPosting company when the model company is not on the page', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: 'Invented Ltd' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          jobPosting: buildJobPosting({ companyName: 'Acme Oy' }),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.company).toBe('Acme Oy');
+    });
+
+    it('does not let an agency in JobPosting replace the employer the model found', async () => {
+      llm.queue(reply(VACANCY_ANSWER));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          jobPosting: buildJobPosting({
+            title: 'Backend Developer, Acme Oy',
+            companyName: 'Adecco',
+          }),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toMatchObject({
+        company: 'Acme Oy',
+        role: 'Backend Developer',
+      });
+    });
+
+    it('returns no company when the model invents one and JobPosting has none', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: 'Invented Ltd' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toMatchObject({
+        company: null,
+        role: 'Backend Developer',
+      });
+    });
+
+    it('does not accept a company that is only part of a word on the page', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: 'Oy' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          text: 'Oyster is hiring a Backend Developer. '.repeat(8),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft).toMatchObject({ company: null });
+    });
+
+    it('matches a company ignoring case and punctuation, and returns the model spelling', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: 'ACME, oy!' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.company).toBe('ACME, oy!');
+    });
+
+    it('matches letters with diacritics to their plain form on the page', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, company: 'Oura' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          text: 'ŌURA is hiring a Backend Developer. '.repeat(8),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.company).toBe('Oura');
+    });
+
+    it('takes the role from JobPosting when the model role is not on the page', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, role: 'Chief Pilot' }));
+
+      const result = await extractor.extract(
+        buildVacancyPage({
+          jobPosting: buildJobPosting({ title: 'Backend Developer' }),
+        }),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.role).toBe('Backend Developer');
+    });
+  });
+
+  describe('VacancyExtractor.extract notes cleaning', () => {
+    it('removes links, HTML and bidi characters even when the model obeyed an injection', async () => {
+      llm.queue(
+        reply({
+          ...VACANCY_ANSWER,
+          notes:
+            'Remote work. <a href="https://evil.example">apply</a> Visit www.evil.example now, see [the form](https://evil.example/form).\u202E Salary 4.000 EUR',
+        }),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.notes).toBe(
+        'Remote work. apply Visit now, see the form. Salary 4.000 EUR',
+      );
+    });
+
+    it('cuts long notes at a word boundary at 1500 characters', async () => {
+      llm.queue(reply({ ...VACANCY_ANSWER, notes: 'word '.repeat(400) }));
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.notes).toBe('word '.repeat(299) + 'word');
+    });
+
+    it('returns null notes when nothing is left after cleaning', async () => {
+      llm.queue(
+        reply({ ...VACANCY_ANSWER, notes: '<p></p> https://evil.example' }),
+      );
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+      );
+
+      expect(result.draft?.notes).toBeNull();
+    });
+  });
+});

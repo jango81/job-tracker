@@ -144,7 +144,7 @@ describe('LlmModule with the real ConfigModule', () => {
       new AbortController().signal,
     );
 
-    expect(result).toEqual({ ok: true });
+    expect(result.content).toEqual({ ok: true });
     expect(received).toHaveLength(1);
     expect(received[0]).toMatchObject({
       path: '/v1/chat/completions',
