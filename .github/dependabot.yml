@@ -1,7 +1,7 @@
 # Weekly dependency updates.
 #
 # - Minor and patch updates of an ecosystem arrive as one grouped pull request, major
-#   updates as separate ones. Security updates are not grouped.
+#   updates as separate ones, except the vitest packages. Security updates are not grouped.
 # - cooldown: a release must be 7 days old before it is proposed, so a compromised release
 #   has time to be found and pulled. Security updates of npm and github-actions are not
 #   delayed. Images have no security updates, so their fixes wait too: bump an image by hand
@@ -29,6 +29,10 @@ updates:
       npm-minor-and-patch:
         patterns: ['*']
         update-types: [minor, patch]
+      # vitest and @vitest/coverage-v8 must have the same version, so their majors go together.
+      vitest-major:
+        patterns: ['vitest', '@vitest/*']
+        update-types: [major]
     ignore:
       # Follows the Node major of the api image and CI.
       - dependency-name: '@types/node'
