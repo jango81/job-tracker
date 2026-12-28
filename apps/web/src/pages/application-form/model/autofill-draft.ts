@@ -1,0 +1,121 @@
+/**
+ * Putting an autofill result into the form, and taking it out again. A field is either the user's
+ * (never overwritten) or still tagged as filled by autofill (replaced by a new result).
+ */
+
+export const AUTOFILL_FIELDS = ['company', 'role', 'notes'] as const;
+export type AutofillField = (typeof AUTOFILL_FIELDS)[number];
+
+/** What autofill says about one field. */
+export interface FieldMark {
+  /** The value came from the page and the user has not edited it. */
+  tagged?: boolean;
+  /** The page had no value for it. */
+  missing?: boolean;
+  /** The page's value, offered because the user's text differs. */
+  suggestion?: string;
+}
+
+export type FieldMarks = Record<AutofillField, FieldMark>;
+export type FieldValues = Record<AutofillField, string>;
+export type AutofillDraft = Record<AutofillField, string | null>;
+
+export const NO_MARKS: FieldMarks = { company: {}, role: {}, notes: {} };
+
+/** The fields before a result arrived, for Undo. */
+export interface AutofillSnapshot {
+  values: FieldValues;
+  marks: FieldMarks;
+}
+
+export interface AppliedDraft {
+  /** Only the fields whose value changes. */
+  changes: Partial<FieldValues>;
+  marks: FieldMarks;
+  /** The notice above the fields, also announced to screen readers. */
+  notice: string;
+}
+
+export function applyDraft(
+  values: FieldValues,
+  marks: FieldMarks,
+  draft: AutofillDraft,
+): AppliedDraft {
+  const changes: Partial<FieldValues> = {};
+  const next: FieldMarks = { company: {}, role: {}, notes: {} };
+  const filled: AutofillField[] = [];
+  const missing: AutofillField[] = [];
+  const conflicts: AutofillField[] = [];
+
+  for (const field of AUTOFILL_FIELDS) {
+    const value = values[field];
+    const found = draft[field]?.trim() ? draft[field] : null;
+    const usersText = value.trim() !== '' && !marks[field].tagged;
+
+    if (found === null) {
+      if (usersText) continue;
+      if (value !== '') changes[field] = '';
+      // Only Company and Role are marked "Not found".
+      next[field] = { missing: field !== 'notes' };
+      missing.push(field);
+    } else if (!usersText) {
+      changes[field] = found;
+      next[field] = { tagged: true };
+      filled.push(field);
+    } else if (value.trim().toLowerCase() !== found.trim().toLowerCase()) {
+      next[field] = { suggestion: found };
+      conflicts.push(field);
+    }
+  }
+
+  return {
+    changes,
+    marks: next,
+    notice: noticeText(filled, missing, conflicts),
+  };
+}
+
+/** Restores the fields that still have the "From link" tag; everything else stays as it is. */
+export function undoDraft(
+  marks: FieldMarks,
+  snapshot: AutofillSnapshot,
+): { changes: Partial<FieldValues>; marks: FieldMarks } {
+  const changes: Partial<FieldValues> = {};
+  const next: FieldMarks = { company: {}, role: {}, notes: {} };
+  for (const field of AUTOFILL_FIELDS) {
+    if (marks[field].tagged) {
+      changes[field] = snapshot.values[field];
+      next[field] = snapshot.marks[field];
+    }
+  }
+  return { changes, marks: next };
+}
+
+function noticeText(
+  filled: AutofillField[],
+  missing: AutofillField[],
+  conflicts: AutofillField[],
+): string {
+  let text = filled.length
+    ? `Filled in ${list(filled)} from the job ad. Check ${isPlural(filled) ? 'them' : 'it'} before you save.`
+    : 'Nothing new to fill in.';
+  if (missing.length) {
+    const names = list(missing);
+    text += ` ${names.charAt(0).toUpperCase()}${names.slice(1)} ${isPlural(missing) ? 'weren’t' : 'wasn’t'} on the page.`;
+  }
+  if (conflicts.length) {
+    text += ` Your ${list(conflicts)} ${isPlural(conflicts) ? 'differ' : 'differs'} from the page. Choose which to keep.`;
+  }
+  return text;
+}
+
+/** "notes" is a plural word on its own. */
+function isPlural(fields: AutofillField[]): boolean {
+  return fields.length > 1 || fields[0] === 'notes';
+}
+
+function list(fields: AutofillField[]): string {
+  return fields.length === 1
+    ? fields.join('')
+    : `${fields.slice(0, -1).join(', ')} and ${fields.at(-1)}`;
+}

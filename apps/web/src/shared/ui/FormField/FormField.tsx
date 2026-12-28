@@ -14,6 +14,12 @@ export type FormFieldProps = {
   label: ReactNode;
   hint?: string;
   error?: string;
+  /** Shown in the label's line, outside the `<label>`, so it is not part of the control's name. */
+  labelAside?: ReactNode;
+  /** Ids of further texts that describe the control, such as one in `labelAside` or `footer`. */
+  describedBy?: string;
+  /** Shown below the field's own messages. */
+  footer?: ReactNode;
   /** Adds a visual asterisk to the label. Set `required` on the control itself. */
   required?: boolean;
   /** Renders the control, for example `(props) => <input {...props} {...register('company')} />`. */
@@ -25,21 +31,35 @@ export function FormField({
   hint,
   error,
   required = false,
+  labelAside,
+  describedBy: extraDescribedBy,
+  footer,
   children,
 }: FormFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy =
-    [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') ||
-    undefined;
+    [extraDescribedBy, hint ? hintId : null, error ? errorId : null]
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const labelElement = (
+    <label htmlFor={id} className={styles.label}>
+      {label}
+      {required ? <span aria-hidden="true"> *</span> : null}
+    </label>
+  );
 
   return (
     <div className={styles.field}>
-      <label htmlFor={id} className={styles.label}>
-        {label}
-        {required ? <span aria-hidden="true"> *</span> : null}
-      </label>
+      {labelAside === undefined ? (
+        labelElement
+      ) : (
+        <div className={styles.labelLine}>
+          {labelElement}
+          {labelAside}
+        </div>
+      )}
       {children({
         id,
         'aria-invalid': error ? true : undefined,
@@ -55,6 +75,7 @@ export function FormField({
           {error}
         </p>
       ) : null}
+      {footer}
     </div>
   );
 }

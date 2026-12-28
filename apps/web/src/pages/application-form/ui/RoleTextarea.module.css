@@ -1,0 +1,8 @@
+/* One line is as high as the other controls; `FormField` styles the rest. */
+textarea.role {
+  min-height: var(--control-height);
+  padding-block: 10px;
+  overflow: hidden;
+  line-height: 20px;
+  resize: none;
+}

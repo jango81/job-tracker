@@ -1,0 +1,311 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import type { UseFormReturn } from 'react-hook-form';
+import {
+  applicationKeys,
+  type ExtractionAvailability,
+  extractVacancy,
+  useExtractionAvailability,
+} from '@/entities/application';
+import { ContractError, toErrorLogContext } from '@/shared/api';
+import { logger } from '@/shared/lib';
+import {
+  applicationFormSchema,
+  type ApplicationFormValues,
+} from './application-form.schema';
+import {
+  AUTOFILL_MESSAGES,
+  CANCELLED_ANNOUNCEMENT,
+  failureAnnouncement,
+  FIELD_NAMES,
+  INVALID_LINK_MESSAGE,
+  STARTED_ANNOUNCEMENT,
+  UNAVAILABLE_TODAY_TEXT,
+  UNAVAILABLE_TODAY_TITLE,
+  UNDONE_ANNOUNCEMENT,
+} from './autofill-copy';
+import {
+  applyDraft,
+  type AutofillField,
+  type AutofillSnapshot,
+  type FieldMarks,
+  type FieldValues,
+  NO_MARKS,
+  undoDraft,
+} from './autofill-draft';
+import { type AutofillMessageKind, classifyFailure } from './autofill-failure';
+import { quotaText } from './quota-text';
+
+export interface AutofillMessage {
+  kind: AutofillMessageKind;
+  /** Show "This didn't use an autofill.": the refetched counter did not go down. */
+  free: boolean;
+}
+
+interface Options {
+  form: UseFormReturn<ApplicationFormValues>;
+  /** Only the create form offers autofill. */
+  enabled: boolean;
+}
+
+function linkProblem(link: string): string | undefined {
+  const result = applicationFormSchema.shape.vacancyUrl.safeParse(link);
+  return result.success ? undefined : result.error.issues[0]?.message;
+}
+
+/**
+ * The autofill of the create form: it asks the API for a draft of the vacancy behind the link and
+ * puts it into the fields the user has not typed in. Nothing is saved here. An answer is used only
+ * while its request is still the current one: a link change, Cancel, a save and leaving the form
+ * all abort it.
+ */
+export function useVacancyAutofill({ form, enabled }: Options) {
+  const queryClient = useQueryClient();
+  const availability = useExtractionAvailability({ enabled });
+  const extraction = useMutation({
+    mutationFn: ({ url, signal }: { url: string; signal: AbortSignal }) =>
+      extractVacancy(url, signal),
+    retry: false,
+    // Offline, the request must fail and say so instead of waiting for the network.
+    networkMode: 'always',
+  });
+  const current = useRef<{ url: string; controller: AbortController } | null>(
+    null,
+  );
+  const snapshot = useRef<AutofillSnapshot | null>(null);
+  const marksRef = useRef<FieldMarks>(NO_MARKS);
+  const [marks, setMarkState] = useState<FieldMarks>(NO_MARKS);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [message, setMessage] = useState<AutofillMessage | null>(null);
+  const [linkError, setLinkError] = useState<string>();
+  const [announcement, setAnnouncement] = useState('');
+
+  // Read in the async answer, so a field filled after the first submit is validated again.
+  const { isSubmitted } = form.formState;
+  const submitted = useRef(isSubmitted);
+  useEffect(() => {
+    submitted.current = isSubmitted;
+  }, [isSubmitted]);
+
+  // Leaving the form drops the request.
+  useEffect(() => () => current.current?.controller.abort(), []);
+
+  const on =
+    enabled &&
+    availability.data !== undefined &&
+    availability.data.status !== 'disabled';
+  // The counter is not shown when the latest read failed: it may be out of date.
+  const quota =
+    on && !availability.isError ? (availability.data?.quota ?? null) : null;
+  const unavailableToday =
+    on && availability.data?.status === 'unavailable-today';
+  const exhausted = !unavailableToday && quota?.remaining === 0;
+
+  function setMarks(next: FieldMarks) {
+    marksRef.current = next;
+    setMarkState(next);
+  }
+
+  function write(changes: Partial<FieldValues>) {
+    for (const [field, value] of Object.entries(changes)) {
+      // Like typed text: dirty, and validated again once the form was submitted.
+      form.setValue(field as AutofillField, value, {
+        shouldDirty: true,
+        shouldValidate: submitted.current,
+      });
+    }
+  }
+
+  async function refetchAvailability(): Promise<
+    ExtractionAvailability | undefined
+  > {
+    const result = await availability.refetch();
+    return result.isError ? undefined : result.data;
+  }
+
+  /** Aborts the running request and leaves every field as it is. */
+  function cancel() {
+    if (!current.current) return;
+    current.current.controller.abort();
+    current.current = null;
+    setLoading(false);
+    setAnnouncement(CANCELLED_ANNOUNCEMENT);
+    void refetchAvailability();
+  }
+
+  async function run() {
+    if (!on || current.current) return;
+    const url = form.getValues('vacancyUrl').trim();
+    if (url === '') {
+      form.setFocus('vacancyUrl');
+      return;
+    }
+    if (unavailableToday || exhausted) return;
+    const problem = linkProblem(url);
+    setLinkError(problem);
+    if (problem) return;
+
+    const controller = new AbortController();
+    const request = { url, controller };
+    current.current = request;
+    const remainingBefore = quota?.remaining;
+    const isStale = () =>
+      current.current !== request ||
+      form.getValues('vacancyUrl').trim() !== url;
+    const finish = () => {
+      current.current = null;
+      setLoading(false);
+    };
+    setLoading(true);
+    setNotice(null);
+    setMessage(null);
+    setAnnouncement(STARTED_ANNOUNCEMENT);
+
+    let draft;
+    try {
+      draft = await extraction.mutateAsync({ url, signal: controller.signal });
+    } catch (error: unknown) {
+      if (isStale()) return;
+      await fail(error, remainingBefore, isStale, finish);
+      return;
+    }
+    if (isStale()) return;
+
+    // A read that is still running would overwrite the newer quota.
+    await queryClient.cancelQueries({
+      queryKey: applicationKeys.extractionAvailability(),
+    });
+    queryClient.setQueryData<ExtractionAvailability>(
+      applicationKeys.extractionAvailability(),
+      (old) => old && { ...old, quota: draft.quota },
+    );
+    if (isStale()) return;
+
+    const values: FieldValues = {
+      company: form.getValues('company'),
+      role: form.getValues('role'),
+      notes: form.getValues('notes'),
+    };
+    const applied = applyDraft(values, marksRef.current, draft);
+    snapshot.current = { values, marks: marksRef.current };
+    write(applied.changes);
+    setMarks(applied.marks);
+    setNotice(applied.notice);
+    setAnnouncement(`Autofill finished. ${applied.notice}`);
+    finish();
+  }
+
+  async function fail(
+    error: unknown,
+    remainingBefore: number | undefined,
+    isStale: () => boolean,
+    finish: () => void,
+  ) {
+    // A contract break is already logged by the parser.
+    if (!(error instanceof ContractError)) {
+      logger.warn('vacancy extraction failed', toErrorLogContext(error));
+    }
+    let failure = classifyFailure(error, undefined, new Date());
+    const refetched = refetchAvailability();
+    // These do not depend on the availability, so they are shown without waiting for it.
+    const known =
+      failure.kind === 'offline' ||
+      failure.kind === 'noSingleAd' ||
+      failure.kind === 'invalidLink' ||
+      failure.kind === 'ignored';
+    let after: ExtractionAvailability | undefined;
+    if (!known) {
+      after = await refetched;
+      if (isStale()) return;
+      failure = classifyFailure(error, after, new Date());
+    }
+    finish();
+
+    switch (failure.kind) {
+      case 'ignored':
+        return;
+      case 'invalidLink':
+        setLinkError(INVALID_LINK_MESSAGE);
+        setAnnouncement('');
+        return;
+      case 'dailyLimit':
+        setAnnouncement(
+          after?.quota ? quotaText(after.quota.remaining, after.quota) : '',
+        );
+        return;
+      case 'unavailableToday':
+        setAnnouncement(
+          `${UNAVAILABLE_TODAY_TITLE}. ${UNAVAILABLE_TODAY_TEXT}`,
+        );
+        return;
+      default: {
+        const remainingAfter = after?.quota?.remaining;
+        const free =
+          AUTOFILL_MESSAGES[failure.kind].mayBeFree &&
+          remainingBefore !== undefined &&
+          remainingAfter !== undefined &&
+          remainingAfter >= remainingBefore;
+        setMessage({ kind: failure.kind, free });
+        setAnnouncement(failureAnnouncement(failure.kind, free));
+      }
+    }
+  }
+
+  return {
+    on,
+    loading,
+    notice,
+    message,
+    marks: on ? marks : NO_MARKS,
+    linkError,
+    announcement,
+    quota,
+    unavailableToday,
+    exhausted,
+    run: () => void run(),
+    cancel,
+    /** The user edited the link: the answer would be for the old one. */
+    onLinkChange() {
+      const request = current.current;
+      if (request && form.getValues('vacancyUrl').trim() !== request.url) {
+        cancel();
+      }
+      setLinkError(undefined);
+      setMessage(null);
+    },
+    /** The link error is shown once the user leaves the field, not while typing. */
+    onLinkBlur() {
+      const link = form.getValues('vacancyUrl').trim();
+      if (on && link !== '') setLinkError(linkProblem(link));
+    },
+    /** Any edit removes the tag and "Not found"; an offered value stays. */
+    onFieldEdit(field: AutofillField) {
+      const { suggestion } = marksRef.current[field];
+      setMarks({ ...marksRef.current, [field]: { suggestion } });
+    },
+    takeSuggestion(field: AutofillField) {
+      const { suggestion } = marksRef.current[field];
+      if (suggestion === undefined) return;
+      write({ [field]: suggestion });
+      setMarks({ ...marksRef.current, [field]: { tagged: true } });
+      setAnnouncement(
+        `${FIELD_NAMES[field]} replaced with the text from the page.`,
+      );
+    },
+    keepMine(field: AutofillField) {
+      setMarks({ ...marksRef.current, [field]: {} });
+      setAnnouncement(`Kept your ${field}.`);
+    },
+    undo() {
+      if (!snapshot.current) return;
+      const undone = undoDraft(marksRef.current, snapshot.current);
+      write(undone.changes);
+      setMarks(undone.marks);
+      setNotice(null);
+      setAnnouncement(UNDONE_ANNOUNCEMENT);
+    },
+  };
+}
+
+export type VacancyAutofill = ReturnType<typeof useVacancyAutofill>;
