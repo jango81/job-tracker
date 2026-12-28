@@ -42,6 +42,13 @@
 }
 
 .main {
+  /*
+   * The height a page needs to fill the screen below the top bar: the top bar (its safe-area inset is
+   * inside its height) and the top and bottom padding of this element. The bottom safe-area inset is
+   * left to the page, which reserves it for the floating button.
+   */
+  --page-fill-height: calc(100dvh - var(--top-bar-height) - 2 * var(--space-4));
+
   flex: 1;
   min-width: 0;
   padding: var(--space-4);

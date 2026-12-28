@@ -71,6 +71,7 @@ export function StageTabs({
 
   return (
     <Tabs
+      className={styles.root}
       value={stage}
       onValueChange={(value) => {
         // The trigger values are the statuses; anything else is ignored.

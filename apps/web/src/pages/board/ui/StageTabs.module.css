@@ -1,3 +1,24 @@
+/*
+ * The tabs and the panel take the height that is left on the page, so a short stage shows no blank
+ * space below its cards and the panel reaches the bottom edge.
+ */
+.root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/*
+ * The strip under the cards is reserved for the floating New button (--floating-button-space, set by
+ * the page). The negative margin pulls the panel's box into the page's bottom padding, so the strip is
+ * part of the panel and the cards stop above it.
+ */
+.panel {
+  flex: 1 1 auto;
+  padding-bottom: var(--floating-button-space);
+  margin-bottom: calc(var(--floating-button-space) * -1);
+}
+
 /* The tab row sticks under the mobile top bar. */
 .tabs {
   position: sticky;
