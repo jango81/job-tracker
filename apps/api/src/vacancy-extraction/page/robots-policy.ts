@@ -14,6 +14,17 @@ import { RobotsTxtReducer } from './robots-txt.reducer.js';
 
 const TOO_MANY_REQUESTS = 429;
 
+/**
+ * Failures of the host, not of its `robots.txt`. They keep their reason, because the page
+ * would fail in the same way and an internal address must be visible in the log.
+ */
+const HOST_FAILURES: ReadonlySet<PageFailureReason> = new Set([
+  PageFailureReason.FORBIDDEN_ADDRESS,
+  PageFailureReason.DNS_FAILURE,
+  PageFailureReason.CONNECTION_FAILURE,
+  PageFailureReason.TLS_FAILURE,
+]);
+
 /** Rules of a site without `robots.txt`. */
 const ALLOW_ALL: RobotsRules = { isAllowed: () => true };
 
@@ -63,11 +74,13 @@ export class RobotsPolicy {
     if (!(error instanceof PageLoadError)) {
       throw error;
     }
-    const { status = 0 } = error;
+    const { reason, status = 0 } = error;
     if (status >= 400 && status < 500 && status !== TOO_MANY_REQUESTS) {
       return ALLOW_ALL;
     }
-    throw new PageLoadError(PageFailureReason.ROBOTS_UNAVAILABLE);
+    throw HOST_FAILURES.has(reason)
+      ? error
+      : new PageLoadError(PageFailureReason.ROBOTS_UNAVAILABLE, error.status);
   }
 
   private parse(robotsUrl: string, robotsTxt: string): RobotsRules {

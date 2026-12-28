@@ -155,7 +155,10 @@ describe('RobotsPolicy.startRead', () => {
     it.each([304, 429, 500, 503])(
       'refuses for the status %i',
       async (status) => {
-        await expect(check(answer('', status))).rejects.toEqual(UNAVAILABLE);
+        await expect(check(answer('', status))).rejects.toMatchObject({
+          reason: PageFailureReason.ROBOTS_UNAVAILABLE,
+          status,
+        });
       },
     );
 
@@ -167,20 +170,28 @@ describe('RobotsPolicy.startRead', () => {
 
     it('refuses when robots.txt redirects to an internal address', async () => {
       await expect(
-        check(answer('', 302, { Location: 'http://169.254.169.254:80/' })),
-      ).rejects.toEqual(UNAVAILABLE);
+        check((request, response) => {
+          // The port of the server is allowed, so only the address can be refused.
+          const target = `http://169.254.169.254:${request.socket.localPort}/`;
+          answer('', 302, { Location: target })(request, response);
+        }),
+      ).rejects.toEqual(new PageLoadError(PageFailureReason.FORBIDDEN_ADDRESS));
     });
 
     it('refuses when the connection breaks', async () => {
       await expect(
         check((request) => request.socket.destroy()),
-      ).rejects.toEqual(UNAVAILABLE);
+      ).rejects.toEqual(
+        new PageLoadError(PageFailureReason.CONNECTION_FAILURE),
+      );
     });
 
     it('refuses when the host has an internal address', async () => {
       resolve.mockResolvedValue(['10.0.0.1']);
 
-      await expect(check(answer(''))).rejects.toEqual(UNAVAILABLE);
+      await expect(check(answer(''))).rejects.toEqual(
+        new PageLoadError(PageFailureReason.FORBIDDEN_ADDRESS),
+      );
     });
 
     it('refuses when robots.txt is larger than 512 KiB', async () => {
@@ -256,6 +267,24 @@ describe('RobotsPolicy.startRead', () => {
 
     await expect(aborted).rejects.toBe(reason);
     await expect(other).resolves.toBeUndefined();
+  });
+
+  it.each(['/%zz', '/%E0%A4%A', '/%', '/\uD800', '/ad?q=%\uDC00'])(
+    'applies rules with broken escapes to the path %j',
+    async (path) => {
+      await expect(
+        check(
+          answer('User-agent: *\nAllow: /%zz\nDisallow: /%E0%A4%A%$'),
+          path,
+        ),
+      ).resolves.toBeUndefined();
+    },
+  );
+
+  it('refuses a path with a broken escape that a rule names', async () => {
+    await expect(
+      check(answer('User-agent: *\nDisallow: /%zz'), '/%zz'),
+    ).rejects.toEqual(DISALLOWED);
   });
 
   // Without the reducer this file needs gigabytes of memory.
