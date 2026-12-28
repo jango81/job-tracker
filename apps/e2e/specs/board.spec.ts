@@ -3,7 +3,7 @@ import {
   createApplications,
   type NewApplication,
 } from '../support/applications.ts';
-import { card } from '../support/board.ts';
+import { card, pointIn, swipe } from '../support/board.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 // The next-step labels depend on today's date, so the browser's clock and time zone are fixed.
@@ -227,6 +227,47 @@ test.describe('board', () => {
         card(panel, 'Nimbus Labs').getByText('Tomorrow', { exact: true }),
       ).toBeVisible();
       await expect(card(panel, 'Acme Corp')).toBeHidden();
+    });
+
+    test('swipes to the next stage and back, starting on a card without opening it', async ({
+      page,
+      user,
+    }) => {
+      await createApplications(page, user, [
+        ACME,
+        {
+          company: 'Lumo Health',
+          role: 'Data Analyst',
+          status: 'screening',
+          nextStepAt: '2026-11-09T12:00:00Z',
+        },
+      ]);
+      await page.goto('/');
+      const panel = page.getByRole('tabpanel');
+      const applied = page.getByRole('tab', { name: 'Applied 1 application' });
+      const screening = page.getByRole('tab', {
+        name: 'Screening 1 application',
+      });
+      await expect(applied).toHaveAttribute('aria-selected', 'true');
+
+      // The swipe starts on the Acme card and moves left: Screening is next. The card must not open,
+      // so the page stays on the board and the URL keeps the stage.
+      const acme = card(panel, 'Acme Corp');
+      await expect(acme).toBeVisible();
+      const onAcme = await pointIn(acme, 0.5);
+      await swipe(page, onAcme, { x: onAcme.x - 120, y: onAcme.y });
+
+      await expect(screening).toHaveAttribute('aria-selected', 'true');
+      await expect(card(panel, 'Lumo Health')).toBeVisible();
+      await expect(page).toHaveURL(/\?stage=screening$/);
+
+      // A swipe to the right goes back to Applied.
+      const onLumo = await pointIn(card(panel, 'Lumo Health'), 0.5);
+      await swipe(page, onLumo, { x: onLumo.x + 120, y: onLumo.y });
+
+      await expect(applied).toHaveAttribute('aria-selected', 'true');
+      await expect(card(panel, 'Acme Corp')).toBeVisible();
+      await expect(page).toHaveURL(/\/$/);
     });
 
     test('finds applications with the search button of the top bar', async ({

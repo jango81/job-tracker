@@ -1,3 +1,77 @@
+/*
+ * The tabs and the panel take the height that is left on the page. The reason the panel fills the
+ * page is that a swipe can start on its blank space, so a short stage has no dead area below it.
+ */
+.root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+/*
+ * The strip under the cards is reserved for the floating New button (--floating-button-space, set by
+ * the page). The negative margin pulls the panel's box into the page's bottom padding, so the strip is
+ * part of the panel and the cards stop above it.
+ */
+.panel {
+  flex: 1 1 auto;
+  /* Edge to edge, as the tabs: the padding gives the cards and focus rings their room back. */
+  margin-inline: calc(var(--space-4) * -1);
+  padding-inline: var(--space-4);
+  padding-bottom: var(--floating-button-space);
+  margin-bottom: calc(var(--floating-button-space) * -1);
+  /*
+   * The content that follows a finger or slides in is clipped at the screen edge, so it never makes
+   * the page scroll sideways. Clip, not hidden: hidden would make the panel a scroll container.
+   */
+  overflow-x: clip;
+  /*
+   * The browser keeps vertical scrolling and pinch zoom; a horizontal touch is left to the swipe
+   * handler. It is intersected with the touch-action of the ancestors, so the cards and the Move
+   * buttons inside the panel get the same rule.
+   */
+  touch-action: pan-y pinch-zoom;
+}
+
+/*
+ * After a swipe the new stage slides in with a fade: from the right for the next stage, from the left
+ * for the previous one. It starts a good third of the panel away and ends at rest. The animation moves
+ * the `translate` property, not `transform`: the finger moves the content with an inline `transform`
+ * (see use-stage-swipe.ts), and the two compose without fighting. There is no fill mode, so no
+ * translate stays after the slide; the panel clips the part outside the screen.
+ */
+.slide {
+  --slide-duration: 220ms;
+}
+
+@keyframes slide-in-from-right {
+  from {
+    opacity: 0;
+    translate: 35% 0;
+  }
+}
+
+@keyframes slide-in-from-left {
+  from {
+    opacity: 0;
+    translate: -35% 0;
+  }
+}
+
+.slide[data-slide='next'] {
+  animation: slide-in-from-right var(--slide-duration) ease-out;
+}
+
+.slide[data-slide='previous'] {
+  animation: slide-in-from-left var(--slide-duration) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide[data-slide] {
+    animation: none;
+  }
+}
+
 /* The tab row sticks under the mobile top bar. */
 .tabs {
   position: sticky;

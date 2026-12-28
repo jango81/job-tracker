@@ -46,12 +46,17 @@
 }
 
 /*
- * Below 768 px the floating New button covers the bottom of the page. The space keeps the last card,
- * and the bottom of a "No matches" panel, clear of it.
+ * Below 768 px the page fills the screen under the top bar, and the floating New button covers its
+ * bottom. The reserved strip is a custom property: the stage panel takes it as its own padding, so the
+ * panel reaches the bottom edge and its last card still clears the button. The page's box-sizing is
+ * border-box, so the bottom padding is part of the min-height.
  */
 @media (max-width: 767px) {
   .page {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    --floating-button-space: calc(96px + env(safe-area-inset-bottom, 0px));
+
+    min-height: var(--page-fill-height);
+    padding-bottom: var(--floating-button-space);
   }
 }
 

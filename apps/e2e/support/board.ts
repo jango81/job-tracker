@@ -95,3 +95,43 @@ export async function dragCardWithMouse(
   }).toHaveCount(1);
   await page.mouse.up();
 }
+
+/** How many touch moves a swipe is made of, and how far apart they are in time (see `swipe`). */
+const SWIPE_STEPS = 8;
+const SWIPE_STEP_MS = 40;
+
+/**
+ * Moves a finger from `from` to `to` with real touch events, sent through the Chrome DevTools
+ * protocol, so the browser turns them into the pointer events the app reads. The finger moves in
+ * `SWIPE_STEPS` steps, `SWIPE_STEP_MS` apart: a fast flick makes Chromium swallow the next tap (fling
+ * suppression, with or without the app's code), while these steps do not. The pause only paces the
+ * gesture; it waits for no page state. The session is detached at the end.
+ */
+export async function swipe(page: Page, from: Spot, to: Spot): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: from.x, y: from.y }],
+    });
+    for (let step = 1; step <= SWIPE_STEPS; step += 1) {
+      await new Promise((resolve) => setTimeout(resolve, SWIPE_STEP_MS));
+      const fraction = step / SWIPE_STEPS;
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          {
+            x: from.x + (to.x - from.x) * fraction,
+            y: from.y + (to.y - from.y) * fraction,
+          },
+        ],
+      });
+    }
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+  } finally {
+    await session.detach();
+  }
+}
