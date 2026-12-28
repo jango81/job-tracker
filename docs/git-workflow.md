@@ -1,6 +1,6 @@
 # Git workflow
 
-Rules for commits and branches in Job Tracker. The short version lives in `CLAUDE.md`.
+Rules for commits, branches and versions in Job Tracker. The short version lives in `CLAUDE.md`.
 
 ## Commits
 
@@ -40,3 +40,38 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
   - `refactor/...`, `test/...`, `chore/...`
 - If work starts while on `main`, create the branch first, before any changes.
 - Never merge, rebase onto `main`, or delete a branch on your own initiative. Merging happens only when the user explicitly decides and asks for it.
+
+## Versions and releases
+
+- Use one SemVer tag for the whole repo: `vMAJOR.MINOR.PATCH`, for example `v1.2.0`. No separate api or web tags, since both apps ship together from `main`.
+- Tags mark releases for history and GitHub Releases. They do not trigger a deploy; every push to `main` does.
+- The first tag is `v1.0.0` if the user considers the MVP complete, otherwise `v0.1.0`. The user decides.
+- Tag a meaningful set of changes, not every PR.
+- Do not bump `version` in the `package.json` files: the packages are not published, and the tag is the source of truth.
+
+### Choosing the next version
+
+Look at all commits since the last tag (`git log <last-tag>..origin/main --no-merges --oneline`). The highest matching bump wins, and the lower parts reset to 0.
+
+| Bump       | When                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| Major      | A large product milestone, or a breaking change for users or external API clients. Only when the user decides. |
+| Minor      | At least one user-visible `feat`.                                                                              |
+| Patch      | Otherwise, at least one `fix`, or a `refactor` or other change that affects the running app.                   |
+| No release | Only `docs`, `test`, or `chore` with no effect on the running app.                                             |
+
+An API contract change shipped together with the matching web change is not major by itself.
+
+### Creating a release
+
+- Only the main session tags, and only when the user explicitly asks. Propose the version with a one-line reason, wait for approval, then create and push the tag and the release.
+- Tag only a commit on an up-to-date `origin/main` with green CI.
+- Use annotated tags only.
+- Never move, reuse or delete a pushed tag. Fix a bad release with a new patch version.
+
+```bash
+git fetch origin --tags
+git tag -a v1.2.0 -m "v1.2.0: <short summary>" origin/main
+git push origin v1.2.0
+gh release create v1.2.0 --verify-tag --generate-notes
+```

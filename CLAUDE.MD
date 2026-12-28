@@ -17,10 +17,11 @@ Web app for organizing a job search: applications move across a kanban board thr
 5. **Git:** never commit to `main`; one branch per change (`type/short-kebab-description`); Conventional Commits; stage files by path; never push, amend, squash, rebase or merge unless the user explicitly asks. Details: `docs/git-workflow.md`.
 6. **Agents:** plan first (via `planner`, wait for approval) when a task touches more than ~3 files, adds an entity or migration, or changes an API contract. **The main session never edits files by hand:** it is the lead that orchestrates subagents, gives them tasks and fix requests with a full brief, checks their results and commits. Every code, test, doc or config change goes through the matching subagent (`backend-developer`, `frontend-developer`, `doc-updater`, `devops-engineer`, …), and review findings go back to it as fix requests. `qa-tester` runs only when the user decides it is needed; never start it on your own, not even at the end of a frontend phase. Subagents never commit; the main session does, at plan checkpoints. Details: `docs/agent-workflows.md`.
 7. **graphify:** when `graphify-out/graph.json` exists, run `graphify query "<question>"` before the first grep or source read, and put this rule in every exploring subagent prompt. After modifying code, run `graphify update .`.
+8. **Versions:** one SemVer tag `vX.Y.Z` for the whole repo, never separate api/web tags; derive the bump from the commits since the last tag (`feat` = minor, `fix` = patch, major only by the user's decision). Never create or push a tag or release unless the user explicitly asks, and do not bump `version` in `package.json`. Details: `docs/git-workflow.md`.
 
 ## Key Files
 
-- [docs/git-workflow.md](docs/git-workflow.md): commit checkpoints, commit format, branch naming
+- [docs/git-workflow.md](docs/git-workflow.md): commit checkpoints, commit format, branch naming, version tags and releases
 - [docs/agent-workflows.md](docs/agent-workflows.md): agent roles, workflows by scenario, security review triggers
 - [docs/data-model.md](docs/data-model.md): database schema
 - [docs/authentication-flow.md](docs/authentication-flow.md): auth and token refresh
