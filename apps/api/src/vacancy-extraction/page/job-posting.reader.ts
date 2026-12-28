@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { JobPosting } from '../interfaces/job-posting.interface.js';
+import { PageFailureReason } from './enums/page-failure-reason.enum.js';
+import { PageLoadError } from './exceptions/page-load.error.js';
 import { HtmlContentExtractor } from './html-content.extractor.js';
+import type { HtmlContent } from './interfaces/html-content.interface.js';
 
 /** Names of the type in JSON-LD: short, prefixed and as a full URL. */
 const JOB_POSTING_TYPE =
@@ -29,7 +32,6 @@ export class JobPostingReader {
    * @param scripts - Contents of the JSON-LD scripts; malformed ones are ignored.
    * @returns The posting, or `null` when there is not exactly one, it is empty
    * or the page has too many scripts to tell.
-   * @throws PageLoadError when the HTML of a field is nested too deep.
    */
   read(scripts: readonly string[]): JobPosting | null {
     if (scripts.length > MAX_SCRIPTS) {
@@ -76,6 +78,15 @@ export class JobPostingReader {
     try {
       return JSON.parse(script);
     } catch {
+      return this.parseWithoutControls(script);
+    }
+  }
+
+  /** Many sites put raw line breaks into the description, which JSON does not allow. */
+  private parseWithoutControls(script: string): unknown {
+    try {
+      return JSON.parse(script.replaceAll(/\p{Cc}/gu, ' '));
+    } catch {
       return undefined;
     }
   }
@@ -112,7 +123,10 @@ export class JobPostingReader {
     }
     let text = value;
     for (let pass = 0; pass < MAX_HTML_PASSES; pass += 1) {
-      const content = this.html.extract(text);
+      const content = this.extract(text);
+      if (content === null) {
+        return null;
+      }
       const isStable = content.hasMarkup || content.text === text;
       text = content.text;
       if (isStable) {
@@ -120,5 +134,20 @@ export class JobPostingReader {
       }
     }
     return text || null;
+  }
+
+  /** A field nested too deep is left out: the text of the page may still be readable. */
+  private extract(html: string): HtmlContent | null {
+    try {
+      return this.html.extract(html);
+    } catch (error) {
+      if (
+        error instanceof PageLoadError &&
+        error.reason === PageFailureReason.TOO_DEEP
+      ) {
+        return null;
+      }
+      throw error;
+    }
   }
 }

@@ -19,7 +19,7 @@ export class VisibleTextBuffer {
 
   /**
    * Joins the text. Runs of whitespace become one space, and empty lines are dropped.
-   * Invisible formatting characters are removed: they split words and can carry a
+   * Invisible characters are removed: they split words and can carry a
    * message that people do not see.
    *
    * @param keepSourceLines - Treat line breaks of the source as line breaks, for plain
@@ -29,7 +29,7 @@ export class VisibleTextBuffer {
   toText(keepSourceLines: boolean): string {
     return this.pieces
       .join('')
-      .replaceAll(/\p{Cf}/gu, '')
+      .replaceAll(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
       .split(keepSourceLines ? /[\0\r\n]/u : LINE_BREAK)
       .map((line) => line.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim())
       .filter((line) => line !== '')

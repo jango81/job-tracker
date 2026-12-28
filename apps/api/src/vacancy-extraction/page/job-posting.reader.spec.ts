@@ -75,6 +75,31 @@ describe('JobPostingReader.read', () => {
     ).toEqual(EXPECTED);
   });
 
+  it('reads a script with raw line breaks and tabs in its strings', () => {
+    const script =
+      '{"@type": "JobPosting",\r\n"title": "Backend\n\tDeveloper"}';
+
+    expect(reader.read([script])).toEqual(EXPECTED);
+  });
+
+  it('leaves out only the field that is nested too deep', () => {
+    expect(
+      read({ ...POSTING, hiringOrganization: '<b>'.repeat(1000) }),
+    ).toEqual(EXPECTED);
+  });
+
+  it('does not hide another error of the HTML parser', () => {
+    const bug = new TypeError('bug');
+    const html = new HtmlContentExtractor(new HiddenElementDetector());
+    vi.spyOn(html, 'extract').mockImplementation(() => {
+      throw bug;
+    });
+
+    expect(() =>
+      new JobPostingReader(html).read([JSON.stringify(POSTING)]),
+    ).toThrow(bug);
+  });
+
   it.each([null, 42, 'JobPosting', [], {}])(
     'returns null for the JSON value %o',
     (value) => {

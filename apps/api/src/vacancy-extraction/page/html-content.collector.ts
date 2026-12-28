@@ -72,7 +72,9 @@ export class HtmlContentCollector implements Partial<Handler> {
   private siteName: string | null = null;
   private hasMarkup = false;
   private depth = 0;
-  /** Depth of the outermost hidden element that is open now. */
+  /** Depth of the open element whose content is ignored, such as `<template>`. */
+  private droppedDepth: number | null = null;
+  /** Depth of the outermost open element that is hidden by an attribute or a style. */
   private hiddenDepth: number | null = null;
   /** Raw text of the open `<title>` or JSON-LD script; these are not page text. */
   private rawText: string[] | null = null;
@@ -86,34 +88,37 @@ export class HtmlContentCollector implements Partial<Handler> {
     if (this.depth > MAX_DEPTH) {
       throw new PageLoadError(PageFailureReason.TOO_DEEP);
     }
-    if (this.hiddenDepth !== null) {
+    if (this.droppedDepth !== null) {
       return;
     }
-    if (name === 'title' || this.isJsonLd(name, attributes)) {
+    // A script is never visible, so JSON-LD counts in a hidden element too.
+    if (
+      this.isJsonLd(name, attributes) ||
+      (name === 'title' && this.isVisible())
+    ) {
       this.rawText = [];
     }
-    if (this.hiddenElements.isHidden(name, attributes)) {
-      this.hiddenDepth = this.depth;
-      return;
+    if (this.hiddenElements.isDropped(name)) {
+      this.droppedDepth = this.depth;
+    } else if (this.isVisible()) {
+      this.openVisible(name, attributes);
     }
-    if (name === 'meta') {
-      this.readMeta(attributes);
-    }
-    this.separate(name);
   }
 
   ontext(text: string): void {
     if (this.rawText !== null) {
       this.rawText.push(text);
-    } else if (this.hiddenDepth === null) {
+    } else if (this.isVisible()) {
       this.text.append(text);
     }
   }
 
   onclosetag(name: string): void {
     this.finishRawText(name);
-    if (this.hiddenDepth === null) {
+    if (this.isVisible()) {
       this.separate(name);
+    } else if (this.droppedDepth === this.depth) {
+      this.droppedDepth = null;
     } else if (this.hiddenDepth === this.depth) {
       this.hiddenDepth = null;
     }
@@ -129,6 +134,21 @@ export class HtmlContentCollector implements Partial<Handler> {
       jsonLd: this.jsonLd,
       hasMarkup: this.hasMarkup,
     };
+  }
+
+  private isVisible(): boolean {
+    return this.droppedDepth === null && this.hiddenDepth === null;
+  }
+
+  private openVisible(name: string, attributes: Record<string, string>): void {
+    if (this.hiddenElements.isHidden(name, attributes)) {
+      this.hiddenDepth = this.depth;
+      return;
+    }
+    if (name === 'meta') {
+      this.readMeta(attributes);
+    }
+    this.separate(name);
   }
 
   private isJsonLd(name: string, attributes: Record<string, string>): boolean {

@@ -133,6 +133,17 @@ describe('VacancyPageParser.parse', () => {
         text: 'Software engineer',
       },
       {
+        label: 'removes other invisible characters',
+        source: 'Soft\u{FE0F}\u{E0101}ware\u115F\u3164 engineer',
+        text: 'Software engineer',
+      },
+      {
+        label: 'shows a page that is hidden until JavaScript runs',
+        source:
+          '<html hidden><body style="opacity:0" aria-hidden="true"><p>Visible</p><p hidden>secret',
+        text: 'Visible',
+      },
+      {
         label: 'keeps escaped markup as text',
         source: '<p>Know &lt;b&gt; tags</p>',
         text: 'Know <b> tags',
@@ -188,6 +199,30 @@ describe('VacancyPageParser.parse', () => {
       ).toBeNull();
     });
 
+    it.each(['hidden', 'aria-hidden="true"', 'style="display:none"'])(
+      'reads a posting inside an element with %s, but not its text',
+      (attribute) => {
+        const page = parse(
+          `<div ${attribute}>secret<script type="application/ld+json">{"@type":"JobPosting","title":"Tester"}</script>secret</div>Visible`,
+        );
+
+        expect(page.jobPosting?.title).toBe('Tester');
+        expect(page.text).toBe('Visible');
+      },
+    );
+
+    it.each(['template', 'noscript', 'iframe'])(
+      'ignores a posting inside <%s>, also in a hidden element',
+      (name) => {
+        const page = parse(
+          `<div hidden><${name}><script type="application/ld+json">{"@type":"JobPosting","title":"Fake"}</script></${name}></div>Visible`,
+        );
+
+        expect(page.jobPosting).toBeNull();
+        expect(page.text).toBe('Visible');
+      },
+    );
+
     it('accepts a type with other case and parameters', () => {
       const page = parse(
         '<script type="Application/LD+JSON; charset=utf-8">{"@type":"JobPosting","title":"Tester"}</script>',
@@ -201,17 +236,28 @@ describe('VacancyPageParser.parse', () => {
     it.each([
       { label: 'elements', source: '<div>'.repeat(TWO_MEGABYTES / 5) },
       { label: 'svg elements', source: '<svg><g>'.repeat(TWO_MEGABYTES / 8) },
-      {
-        label: 'escaped elements in a job description',
-        source: `<script type="application/ld+json">${JSON.stringify({
-          '@type': 'JobPosting',
-          description: '&lt;b&gt;'.repeat(200_000),
-        })}</script>`,
-      },
     ])('refuses endlessly nested $label', ({ source }) => {
       expect(() => parse(source)).toThrow(
         new PageLoadError(PageFailureReason.TOO_DEEP),
       );
+    });
+
+    it('leaves out a job description that is nested too deep and keeps the page', () => {
+      const posting = {
+        '@type': 'JobPosting',
+        title: 'Tester',
+        description: '&lt;b&gt;'.repeat(200_000),
+      };
+      const page = parse(
+        `<script type="application/ld+json">${JSON.stringify(posting)}</script><p>Readable text`,
+      );
+
+      expect(page.text).toBe('Readable text');
+      expect(page.jobPosting).toEqual({
+        title: 'Tester',
+        companyName: null,
+        description: null,
+      });
     });
 
     it('accepts unusually deep but bounded nesting', () => {
@@ -239,6 +285,14 @@ describe('VacancyPageParser.parse', () => {
       {
         label: 'broken JSON-LD scripts',
         source: `${'<script type="application/ld+json">{</script>'.repeat(45_000)}<p>End`,
+      },
+      {
+        label: 'CSS escapes',
+        source: `<b style="${'\\6f '.repeat(400_000)}">x</b><p>End`,
+      },
+      {
+        label: 'raw control characters in broken JSON-LD',
+        source: `<script type="application/ld+json">{"a":"${'\n'.repeat(1_000_000)}</script><p>End`,
       },
       {
         label: 'nested JSON-LD arrays',
