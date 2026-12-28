@@ -4,7 +4,7 @@ export type QuickPickId = 'tomorrow' | 'friday' | 'monday';
 
 export interface QuickPick {
   id: QuickPickId;
-  /** "Tomorrow", or the weekday and date, such as "Fri, Nov 13". */
+  /** "Tomorrow", the weekday and date, such as "Fri, Nov 13", or "Next Mon, Nov 16" for a Monday. */
   label: string;
   /** The local calendar day as the date input holds it: `YYYY-MM-DD`. */
   date: string;
@@ -53,15 +53,19 @@ export function quickPicks(now: Date): QuickPick[] {
       date: toDateTimeInputs(tomorrow).date,
     },
   ];
-  const candidates: { id: Exclude<QuickPickId, 'tomorrow'>; day: Date }[] = [
-    { id: 'friday', day: nextWeekday(today, 5) },
-    { id: 'monday', day: nextWeekday(today, 1) },
+  const candidates: {
+    id: Exclude<QuickPickId, 'tomorrow'>;
+    day: Date;
+    prefix: string;
+  }[] = [
+    { id: 'friday', day: nextWeekday(today, 5), prefix: '' },
+    { id: 'monday', day: nextWeekday(today, 1), prefix: 'Next ' },
   ];
-  for (const { id, day } of candidates) {
+  for (const { id, day, prefix } of candidates) {
     if (sameDay(day, tomorrow)) continue;
     picks.push({
       id,
-      label: weekdayLabel(day),
+      label: `${prefix}${weekdayLabel(day)}`,
       date: toDateTimeInputs(day).date,
     });
   }

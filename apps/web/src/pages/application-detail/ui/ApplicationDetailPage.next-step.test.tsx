@@ -139,6 +139,10 @@ async function findRetry() {
   return retry;
 }
 
+/** The message of a time that the clocks skip on its date (the dialog's own text). */
+const SKIPPED_TIME_MESSAGE =
+  'That time does not exist on this date, because the clocks change. Choose another time.';
+
 describe('the next step dialog on the application detail page', () => {
   beforeEach(() => {
     // Fixed reference day: Tuesday 2026-11-10 at 15:00, so the quick picks are known.
@@ -180,12 +184,12 @@ describe('the next step dialog on the application detail page', () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Software Engineer' });
     await user.click(screen.getByRole('button', { name: 'Reschedule' }));
-    const time = within(dialog()).getByLabelText('Time');
+    const time = within(dialog()).getByLabelText(/^Time/);
     await user.clear(time);
     await user.type(time, '09:30');
 
     await user.click(
-      within(dialog()).getByRole('button', { name: 'Mon, Nov 16' }),
+      within(dialog()).getByRole('button', { name: 'Next Mon, Nov 16' }),
     );
     await user.click(
       within(dialog()).getByRole('button', { name: 'Save new time' }),
@@ -205,7 +209,7 @@ describe('the next step dialog on the application detail page', () => {
     const date = within(dialog()).getByLabelText(/^Date/);
     await user.clear(date);
     await user.type(date, '2026-11-12');
-    await user.clear(within(dialog()).getByLabelText('Time'));
+    await user.clear(within(dialog()).getByLabelText(/^Time/));
 
     await user.click(
       within(dialog()).getByRole('button', { name: 'Save new time' }),
@@ -278,7 +282,7 @@ describe('the next step dialog on the application detail page', () => {
     await user.type(within(dialogOpen).getByLabelText('Next step'), '   ');
     const date = within(dialogOpen).getByLabelText(/^Date/);
     await user.type(date, '2026-11-12');
-    await user.type(within(dialogOpen).getByLabelText('Time'), '10:00');
+    await user.type(within(dialogOpen).getByLabelText(/^Time/), '10:00');
 
     await user.click(
       within(dialogOpen).getByRole('button', { name: 'Save next step' }),
@@ -514,7 +518,7 @@ describe('the next step dialog on the application detail page', () => {
     const date = within(dialog()).getByLabelText(/^Date/);
     await user.clear(date);
     await user.type(date, '2027-03-27');
-    const time = within(dialog()).getByLabelText('Time');
+    const time = within(dialog()).getByLabelText(/^Time/);
     await user.clear(time);
     await user.type(time, '23:30');
 
@@ -539,5 +543,262 @@ describe('the next step dialog on the application detail page', () => {
     expect(bodies[0]).toStrictEqual({
       nextStepAt: new Date(2027, 2, 27, 12, 0).toISOString(),
     });
+  });
+
+  it('names the time as optional and the date as required, without a visible asterisk', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(
+      within(dialog()).getByLabelText('Time (optional)'),
+    ).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText(/^Date/)).toBeRequired();
+    expect(within(dialog()).queryByText('*')).not.toBeInTheDocument();
+  });
+
+  it('describes the dialog by the label and the company', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(dialog()).toHaveAccessibleDescription(`${LABEL} · Lumo Health`);
+  });
+
+  it('describes the add dialog by the company alone when there is no label', async () => {
+    serverApp = { ...serverApp, nextStepAt: null, nextStepLabel: null };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Add next step' }));
+
+    expect(dialog()).toHaveAccessibleDescription('Lumo Health');
+  });
+
+  it('shows the current date in the short form, with the short weekday', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(
+      within(dialog()).getByText('Wed, Nov 11 · 14:00', { selector: 'span' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the chosen date and time in the summary when the dialog opens', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    expect(
+      within(dialog()).getByText('Wed, Nov 11 · 14:00', { selector: 'strong' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the new time while the date is empty', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+
+    await user.clear(within(dialog()).getByLabelText(/^Date/));
+
+    expect(
+      within(dialog()).queryByText('Wed, Nov 11 · 14:00', {
+        selector: 'strong',
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the new date with the same time as the date is typed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+
+    expect(
+      within(dialog()).getByText('Thu, Nov 12 · 14:00', { selector: 'strong' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the date alone once the time is cleared', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+
+    await user.clear(within(dialog()).getByLabelText(/^Time/));
+
+    expect(
+      within(dialog()).getByText('Thu, Nov 12', { selector: 'strong' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the new time while the clocks skip the typed time, and shows it once a time exists', async () => {
+    const user = userEvent.setup();
+    // In America/Nuuk the clocks skip from 23:00 to midnight on 2027-03-27, so 23:30 does not exist.
+    vi.stubEnv('TZ', 'America/Nuuk');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2027-03-27');
+    const time = within(dialog()).getByLabelText(/^Time/);
+    await user.clear(time);
+    await user.type(time, '23:30');
+
+    expect(
+      within(dialog()).queryByText(/Mar 27, 2027/, { selector: 'strong' }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(time);
+    await user.type(time, '12:00');
+
+    expect(
+      within(dialog()).getByText('Sat, Mar 27, 2027 · 12:00', {
+        selector: 'strong',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the new time while the time is half typed, and shows it again once complete', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const time = within(dialog()).getByLabelText(/^Time/);
+    // A half-typed native time reports an empty value and badInput, so the box has no time to show.
+    stubBadInput(time, true);
+
+    await user.clear(time);
+
+    expect(
+      within(dialog()).queryByText('Wed, Nov 11', { selector: 'strong' }),
+    ).not.toBeInTheDocument();
+    stubBadInput(time, false);
+    await user.type(time, '12:00');
+    expect(
+      within(dialog()).getByText('Wed, Nov 11 · 12:00', { selector: 'strong' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says a time that the clocks skip on the same day, and sends nothing', async () => {
+    const user = userEvent.setup();
+    // In America/New_York the clocks jump from 02:00 to 03:00 on 2027-03-14, so 02:30 does not exist.
+    vi.stubEnv('TZ', 'America/New_York');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2027-03-14');
+    const time = within(dialog()).getByLabelText(/^Time/);
+    await user.clear(time);
+    await user.type(time, '02:30');
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+
+    expect(
+      await within(dialog()).findByText(SKIPPED_TIME_MESSAGE),
+    ).toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
+  });
+
+  it('clears the skipped-time message when a typed date changes the day', async () => {
+    const user = userEvent.setup();
+    vi.stubEnv('TZ', 'America/New_York');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2027-03-14');
+    const time = within(dialog()).getByLabelText(/^Time/);
+    await user.clear(time);
+    await user.type(time, '02:30');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    await within(dialog()).findByText(SKIPPED_TIME_MESSAGE);
+
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+
+    expect(
+      within(dialog()).queryByText(SKIPPED_TIME_MESSAGE),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toStrictEqual({
+      nextStepAt: new Date(2026, 10, 12, 2, 30).toISOString(),
+    });
+  });
+
+  it('clears the skipped-time message when a quick pick changes the day', async () => {
+    const user = userEvent.setup();
+    vi.stubEnv('TZ', 'America/New_York');
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2027-03-14');
+    const time = within(dialog()).getByLabelText(/^Time/);
+    await user.clear(time);
+    await user.type(time, '02:30');
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    await within(dialog()).findByText(SKIPPED_TIME_MESSAGE);
+
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Tomorrow' }),
+    );
+
+    expect(
+      within(dialog()).queryByText(SKIPPED_TIME_MESSAGE),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the message for a half-typed time while the date changes', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Software Engineer' });
+    await user.click(screen.getByRole('button', { name: 'Reschedule' }));
+    const time = within(dialog()).getByLabelText(/^Time/);
+    stubBadInput(time, true);
+    await user.click(
+      within(dialog()).getByRole('button', { name: 'Save new time' }),
+    );
+    expect(
+      await within(dialog()).findByText(
+        'Enter a full, valid time, or clear it.',
+      ),
+    ).toBeInTheDocument();
+
+    const date = within(dialog()).getByLabelText(/^Date/);
+    await user.clear(date);
+    await user.type(date, '2026-11-12');
+
+    expect(
+      within(dialog()).getByText('Enter a full, valid time, or clear it.'),
+    ).toBeInTheDocument();
+    expect(bodies).toStrictEqual([]);
   });
 });

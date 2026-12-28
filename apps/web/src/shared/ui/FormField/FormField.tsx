@@ -10,7 +10,8 @@ export type FormFieldControlProps = {
 };
 
 export type FormFieldProps = {
-  label: string;
+  /** The visible label. A node lets a part of it be styled, such as a muted "(optional)". */
+  label: ReactNode;
   hint?: string;
   error?: string;
   /** Adds a visual asterisk to the label. Set `required` on the control itself. */

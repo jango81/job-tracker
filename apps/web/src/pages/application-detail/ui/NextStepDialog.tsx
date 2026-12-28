@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { CalendarClock, Info } from 'lucide-react';
 import { Button, Dialog, FormField } from '@/shared/ui';
 import {
   formatNextStepDateLine,
-  fromDateTimeInputs,
+  formatNextStepShortLine,
+  readNativeInputValue,
   toDateTimeInputs,
 } from '@/shared/lib';
 import {
@@ -12,6 +14,7 @@ import {
 } from '../model/next-step-form.resolver';
 import type { NextStepFormValues } from '../model/next-step-form.schema';
 import { quickPicks, type QuickPick } from '../model/quick-picks';
+import { chosenNextStepAt } from '../model/next-step-summary';
 import type { NextStepPatch } from '../model/use-save-next-step';
 import styles from './NextStepDialog.module.css';
 
@@ -43,6 +46,13 @@ const SUBMIT_LABELS: Record<NextStepDialogMode, string> = {
   add: 'Save next step',
   'set-date': 'Save date',
   reschedule: 'Save new time',
+};
+
+/** The lead of the summary line under the fields: what the chosen date and time will become. */
+const SUMMARY_LEADS: Record<NextStepDialogMode, string> = {
+  add: 'Next step',
+  'set-date': 'Next step',
+  reschedule: 'New time',
 };
 
 const FORM_ID = 'next-step-form';
@@ -86,6 +96,18 @@ export function NextStepDialog({
   });
   const { errors } = form.formState;
   const chosenDate = useWatch({ control: form.control, name: 'nextStepDate' });
+  const chosenTime = useWatch({ control: form.control, name: 'nextStepTime' });
+  // A time that is half typed (the native input reports badInput) has no value to show. It is set by
+  // the time field's change event, because the input's own value stays empty while it is half typed.
+  const [timeIncomplete, setTimeIncomplete] = useState(false);
+  // The summary follows the inputs as they are typed. It is not a live region: announcing every keystroke
+  // would be noisy, and the saved value is announced when the dialog saves.
+  const chosenAt = timeIncomplete
+    ? null
+    : chosenNextStepAt(chosenDate, chosenTime);
+  const subtitle = current.nextStepLabel
+    ? `${current.nextStepLabel} · ${company}`
+    : company;
 
   // A synchronous guard: a second submit before the dialog closes (Enter twice, a double click in one
   // task) sends nothing. The dialog is mounted per opening, so the guard is fresh each time.
@@ -95,10 +117,10 @@ export function NextStepDialog({
 
   function submit(values: NextStepFormValues) {
     if (sent.current) return;
-    const at = fromDateTimeInputs(values.nextStepDate, values.nextStepTime);
+    // The schema has passed, so a null here is a local time that does not exist on the date (the clocks
+    // skip it). The field says so, and the next Save is not blocked: nothing was sent.
+    const at = chosenNextStepAt(values.nextStepDate, values.nextStepTime);
     if (at === null) {
-      // A local time that does not exist on the date (the clocks skip it). The field says so, and the
-      // next Save is not blocked: nothing was sent.
       form.setError('nextStepTime', {
         type: 'custom',
         message: NONEXISTENT_TIME_MESSAGE,
@@ -141,20 +163,41 @@ export function NextStepDialog({
     }
   }
 
+  /**
+   * The skipped-time message depends on the date, so a new date makes it stale: it is cleared, and the
+   * next Save checks again. The schema's messages are left alone; the schema still knows if the time is valid.
+   */
+  function clearStaleSkippedTime() {
+    if (
+      form.getFieldState('nextStepTime').error?.message ===
+      NONEXISTENT_TIME_MESSAGE
+    ) {
+      form.clearErrors('nextStepTime');
+    }
+  }
+
   function choose(pick: QuickPick) {
     // A pick changes only the date, keeps the typed time and clears a date error.
     form.setValue('nextStepDate', pick.date, { shouldDirty: true });
     form.clearErrors('nextStepDate');
+    clearStaleSkippedTime();
   }
 
-  const dateField = form.register('nextStepDate');
-  const timeField = form.register('nextStepTime');
+  const dateField = form.register('nextStepDate', {
+    onChange: clearStaleSkippedTime,
+  });
+  const timeField = form.register('nextStepTime', {
+    onChange: (event: { target: EventTarget }) => {
+      setTimeIncomplete(readNativeInputValue('', event.target) !== '');
+    },
+  });
   const labelField = form.register('nextStepLabel');
 
   return (
     <Dialog
       title={TITLES[mode]}
-      description={company}
+      description={subtitle}
+      icon={<CalendarClock size={20} aria-hidden="true" />}
       open
       onOpenChange={(next) => {
         if (!next) onClose();
@@ -184,7 +227,7 @@ export function NextStepDialog({
           <div className={styles.currently}>
             <span className={styles.currentlyLabel}>Currently</span>
             <span className={styles.currentlyValue}>
-              {formatNextStepDateLine(currentDate, now)}
+              {formatNextStepShortLine(currentDate, now)}
             </span>
           </div>
         ) : null}
@@ -220,7 +263,9 @@ export function NextStepDialog({
         ) : null}
 
         <div className={styles.row}>
-          <FormField label="Date" required error={errors.nextStepDate?.message}>
+          {/* The date is required for assistive tech and validation; the form has noValidate, so the
+              browser does not block the submit, and the asterisk of the design is not drawn. */}
+          <FormField label="Date" error={errors.nextStepDate?.message}>
             {(fieldProps) => (
               <input
                 {...fieldProps}
@@ -230,12 +275,16 @@ export function NextStepDialog({
                   dateField.ref(element);
                 }}
                 type="date"
+                required
               />
             )}
           </FormField>
           <FormField
-            label="Time"
-            hint="Optional. Leave empty for the whole day."
+            label={
+              <>
+                Time <span className={styles.optional}>(optional)</span>
+              </>
+            }
             error={errors.nextStepTime?.message}
           >
             {(fieldProps) => (
@@ -243,6 +292,16 @@ export function NextStepDialog({
             )}
           </FormField>
         </div>
+
+        {chosenAt !== null ? (
+          <div className={styles.summary}>
+            <Info size={16} aria-hidden="true" className={styles.summaryIcon} />
+            <span>
+              {SUMMARY_LEADS[mode]}:{' '}
+              <strong>{formatNextStepShortLine(chosenAt, now)}</strong>.
+            </span>
+          </div>
+        ) : null}
       </form>
     </Dialog>
   );

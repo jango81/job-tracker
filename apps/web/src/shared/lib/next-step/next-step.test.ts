@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   formatNextStepCountdown,
   formatNextStepDateLine,
+  formatNextStepShortLine,
   formatNextStepTile,
   formatDateWithYear,
   formatShortDate,
@@ -264,6 +265,26 @@ describe('formatNextStepDateLine', () => {
         new Date(2026, 0, 1, 0, 0),
       ),
     ).toBe('Thursday, Dec 31 · 23:59');
+  });
+});
+
+describe('formatNextStepShortLine', () => {
+  it('gives the short weekday, the date and the time', () => {
+    expect(formatNextStepShortLine(new Date(2026, 10, 11, 14, 0), NOW)).toBe(
+      'Wed, Nov 11 · 14:00',
+    );
+  });
+
+  it('leaves the time out at local midnight, which means no time', () => {
+    expect(formatNextStepShortLine(new Date(2026, 10, 11, 0, 0), NOW)).toBe(
+      'Wed, Nov 11',
+    );
+  });
+
+  it('adds the year when it is not the current one', () => {
+    expect(formatNextStepShortLine(new Date(2027, 0, 4, 9, 30), NOW)).toBe(
+      'Mon, Jan 4, 2027 · 09:30',
+    );
   });
 });
 
