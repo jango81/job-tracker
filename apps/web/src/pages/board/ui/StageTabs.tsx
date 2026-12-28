@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useId } from 'react';
+import { type RefObject, useCallback, useId, useState } from 'react';
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
@@ -12,6 +12,7 @@ import {
   stagesWithMatches,
 } from '../model/filter-board';
 import { horizontalScrollTo } from '../model/tab-scroll';
+import type { SwipeDirection } from '../model/stage-swipe';
 import { useStageSwipe } from '../model/use-stage-swipe';
 import type { CardMoveStates } from '@/features/move-application';
 import { EmptyBoard } from './EmptyBoard';
@@ -36,6 +37,12 @@ export interface StageTabsProps {
   selectedTabRef: RefObject<HTMLButtonElement | null>;
 }
 
+/** A slide of the panel: the stage it moved to and the swipe direction that brought it there. */
+interface Slide {
+  stage: ApplicationStatus;
+  direction: SwipeDirection;
+}
+
 /**
  * The mobile board: one tab per stage with its count, and one panel with the cards of the selected
  * stage. The panel is the only one rendered, so the tabs do not point at a missing panel for the
@@ -53,10 +60,24 @@ export function StageTabs({
 }: StageTabsProps) {
   const selected = columns.find((column) => column.status === stage);
   const panelId = useId();
+  // The slide of the last swipe, with the stage it moved to. It plays only for that stage.
+  const [slide, setSlide] = useState<Slide | null>(null);
+  // The stage the slide was set for. A change of the stage from elsewhere (the URL, the stage
+  // picker) drops the slide here, so a stale one cannot replay when that stage comes back.
+  const [slideStage, setSlideStage] = useState(stage);
+  if (stage !== slideStage) {
+    setSlideStage(stage);
+    setSlide((current) => (current?.stage === stage ? current : null));
+  }
+  const slideDirection =
+    slide !== null && slide.stage === stage ? slide.direction : undefined;
   // A swipe on the panel moves to the neighbour stage, through the same change as a tab.
   const swipe = useStageSwipe({
     stage,
-    onSwipe: (next) => onStageChange(next),
+    onSwipe: (next, direction) => {
+      setSlide({ stage: next, direction });
+      onStageChange(next);
+    },
   });
 
   // Scrolls the row so the selected tab shows. It runs when the selected tab mounts: on the first
@@ -82,7 +103,10 @@ export function StageTabs({
       onValueChange={(value) => {
         // The trigger values are the statuses; anything else is ignored.
         const next = APPLICATION_STATUSES.find((status) => status === value);
-        if (next !== undefined) onStageChange(next);
+        if (next === undefined) return;
+        // A tab tap does not slide the panel: only a swipe does.
+        setSlide(null);
+        onStageChange(next);
       }}
     >
       <TabsList variant="pills" aria-label="Stages" className={styles.tabs}>
@@ -114,22 +138,25 @@ export function StageTabs({
           className={styles.panel}
           {...swipe}
         >
-          {empty ? (
-            <EmptyBoard />
-          ) : (
-            <StageCards
-              status={selected.status}
-              count={selected.count}
-              cards={selected.cards}
-              now={now}
-              moveStates={moveStates}
-              onMoveClick={onMoveClick}
-              emptyHint="Use Move on a card to bring it here."
-              matchesElsewhere={describeStageMatches(
-                stagesWithMatches(columns, stage),
-              )}
-            />
-          )}
+          {/* Keyed by the stage, so a new stage mounts here and plays its slide; the panel keeps its element. */}
+          <div key={stage} className={styles.slide} data-slide={slideDirection}>
+            {empty ? (
+              <EmptyBoard />
+            ) : (
+              <StageCards
+                status={selected.status}
+                count={selected.count}
+                cards={selected.cards}
+                now={now}
+                moveStates={moveStates}
+                onMoveClick={onMoveClick}
+                emptyHint="Use Move on a card to bring it here."
+                matchesElsewhere={describeStageMatches(
+                  stagesWithMatches(columns, stage),
+                )}
+              />
+            )}
+          </div>
         </TabsContent>
       ) : null}
     </Tabs>

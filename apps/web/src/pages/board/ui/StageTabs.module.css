@@ -25,6 +25,40 @@
   touch-action: pan-y pinch-zoom;
 }
 
+/*
+ * After a swipe the new stage slides in: from the right for the next stage, from the left for the
+ * previous one. The distance is 16 px, the page padding, so the slide never pushes the page sideways.
+ * There is no fill mode, so no transform stays after the slide: sticky and fixed elements are not
+ * affected. `--duration` is 0ms under prefers-reduced-motion, and the rule below turns it off too.
+ */
+@keyframes slide-in-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes slide-in-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+.slide[data-slide='next'] {
+  animation: slide-in-from-right var(--duration) ease-out;
+}
+
+.slide[data-slide='previous'] {
+  animation: slide-in-from-left var(--duration) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide[data-slide] {
+    animation: none;
+  }
+}
+
 /* The tab row sticks under the mobile top bar. */
 .tabs {
   position: sticky;

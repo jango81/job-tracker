@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderRoutes } from '../../../../test/render';
@@ -76,6 +76,13 @@ function tab(name: string) {
 
 function panel() {
   return screen.getByRole('tabpanel');
+}
+
+/** The slide direction the panel carries, or null when no slide is set. */
+function slideOf(): string | null {
+  return (
+    panel().querySelector('[data-slide]')?.getAttribute('data-slide') ?? null
+  );
 }
 
 async function openBoard(search = '') {
@@ -265,6 +272,47 @@ describe('BoardPage swipe between stages on mobile', () => {
     expect(router.state.location.search).toBe(
       '?filter=overdue&stage=screening',
     );
+  });
+
+  it('marks the panel with the direction of each swipe, and has no mark on the first render', async () => {
+    await openBoard();
+    expect(slideOf()).toBeNull();
+
+    swipe(panel(), 200, 120);
+    expect(slideOf()).toBe('next');
+
+    swipe(panel(), 120, 200);
+    expect(slideOf()).toBe('previous');
+  });
+
+  it('clears the slide on a tab tap, so the tab change does not animate', async () => {
+    await openBoard();
+    swipe(panel(), 200, 120);
+    expect(slideOf()).toBe('next');
+
+    await userEvent.setup().click(tab('Interview'));
+
+    expect(tab('Interview')).toHaveAttribute('aria-selected', 'true');
+    expect(slideOf()).toBeNull();
+  });
+
+  it('does not replay a slide when the stage changes from elsewhere', async () => {
+    const router = await openBoard();
+    swipe(panel(), 200, 120);
+    expect(slideOf()).toBe('next');
+
+    act(() => {
+      void router.navigate('/?stage=interview');
+    });
+    expect(tab('Interview')).toHaveAttribute('aria-selected', 'true');
+    expect(slideOf()).toBeNull();
+
+    // Back to Screening from the URL: the old swipe must not play again.
+    act(() => {
+      void router.navigate('/?stage=screening');
+    });
+    expect(tab('Screening')).toHaveAttribute('aria-selected', 'true');
+    expect(slideOf()).toBeNull();
   });
 
   it('does not open a card on the click that follows a swipe, and a later tap does', async () => {
