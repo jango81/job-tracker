@@ -11,6 +11,7 @@ import {
   IsBoolean,
   IsEnum,
   IsIn,
+  IsObject,
   IsOptional,
   IsInt,
   IsString,
@@ -26,6 +27,8 @@ import {
 import { LOG_LEVELS } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { LogLevel } from '@/common/types.js';
+import { LlmBaseUrlValidator } from './validators/llm-base-url.validator.js';
+import { LlmSettingsRequiredValidator } from './validators/llm-settings-required.validator.js';
 import { OriginSecretRequiredValidator } from './validators/origin-secret-required.validator.js';
 import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
 
@@ -43,6 +46,12 @@ const MIN_ORIGIN_SECRET_LENGTH = 32;
 
 /** A value without any whitespace. HTTP trims header values, so a secret with spaces can never match. */
 const NO_WHITESPACE_PATTERN = /^\S+$/;
+
+/** Printable ASCII without spaces. The LLM API key goes into an HTTP header, where other characters break the request. */
+const PRINTABLE_ASCII_NO_SPACE_PATTERN = /^[\x21-\x7E]+$/;
+
+/** One or more trailing slashes, all removed from the LLM base URL so the request path joins cleanly. */
+const TRAILING_SLASHES_PATTERN = /\/+$/;
 
 /**
  * Validates a required string that must not be empty or whitespace-only.
@@ -98,6 +107,48 @@ function toTrimmedList(value: unknown): unknown {
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
+}
+
+/**
+ * Turns a blank value (empty or whitespace-only) into `undefined`, so an optional variable
+ * left empty in `.env` counts as not set. Other values are returned unchanged.
+ */
+function blankToUndefined(value: unknown): unknown {
+  return typeof value === 'string' && value.trim() === '' ? undefined : value;
+}
+
+/** Trims a string value. Other values are returned unchanged so validation reports them. */
+function trimString(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+/** Removes trailing slashes from a string value. Other values are returned unchanged. */
+function stripTrailingSlashes(value: unknown): unknown {
+  return typeof value === 'string'
+    ? value.replace(TRAILING_SLASHES_PATTERN, '')
+    : value;
+}
+
+/**
+ * Parses a JSON object from a raw string. Blank becomes `undefined`. Text that is not a JSON
+ * object (invalid JSON, arrays, `null`, numbers, strings) is returned as the original text, so
+ * validation rejects it. The `JSON.parse` error is dropped on purpose: its message quotes the input.
+ */
+function parseJsonObject(value: unknown): unknown {
+  const text = blankToUndefined(value);
+  if (typeof text !== 'string') {
+    return text;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? parsed
+      : text;
+  } catch {
+    return text;
+  }
 }
 
 /**
@@ -255,9 +306,7 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
    * characters when set, and no whitespace: HTTP trims header values, so such a secret could
    * never match.
    */
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' && value.trim() === '' ? undefined : value,
-  )
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
   @IsOptional()
   @IsString()
   @MinLength(MIN_ORIGIN_SECRET_LENGTH)
@@ -274,6 +323,59 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
   @BooleanFlag()
   @Validate(OriginSecretRequiredValidator)
   REQUIRE_ORIGIN_SECRET: boolean = false;
+
+  /**
+   * API key of the OpenAI-compatible LLM provider. Blank or missing means the LLM feature is
+   * off. When set, `LLM_BASE_URL` and `LLM_MODEL` are required too. Printable ASCII without
+   * whitespace, because the key goes into an HTTP header. Never logged.
+   */
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
+  @IsOptional()
+  @IsString()
+  @Matches(PRINTABLE_ASCII_NO_SPACE_PATTERN, {
+    message:
+      '$property must contain only printable ASCII characters without whitespace',
+  })
+  @Validate(LlmSettingsRequiredValidator)
+  LLM_API_KEY?: string;
+
+  /**
+   * Base URL of the LLM provider's API, for example `https://api.deepseek.com` or `https://host/v1`
+   * (a path is kept). Trimmed, trailing slashes removed. Must be https; `http://` is allowed only
+   * for `localhost` and `127.0.0.1`, in every environment, so a local model server works. No
+   * credentials, query or fragment, because the URL may carry secrets. There is no default: the
+   * provider is chosen by configuration.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    stripTrailingSlashes(blankToUndefined(trimString(value))),
+  )
+  @IsOptional()
+  @Validate(LlmBaseUrlValidator)
+  LLM_BASE_URL?: string;
+
+  /**
+   * Model name sent with every LLM request, for example `deepseek-flash`. Trimmed. There is no
+   * default: the model is chosen by configuration. Required together with `LLM_API_KEY`.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    blankToUndefined(trimString(value)),
+  )
+  @IsOptional()
+  @IsString()
+  LLM_MODEL?: string;
+
+  /**
+   * Extra provider parameters merged into each LLM request body, given as a JSON object string,
+   * for example `{"thinking":{"type":"disabled"}}`. Blank means none. Read from the raw value and
+   * parsed into an object. Invalid JSON, arrays, `null`, numbers and strings fail startup. The
+   * value may hold secrets, so error messages never quote it.
+   */
+  @Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) =>
+    parseJsonObject(obj[key]),
+  )
+  @IsOptional()
+  @IsObject({ message: '$property must be a JSON object' })
+  LLM_EXTRA_BODY?: Record<string, unknown>;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */

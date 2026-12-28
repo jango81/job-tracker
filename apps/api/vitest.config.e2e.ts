@@ -52,6 +52,11 @@ export default defineConfig({
       CORS_ORIGIN: 'http://allowed.test',
       // Blank, as in .env.example: the origin check is off. origin-secret.e2e-spec.ts sets its own.
       ORIGIN_SECRET: '',
+      // Blank, as in .env.example: the LLM feature is off, so a real key from the developer's shell never reaches the API e2e run.
+      LLM_API_KEY: '',
+      LLM_BASE_URL: '',
+      LLM_MODEL: '',
+      LLM_EXTRA_BODY: '',
     },
   },
 });

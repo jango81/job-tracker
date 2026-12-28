@@ -560,4 +560,206 @@ describe('validateEnv', () => {
       }),
     );
   });
+
+  describe('LLM settings', () => {
+    const LLM_KEY = 'llm-key-for-tests';
+    const LLM_URL = 'https://llm.example.test/v1';
+    const LLM_MODEL_NAME = 'test-model';
+    const LLM_EXTRA_BODY_JSON = '{"thinking":{"type":"disabled"}}';
+    /** Blank values that must count as "not set". */
+    const BLANK_VALUES = ['', '   '];
+    /** The LLM variables that accept a blank value. */
+    const LLM_VARIABLES = [
+      'LLM_API_KEY',
+      'LLM_BASE_URL',
+      'LLM_MODEL',
+      'LLM_EXTRA_BODY',
+    ] as const;
+
+    it('leaves every LLM variable undefined when none is set', () => {
+      const env = validateEnv(buildRawEnv());
+
+      expect(env.LLM_API_KEY).toBeUndefined();
+      expect(env.LLM_BASE_URL).toBeUndefined();
+      expect(env.LLM_MODEL).toBeUndefined();
+      expect(env.LLM_EXTRA_BODY).toBeUndefined();
+    });
+
+    describe.each(LLM_VARIABLES)('%s', (name) => {
+      it.each(BLANK_VALUES)(
+        'is undefined when it is the blank value %j',
+        (blank) => {
+          const env = validateEnv(buildRawEnv({ [name]: blank }));
+
+          expect(env[name]).toBeUndefined();
+        },
+      );
+    });
+
+    it('reads a complete LLM configuration, including the nested extra body', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          LLM_API_KEY: LLM_KEY,
+          LLM_BASE_URL: LLM_URL,
+          LLM_MODEL: LLM_MODEL_NAME,
+          LLM_EXTRA_BODY: LLM_EXTRA_BODY_JSON,
+        }),
+      );
+
+      expect(env).toMatchObject({
+        LLM_API_KEY: LLM_KEY,
+        LLM_BASE_URL: LLM_URL,
+        LLM_MODEL: LLM_MODEL_NAME,
+        LLM_EXTRA_BODY: { thinking: { type: 'disabled' } },
+      });
+    });
+
+    it.each<[string, Record<string, string | undefined>]>([
+      ['LLM_BASE_URL is missing', { LLM_BASE_URL: undefined }],
+      ['LLM_BASE_URL is blank', { LLM_BASE_URL: '  ' }],
+      ['LLM_MODEL is missing', { LLM_MODEL: undefined }],
+      ['LLM_MODEL is blank', { LLM_MODEL: '' }],
+      ['both are missing', { LLM_BASE_URL: undefined, LLM_MODEL: undefined }],
+      ['both are blank', { LLM_BASE_URL: '', LLM_MODEL: ' ' }],
+    ])(
+      'refuses LLM_API_KEY when %s, and names the variables',
+      (_case, overrides) => {
+        const raw = buildRawEnv({ LLM_API_KEY: LLM_KEY, ...overrides });
+
+        expect(() => validateEnv(raw)).toThrow(
+          /LLM_BASE_URL and LLM_MODEL must be set when LLM_API_KEY is set/,
+        );
+      },
+    );
+
+    it('accepts LLM_BASE_URL and LLM_MODEL without a key, which keeps the feature off', () => {
+      const env = validateEnv(
+        buildRawEnv({ LLM_BASE_URL: LLM_URL, LLM_MODEL: LLM_MODEL_NAME }),
+      );
+
+      expect(env.LLM_API_KEY).toBeUndefined();
+      expect(env.LLM_BASE_URL).toBe(LLM_URL);
+    });
+
+    it('accepts a printable ASCII key with punctuation unchanged', () => {
+      const key = 'sk-Abc_123!@#$%^&*()';
+
+      const env = validateEnv(
+        buildRawEnv({
+          LLM_API_KEY: key,
+          LLM_BASE_URL: LLM_URL,
+          LLM_MODEL: LLM_MODEL_NAME,
+        }),
+      );
+
+      expect(env.LLM_API_KEY).toBe(key);
+    });
+
+    it.each([
+      ['whitespace inside', 'key with spaces'],
+      ['a trailing space', 'key-value '],
+      ['a tab', 'key\tvalue'],
+      ['a newline', 'key\nLLM_MODEL=other'],
+      ['non-ASCII characters', 'ключ-key'],
+    ])(
+      'rejects an LLM_API_KEY with %s, and the message does not include it',
+      (_case, key) => {
+        const raw = buildRawEnv({
+          LLM_API_KEY: key,
+          LLM_BASE_URL: LLM_URL,
+          LLM_MODEL: LLM_MODEL_NAME,
+        });
+
+        expect(() => validateEnv(raw)).toThrow(/LLM_API_KEY/);
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.not.stringContaining(key),
+          }),
+        );
+      },
+    );
+
+    it.each([
+      ['https://api.deepseek.com', 'https://api.deepseek.com'],
+      ['http://localhost:11434/v1', 'http://localhost:11434/v1'],
+      ['http://127.0.0.1:8080', 'http://127.0.0.1:8080'],
+      ['https://host.test/v1', 'https://host.test/v1'],
+      ['https://host.test/v1///', 'https://host.test/v1'],
+      ['  https://host.test/v1  ', 'https://host.test/v1'],
+    ])(
+      'accepts the LLM_BASE_URL "%s" and stores it as "%s"',
+      (url, expected) => {
+        const env = validateEnv(buildRawEnv({ LLM_BASE_URL: url }));
+
+        expect(env.LLM_BASE_URL).toBe(expected);
+      },
+    );
+
+    it.each([
+      ['public http', 'http://api.deepseek.com'],
+      ['a lookalike of localhost', 'http://localhost.evil.com'],
+      ['ftp', 'ftp://api.test/v1'],
+      ['a relative path', '/v1'],
+      ['text that is not a URL', 'not a url'],
+      ['a host without a scheme', 'api.test/v1'],
+      ['a user name', 'https://user@api.test/v1'],
+      ['a user name and password', 'https://user:pw-in-url@api.test/v1'],
+      ['a query', 'https://api.test/v1?x=1'],
+      ['a bare question mark', 'https://api.test/v1?'],
+      ['a fragment', 'https://api.test/v1#frag'],
+      ['a space inside the path', 'https://api.test/v 1'],
+      ['a line break inside the path', 'https://api.test/\nv1'],
+      ['a tab inside the path', 'https://api.test/v\t1'],
+    ])('rejects an LLM_BASE_URL with %s', (_case, url) => {
+      const raw = buildRawEnv({ LLM_BASE_URL: url });
+
+      expect(() => validateEnv(raw)).toThrow(/LLM_BASE_URL/);
+    });
+
+    it('rejects public http LLM_BASE_URL in development as well', () => {
+      const raw = buildRawEnv({
+        NODE_ENV: 'development',
+        LLM_BASE_URL: 'http://api.deepseek.com',
+      });
+
+      expect(() => validateEnv(raw)).toThrow(/LLM_BASE_URL/);
+    });
+
+    it.each(['{not json', '[1,2]', 'null', '42', '"text"', 'true'])(
+      'rejects the LLM_EXTRA_BODY "%s" because it is not a JSON object',
+      (body) => {
+        const raw = buildRawEnv({ LLM_EXTRA_BODY: body });
+
+        expect(() => validateEnv(raw)).toThrow(/LLM_EXTRA_BODY/);
+      },
+    );
+
+    it('never includes a rejected LLM value in the error message', () => {
+      const keySecret = 'bad key secret-key-value';
+      const urlSecret = 'https://user:url-password-value@api.test/v1';
+      const bodySecret = '{"apiToken":"extra-body-secret"';
+      const raw = buildRawEnv({
+        LLM_API_KEY: keySecret,
+        LLM_BASE_URL: urlSecret,
+        LLM_MODEL: LLM_MODEL_NAME,
+        LLM_EXTRA_BODY: bodySecret,
+      });
+
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining('secret-key-value'),
+        }),
+      );
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining('url-password-value'),
+        }),
+      );
+      expect(() => validateEnv(raw)).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining('extra-body-secret'),
+        }),
+      );
+    });
+  });
 });

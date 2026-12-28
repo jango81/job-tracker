@@ -68,6 +68,7 @@ describe('apiEnv', () => {
       REDIS_DB: '2',
       JWT_ACCESS_SECRET: 'e2e-only-jwt-secret-not-for-production-use',
       CORS_ORIGIN: E2E_WEB_URL,
+      LLM_API_KEY: '',
     });
   });
 });
