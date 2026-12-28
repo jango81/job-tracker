@@ -111,6 +111,11 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-2592000}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      # Optional: without a key vacancy autofill is off.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_EXTRA_BODY: ${LLM_EXTRA_BODY:-}
     ports:
       - '127.0.0.1:${PORT:-3000}:${PORT:-3000}'
     # The image needs no write access and no extra privileges.

@@ -260,6 +260,8 @@ jobs:
           JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
           ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
           CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+          # Optional: an unset secret is an empty string, which turns vacancy autofill off.
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
         run: bash .github/scripts/deploy-preflight.sh
@@ -335,6 +337,11 @@ jobs:
           ORIGIN_SECRET: ${{ secrets.ORIGIN_SECRET }}
           REQUIRE_ORIGIN_SECRET: 'true'
           CORS_ORIGIN: ${{ secrets.CORS_ORIGIN }}
+          # Optional: an unset secret is an empty string, which turns vacancy autofill off.
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: https://api.deepseek.com
+          LLM_MODEL: deepseek-flash
+          LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}'
         run: bash .github/scripts/render-env-vars.sh
 
       - name: Deploy this commit and wait until it is live
