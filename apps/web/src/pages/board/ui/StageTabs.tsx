@@ -12,6 +12,7 @@ import {
   stagesWithMatches,
 } from '../model/filter-board';
 import { horizontalScrollTo } from '../model/tab-scroll';
+import { useStageSwipe } from '../model/use-stage-swipe';
 import type { CardMoveStates } from '@/features/move-application';
 import { EmptyBoard } from './EmptyBoard';
 import { StageCards } from './StageCards';
@@ -52,6 +53,11 @@ export function StageTabs({
 }: StageTabsProps) {
   const selected = columns.find((column) => column.status === stage);
   const panelId = useId();
+  // A swipe on the panel moves to the neighbour stage, through the same change as a tab.
+  const swipe = useStageSwipe({
+    stage,
+    onSwipe: (next) => onStageChange(next),
+  });
 
   // Scrolls the row so the selected tab shows. It runs when the selected tab mounts: on the first
   // render and on every change of the stage. Only the row scrolls sideways, never the page.
@@ -102,7 +108,12 @@ export function StageTabs({
         })}
       </TabsList>
       {selected !== undefined ? (
-        <TabsContent id={panelId} value={stage} className={styles.panel}>
+        <TabsContent
+          id={panelId}
+          value={stage}
+          className={styles.panel}
+          {...swipe}
+        >
           {empty ? (
             <EmptyBoard />
           ) : (

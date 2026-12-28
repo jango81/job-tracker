@@ -1,6 +1,6 @@
 /*
- * The tabs and the panel take the height that is left on the page, so a short stage shows no blank
- * space below its cards and the panel reaches the bottom edge.
+ * The tabs and the panel take the height that is left on the page. The reason the panel fills the
+ * page is that a swipe can start on its blank space, so a short stage has no dead area below it.
  */
 .root {
   display: flex;
@@ -17,6 +17,12 @@
   flex: 1 1 auto;
   padding-bottom: var(--floating-button-space);
   margin-bottom: calc(var(--floating-button-space) * -1);
+  /*
+   * The browser keeps vertical scrolling and pinch zoom; a horizontal touch is left to the swipe
+   * handler. It is intersected with the touch-action of the ancestors, so the cards and the Move
+   * buttons inside the panel get the same rule.
+   */
+  touch-action: pan-y pinch-zoom;
 }
 
 /* The tab row sticks under the mobile top bar. */
