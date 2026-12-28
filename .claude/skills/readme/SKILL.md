@@ -13,7 +13,7 @@ Everything is written in English only (see CLAUDE.md). Facts come from the code,
 
 Use these sections, in this order. Skip a section only when it does not exist yet (for example, no screenshots before the UI is built).
 
-1. **Title and one-line description.** What the app is, in one sentence.
+1. **Title and one-line description.** What the app is, in one sentence. Right after it, without a heading, comes the live demo link with a short note that the free server sleeps and the first load can take up to a minute.
 2. **Overview.** Two to four sentences: the problem (a job search gets messy) and the solution (applications move across a kanban board through hiring stages; each stores company, vacancy link, notes, recruiter contacts and the next step date). Optionally one line that this is the first feature of a larger job-search helper.
 3. **Features.** A short bullet list of what the user can do and the key behaviors from CLAUDE.md that exist in code (drag and drop between columns, optimistic updates with rollback, overdue and upcoming next step highlighting, per-user data isolation).
 4. **Tech stack.** A compact list grouped by backend, frontend and testing.
@@ -27,12 +27,18 @@ Use these sections, in this order. Skip a section only when it does not exist ye
 9. **Documentation.** Links to deeper docs that already exist: the codemaps in `docs/`, `apps/api/docs/errors.md`, the OpenAPI page. Link, do not copy.
 10. **License**, only if a LICENSE file exists.
 
+## Emojis
+
+Use one fitting emoji at the start of the title, of each heading, and of each bullet in Features and Tech stack. The demo link and its note may have one each. Use none inside sentences, tables, code blocks or other lists.
+
+An emoji in a heading changes its GitHub anchor (`## 🚀 Getting started` becomes `#-getting-started`). Avoid emojis with a variation selector (U+FE0F) in headings, because it stays in the anchor, and update links to a section when its heading changes.
+
 ## What must NOT be in the README
 
 Keep the page free of anything outside the list above. Specifically, leave out:
 
 - Content duplicated from other docs (error codes, API endpoint lists, codemaps, architecture details). Link to them instead; a copy goes stale.
-- Marketing filler, hype, emojis used as decoration, badge walls, and "why this is awesome" text.
+- Marketing filler, hype, emojis outside the places listed above, badge walls, and "why this is awesome" text.
 - Roadmaps, TODO lists, and planned features beyond one optional line about the larger service. Unbuilt things are not documented as features.
 - Code conventions, commit rules and agent or AI-tooling instructions (that is CLAUDE.md), including graphify and Claude Code setup.
 - Long code listings, full config files, full env variable dumps, and the full dependency list. Show only the commands needed to run the project; point to `.env.example` for variables.
