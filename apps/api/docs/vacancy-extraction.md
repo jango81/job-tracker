@@ -1,6 +1,6 @@
 # Vacancy extraction
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 How the Job Tracker API reads a vacancy from a link: it loads the public page, asks an AI model for the company, the role and short notes, and returns them as a draft for the create form. **Nothing is saved.** The user checks the draft and creates the application with `POST /api/v1/applications` (see [applications.md](./applications.md)). The page text is sent to an external AI service.
 
@@ -180,6 +180,7 @@ All are optional and are read at startup (`apps/api/src/config/env.validation.ts
 - **Switch the model:** change `LLM_MODEL` (for another provider also the other three) and restart the API. No code change is needed. Run the eval on the new model first.
 - **Turn the feature off:** empty `LLM_API_KEY` and restart. Availability answers `disabled` and extraction answers `503`; the rest of the API works as before.
 - A key without a base URL or a model, or an invalid value, fails startup. The message never quotes the value.
+- **In production** these settings come from GitHub: see [Vacancy autofill in deployment.md](../../../docs/deployment.md#vacancy-autofill).
 
 ## Manual eval
 

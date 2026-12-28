@@ -1,8 +1,8 @@
 # Plan: autofill an application from a vacancy link
 
-> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are merged; Stage 3 is implemented and in a pull request. Next: Stage 4 (deploy) and Stage 5 (frontend).
+> - **Status:** approved by the user. Stage 0 passed; Stages 1 to 3 are merged; Stage 4 is implemented on `chore/llm-deploy-settings`, with a real deploy still open. Next: Stage 5 (frontend).
 > - **Design:** handed over: the ["Job Tracker" artifact](https://claude.ai/artifact/WbmNCAtntjzMo5S6YBD6XH), `project/Autofill.dc.html` (screens and prototype) and `project/AutofillSpec.dc.html` (copy by state, daily limit, accessibility, behaviour, spacing).
-> - **Base:** Stage 1 was on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`; Stage 3 is on `feature/api-vacancy-extraction`, from `origin/main`.
+> - **Base:** Stage 1 was on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`; Stage 3 on `feature/api-vacancy-extraction`; Stage 4 is on `chore/llm-deploy-settings`, from `origin/main`.
 
 ## Before starting
 
@@ -227,11 +227,11 @@ Requirements from Stages 1 and 2:
 
 Agents: `devops-engineer`, then `doc-updater`.
 
-- [ ] `chore(ci): pass optional LLM settings to the API`: `.github/scripts/render-env-vars.sh` replaces all Render variables and fails on an empty one, so it needs a list of optional ones. The settings are `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_EXTRA_BODY`. Also `ci.yml`, `deploy-preflight.sh`, `docker-compose.yml`
-- [ ] `.dockerignore`: add `apps/api/evals`, so the eval and any real pages saved there stay out of the build context
-- [ ] `docs: describe the LLM settings in production`: turning on, turning off, changing the model, key rotation, the spending limit at the provider
-- [ ] Check: the deploy passes both with and without the key
-- [ ] Review: `security-reviewer`
+- [x] `chore(ci): pass optional LLM settings to the API`: `.github/scripts/render-env-vars.sh` replaces all Render variables and fails on an empty one, so it needs a list of optional ones. The settings are `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_EXTRA_BODY`. Also `ci.yml`, `deploy-preflight.sh`, `docker-compose.yml`
+- [x] `.dockerignore`: add `apps/api/evals`, so the eval and any real pages saved there stay out of the build context
+- [x] `docs: describe the LLM settings in production`: turning on, turning off, changing the model, key rotation, the spending limit at the provider
+- [ ] Check: the deploy passes both with and without the key. So far verified only against a mock Render API; a real deploy is pending
+- [x] Review: `security-reviewer`
 
 ### Stage 5. Frontend: `feature/web-vacancy-autofill`
 
@@ -276,7 +276,7 @@ Aligned with this plan in the design (screens, prototype and `AutofillSpec.dc.ht
 
 ### Launch
 
-After the merge the user adds the key to the GitHub environment `production`, sets a spending limit at the provider and reruns the deploy. Then check a few real links by hand.
+After the merge the user follows [Turning it on](../deployment.md#turning-it-on): a spending limit at the provider, the key in the GitHub environment `production`, a re-run of the deploy job, then a few real links checked by hand.
 
 ## 7. Company rule
 
