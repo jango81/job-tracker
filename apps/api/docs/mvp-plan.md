@@ -147,7 +147,7 @@ The board comes before recruiter contacts because it is the core of the product.
 
 ### 4.9 E2E for service-unavailable
 
-- [ ] E2E test for `service-unavailable`.
+- [x] E2E test for `service-unavailable`.
 
 ## 5. Authentication
 
