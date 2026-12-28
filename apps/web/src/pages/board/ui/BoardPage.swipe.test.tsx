@@ -225,17 +225,37 @@ describe('BoardPage swipe between stages on mobile', () => {
     expect(router.state.location.search).toBe('');
   });
 
-  it('ignores a touch that starts within 24 px of either screen edge', async () => {
+  it('ignores a touch that starts within 24 px of the right edge', async () => {
     const router = await openBoard();
 
     // Starts near the right edge and swipes left, which would otherwise go to the next stage.
     swipe(panel(), WIDTH - 10, WIDTH - 90);
+
     expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('ignores a touch that starts within 24 px of the left edge', async () => {
+    const router = await openBoard();
 
     // Starts near the left edge and swipes right, which would otherwise go to the previous stage.
     swipe(panel(), 10, 90);
+
     expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
     expect(router.state.location.search).toBe('');
+  });
+
+  it('moves to the next stage for a swipe that starts on the Move button, and opens no stage picker', async () => {
+    const router = await openBoard();
+    const move = screen.getByRole('button', {
+      name: 'Move Acme Corp to another stage',
+    });
+
+    swipe(move, 200, 120);
+
+    expect(tab('Screening')).toHaveAttribute('aria-selected', 'true');
+    expect(router.state.location.search).toBe('?stage=screening');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('ignores a swipe that starts on the tab row', async () => {
@@ -315,15 +335,23 @@ describe('BoardPage swipe between stages on mobile', () => {
     expect(slideOf()).toBeNull();
   });
 
-  it('does not open a card on the click that follows a swipe, and a later tap does', async () => {
+  it('does not open a card on the click that follows a swipe', async () => {
     await openBoard();
     swipe(panel(), 200, 120);
     const link = screen.getByRole('link', { name: /^Lumo Health/ });
 
     fireEvent.click(link, { detail: 1 });
+
     expect(screen.queryByText('Application page')).not.toBeInTheDocument();
+  });
+
+  it('opens a card on a tap that comes after a swipe', async () => {
+    await openBoard();
+    swipe(panel(), 200, 120);
+    const link = screen.getByRole('link', { name: /^Lumo Health/ });
 
     await userEvent.setup().click(link);
+
     expect(await screen.findByText('Application page')).toBeInTheDocument();
   });
 });

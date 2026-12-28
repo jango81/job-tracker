@@ -62,15 +62,13 @@ export function StageTabs({
   const panelId = useId();
   // The slide of the last swipe, with the stage it moved to. It plays only for that stage.
   const [slide, setSlide] = useState<Slide | null>(null);
-  // The stage the slide was set for. A change of the stage from elsewhere (the URL, the stage
-  // picker) drops the slide here, so a stale one cannot replay when that stage comes back.
-  const [slideStage, setSlideStage] = useState(stage);
-  if (stage !== slideStage) {
-    setSlideStage(stage);
-    setSlide((current) => (current?.stage === stage ? current : null));
+  // A stage change that is not a swipe or a tab tap (a URL navigation, such as Back) drops the
+  // slide, so a stale one cannot replay when that stage comes back. The swipe sets the slide and the
+  // stage in one event, so both are in the same render and the slide is kept.
+  if (slide !== null && slide.stage !== stage) {
+    setSlide(null);
   }
-  const slideDirection =
-    slide !== null && slide.stage === stage ? slide.direction : undefined;
+  const slideDirection = slide?.direction;
   // A swipe on the panel moves to the neighbour stage, through the same change as a tab.
   const swipe = useStageSwipe({
     stage,

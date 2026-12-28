@@ -45,13 +45,17 @@ export function useStageSwipe({
   onSwipe,
 }: StageSwipeOptions): StageSwipeHandlers {
   const gestureRef = useRef<Gesture | null>(null);
-  // The guard stops the click that a recognised swipe leaves behind, so no card is opened by it.
+  // A precaution for the card links only: after a recognised swipe, a click on a link is stopped. It
+  // is not the protection of the Move button, which a swipe cannot end on (see the docs). If the
+  // stage change unmounts the touched card, `touchend` never reaches the window; the next pointerdown
+  // then disarms the guard, so it cannot stay armed.
   const [clickGuard] = useState(() => createDragClickGuard());
   useEffect(() => () => clickGuard.dispose(), [clickGuard]);
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
-    // Every press ends the gesture in progress: a second finger (not primary) cancels the swipe of
-    // the first one, and a new touch starts from scratch.
+    // Every press that reaches the panel ends the gesture in progress: a second finger (not primary)
+    // that lands on the panel cancels the swipe of the first one, and a new touch starts from scratch.
+    // A second finger that lands outside the panel is not seen here, so it does not drop the gesture.
     gestureRef.current = null;
     if (!event.isPrimary || event.pointerType !== 'touch') return;
     if (isZoomed() || isAtScreenEdge(event.clientX, window.innerWidth)) return;
