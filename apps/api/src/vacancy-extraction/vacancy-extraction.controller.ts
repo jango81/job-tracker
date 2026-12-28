@@ -54,7 +54,8 @@ export class VacancyExtractionController {
       'It saves nothing: the client fills the create form and the user saves it. ' +
       "The page text is sent to an external AI service. An attempt of the caller's daily quota and one of the " +
       'application-wide daily attempts are used only when that text is sent. An attempt is returned when the model ' +
-      'call fails or times out; it is not returned when the page holds no single vacancy. An unreadable page uses none. ' +
+      'call fails or times out, up to 5 times a day per user; after that the attempt stays spent. It is not returned when ' +
+      'the page holds no single vacancy. An unreadable page uses none. ' +
       'The server does not read pages that `robots.txt` forbids or that are internal addresses; ' +
       'both get the same 422 vacancy-page-unavailable answer as a dead link.',
   })

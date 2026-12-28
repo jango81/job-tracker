@@ -14,6 +14,7 @@ import {
 import {
   CHARGE_REPLY_OUTCOMES,
   CHARGE_SCRIPT,
+  REFUND_REPLY_RETURNED,
   REFUND_SCRIPT,
 } from './extraction-quota.scripts.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
@@ -26,8 +27,8 @@ import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-recei
 
 /** The charge script reads and writes the user's and the application's counter. */
 const CHARGE_KEY_COUNT = 2;
-/** The refund script reads and writes the user's counter and the refund marker. */
-const REFUND_KEY_COUNT = 2;
+/** The refund script reads and writes the user's counter, the refund marker and the user's refund counter. */
+const REFUND_KEY_COUNT = 3;
 
 /**
  * Daily quota of vacancy extraction attempts, kept in Redis so that every API instance
@@ -108,31 +109,38 @@ export class ExtractionQuotaService {
   /**
    * Returns one user attempt to the day it was charged on, also when midnight has passed
    * since. The application counter is not refunded. A second refund of the same receipt
-   * does nothing, and the counter never drops below zero.
+   * does nothing. Each user gets at most `refundsPerUserPerDay` refunds per day; after that
+   * the attempt stays spent. The counter never drops below zero.
    *
    * A failure is logged as a warning and not thrown, so it cannot hide the failure of the
    * request that is being refunded.
    *
    * @param receipt - The receipt returned by `charge`.
+   * @returns `true` when the attempt was returned; `false` when it was not (already refunded,
+   * the day's refund limit is used up, or the refund failed or timed out).
    */
-  async refund(receipt: ExtractionQuotaReceipt): Promise<void> {
+  async refund(receipt: ExtractionQuotaReceipt): Promise<boolean> {
     const day = this.window.forDay(receipt.day);
     try {
-      await this.withinRefundWait(
+      const reply = await this.withinRefundWait(
         this.redis.eval(
           REFUND_SCRIPT,
           REFUND_KEY_COUNT,
           this.userKey(receipt.userId, receipt.day),
           this.refundKey(receipt.chargeId),
+          this.refundCountKey(receipt.userId, receipt.day),
           day.expiresAtUnix,
+          this.limits.refundsPerUserPerDay,
         ),
       );
+      return reply === REFUND_REPLY_RETURNED;
     } catch (error: unknown) {
       this.logger.warn({
         msg: 'failed to refund extraction attempt',
         userId: receipt.userId,
         errorCode: this.errorCodes.read(error),
       });
+      return false;
     }
   }
 
@@ -272,5 +280,10 @@ export class ExtractionQuotaService {
   /** Redis key of the marker that records a refunded charge. */
   private refundKey(chargeId: string): string {
     return `${EXTRACTION_QUOTA_KEY_PREFIX}:refund:${chargeId}`;
+  }
+
+  /** Redis key of the number of refunds one user got on one UTC day. */
+  private refundCountKey(userId: string, day: string): string {
+    return `${EXTRACTION_QUOTA_KEY_PREFIX}:refunds:${userId}:${day}`;
   }
 }

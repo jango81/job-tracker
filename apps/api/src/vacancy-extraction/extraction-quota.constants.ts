@@ -13,6 +13,7 @@ export const EXTRACTION_QUOTA_LIMITS = Symbol('EXTRACTION_QUOTA_LIMITS');
 export const DEFAULT_EXTRACTION_QUOTA_LIMITS: ExtractionQuotaLimits = {
   perUserPerDay: 30,
   perApplicationPerDay: 300,
+  refundsPerUserPerDay: 5,
 };
 
 /** Prefix of every quota key in Redis, so keys of other features never collide with them. */

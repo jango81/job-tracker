@@ -85,7 +85,7 @@ export class VacancyExtractionPipeline {
     if (signal.aborted) {
       // The caller gave up while the charge was in flight, so the text never reaches the
       // model: give the attempt back here, because the service may already have stopped.
-      await this.quota.refund(charged.receipt);
+      record.setRefunded(await this.quota.refund(charged.receipt));
       signal.throwIfAborted();
     }
     const extraction = await this.extractor.extract(

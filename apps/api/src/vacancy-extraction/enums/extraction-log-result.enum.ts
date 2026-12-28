@@ -9,8 +9,10 @@ export enum ExtractionLogResult {
   NOT_RECOGNISED = 'not recognised',
   /** The page could not be read: dead link, refusal, internal address, not HTML and so on. */
   PAGE_UNAVAILABLE = 'page unavailable',
-  /** The user's daily limit or the application-wide daily limit refused the request. A full page queue is `unavailable`. */
+  /** The user's daily limit or the application-wide daily limit refused the request. */
   LIMIT = 'limit',
+  /** The user already has an extraction running or queued; refused before any page read. */
+  ALREADY_RUNNING = 'already running',
   /** The model failed; the attempt was returned to the user. */
   MODEL_FAILED = 'model failed',
   /** The total time limit passed; the attempt was returned to the user. */

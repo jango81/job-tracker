@@ -199,6 +199,24 @@ describe('ExtractionQuotaService', () => {
   });
 
   describe('refund', () => {
+    it('returns true when the script returned the attempt', async () => {
+      redis.eval.mockResolvedValue(1);
+
+      await expect(service.refund(RECEIPT)).resolves.toBe(true);
+    });
+
+    it('returns false when the day refund limit is used up', async () => {
+      redis.eval.mockResolvedValue(2);
+
+      await expect(service.refund(RECEIPT)).resolves.toBe(false);
+    });
+
+    it('returns false for a receipt that was refunded before', async () => {
+      redis.eval.mockResolvedValue(0);
+
+      await expect(service.refund(RECEIPT)).resolves.toBe(false);
+    });
+
     it('stops waiting for a stalled Redis after the refund wait, logs it and resolves', async () => {
       redis.eval.mockReturnValue(new Promise(() => undefined));
       const warn = vi
@@ -212,7 +230,7 @@ describe('ExtractionQuotaService', () => {
 
       await vi.advanceTimersByTimeAsync(2_000);
 
-      await expect(pending).resolves.toBeUndefined();
+      await expect(pending).resolves.toBe(false);
       expect(warn).toHaveBeenCalledWith(
         expect.objectContaining({ userId: USER_ID }),
       );
@@ -228,7 +246,7 @@ describe('ExtractionQuotaService', () => {
       redis.eval.mockRejectedValue(buildRedisError());
       vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-      await expect(service.refund(RECEIPT)).resolves.toBeUndefined();
+      await expect(service.refund(RECEIPT)).resolves.toBe(false);
     });
 
     it('logs a warning with the user id and the error code when Redis fails', async () => {

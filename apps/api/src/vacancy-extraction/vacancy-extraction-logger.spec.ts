@@ -46,6 +46,7 @@ describe('VacancyExtractionLogger.write', () => {
       modelFailureReason: null,
       providerStatus: null,
       networkCode: null,
+      refunded: null,
       durationMs: 1234,
     });
   });

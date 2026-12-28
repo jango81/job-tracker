@@ -2,6 +2,7 @@ import { DependencyUnavailableException } from '@/exceptions/generic/dependency-
 import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
 import { Injectable } from '@nestjs/common';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
+import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { ExtractionBusyException } from './exceptions/extraction-busy.exception.js';
 import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
@@ -44,6 +45,9 @@ export class VacancyExtractionFailurePolicy {
     }
     if (error instanceof VacancyNotRecognizedException) {
       return this.keep(ExtractionLogResult.NOT_RECOGNISED, error);
+    }
+    if (error instanceof ExtractionAlreadyRunningException) {
+      return this.keep(ExtractionLogResult.ALREADY_RUNNING, error);
     }
     if (
       error instanceof RateLimitedException ||

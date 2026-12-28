@@ -3,6 +3,7 @@ import { DependencyUnavailableException } from '@/exceptions/generic/dependency-
 import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { VacancyExtractionFailureReason } from './enums/vacancy-extraction-failure-reason.enum.js';
+import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { ExtractionBusyException } from './exceptions/extraction-busy.exception.js';
 import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
@@ -97,6 +98,10 @@ describe('VacancyExtractionFailurePolicy.decide', () => {
     ],
     [new VacancyNotRecognizedException(), ExtractionLogResult.NOT_RECOGNISED],
     [new RateLimitedException(30), ExtractionLogResult.LIMIT],
+    [
+      new ExtractionAlreadyRunningException(),
+      ExtractionLogResult.ALREADY_RUNNING,
+    ],
     [new ExtractionUnavailableTodayException(), ExtractionLogResult.LIMIT],
     [new DependencyUnavailableException(), ExtractionLogResult.UNAVAILABLE],
     [new ExtractionBusyException(), ExtractionLogResult.UNAVAILABLE],

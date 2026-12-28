@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
@@ -11,10 +10,7 @@ import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-pol
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
-import {
-  ALREADY_RUNNING_DETAIL,
-  ALREADY_RUNNING_RETRY_AFTER_SECONDS,
-} from './user-extraction-slots.constants.js';
+import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
 import type { UserExtractionSlot } from './interfaces/user-extraction-slot.interface.js';
@@ -80,7 +76,7 @@ export class VacancyExtractionService {
    * @param dto - The validated link and optional language.
    * @param clientSignal - Aborts when the client disconnects.
    * @returns The draft and the quota after the attempt.
-   * @throws RateLimitedException when the user already has an extraction running or queued.
+   * @throws ExtractionAlreadyRunningException when the user already has an extraction running or queued.
    * @throws The client's abort reason, unchanged, when the client disconnects.
    * @throws Domain exceptions for every other refusal and failure (see the failure policy).
    */
@@ -95,10 +91,7 @@ export class VacancyExtractionService {
     try {
       const slot = this.slots.acquire(userId);
       if (slot === null) {
-        throw new RateLimitedException(
-          ALREADY_RUNNING_RETRY_AFTER_SECONDS,
-          ALREADY_RUNNING_DETAIL,
-        );
+        throw new ExtractionAlreadyRunningException();
       }
       const outcome = await this.runWithSlot(
         slot,
@@ -159,7 +152,7 @@ export class VacancyExtractionService {
     const decision = this.failures.decide(error, clientSignal);
     record.setResult(decision.result);
     if (decision.refund && record.receipt !== null) {
-      await this.quota.refund(record.receipt);
+      record.setRefunded(await this.quota.refund(record.receipt));
     }
     return decision.error;
   }

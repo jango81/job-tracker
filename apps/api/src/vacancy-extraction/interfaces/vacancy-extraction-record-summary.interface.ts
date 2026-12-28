@@ -19,4 +19,6 @@ export interface VacancyExtractionRecordSummary {
   readonly providerStatus: number | null;
   /** Network code of a model failure, or `null`. */
   readonly networkCode: string | null;
+  /** `true` when the attempt was returned, `false` when a refund was due but not made, `null` when none was due. */
+  readonly refunded: boolean | null;
 }

@@ -88,6 +88,16 @@ describe('DraftCleaner', () => {
       expect(cleaner.cleanNotes('<img<b> src=x onerror=alert(1)>')).toBeNull();
     });
 
+    it('does not let a markdown link rebuild a tag around an image handler', () => {
+      expect(
+        cleaner.cleanNotes('<[img](x) src=x onerror=alert(1)>'),
+      ).toBeNull();
+    });
+
+    it('does not let a markdown link rebuild a script tag', () => {
+      expect(cleaner.cleanNotes('<[script](x)>')).toBeNull();
+    });
+
     it('drops a stray bracket that could open a tag', () => {
       expect(cleaner.cleanNotes('Remote <script src=x')).toBe(
         'Remote script src=x',
@@ -141,9 +151,10 @@ describe('DraftCleaner', () => {
       expect(cleaner.cleanNotes(text)).toBe(text);
     });
 
-    it('removes a tel: link written without a space', () => {
+    // Changed from expecting 'Call today': `tel:` is no longer a link, so the number stays readable.
+    it('keeps a phone number written after tel: readable', () => {
       expect(cleaner.cleanNotes('Call tel:+358401234 today')).toBe(
-        'Call today',
+        'Call tel:+358401234 today',
       );
     });
 
@@ -163,6 +174,71 @@ describe('DraftCleaner', () => {
 
     it('leaves no opening bracket of an unclosed comment in a one-line value', () => {
       expect(cleaner.cleanLine('Acme <!-- oops', 200)).not.toContain('<');
+    });
+  });
+
+  describe('DraftCleaner stored characters and narrow schemes', () => {
+    it.each([
+      ['SMS:lla kuvauksessa'],
+      ['Data:n hallinta'],
+      ['Tel:040 123'],
+      ['data:Python,SQL'],
+      ['Big data:Spark'],
+      ['hxxp is text here'],
+    ])('keeps the text %s unchanged', (text) => {
+      expect(cleaner.cleanNotes(text)).toBe(text);
+    });
+
+    it('keeps a mailto: without an address as text', () => {
+      expect(cleaner.cleanNotes('Write mailto: us now')).toBe(
+        'Write mailto: us now',
+      );
+    });
+
+    it('removes a bare hxxp: link', () => {
+      expect(cleaner.cleanNotes('See hxxp:acme now')).toBe('See now');
+    });
+
+    it('removes a data: link that carries a MIME type', () => {
+      expect(cleaner.cleanNotes('See data:text/html,hello here')).toBe(
+        'See here',
+      );
+    });
+
+    it('keeps superscripts, fractions and trademark signs as the page writes them', () => {
+      const text = '10³ years, 1½ years, m², Acme™ Oy';
+
+      expect(cleaner.cleanNotes(text)).toBe(text);
+    });
+
+    it('keeps a trademark sign in a one-line value', () => {
+      expect(cleaner.cleanLine('Acme™ Oy', 200)).toBe('Acme™ Oy');
+    });
+
+    it('folds full-width ASCII letters and digits to ASCII', () => {
+      expect(cleaner.cleanNotes('ＡＢＣ １２３')).toBe('ABC 123');
+    });
+
+    it('folds the ideographic space to a plain space', () => {
+      expect(cleaner.cleanNotes('Acme\u3000Oy now')).toBe('Acme Oy now');
+    });
+
+    it('removes a link in round brackets and the emptied brackets with it', () => {
+      expect(cleaner.cleanNotes('Contact (https://a.fi/x) now')).toBe(
+        'Contact now',
+      );
+    });
+
+    it('removes a link in square brackets and the emptied brackets with it', () => {
+      expect(cleaner.cleanNotes('Apply [https://a.fi/x] now')).toBe(
+        'Apply now',
+      );
+    });
+
+    it('keeps the closing bracket that follows a removed link', () => {
+      expect(cleaner.cleanNotes('Apply (see https://a.fi/x) now')).toBe(
+        'Apply (see ) now',
+      );
     });
   });
 });

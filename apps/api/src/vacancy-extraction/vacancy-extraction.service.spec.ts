@@ -89,7 +89,7 @@ class QuotaStub extends ExtractionQuotaService {
   readonly chargeOf =
     vi.fn<(userId: string) => Promise<ExtractionQuotaChargeResult>>();
   readonly refundOf =
-    vi.fn<(receipt: ExtractionQuotaReceipt) => Promise<void>>();
+    vi.fn<(receipt: ExtractionQuotaReceipt) => Promise<boolean>>();
 
   override getAvailability(
     userId: string,
@@ -101,7 +101,7 @@ class QuotaStub extends ExtractionQuotaService {
     return this.chargeOf(userId);
   }
 
-  override refund(receipt: ExtractionQuotaReceipt): Promise<void> {
+  override refund(receipt: ExtractionQuotaReceipt): Promise<boolean> {
     return this.refundOf(receipt);
   }
 }
@@ -166,6 +166,21 @@ class StuckOnceReader extends VacancyPageReader {
   }
 }
 
+/** Ignores its signal; the test decides when the page read returns. */
+class LateReader extends VacancyPageReader {
+  private release: (page: VacancyPage) => void = () => undefined;
+
+  read(_url: string, _signal: AbortSignal): Promise<VacancyPage> {
+    return new Promise<VacancyPage>((resolve) => {
+      this.release = resolve;
+    });
+  }
+
+  finish(page: VacancyPage): void {
+    this.release(page);
+  }
+}
+
 describe('VacancyExtractionService', () => {
   let llm: FakeLlmClient;
   let reader: FakeVacancyPageReader;
@@ -200,7 +215,7 @@ describe('VacancyExtractionService', () => {
       quota: QUOTA_AFTER_CHARGE,
       receipt: RECEIPT,
     });
-    quota.refundOf.mockResolvedValue(undefined);
+    quota.refundOf.mockResolvedValue(true);
     service = buildService(llm, reader, quota);
   });
 
@@ -732,6 +747,24 @@ describe('VacancyExtractionService', () => {
   });
 
   describe('extract: one running extraction per user', () => {
+    it('logs a second extraction of the same user as already running', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      reader.respondWith(HANG);
+      const controller = new AbortController();
+      const first = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      await expect(extract()).rejects.toBeInstanceOf(RateLimitedException);
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ result: 'already running' }),
+      );
+      controller.abort(new ClientDisconnectedError());
+      await expect(first).rejects.toBeInstanceOf(ClientDisconnectedError);
+    });
+
     it('refuses a second extraction of the same user while the first waits for the page, before any read or charge', async () => {
       reader.respondWith(HANG);
       const controller = new AbortController();
@@ -806,6 +839,25 @@ describe('VacancyExtractionService', () => {
       });
 
       await expect(extract()).rejects.toMatchObject({ retryAfterSeconds: 1 });
+    });
+  });
+
+  describe('extract: a page that arrives after the caller gave up is never charged', () => {
+    it('does not charge when the page read returns after the client left', async () => {
+      const late = new LateReader();
+      service = buildService(llm, late, quota);
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+      const disconnect = new ClientDisconnectedError();
+
+      controller.abort(disconnect);
+      await expect(pending).rejects.toBe(disconnect);
+      late.finish(buildVacancyPage());
+      await flush();
+
+      expect(quota.chargeOf).not.toHaveBeenCalled();
+      expect(llm.requests).toHaveLength(0);
     });
   });
 });

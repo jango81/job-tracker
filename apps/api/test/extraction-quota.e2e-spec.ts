@@ -12,7 +12,11 @@ import { createTestApp } from './utils/create-test-app.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
 /** Small limits, so the tests reach both of them with a handful of charges. */
-const LIMITS = { perUserPerDay: 3, perApplicationPerDay: 5 };
+const LIMITS = {
+  perUserPerDay: 3,
+  perApplicationPerDay: 5,
+  refundsPerUserPerDay: 5,
+};
 
 /**
  * A day far in the future, so Redis's real clock never expires the keys while a test
@@ -271,5 +275,143 @@ describe('vacancy extraction quota with Redis (e2e)', () => {
 
       expect(await redis.expiretime(key)).toBe(DAY_KEY_EXPIRES_AT_UNIX);
     });
+  });
+});
+
+/** Limits of the refund cap tests: enough attempts to refund more than the daily refund limit. */
+const CAP_LIMITS = {
+  perUserPerDay: 10,
+  perApplicationPerDay: 50,
+  refundsPerUserPerDay: 5,
+};
+const CAP_USER_ID = 'cap-user';
+const OTHER_CAP_USER_ID = 'cap-user-other';
+/** 2099-12-28T12:00:00Z; the far future keeps Redis's real clock away from the keys. */
+const CAP_NOON_UTC = '2099-12-28T12:00:00.000Z';
+const CAP_NEXT_DAY_UTC = '2099-12-29T00:00:01.000Z';
+/** Expiry of the day's keys: next midnight plus the one-hour grace (2099-12-29T01:00:00Z). */
+const CAP_KEYS_EXPIRE_AT_UNIX = 4102189200;
+
+/** Charges `count` attempts of one user and returns their receipts, in order. */
+async function chargeReceipts(
+  service: ExtractionQuotaService,
+  userId: string,
+  count: number,
+): Promise<ExtractionQuotaReceipt[]> {
+  const receipts: ExtractionQuotaReceipt[] = [];
+  for (let index = 0; index < count; index += 1) {
+    receipts.push(receiptOf(await service.charge(userId)));
+  }
+  return receipts;
+}
+
+/** Refunds the receipts one after another and returns each answer. */
+async function refundInOrder(
+  service: ExtractionQuotaService,
+  receipts: ExtractionQuotaReceipt[],
+): Promise<boolean[]> {
+  const answers: boolean[] = [];
+  for (const receipt of receipts) {
+    answers.push(await service.refund(receipt));
+  }
+  return answers;
+}
+
+describe('refund cap per user and day with Redis (e2e)', () => {
+  let app: NestExpressApplication;
+  let infrastructure: TestInfrastructure;
+  let redis: Redis;
+  let service: ExtractionQuotaService;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    infrastructure = new TestInfrastructure(app);
+    redis = app.get<Redis>(REDIS_CLIENT);
+    service = new ExtractionQuotaService(
+      redis,
+      new ExtractionQuotaWindow(),
+      new ErrorCodeReader(),
+      CAP_LIMITS,
+    );
+  });
+
+  beforeEach(async () => {
+    await infrastructure.reset();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(CAP_NOON_UTC));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('returns the first five refunds of a day and leaves the sixth attempt spent', async () => {
+    const receipts = await chargeReceipts(service, CAP_USER_ID, 6);
+
+    const answers = await refundInOrder(service, receipts);
+
+    expect(answers).toEqual([true, true, true, true, true, false]);
+    expect((await service.getAvailability(CAP_USER_ID)).quota.remaining).toBe(
+      CAP_LIMITS.perUserPerDay - 6 + 5,
+    );
+  });
+
+  it('never returns more than five attempts when refunds run in parallel', async () => {
+    const receipts = await chargeReceipts(service, CAP_USER_ID, 8);
+
+    const answers = await Promise.all(
+      receipts.map((receipt) => service.refund(receipt)),
+    );
+
+    expect(answers.filter((answer) => answer)).toHaveLength(5);
+    expect((await service.getAvailability(CAP_USER_ID)).quota.remaining).toBe(
+      CAP_LIMITS.perUserPerDay - 8 + 5,
+    );
+  });
+
+  it('does not count a repeated refund of the same receipt against the cap', async () => {
+    const [first, ...others] = await chargeReceipts(service, CAP_USER_ID, 6);
+    if (first === undefined) {
+      throw new Error('expected six receipts');
+    }
+
+    const answers = await refundInOrder(service, [first, first, ...others]);
+
+    expect(answers).toEqual([true, false, true, true, true, true, false]);
+  });
+
+  it('keeps the refund count of each user separate', async () => {
+    const own = await chargeReceipts(service, CAP_USER_ID, 6);
+    await refundInOrder(service, own);
+    const otherReceipts = await chargeReceipts(service, OTHER_CAP_USER_ID, 1);
+
+    const answers = await refundInOrder(service, otherReceipts);
+
+    expect(answers).toEqual([true]);
+  });
+
+  it('starts the refund count afresh on the next UTC day', async () => {
+    const yesterday = await chargeReceipts(service, CAP_USER_ID, 6);
+    await refundInOrder(service, yesterday);
+
+    vi.setSystemTime(new Date(CAP_NEXT_DAY_UTC));
+    const today = await chargeReceipts(service, CAP_USER_ID, 1);
+
+    expect(await refundInOrder(service, today)).toEqual([true]);
+  });
+
+  it('gives the refund counter the same expiry as the day keys', async () => {
+    const receipts = await chargeReceipts(service, CAP_USER_ID, 2);
+    await refundInOrder(service, receipts);
+
+    const [key] = await redis.keys(
+      `${EXTRACTION_QUOTA_KEY_PREFIX}:refunds:${CAP_USER_ID}:*`,
+    );
+
+    expect(await redis.expiretime(key ?? '')).toBe(CAP_KEYS_EXPIRE_AT_UNIX);
   });
 });

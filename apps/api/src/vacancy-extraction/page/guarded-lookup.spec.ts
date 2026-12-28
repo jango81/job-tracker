@@ -15,11 +15,15 @@ function lookUp(
   const resolver = { resolve: () => Promise.resolve(addresses) };
   const guard = new GuardedLookup(resolver, new PublicAddressPolicy());
   return new Promise((resolve) => {
-    guard.lookup('jobs.test', options, (...args) => resolve(args));
+    guard.forRequest(new AbortController().signal)(
+      'jobs.test',
+      options,
+      (...args) => resolve(args),
+    );
   });
 }
 
-describe('GuardedLookup.lookup', () => {
+describe('GuardedLookup.forRequest', () => {
   it('answers with every address when all are requested', async () => {
     await expect(
       lookUp([PUBLIC_IPV6, PUBLIC_IPV4], { all: true }),

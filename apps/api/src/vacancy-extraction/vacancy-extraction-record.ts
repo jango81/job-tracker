@@ -22,6 +22,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   private attempts = 0;
   private quotaReceipt: ExtractionQuotaReceipt | null = null;
   private modelFailure: VacancyExtractionModelFailure | null = null;
+  private refunded: boolean | null = null;
 
   /**
    * @param url - The link the user gave; only its host is kept.
@@ -62,6 +63,16 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
     };
   }
 
+  /**
+   * Records the result of a refund. Once an attempt was returned, a later report of a refusal
+   * does not overwrite it.
+   */
+  setRefunded(returned: boolean): void {
+    if (returned || this.refunded === null) {
+      this.refunded = returned;
+    }
+  }
+
   /** Records the machine-readable cause of a model failure. */
   setModelFailure(failure: VacancyExtractionModelFailure): void {
     const networkCode =
@@ -90,6 +101,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
       modelFailureReason: this.modelFailure?.reason ?? null,
       providerStatus: this.modelFailure?.status ?? null,
       networkCode: this.modelFailure?.networkCode ?? null,
+      refunded: this.refunded,
     };
   }
 }

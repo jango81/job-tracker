@@ -63,7 +63,7 @@ export class GuardedHttpClient {
     await beforeRequest?.(new URL(url));
     return await new HttpExchange({
       url,
-      lookup: this.guardedLookup.lookup,
+      lookup: this.guardedLookup.forRequest(signal),
       accept,
       allowedContentTypes,
       maxBodyBytes,
