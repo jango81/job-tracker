@@ -37,6 +37,10 @@ updates:
       # Follows the Node major of the api image and CI.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Nest CLI cannot build the api with TypeScript 7. Remove once a Nest CLI release
+      # supports it.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
 
   # "/" covers .github/workflows only, so the local composite actions are listed too.
   - package-ecosystem: github-actions
