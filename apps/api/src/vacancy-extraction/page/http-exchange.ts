@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import {
   Agent as HttpAgent,
   request as httpRequest,
@@ -145,7 +146,13 @@ export class HttpExchange {
       this.refuse(PageFailureReason.INVALID_REDIRECT);
       return;
     }
-    this.succeed({ kind: 'redirect', location });
+    this.succeed({ kind: 'redirect', location: this.decodeHeader(location) });
+  }
+
+  /** Node.js reads header bytes as latin1, but servers send raw UTF-8 paths too. */
+  private decodeHeader(value: string): string {
+    const bytes = Buffer.from(value, 'latin1');
+    return isUtf8(bytes) ? bytes.toString('utf8') : value;
   }
 
   private checkHeaders({

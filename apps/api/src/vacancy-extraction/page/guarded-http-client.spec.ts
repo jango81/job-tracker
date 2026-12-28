@@ -4,6 +4,7 @@ import type { RequestListener } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import type { Socket } from 'node:net';
 import { join } from 'node:path';
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { inspect } from 'node:util';
 import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
 import {
@@ -25,6 +26,11 @@ import { PublicAddressPolicy } from './public-address.policy.js';
 const PRIVATE_ADDRESS = '10.0.0.1';
 const PAGE_HTML = '<p>Backend developer</p>';
 const FIXTURES = join(import.meta.dirname, '__fixtures__');
+const TEST_CERTIFICATE = readFileSync(
+  join(FIXTURES, 'test-only-self-signed.cert.pem'),
+  'utf8',
+);
+const TEST_KEY = readFileSync(join(FIXTURES, 'test-only-self-signed.key.pem'));
 
 const servePage: RequestListener = (_request, response) => {
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -81,6 +87,12 @@ describe('GuardedHttpClient.get', () => {
     vi.unstubAllEnvs();
     await localServers.closeAll();
   });
+
+  function serveTls(listener: RequestListener): Promise<number> {
+    return localServers.start(
+      createHttpsServer({ cert: TEST_CERTIFICATE, key: TEST_KEY }, listener),
+    );
+  }
 
   function createClient(
     allowedPorts: number[],
@@ -450,6 +462,43 @@ describe('GuardedHttpClient.get', () => {
       },
     );
 
+    it.each([
+      {
+        label: 'reads raw UTF-8',
+        bytes: Buffer.from('/työpaikat'),
+        path: '/ty%C3%B6paikat',
+      },
+      {
+        label: 'keeps latin1 that is not valid UTF-8',
+        bytes: Buffer.from('/työpaikat', 'latin1'),
+        path: '/ty%C3%B6paikat',
+      },
+      {
+        label: 'keeps percent-encoded',
+        bytes: Buffer.from('/ty%F6'),
+        path: '/ty%F6',
+      },
+    ])('$label in the target', async ({ bytes, path }) => {
+      const port = await localServers.serveRaw((socket) => {
+        socket.write('HTTP/1.1 302 Found\r\nLocation: ');
+        socket.write(bytes);
+        socket.end('\r\nContent-Length: 0\r\n\r\n');
+      });
+      const hops: string[] = [];
+
+      await expect(
+        createClient([port], { maxRedirects: 1 }).get(
+          buildRequest(`http://jobs.test:${port}/`, {
+            beforeRequest: (url) => {
+              hops.push(url.pathname);
+              return Promise.resolve();
+            },
+          }),
+        ),
+      ).rejects.toEqual(failure(PageFailureReason.TOO_MANY_REDIRECTS));
+      expect(hops).toEqual(['/', path]);
+    });
+
     it('refuses a redirect without a Location', async () => {
       const port = await localServers.serve((_request, response) => {
         response.writeHead(302).end();
@@ -764,26 +813,44 @@ describe('GuardedHttpClient.get', () => {
     it('refuses a self-signed certificate even when the environment allows it', async () => {
       vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
       const onRequest = vi.fn(servePage);
-      const port = await localServers.start(
-        createHttpsServer(
-          {
-            cert: readFileSync(
-              join(FIXTURES, 'test-only-self-signed.cert.pem'),
-            ),
-            key: readFileSync(join(FIXTURES, 'test-only-self-signed.key.pem')),
-          },
-          onRequest,
-        ),
-      );
+      const port = await serveTls(onRequest);
 
-      const result = createClient([port]).get(
-        buildRequest(`https://jobs.test:${port}/`),
-      );
-
-      await expect(result).rejects.toEqual(
-        failure(PageFailureReason.TLS_FAILURE),
-      );
+      await expect(
+        createClient([port]).get(buildRequest(`https://jobs.test:${port}/`)),
+      ).rejects.toEqual(failure(PageFailureReason.TLS_FAILURE));
       expect(onRequest).not.toHaveBeenCalled();
+    });
+
+    describe('with a trusted certificate for jobs.test', () => {
+      const defaultCertificates = getCACertificates('default');
+
+      beforeEach(() => {
+        setDefaultCACertificates([...defaultCertificates, TEST_CERTIFICATE]);
+      });
+
+      afterEach(() => {
+        setDefaultCACertificates(defaultCertificates);
+      });
+
+      it('reads a page over HTTPS', async () => {
+        const port = await serveTls(servePage);
+
+        const response = await createClient([port]).get(
+          buildRequest(`https://jobs.test:${port}/`),
+        );
+
+        expect(response.body.toString()).toBe(PAGE_HTML);
+      });
+
+      it('refuses the certificate for another host name', async () => {
+        const onRequest = vi.fn(servePage);
+        const port = await serveTls(onRequest);
+
+        await expect(
+          createClient([port]).get(buildRequest(`https://other.test:${port}/`)),
+        ).rejects.toEqual(failure(PageFailureReason.TLS_FAILURE));
+        expect(onRequest).not.toHaveBeenCalled();
+      });
     });
 
     it('does not keep the URL or the original error', async () => {

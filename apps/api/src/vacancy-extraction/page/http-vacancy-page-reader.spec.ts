@@ -219,9 +219,11 @@ describe('HttpVacancyPageReader.read', () => {
           ? Promise.reject(new Error('getaddrinfo ENOTFOUND dead.test'))
           : Promise.resolve([LOOPBACK]),
       );
-      const reader = createReader([port], { deadlineMs: 500 });
-      const fail = (url: string) =>
-        reader.read(url, caller.signal).then(
+      const reader = createReader([port]);
+      // Only the hanging read is short, so a slow machine cannot turn the others into timeouts.
+      const impatientReader = createReader([port], { deadlineMs: 300 });
+      const fail = (url: string, by = reader) =>
+        by.read(url, caller.signal).then(
           () => expect.unreachable(),
           (error: unknown) => describeError(error),
         );
@@ -231,7 +233,7 @@ describe('HttpVacancyPageReader.read', () => {
         fail(`http://dead.test:${port}/`),
         fail(`http://jobs.test:${port}/private`),
         fail(`http://jobs.test:${port}/missing`),
-        fail(`http://jobs.test:${port}/hang`),
+        fail(`http://jobs.test:${port}/hang`, impatientReader),
       ]);
 
       const expected = describeError(new VacancyPageUnavailableError());

@@ -23,8 +23,8 @@ export class PageUrlValidator {
 
   /**
    * Parses and checks a URL: `http` or `https`, no credentials, a limited length, an
-   * allowed port and, for a literal IP host, a public address. Parsing also turns decimal, hex, octal and short
-   * IPv4 notations into the standard form before the check.
+   * allowed port and, for a literal IP host, a public address. Parsing also turns decimal,
+   * hex, octal and short IPv4 notations into the standard form before the check.
    *
    * @param input - Untrusted URL.
    * @param base - Current URL, to resolve a relative redirect target.
