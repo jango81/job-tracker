@@ -19,7 +19,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '@/common/interfaces/authenticated-user.interface.js';
 import { ApiProblemResponses } from '@/exceptions/decorators/api-problem-responses.decorator.js';
 import { VACANCY_EXTRACTION_THROTTLE } from '@/throttling/throttling.constants.js';
-import { APPLICATIONS_ROUTE } from '../applications/applications.constants.js';
+import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
 import {
   AVAILABILITY_ROUTE,
   EXTRACT_ROUTE,

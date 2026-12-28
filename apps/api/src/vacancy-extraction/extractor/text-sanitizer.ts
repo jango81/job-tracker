@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BIDI_CONTROL_CHARACTER_CLASS } from '../../common/validation/text-patterns.js';
+import { BIDI_CONTROL_CHARACTER_CLASS } from '@/common/validation/text-patterns.js';
 
 /** Control characters except tab and line feed. The lookahead is linear: one character per match. */
 const CONTROL_CHARACTER = /(?![\n\t])\p{Cc}/gu;

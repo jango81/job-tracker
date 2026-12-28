@@ -12,6 +12,7 @@ import { VacancyPageReader } from '@/vacancy-extraction/page/vacancy-page-reader
 import { VacancyPageUnavailableError } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.error.js';
 import { ExtractionAvailabilityStatus } from '@/vacancy-extraction/enums/extraction-availability-status.enum.js';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from '@/vacancy-extraction/extraction-quota.constants.js';
+import { buildVacancyPage } from './builders/vacancy-page.builder.js';
 import { FakeLlmClient, HANG } from './doubles/fake-llm-client.js';
 import { FakeVacancyPageReader } from './doubles/fake-vacancy-page-reader.js';
 import { createTestApp } from './utils/create-test-app.js';
@@ -305,6 +306,37 @@ describe('vacancy extraction endpoints (e2e)', () => {
       expect((await getAvailability(alice)).body.quota.remaining).toBe(
         USER_LIMIT,
       );
+    });
+
+    it('answers 429 with a short Retry-After while the same user has an extraction running, and accepts the retry at once after the cancel', async () => {
+      reader.respondWith(HANG);
+      const pending = postExtract(alice);
+      const finished = pending.then(
+        () => undefined,
+        () => undefined,
+      );
+      await vi.waitFor(() => {
+        expect(reader.reads).toHaveLength(1);
+      });
+
+      const refused = await postExtract(alice);
+      expect(reader.reads).toHaveLength(1);
+
+      pending.abort();
+      await finished;
+      await vi.waitFor(() => {
+        expect(reader.cancelledReads).toBe(1);
+      });
+      reader.respondWith(buildVacancyPage());
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+      const retry = await postExtract(alice);
+
+      expect(refused.status).toBe(429);
+      expect(refused.headers['retry-after']).toBe('5');
+      expect(refused.body).toMatchObject({
+        type: matching(/\/rate-limited$/),
+      });
+      expect(retry.status).toBe(200);
     });
 
     it('answers no 500 and logs no error when the client disconnects during the page read', async () => {

@@ -32,7 +32,7 @@ describe('ExtractionQuotaService', () => {
   let service: ExtractionQuotaService;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(new Date(NOON_UTC));
     redis = new RedisDouble();
     service = new ExtractionQuotaService(
@@ -199,6 +199,25 @@ describe('ExtractionQuotaService', () => {
   });
 
   describe('refund', () => {
+    it('stops waiting for a stalled Redis after the refund wait, logs it and resolves', async () => {
+      redis.eval.mockReturnValue(new Promise(() => undefined));
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const pending = service.refund({
+        userId: USER_ID,
+        day: '2026-12-28',
+        chargeId: 'charge-stalled',
+      });
+
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(pending).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: USER_ID }),
+      );
+    });
+
     const RECEIPT: ExtractionQuotaReceipt = {
       userId: USER_ID,
       day: '2026-12-28',

@@ -13,12 +13,6 @@ describe('TextLimiter', () => {
     });
   });
 
-  describe('TextLimiter.dropLast', () => {
-    it('removes at least the given number of units from the end', () => {
-      expect(limiter.dropLast('abcdef', 2)).toBe('abcd');
-    });
-  });
-
   describe('TextLimiter.cutAtWordBoundary', () => {
     it('returns the text unchanged when it is within the limit', () => {
       expect(limiter.cutAtWordBoundary('one two', 10)).toBe('one two');

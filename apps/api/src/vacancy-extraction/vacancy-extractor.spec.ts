@@ -1,5 +1,6 @@
 import { CreateApplicationDto } from '@/applications/dto/create-application.dto.js';
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
+import { RecordingExtractionProgress } from '../../test/doubles/recording-extraction-progress.js';
 import {
   buildJobPosting,
   buildVacancyPage,
@@ -25,6 +26,7 @@ import {
   VACANCY_EXTRACTION_LIMITS,
 } from './vacancy-extraction.constants.js';
 import type { LlmMessage } from '@/llm/interfaces/llm-message.interface.js';
+import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 
 /** Usage of an attempt in the default test replies. */
 const USAGE: LlmTokenUsage = { inputTokens: 100, outputTokens: 20 };
@@ -75,8 +77,10 @@ describe('VacancyExtractor', () => {
   let llm: FakeLlmClient;
   let extractor: VacancyExtractor;
   const signal = new AbortController().signal;
+  let progress: RecordingExtractionProgress;
 
   beforeEach(() => {
+    progress = new RecordingExtractionProgress();
     llm = new FakeLlmClient();
     extractor = buildExtractor(llm);
   });
@@ -118,6 +122,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result).toEqual({
@@ -138,6 +143,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toBeNull();
@@ -153,6 +159,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toBeNull();
@@ -165,6 +172,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toEqual({
@@ -181,6 +189,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toMatchObject({ notes: null });
@@ -199,6 +208,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(
@@ -222,6 +232,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.attempts).toBe(2);
@@ -238,6 +249,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.attempts).toBe(2);
@@ -254,6 +266,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toMatchObject({
@@ -274,6 +287,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toMatchObject({
@@ -296,6 +310,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toMatchObject({
@@ -314,6 +329,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toBe(failure);
@@ -332,6 +348,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.usage).toEqual({ inputTokens: 22, outputTokens: 10 });
@@ -351,6 +368,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toMatchObject({
@@ -369,6 +387,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       await expect(extraction).rejects.toBeInstanceOf(VacancyExtractionError);
@@ -384,6 +403,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
@@ -400,6 +420,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         controller.signal,
+        progress,
       );
       controller.abort(reason);
 
@@ -414,6 +435,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         controller.signal,
+        progress,
       );
       controller.abort(new Error('client left'));
 
@@ -430,6 +452,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage({ title: 'UNIQUE-TITLE-MARKER' }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       const [system, user] = llm.requests[0].messages;
@@ -448,6 +471,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(llm.requests[0].maxTokens).toBe(
@@ -470,6 +494,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(totalInputLength(llm.requests[0].messages)).toBeLessThanOrEqual(
@@ -492,6 +517,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       const data = pageDataOf(llm.requests[0].messages[1]);
@@ -520,6 +546,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.company).toBe('Acme Oy');
@@ -535,6 +562,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toMatchObject({ company: 'Acme Oy', role: null });
@@ -549,6 +577,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.company).toBe('Acme Oy');
@@ -566,6 +595,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toMatchObject({
@@ -581,6 +611,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toMatchObject({
@@ -598,6 +629,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft).toMatchObject({ company: null });
@@ -610,6 +642,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.company).toBe('ACME, oy!');
@@ -624,6 +657,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.company).toBe('Oura');
@@ -638,6 +672,7 @@ describe('VacancyExtractor', () => {
         }),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.role).toBe('Backend Developer');
@@ -658,6 +693,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.notes).toBe(
@@ -672,6 +708,7 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.notes).toBe('word '.repeat(299) + 'word');
@@ -686,9 +723,146 @@ describe('VacancyExtractor', () => {
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
+        progress,
       );
 
       expect(result.draft?.notes).toBeNull();
+    });
+  });
+  describe('VacancyExtractor.extract progress', () => {
+    it('reports each attempt and every usage, failed attempts included', async () => {
+      llm.queue(
+        reply({ isVacancy: 'yes' }, { inputTokens: 10, outputTokens: 4 }),
+        new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE, {
+          usage: { inputTokens: 11, outputTokens: 5 },
+        }),
+      );
+
+      await expect(
+        extractor.extract(
+          buildVacancyPage(),
+          ExtractionLanguage.ENGLISH,
+          signal,
+          progress,
+        ),
+      ).rejects.toBeInstanceOf(VacancyExtractionError);
+
+      expect(progress.attempts).toBe(2);
+      expect(progress.usages).toEqual([
+        { inputTokens: 10, outputTokens: 4 },
+        { inputTokens: 11, outputTokens: 5 },
+      ]);
+    });
+
+    it('reports no usage when the provider reported none', async () => {
+      llm.queue(reply(VACANCY_ANSWER, null));
+
+      await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+        progress,
+      );
+
+      expect(progress.attempts).toBe(1);
+      expect(progress.usages).toEqual([]);
+    });
+
+    it('counts the attempt when the call ends in a timeout, before any answer', async () => {
+      llm.queue(new LlmClientError(LlmClientErrorReason.TIMEOUT));
+
+      await expect(
+        extractor.extract(
+          buildVacancyPage(),
+          ExtractionLanguage.ENGLISH,
+          signal,
+          progress,
+        ),
+      ).rejects.toBeInstanceOf(VacancyExtractionError);
+
+      expect(progress.attempts).toBe(1);
+      expect(progress.usages).toEqual([]);
+    });
+  });
+
+  describe('VacancyExtractor.extract on 2 MB hostile pages', () => {
+    /** Generous bound for one extraction; the work is linear, so it stays far below it. */
+    const TIME_LIMIT_MS = 500;
+    const TWO_MB = 2_000_000;
+
+    /** Runs one extraction with a valid model answer and returns how long it took. */
+    async function elapsedFor(
+      page: VacancyPage,
+      answer: Record<string, unknown>,
+    ): Promise<number> {
+      llm.queue(reply({ isVacancy: true, ...answer }));
+      const started = performance.now();
+      await extractor.extract(
+        page,
+        ExtractionLanguage.ENGLISH,
+        signal,
+        progress,
+      );
+      return performance.now() - started;
+    }
+
+    it('stays fast on a long run of combining marks in the visible text', async () => {
+      const text =
+        'a' + '\u0301'.repeat(TWO_MB / 2) + '\u0316'.repeat(TWO_MB / 2);
+
+      const elapsed = await elapsedFor(
+        buildVacancyPage({ title: 'Acme careers', text }),
+        { company: 'Acme', role: 'Engineer', notes: null },
+      );
+
+      expect(elapsed).toBeLessThan(TIME_LIMIT_MS);
+    });
+
+    it('stays fast on a visible text of U+FDFA, which expands when normalised', async () => {
+      const elapsed = await elapsedFor(
+        buildVacancyPage({ text: '\uFDFA'.repeat(TWO_MB / 2) }),
+        { company: 'Acme', role: 'Engineer', notes: null },
+      );
+
+      expect(elapsed).toBeLessThan(TIME_LIMIT_MS);
+    });
+
+    it('stays fast on JobPosting title and company made of unclosed comment openers', async () => {
+      const elapsed = await elapsedFor(
+        buildVacancyPage({
+          jobPosting: buildJobPosting({
+            title: '<!--'.repeat(TWO_MB / 4),
+            companyName: '<!--'.repeat(TWO_MB / 4),
+          }),
+        }),
+        { company: null, role: null, notes: null },
+      );
+
+      expect(elapsed).toBeLessThan(TIME_LIMIT_MS);
+    });
+
+    it('stays fast on model notes made of unclosed tags, and keeps a bounded result', async () => {
+      llm.queue(
+        reply({
+          isVacancy: true,
+          company: 'Acme Oy',
+          role: null,
+          notes: '<a'.repeat(TWO_MB / 2),
+        }),
+      );
+      const started = performance.now();
+
+      const result = await extractor.extract(
+        buildVacancyPage(),
+        ExtractionLanguage.ENGLISH,
+        signal,
+        progress,
+      );
+
+      expect(performance.now() - started).toBeLessThan(TIME_LIMIT_MS);
+      expect(result.draft?.notes?.length ?? 0).toBeLessThanOrEqual(
+        VACANCY_EXTRACTION_LIMITS.maxNotesLength,
+      );
     });
   });
 });

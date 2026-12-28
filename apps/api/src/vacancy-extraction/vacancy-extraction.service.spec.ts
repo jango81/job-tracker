@@ -19,6 +19,8 @@ import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailab
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { ExtractionDeadline } from './extraction-deadline.js';
+import { UserExtractionSlots } from './user-extraction-slots.js';
+import { VacancyPageReader } from './page/vacancy-page-reader.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
@@ -36,6 +38,7 @@ import type { ExtractionQuota } from './interfaces/extraction-quota.interface.js
 import type { ExtractionQuotaAvailability } from './interfaces/extraction-quota-availability.interface.js';
 import type { ExtractionQuotaChargeResult } from './interfaces/extraction-quota-charge-result.type.js';
 import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
 import { FakeVacancyPageReader } from '../../test/doubles/fake-vacancy-page-reader.js';
@@ -117,7 +120,7 @@ function flush(): Promise<void> {
 /** Builds the service with real collaborators, a fake model and page reader, and the quota stub. */
 function buildService(
   llm: FakeLlmClient,
-  reader: FakeVacancyPageReader,
+  reader: VacancyPageReader,
   quota: QuotaStub,
 ): VacancyExtractionService {
   const textLimiter = new TextLimiter();
@@ -143,9 +146,24 @@ function buildService(
     quota,
     pipeline,
     new ExtractionDeadline(),
+    new UserExtractionSlots(),
     new VacancyExtractionFailurePolicy(),
     new VacancyExtractionLogger(),
   );
+}
+
+/** Ignores its signal for the first read, so the abandoned work never settles; later reads answer. */
+class StuckOnceReader extends VacancyPageReader {
+  private calls = 0;
+
+  async read(_url: string, signal: AbortSignal): Promise<VacancyPage> {
+    this.calls += 1;
+    if (this.calls === 1) {
+      return new Promise<never>(() => undefined);
+    }
+    signal.throwIfAborted();
+    return buildVacancyPage();
+  }
 }
 
 describe('VacancyExtractionService', () => {
@@ -658,6 +676,136 @@ describe('VacancyExtractionService', () => {
           attempts: 2,
         }),
       );
+    });
+  });
+
+  describe('extract: the model progress is kept when the caller gives up', () => {
+    it('logs the attempts and tokens of a first invalid answer when the time limit passes during the retry', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      llm.queue({ content: 'not an object', usage: USAGE }, HANG);
+      const pending = extract();
+      const assertion = expect(pending).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      await vi.advanceTimersByTimeAsync(35_000);
+
+      await assertion;
+      const entry = [...warn.mock.calls, ...log.mock.calls].find(
+        (call) => (call[0] as { msg?: string }).msg === 'vacancy extraction',
+      );
+      expect(entry?.[0]).toMatchObject({
+        result: ExtractionLogResult.TIMEOUT,
+        attempts: 2,
+        inputTokens: 1200,
+        outputTokens: 90,
+      });
+    });
+
+    it('logs the attempts and tokens of a first invalid answer when the client leaves during the retry', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      llm.queue({ content: 'not an object', usage: USAGE }, HANG);
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+      const disconnect = new ClientDisconnectedError();
+
+      controller.abort(disconnect);
+
+      await expect(pending).rejects.toBe(disconnect);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: ExtractionLogResult.CANCELLED,
+          attempts: 2,
+          inputTokens: 1200,
+          outputTokens: 90,
+        }),
+      );
+    });
+  });
+
+  describe('extract: one running extraction per user', () => {
+    it('refuses a second extraction of the same user while the first waits for the page, before any read or charge', async () => {
+      reader.respondWith(HANG);
+      const controller = new AbortController();
+      const first = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      await expect(extract()).rejects.toMatchObject({
+        retryAfterSeconds: 5,
+      });
+      expect(reader.reads).toHaveLength(1);
+      expect(quota.chargeOf).not.toHaveBeenCalled();
+
+      controller.abort(new ClientDisconnectedError());
+      await expect(first).rejects.toBeInstanceOf(ClientDisconnectedError);
+    });
+
+    it('lets another user extract while the first user is busy', async () => {
+      reader.respondWith(HANG);
+      const controller = new AbortController();
+      const first = extract({ url: LINK }, controller.signal);
+      await flush();
+      reader.respondWith(buildVacancyPage());
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await expect(
+        service.extract('user-2', { url: LINK }, new AbortController().signal),
+      ).resolves.toMatchObject({ draft: { company: 'Acme Oy' } });
+
+      controller.abort(new ClientDisconnectedError());
+      await expect(first).rejects.toBeInstanceOf(ClientDisconnectedError);
+    });
+
+    it('lets the user retry at once after a cancel, even though the abandoned page read never settles', async () => {
+      const stuck = new StuckOnceReader();
+      service = buildService(llm, stuck, quota);
+      const controller = new AbortController();
+      const first = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      controller.abort(new ClientDisconnectedError());
+      await expect(first).rejects.toBeInstanceOf(ClientDisconnectedError);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await expect(extract()).resolves.toMatchObject({
+        draft: { company: 'Acme Oy' },
+      });
+    });
+
+    it('frees the user slot after a failed extraction', async () => {
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.HTTP_STATUS, { status: 500 }),
+      );
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await expect(extract()).resolves.toMatchObject({
+        draft: { company: 'Acme Oy' },
+      });
+    });
+  });
+
+  describe('extract: the wait for the user reset is taken from the quota that was read', () => {
+    it('gives one second when midnight passed between the quota read and the answer', async () => {
+      quota.availabilityOf.mockImplementation(async () => {
+        vi.setSystemTime(new Date('2026-12-29T00:00:01.000Z'));
+        return {
+          quota: { ...QUOTA_WITH_ATTEMPTS, remaining: 0 },
+          applicationLimitReached: false,
+        };
+      });
+
+      await expect(extract()).rejects.toMatchObject({ retryAfterSeconds: 1 });
     });
   });
 });

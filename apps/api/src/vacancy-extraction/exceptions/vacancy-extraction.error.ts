@@ -1,5 +1,5 @@
-import type { LlmClientError } from '../../llm/llm-client.error.js';
-import type { LlmTokenUsage } from '../../llm/interfaces/llm-token-usage.interface.js';
+import type { LlmClientError } from '@/llm/llm-client.error.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionFailureReason } from '../enums/vacancy-extraction-failure-reason.enum.js';
 import type { VacancyExtractionErrorDetails } from '../interfaces/vacancy-extraction-error-details.interface.js';
 

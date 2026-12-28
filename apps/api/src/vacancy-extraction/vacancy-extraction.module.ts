@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
-import { LlmModule } from '../llm/llm.module.js';
+import { LlmModule } from '@/llm/llm.module.js';
 import { VacancyPageModule } from './page/vacancy-page.module.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
@@ -13,6 +13,7 @@ import { ExtractionDeadline } from './extraction-deadline.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
+import { UserExtractionSlots } from './user-extraction-slots.js';
 import { VacancyExtractionController } from './vacancy-extraction.controller.js';
 import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-policy.js';
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
@@ -47,6 +48,7 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     VacancyExtractionLogger,
     VacancyExtractionResponseMapper,
     VacancyExtractionService,
+    UserExtractionSlots,
   ],
 })
 export class VacancyExtractionModule {}

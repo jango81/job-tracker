@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { DependencyUnavailableException } from '../exceptions/generic/dependency-unavailable.exception.js';
-import { RateLimitedException } from '../exceptions/generic/rate-limited.exception.js';
-import { LlmClient } from '../llm/llm-client.js';
+import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
+import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
+import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-outcome.enum.js';
 import type { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
@@ -25,8 +25,9 @@ const USER_LIMIT_DETAIL =
 /**
  * The steps of one extraction, in order: model configured, attempts left, page read,
  * enough content, attempt charged, model call, draft check. It owns no timing and no
- * refunds; the caller decides what a failure means. Every step that can refuse throws a
- * domain exception or the error of the collaborator, unchanged.
+ * refunds, except for a charge that completes after the caller gave up: that attempt is
+ * returned here, because the caller may already have stopped. Every step that can refuse
+ * throws a domain exception or the error of the collaborator, unchanged.
  */
 @Injectable()
 export class VacancyExtractionPipeline {
@@ -36,7 +37,7 @@ export class VacancyExtractionPipeline {
    * @param limiter - Limits the page reads that run at the same time.
    * @param extractor - Checks the content and asks the model.
    * @param quota - Daily attempts of the user and the application.
-   * @param window - Gives the time until the daily reset.
+   * @param window - Turns the reset time of the quota into seconds for `Retry-After`.
    */
   constructor(
     private readonly llm: LlmClient,
@@ -55,7 +56,7 @@ export class VacancyExtractionPipeline {
    * @param url - The link the user gave.
    * @param language - Language of `notes`.
    * @param signal - Cancels every call and is the caller's deadline.
-   * @param record - Collects what happened for the log.
+   * @param record - Collects what happened for the log; it also receives the model progress.
    * @returns The draft and the user's quota after the charge.
    * @throws DependencyUnavailableException when the model is not configured or the storage fails.
    * @throws RateLimitedException when the user has no attempts left.
@@ -79,6 +80,7 @@ export class VacancyExtractionPipeline {
     if (!this.extractor.hasEnoughContent(page)) {
       throw new VacancyNotRecognizedException();
     }
+    signal.throwIfAborted();
     const charged = await this.charge(userId, record);
     if (signal.aborted) {
       // The caller gave up while the charge was in flight, so the text never reaches the
@@ -86,8 +88,12 @@ export class VacancyExtractionPipeline {
       await this.quota.refund(charged.receipt);
       signal.throwIfAborted();
     }
-    const extraction = await this.extractor.extract(page, language, signal);
-    record.setModelSpend(extraction.usage, extraction.attempts);
+    const extraction = await this.extractor.extract(
+      page,
+      language,
+      signal,
+      record,
+    );
     if (extraction.draft === null) {
       throw new VacancyNotRecognizedException();
     }
@@ -96,13 +102,15 @@ export class VacancyExtractionPipeline {
 
   /**
    * Refuses early when the user or the application has no attempts left. The check is
-   * repeated by `charge`, which is the one that counts.
+   * repeated by `charge`, which is the one that counts. The wait for the user's reset is
+   * taken from the reset time of the quota that was just read, so it stays correct when
+   * midnight passes between the read and the answer.
    */
   private async assertAttemptsLeft(userId: string): Promise<void> {
     const availability = await this.quota.getAvailability(userId);
     if (availability.quota.remaining === 0) {
       throw new RateLimitedException(
-        this.window.secondsUntilReset(this.window.current()),
+        this.window.secondsUntil(availability.quota.resetsAt),
         USER_LIMIT_DETAIL,
       );
     }

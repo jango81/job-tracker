@@ -27,6 +27,14 @@ export const VACANCY_EXTRACTION_LIMITS = {
    * description may use the budget the visible text does not need.
    */
   maxDescriptionLength: 4_000,
+  /** Characters of the page title and visible text that the company and role check reads. */
+  groundingTextLength: 20_000,
+  /** Raw notes read before cleaning; a longer answer is cut first. */
+  maxRawNotesLength: 20_000,
+  /** A raw one-line value longer than this many times its limit is rejected before any cleaning. */
+  rawLineLengthFactor: 4,
+  /** Passes that remove nested tags, such as `<img<b>`, before the rest is cleaned. */
+  maxMarkupPasses: 5,
   /** Time limit of one whole extraction, queue and retry included; the frontend waits 45 s. */
   totalTimeoutMs: 35_000,
   /** Page reads (including parsing) that run at the same time in this process. */

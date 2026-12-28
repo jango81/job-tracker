@@ -16,15 +16,6 @@ export class TextLimiter {
   }
 
   /**
-   * @param text - Any text.
-   * @param count - Units to remove from the end, at least.
-   * @returns The text without its last `count` units, never splitting a surrogate pair.
-   */
-  dropLast(text: string, count: number): string {
-    return this.keepFirst(text, Math.max(0, text.length - count));
-  }
-
-  /**
    * Cuts text to at most `maxLength` units at a word boundary. When the cut would fall
    * inside a word, the unfinished word is dropped; a text with no space is cut hard.
    *

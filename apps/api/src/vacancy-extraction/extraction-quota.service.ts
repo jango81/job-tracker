@@ -9,6 +9,7 @@ import {
   DEFAULT_EXTRACTION_QUOTA_LIMITS,
   EXTRACTION_QUOTA_KEY_PREFIX,
   EXTRACTION_QUOTA_LIMITS,
+  EXTRACTION_QUOTA_REFUND_WAIT_MS,
 } from './extraction-quota.constants.js';
 import {
   CHARGE_REPLY_OUTCOMES,
@@ -117,12 +118,14 @@ export class ExtractionQuotaService {
   async refund(receipt: ExtractionQuotaReceipt): Promise<void> {
     const day = this.window.forDay(receipt.day);
     try {
-      await this.redis.eval(
-        REFUND_SCRIPT,
-        REFUND_KEY_COUNT,
-        this.userKey(receipt.userId, receipt.day),
-        this.refundKey(receipt.chargeId),
-        day.expiresAtUnix,
+      await this.withinRefundWait(
+        this.redis.eval(
+          REFUND_SCRIPT,
+          REFUND_KEY_COUNT,
+          this.userKey(receipt.userId, receipt.day),
+          this.refundKey(receipt.chargeId),
+          day.expiresAtUnix,
+        ),
       );
     } catch (error: unknown) {
       this.logger.warn({
@@ -130,6 +133,27 @@ export class ExtractionQuotaService {
         userId: receipt.userId,
         errorCode: this.errorCodes.read(error),
       });
+    }
+  }
+
+  /**
+   * Waits for a refund at most `EXTRACTION_QUOTA_REFUND_WAIT_MS`. The operation itself is not
+   * cancelled; if it completes later, the refund still counts.
+   *
+   * @throws Error when the wait is over; the caller logs it like any failed refund.
+   */
+  private async withinRefundWait<T>(operation: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('refund wait is over')),
+        EXTRACTION_QUOTA_REFUND_WAIT_MS,
+      );
+    });
+    try {
+      return await Promise.race([operation, limit]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

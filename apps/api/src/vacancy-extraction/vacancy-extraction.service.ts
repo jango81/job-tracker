@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { LlmClient } from '../llm/llm-client.js';
+import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
+import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
@@ -10,14 +11,21 @@ import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-pol
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
+import {
+  ALREADY_RUNNING_DETAIL,
+  ALREADY_RUNNING_RETRY_AFTER_SECONDS,
+} from './user-extraction-slots.constants.js';
+import { UserExtractionSlots } from './user-extraction-slots.js';
 import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
+import type { UserExtractionSlot } from './interfaces/user-extraction-slot.interface.js';
 import type { VacancyExtractionAvailability } from './interfaces/vacancy-extraction-availability.interface.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 
 /**
  * Vacancy extraction for the authenticated user: availability, and one extraction under the
- * total time limit. It runs the pipeline, gives the outcome to the failure policy, returns a
- * charged attempt when the policy says so, and writes the one log line of the request.
+ * total time limit, one at a time per user. It runs the pipeline, gives the outcome to the
+ * failure policy, returns a charged attempt when the policy says so, and writes the one log
+ * line of the request.
  */
 @Injectable()
 export class VacancyExtractionService {
@@ -26,6 +34,7 @@ export class VacancyExtractionService {
    * @param quota - Daily attempts of the user and the application.
    * @param pipeline - The steps of one extraction.
    * @param deadline - The total time limit of one extraction.
+   * @param slots - One running extraction per user.
    * @param failures - Decides the result, the refund and the error of a failure.
    * @param logs - Writes the log line of the request.
    */
@@ -34,6 +43,7 @@ export class VacancyExtractionService {
     private readonly quota: ExtractionQuotaService,
     private readonly pipeline: VacancyExtractionPipeline,
     private readonly deadline: ExtractionDeadline,
+    private readonly slots: UserExtractionSlots,
     private readonly failures: VacancyExtractionFailurePolicy,
     private readonly logs: VacancyExtractionLogger,
   ) {}
@@ -62,15 +72,17 @@ export class VacancyExtractionService {
 
   /**
    * Reads a vacancy from the link. Saves nothing. The whole operation, including the wait for
-   * a page-read slot, has one time limit. A client disconnect stops the work and returns no
-   * attempt once it was charged.
+   * a page-read slot, has one time limit. A user has one extraction at a time: a second one is
+   * refused before any page is read. A client disconnect stops the work and returns no attempt
+   * once it was charged.
    *
    * @param userId - The authenticated user.
    * @param dto - The validated link and optional language.
    * @param clientSignal - Aborts when the client disconnects.
    * @returns The draft and the quota after the attempt.
+   * @throws RateLimitedException when the user already has an extraction running or queued.
    * @throws The client's abort reason, unchanged, when the client disconnects.
-   * @throws Domain exceptions for every refusal and failure (see the failure policy).
+   * @throws Domain exceptions for every other refusal and failure (see the failure policy).
    */
   async extract(
     userId: string,
@@ -81,8 +93,20 @@ export class VacancyExtractionService {
     const language = dto.language ?? ExtractionLanguage.ENGLISH;
     const startedAt = Date.now();
     try {
-      const outcome = await this.deadline.run(clientSignal, (signal) =>
-        this.pipeline.run(userId, dto.url, language, signal, record),
+      const slot = this.slots.acquire(userId);
+      if (slot === null) {
+        throw new RateLimitedException(
+          ALREADY_RUNNING_RETRY_AFTER_SECONDS,
+          ALREADY_RUNNING_DETAIL,
+        );
+      }
+      const outcome = await this.runWithSlot(
+        slot,
+        userId,
+        dto.url,
+        language,
+        clientSignal,
+        record,
       );
       record.setResult(ExtractionLogResult.SUCCESS);
       return outcome;
@@ -90,6 +114,27 @@ export class VacancyExtractionService {
       throw await this.fail(error, clientSignal, record);
     } finally {
       this.logs.write(userId, record, Date.now() - startedAt);
+    }
+  }
+
+  /**
+   * Runs the pipeline under the deadline and frees the user's slot as soon as the deadline
+   * settles. A retry after an abort therefore does not wait for the abandoned work.
+   */
+  private async runWithSlot(
+    slot: UserExtractionSlot,
+    userId: string,
+    url: string,
+    language: ExtractionLanguage,
+    clientSignal: AbortSignal,
+    record: VacancyExtractionRecord,
+  ): Promise<VacancyExtractionOutcome> {
+    try {
+      return await this.deadline.run(clientSignal, (signal) =>
+        this.pipeline.run(userId, url, language, signal, record),
+      );
+    } finally {
+      slot.release();
     }
   }
 
@@ -105,7 +150,6 @@ export class VacancyExtractionService {
     record: VacancyExtractionRecord,
   ): Promise<unknown> {
     if (error instanceof VacancyExtractionError) {
-      record.setModelSpend(error.usage, error.attempts);
       record.setModelFailure({
         reason: error.llmError?.reason ?? error.reason,
         status: error.llmError?.status ?? null,

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { LlmMessage } from '../../llm/interfaces/llm-message.interface.js';
+import type { LlmMessage } from '@/llm/interfaces/llm-message.interface.js';
 import { ExtractionLanguage } from '../enums/extraction-language.enum.js';
 import type { VacancyPage } from '../interfaces/vacancy-page.interface.js';
 import {

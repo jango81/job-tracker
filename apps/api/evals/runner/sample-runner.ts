@@ -8,6 +8,7 @@ import type { EvalSample } from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
 import { EVAL_EXTRACTION_TIMEOUT_MS } from '../eval-gate.constants.js';
 import { EvalWiring } from './eval-wiring.js';
+import { UnrecordedExtractionProgress } from './unrecorded-extraction-progress.js';
 import { RecordingLlmClient } from './recording-llm-client.js';
 
 /** Usage of a run that made no call. */
@@ -59,6 +60,7 @@ export class SampleRunner {
         page,
         ExtractionLanguage.ENGLISH,
         AbortSignal.timeout(EVAL_EXTRACTION_TIMEOUT_MS),
+        new UnrecordedExtractionProgress(),
       );
       return this.outcome(base, {
         draft: result.draft,

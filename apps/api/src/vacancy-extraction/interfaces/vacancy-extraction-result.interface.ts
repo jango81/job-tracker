@@ -1,4 +1,4 @@
-import type { LlmTokenUsage } from '../../llm/interfaces/llm-token-usage.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyDraft } from './vacancy-draft.interface.js';
 
 /** Outcome of a successful extraction, including the page that had no single vacancy. */

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsOptional } from 'class-validator';
 import { IsWebLink } from '@/common/decorators/is-web-link.decorator.js';
-import { APPLICATION_LIMITS } from '../../applications/applications.constants.js';
+import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
 import { ExtractionLanguage } from '../enums/extraction-language.enum.js';
 
 /**

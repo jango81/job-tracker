@@ -24,3 +24,10 @@ export const EXTRACTION_QUOTA_KEY_PREFIX = 'extraction-quota';
  * expires on its own.
  */
 export const EXTRACTION_QUOTA_EXPIRY_GRACE_SECONDS = 60 * 60;
+
+/**
+ * Longest wait for a refund before the caller moves on. A stalled Redis connection must not
+ * hold the error response; the refund may still complete later, and a timeout is logged as a
+ * failed refund.
+ */
+export const EXTRACTION_QUOTA_REFUND_WAIT_MS = 2_000;

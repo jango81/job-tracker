@@ -76,8 +76,93 @@ describe('DraftCleaner', () => {
       );
     });
 
-    it('finishes on a long run of unclosed tags without losing the text', () => {
-      expect(cleaner.cleanNotes('<a'.repeat(50_000))).toBe('<a'.repeat(750));
+    it('keeps the text of a long run of unclosed tags and drops their opening brackets', () => {
+      // Changed from '<a'.repeat(750): a `<` that could open a tag is dropped now.
+      expect(cleaner.cleanNotes('<a'.repeat(50_000))).toBe(
+        'a '.repeat(749) + 'a',
+      );
+    });
+  });
+  describe('DraftCleaner markup and link rules', () => {
+    it('removes a tag that is only exposed after another tag is removed', () => {
+      expect(cleaner.cleanNotes('<img<b> src=x onerror=alert(1)>')).toBeNull();
+    });
+
+    it('drops a stray bracket that could open a tag', () => {
+      expect(cleaner.cleanNotes('Remote <script src=x')).toBe(
+        'Remote script src=x',
+      );
+    });
+
+    it('keeps plain comparisons readable', () => {
+      expect(cleaner.cleanNotes('Less than < 5 years, 3 > 2')).toBe(
+        'Less than < 5 years, 3 > 2',
+      );
+    });
+
+    it('keeps ordinary technical text unchanged', () => {
+      const text = 'Stack: Node.js, 24/7, C++, m/w/d, Salary: 4.027 EUR';
+
+      expect(cleaner.cleanNotes(text)).toBe(text);
+    });
+
+    it.each([
+      ['javascript:', 'Apply javascript:alert(1) now'],
+      ['data:', 'See data:text/html,hello here'],
+      ['mailto:', 'Write mailto:jobs@acme.example today'],
+      ['hxxps:', 'Visit hxxps://acme.example now'],
+      ['ftp:', 'Files at ftp://acme.example/x now'],
+      ['protocol-relative', 'Go to //evil.example/apply now'],
+    ])('removes a %s link from the notes', (_case, text) => {
+      expect(cleaner.cleanNotes(text)).not.toMatch(
+        /javascript|data:|mailto|hxxps|ftp|evil|acme\.example/i,
+      );
+    });
+
+    it('removes a link written with full-width characters', () => {
+      expect(cleaner.cleanNotes('Apply ｈｔｔｐｓ：／／evil.example now')).toBe(
+        'Apply now',
+      );
+    });
+
+    it('removes a link split by zero-width characters', () => {
+      expect(cleaner.cleanNotes('Apply ht\u200Btp://evil.example now')).toBe(
+        'Apply now',
+      );
+    });
+
+    it.each([
+      ['Big data: Spark, Kafka'],
+      ['Metadata: yes'],
+      ['Tel: 040 123'],
+      ['Profile: senior'],
+      ['Stack/data: SQL'],
+    ])('keeps the plain text %s unchanged', (text) => {
+      expect(cleaner.cleanNotes(text)).toBe(text);
+    });
+
+    it('removes a tel: link written without a space', () => {
+      expect(cleaner.cleanNotes('Call tel:+358401234 today')).toBe(
+        'Call today',
+      );
+    });
+
+    it('removes a scheme link that starts a word after a comma', () => {
+      expect(cleaner.cleanNotes('Apply,https://acme.example now')).toBe(
+        'Apply, now',
+      );
+    });
+
+    it('rejects a one-line value far above its limit without scanning it', () => {
+      expect(cleaner.cleanLine('<!--'.repeat(100_000), 200)).toBeNull();
+    });
+
+    it('removes a comment from a one-line value', () => {
+      expect(cleaner.cleanLine('<!-- note --> Acme Oy', 200)).toBe('Acme Oy');
+    });
+
+    it('leaves no opening bracket of an unclosed comment in a one-line value', () => {
+      expect(cleaner.cleanLine('Acme <!-- oops', 200)).not.toContain('<');
     });
   });
 });

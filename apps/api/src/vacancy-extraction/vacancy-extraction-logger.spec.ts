@@ -25,7 +25,9 @@ describe('VacancyExtractionLogger.write', () => {
   it('writes one info line with the user, the host, the result, the counts and the duration', () => {
     const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
     record.setJobPostingFound(true);
-    record.setModelSpend({ inputTokens: 1200, outputTokens: 90 }, 2);
+    record.attemptStarted();
+    record.attemptStarted();
+    record.usageReported({ inputTokens: 1200, outputTokens: 90 });
     record.setResult(ExtractionLogResult.SUCCESS);
 
     logger.write(USER_ID, record, 1234);

@@ -50,11 +50,19 @@ export class ExtractionQuotaWindow {
    * @returns At least 1, also when midnight passed after the window was taken.
    */
   secondsUntilReset(day: ExtractionQuotaDay): number {
+    return this.secondsUntil(day.resetsAt);
+  }
+
+  /**
+   * Whole seconds from now until a reset time, rounded up.
+   *
+   * @param resetsAt - Reset time as an ISO 8601 string, for example `2026-12-29T00:00:00Z`.
+   * @returns At least 1, also when the reset time has already passed.
+   */
+  secondsUntil(resetsAt: string): number {
     return Math.max(
       1,
-      Math.ceil(
-        (Date.parse(day.resetsAt) - Date.now()) / MILLISECONDS_PER_SECOND,
-      ),
+      Math.ceil((Date.parse(resetsAt) - Date.now()) / MILLISECONDS_PER_SECOND),
     );
   }
 }

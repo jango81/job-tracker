@@ -1,4 +1,4 @@
-import type { LlmTokenUsage } from '../../llm/interfaces/llm-token-usage.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 
 /**
  * Sums the token usage of the attempts of one extraction. Created per extraction and holds

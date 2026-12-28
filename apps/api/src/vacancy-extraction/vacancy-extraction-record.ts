@@ -1,6 +1,7 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
-import type { LlmTokenUsage } from '../llm/interfaces/llm-token-usage.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
+import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
 import type { VacancyExtractionModelFailure } from './interfaces/vacancy-extraction-model-failure.interface.js';
 import type { VacancyExtractionRecordSummary } from './interfaces/vacancy-extraction-record-summary.interface.js';
 
@@ -11,7 +12,7 @@ const NETWORK_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
  * What happened in one extraction request, collected while it runs and written to the log
  * once it ends. It keeps the host only, never the full link, and no page text.
  */
-export class VacancyExtractionRecord {
+export class VacancyExtractionRecord implements VacancyExtractionProgress {
   /** Host of the link, or `null` when it cannot be read. */
   readonly host: string | null;
 
@@ -48,10 +49,17 @@ export class VacancyExtractionRecord {
     this.jobPostingFound = found;
   }
 
-  /** Records the tokens and the model calls spent so far. */
-  setModelSpend(usage: LlmTokenUsage, attempts: number): void {
-    this.usage = usage;
-    this.attempts = attempts;
+  /** Counts a model call when it starts, so a call that never returns is still counted. */
+  attemptStarted(): void {
+    this.attempts += 1;
+  }
+
+  /** Adds the tokens the provider reported, including those of an answer that was refused. */
+  usageReported(usage: LlmTokenUsage): void {
+    this.usage = {
+      inputTokens: this.usage.inputTokens + usage.inputTokens,
+      outputTokens: this.usage.outputTokens + usage.outputTokens,
+    };
   }
 
   /** Records the machine-readable cause of a model failure. */

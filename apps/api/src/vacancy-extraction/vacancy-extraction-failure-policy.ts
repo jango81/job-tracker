@@ -1,5 +1,5 @@
-import { DependencyUnavailableException } from '../exceptions/generic/dependency-unavailable.exception.js';
-import { RateLimitedException } from '../exceptions/generic/rate-limited.exception.js';
+import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
+import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
 import { Injectable } from '@nestjs/common';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { ExtractionBusyException } from './exceptions/extraction-busy.exception.js';

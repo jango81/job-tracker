@@ -39,6 +39,20 @@ describe('ExtractionQuotaWindow', () => {
     });
   });
 
+  describe('secondsUntil', () => {
+    it('counts the seconds from now to the given reset time', () => {
+      vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));
+
+      expect(window.secondsUntil('2026-12-29T00:00:00Z')).toBe(43200);
+    });
+
+    it('gives 1 when the given reset time has already passed', () => {
+      vi.setSystemTime(new Date('2026-12-29T00:00:01.000Z'));
+
+      expect(window.secondsUntil('2026-12-29T00:00:00Z')).toBe(1);
+    });
+  });
+
   describe('secondsUntilReset', () => {
     it('returns the whole seconds left at noon UTC', () => {
       vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));

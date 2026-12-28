@@ -7,7 +7,7 @@ import {
 import type { Request, Response } from 'express';
 import type { ProblemDetails } from './interfaces/problem-details.interface.js';
 import { PROBLEM_CONTENT_TYPE } from './exceptions.constants.js';
-import { ClientDisconnectedError } from '../common/cancellation/client-disconnected.error.js';
+import { ClientDisconnectedError } from '@/common/cancellation/client-disconnected.error.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
 
 /**

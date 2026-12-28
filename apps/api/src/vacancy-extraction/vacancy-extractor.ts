@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { APPLICATION_LIMITS } from '../applications/applications.constants.js';
-import { LlmClientErrorReason } from '../llm/enums/llm-client-error-reason.enum.js';
-import { LlmClient } from '../llm/llm-client.js';
-import { LlmClientError } from '../llm/llm-client.error.js';
-import type { LlmMessage } from '../llm/interfaces/llm-message.interface.js';
+import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
+import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
+import { LlmClient } from '@/llm/llm-client.js';
+import { LlmClientError } from '@/llm/llm-client.error.js';
+import type { LlmMessage } from '@/llm/interfaces/llm-message.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { VacancyExtractionFailureReason } from './enums/vacancy-extraction-failure-reason.enum.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
@@ -13,7 +14,9 @@ import { DraftGrounder } from './extractor/draft-grounder.js';
 import { TokenUsageTally } from './extractor/token-usage-tally.js';
 import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
 import type { ModelAnswer } from './interfaces/model-answer.interface.js';
+import type { PageEvidence } from './interfaces/page-evidence.interface.js';
 import type { VacancyDraft } from './interfaces/vacancy-draft.interface.js';
+import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
 import type { VacancyExtractionResult } from './interfaces/vacancy-extraction-result.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
@@ -30,7 +33,8 @@ type AttemptOutcome =
 /**
  * Reads one vacancy from a page with the model: builds the prompt, asks for one answer,
  * checks it, retries once on a bad answer and turns the answer into a draft. It holds no
- * state between calls and writes no logs; the caller logs the result or the error.
+ * state between calls and writes no logs; the caller logs the result or the error, and follows
+ * the attempts and tokens through the progress object.
  */
 @Injectable()
 export class VacancyExtractor {
@@ -71,6 +75,8 @@ export class VacancyExtractor {
    * @param page - The untrusted page content.
    * @param language - Language of `notes`.
    * @param signal - Cancels the model calls.
+   * @param progress - Told before each model call and for every usage the provider reports,
+   * so the caller keeps the record even when the call never returns.
    * @returns The draft or `null`, the summed token usage and the attempt count.
    * @throws The abort reason of `signal`, unchanged, when it is aborted.
    * @throws VacancyExtractionError when the model failed or gave no usable answer.
@@ -79,11 +85,12 @@ export class VacancyExtractor {
     page: VacancyPage,
     language: ExtractionLanguage,
     signal: AbortSignal,
+    progress: VacancyExtractionProgress,
   ): Promise<VacancyExtractionResult> {
     const messages = this.prompts.build(page, language);
     const tally = new TokenUsageTally();
     for (let attempt = 1; ; attempt += 1) {
-      const outcome = await this.runAttempt(messages, signal, tally);
+      const outcome = await this.runAttempt(messages, signal, tally, progress);
       if ('answer' in outcome) {
         return {
           draft: this.toDraft(outcome.answer, page),
@@ -106,8 +113,8 @@ export class VacancyExtractor {
   }
 
   /**
-   * Makes one model call and checks its answer. Adds the usage of the call to the tally,
-   * including when the call failed with usage attached.
+   * Makes one model call and checks its answer. Reports the attempt before the call, and every
+   * usage the provider reports (failed calls included) to the tally and to the progress object.
    *
    * @throws The abort reason of `signal` when it was aborted.
    * @throws Any error that is not an `LlmClientError`, unchanged.
@@ -116,13 +123,15 @@ export class VacancyExtractor {
     messages: readonly LlmMessage[],
     signal: AbortSignal,
     tally: TokenUsageTally,
+    progress: VacancyExtractionProgress,
   ): Promise<AttemptOutcome> {
+    progress.attemptStarted();
     try {
       const result = await this.llm.completeJson(
         { messages, maxTokens: VACANCY_EXTRACTION_LIMITS.maxOutputTokens },
         signal,
       );
-      tally.add(result.usage);
+      this.recordUsage(result.usage, tally, progress);
       const answer = this.answers.read(result.content);
       return answer === null
         ? {
@@ -138,13 +147,26 @@ export class VacancyExtractor {
       if (!(error instanceof LlmClientError)) {
         throw error;
       }
-      tally.add(error.usage);
+      this.recordUsage(error.usage, tally, progress);
       return {
         reason: VacancyExtractionFailureReason.MODEL_ERROR,
         llmError: error,
         retryable: error.reason === LlmClientErrorReason.INVALID_RESPONSE,
       };
     }
+  }
+
+  /** Adds a known usage to the tally and reports it; an unknown usage is ignored. */
+  private recordUsage(
+    usage: LlmTokenUsage | null,
+    tally: TokenUsageTally,
+    progress: VacancyExtractionProgress,
+  ): void {
+    if (usage === null) {
+      return;
+    }
+    tally.add(usage);
+    progress.usageReported(usage);
   }
 
   /**
@@ -155,6 +177,7 @@ export class VacancyExtractor {
     if (!answer.isVacancy) {
       return null;
     }
+    const evidence: PageEvidence = this.grounder.prepare(page);
     const company = this.grounder.choose(
       this.cleaner.cleanLine(
         answer.company,
@@ -164,7 +187,7 @@ export class VacancyExtractor {
         page.jobPosting?.companyName ?? null,
         APPLICATION_LIMITS.companyMaxLength,
       ),
-      page,
+      evidence,
     );
     const role = this.grounder.choose(
       this.cleaner.cleanLine(answer.role, APPLICATION_LIMITS.roleMaxLength),
@@ -172,7 +195,7 @@ export class VacancyExtractor {
         page.jobPosting?.title ?? null,
         APPLICATION_LIMITS.roleMaxLength,
       ),
-      page,
+      evidence,
     );
     if (company === null && role === null) {
       return null;

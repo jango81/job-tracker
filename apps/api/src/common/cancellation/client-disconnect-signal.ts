@@ -5,6 +5,9 @@ export interface ClosableResponse {
   /** `true` once the response was fully sent. */
   readonly writableFinished: boolean;
 
+  /** `true` once the connection was destroyed, possibly before this object was created. */
+  readonly destroyed: boolean;
+
   /** Registers a listener for the connection or response closing. */
   once(event: 'close', listener: () => void): unknown;
 }
@@ -21,6 +24,12 @@ export class ClientDisconnectSignal {
    * @param response - The response of the request whose client may leave.
    */
   constructor(response: ClosableResponse) {
+    // The client may have left while the guards ran, before this listener existed. The close
+    // event is not repeated then, so the state is checked here.
+    if (!response.writableFinished && response.destroyed) {
+      this.controller.abort(new ClientDisconnectedError());
+      return;
+    }
     response.once('close', () => {
       if (!response.writableFinished) {
         this.controller.abort(new ClientDisconnectedError());
