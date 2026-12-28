@@ -29,7 +29,8 @@ The plan is also the progress tracker:
 | 7   | Kanban board, moving and status history | `feature/kanban-board`           | ✅   |
 | 8   | Recruiter contacts                      | `feature/recruiter-contacts`     | ✅   |
 | 9   | Documentation                           | `docs/readme-mvp`                | ✅   |
-| 10  | Dependabot                              | `chore/dependabot`               | ⬜   |
+| 10  | Dependabot                              | `chore/dependabot`               | ✅   |
+| 11  | Logout by session                       | `fix/api-logout-by-session`      | ✅   |
 | 12  | Contacts list                           | `feature/api-contacts-list`      | ✅   |
 
 The board comes before recruiter contacts because it is the core of the product.
