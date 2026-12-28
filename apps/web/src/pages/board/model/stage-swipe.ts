@@ -43,3 +43,37 @@ export function getAdjacentStage(
   const target = direction === 'next' ? index + 1 : index - 1;
   return APPLICATION_STATUSES[target] ?? null;
 }
+
+/** The finger must move this far, in pixels, before the panel follows it; the first pixels are not moved with. */
+const FOLLOW_START_PX = 10;
+/** At the first and the last stage, where there is no neighbour, the panel follows at this share of the distance. */
+const END_RESISTANCE = 0.25;
+
+/**
+ * What a touch that has moved a little is: still undecided, a sideways move the panel follows, or a
+ * vertical move that is left to the page's scroll. Both axes stay undecided until one of them passes
+ * FOLLOW_START_PX; the same 1.5 ratio as a swipe decides between the two.
+ */
+export function getSwipeIntent(
+  dx: number,
+  dy: number,
+): 'undecided' | 'horizontal' | 'vertical' {
+  if (Math.abs(dx) < FOLLOW_START_PX && Math.abs(dy) < FOLLOW_START_PX) {
+    return 'undecided';
+  }
+  return Math.abs(dx) >= SWIPE_MIN_RATIO * Math.abs(dy)
+    ? 'horizontal'
+    : 'vertical';
+}
+
+/**
+ * The horizontal offset of the panel while the finger is at `dx` from where the touch began. It
+ * starts at 0 once the finger has moved FOLLOW_START_PX, so following begins without a jump; with
+ * `resisted` (no neighbour in that direction) it moves at a quarter of the distance.
+ */
+export function getFollowOffset(dx: number, resisted: boolean): number {
+  const travel = Math.abs(dx) - FOLLOW_START_PX;
+  if (travel <= 0) return 0;
+  const share = resisted ? END_RESISTANCE : 1;
+  return Math.sign(dx) * travel * share;
+}

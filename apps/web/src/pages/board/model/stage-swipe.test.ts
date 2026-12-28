@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   getAdjacentStage,
+  getFollowOffset,
   getSwipeDirection,
+  getSwipeIntent,
   isAtScreenEdge,
 } from './stage-swipe';
 
@@ -64,5 +66,42 @@ describe('getAdjacentStage', () => {
   it('returns null past the first stage and past the last one, without wrapping', () => {
     expect(getAdjacentStage('wishlist', 'previous')).toBeNull();
     expect(getAdjacentStage('rejected', 'next')).toBeNull();
+  });
+});
+
+describe('getSwipeIntent', () => {
+  it('stays undecided while both axes are under 10 px', () => {
+    expect(getSwipeIntent(0, 0)).toBe('undecided');
+    expect(getSwipeIntent(-9, 9)).toBe('undecided');
+  });
+
+  it('follows a clearly sideways move from 10 px on', () => {
+    expect(getSwipeIntent(-10, 0)).toBe('horizontal');
+    // 30 px across and 19 px down: 30 >= 1.5 * 19 (28.5).
+    expect(getSwipeIntent(30, 19)).toBe('horizontal');
+  });
+
+  it('leaves a move to the page once it is not clearly sideways', () => {
+    expect(getSwipeIntent(0, 12)).toBe('vertical');
+    // 30 px across and 21 px down: 30 < 1.5 * 21 (31.5).
+    expect(getSwipeIntent(-30, 21)).toBe('vertical');
+  });
+});
+
+describe('getFollowOffset', () => {
+  it('is 0 up to the 10 px where following starts, so there is no jump', () => {
+    expect(getFollowOffset(0, false)).toBe(0);
+    expect(getFollowOffset(-10, false)).toBe(0);
+    expect(getFollowOffset(10, false)).toBe(0);
+  });
+
+  it('moves 1:1 beyond that point, in the direction of the finger', () => {
+    expect(getFollowOffset(-40, false)).toBe(-30);
+    expect(getFollowOffset(40, false)).toBe(30);
+  });
+
+  it('moves at a quarter of the distance when there is no neighbour', () => {
+    expect(getFollowOffset(-50, true)).toBe(-10);
+    expect(getFollowOffset(50, true)).toBe(10);
   });
 });

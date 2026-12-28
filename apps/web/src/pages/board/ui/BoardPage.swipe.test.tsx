@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMatchMedia } from '../../../../test/match-media';
 import { renderRoutes } from '../../../../test/render';
 import {
   boardReturns,
@@ -83,6 +84,41 @@ function slideOf(): string | null {
   return (
     panel().querySelector('[data-slide]')?.getAttribute('data-slide') ?? null
   );
+}
+
+/** The content of the selected stage: the element that moves with the finger, the panel's only child. */
+function contentOf(): HTMLElement {
+  return panel().firstElementChild as HTMLElement;
+}
+
+/**
+ * Fakes the timers the return animation uses, after the board has opened (its requests and waits run
+ * on real timers). The return then runs when the test advances the clock.
+ */
+function freezeTimers() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  vi.setSystemTime(NOW);
+}
+
+/** Runs the return animation to its end (SWIPE_RETURN_MS, 200 ms). */
+function finishReturn() {
+  vi.advanceTimersByTime(200);
+}
+
+/** One touch event on `target` at `x` (and `y`); the touch is the primary one unless `init` says otherwise. */
+function touchEvent(
+  type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel',
+  target: HTMLElement,
+  { x, y = Y, ...init }: PointerInit & { x: number; y?: number },
+) {
+  fireEvent[type](target, {
+    pointerId: 1,
+    isPrimary: true,
+    pointerType: 'touch',
+    ...init,
+    clientX: x,
+    clientY: y,
+  });
 }
 
 async function openBoard(search = '') {
@@ -353,5 +389,227 @@ describe('BoardPage swipe between stages on mobile', () => {
     await userEvent.setup().click(link);
 
     expect(await screen.findByText('Application page')).toBeInTheDocument();
+  });
+
+  describe('the content follows the finger', () => {
+    it('moves the content with a sideways move, and the stage stays until the release', async () => {
+      await openBoard();
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 160 });
+
+      // 40 px to the left: the first 10 px are not moved with, so 30 px follow.
+      expect(contentOf().style.transform).toBe('translateX(-30px)');
+      expect(within(panel()).getByText('Acme Corp')).toBeInTheDocument();
+      expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('does not follow before 10 px, so a small move leaves the content still', async () => {
+      await openBoard();
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 195 });
+
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('does not follow a mostly vertical move, so the page scrolls without a jitter', async () => {
+      await openBoard();
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 188, y: Y + 40 });
+
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('does not follow a mouse drag', async () => {
+      await openBoard();
+
+      touchEvent('pointerDown', panel(), { x: 200, pointerType: 'mouse' });
+      touchEvent('pointerMove', panel(), { x: 160, pointerType: 'mouse' });
+
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('moves at a quarter of the distance past the first stage, where there is no neighbour', async () => {
+      await openBoard('?stage=wishlist');
+
+      touchEvent('pointerDown', panel(), { x: 120 });
+      touchEvent('pointerMove', panel(), { x: 180 });
+
+      // 60 px to the right: 50 px past the threshold, a quarter of it.
+      expect(contentOf().style.transform).toBe('translateX(12.5px)');
+    });
+
+    it('moves at a quarter of the distance past the last stage, where there is no neighbour', async () => {
+      await openBoard('?stage=rejected');
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 140 });
+
+      expect(contentOf().style.transform).toBe('translateX(-12.5px)');
+    });
+
+    it('brings the content back after a short swipe, and leaves no transform behind', async () => {
+      const router = await openBoard();
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+      expect(contentOf().style.transform).toBe('translateX(-20px)');
+
+      touchEvent('pointerUp', panel(), { x: 170 });
+
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+      expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+      expect(router.state.location.search).toBe('');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('brings the content back on pointercancel, and changes no stage', async () => {
+      const router = await openBoard();
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+
+      touchEvent('pointerCancel', panel(), { x: 170 });
+
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+      expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+      expect(router.state.location.search).toBe('');
+    });
+
+    it('brings the content back when a second finger lands on the panel, and the first finger no longer swipes', async () => {
+      const router = await openBoard();
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+
+      touchEvent('pointerDown', panel(), {
+        x: 170,
+        pointerId: 2,
+        isPrimary: false,
+      });
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+
+      touchEvent('pointerUp', panel(), { x: 100 });
+      expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+      expect(router.state.location.search).toBe('');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('ignores the release of another pointer during the follow, and returns the content on the release of the first', async () => {
+      await openBoard();
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+
+      touchEvent('pointerUp', panel(), {
+        x: 170,
+        pointerId: 2,
+        isPrimary: false,
+      });
+      expect(contentOf().style.transform).toBe('translateX(-20px)');
+
+      touchEvent('pointerUp', panel(), { x: 170 });
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+      expect(tab('Applied')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('returns the content after a followed swipe past the first stage, and leaves no transform', async () => {
+      const router = await openBoard('?stage=wishlist');
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 120 });
+      touchEvent('pointerMove', panel(), { x: 180 });
+      expect(contentOf().style.transform).toBe('translateX(12.5px)');
+
+      touchEvent('pointerUp', panel(), { x: 180 });
+
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+      expect(router.state.location.search).toBe('?stage=wishlist');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('returns the content after a followed swipe past the last stage, and leaves no transform', async () => {
+      const router = await openBoard('?stage=rejected');
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 140 });
+
+      touchEvent('pointerUp', panel(), { x: 140 });
+
+      expect(contentOf().style.transform).toBe('translateX(0px)');
+      expect(router.state.location.search).toBe('?stage=rejected');
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('keeps the offset of a new touch that starts during the return, once the old return would have ended', async () => {
+      await openBoard();
+      freezeTimers();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+      touchEvent('pointerUp', panel(), { x: 170 });
+      vi.advanceTimersByTime(100);
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 165 });
+      expect(contentOf().style.transform).toBe('translateX(-25px)');
+
+      // The old return would have ended by now; the new touch's offset must survive it.
+      vi.advanceTimersByTime(200);
+      expect(contentOf().style.transform).toBe('translateX(-25px)');
+
+      touchEvent('pointerUp', panel(), { x: 165 });
+      finishReturn();
+      expect(contentOf().style.transform).toBe('');
+    });
+
+    it('leaves the new content with no inline transform and the next slide after a successful swipe', async () => {
+      await openBoard();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 120 });
+      expect(contentOf().style.transform).toBe('translateX(-70px)');
+
+      touchEvent('pointerUp', panel(), { x: 120 });
+
+      expect(within(panel()).getByText('Lumo Health')).toBeInTheDocument();
+      expect(contentOf().style.transform).toBe('');
+      expect(contentOf()).toHaveAttribute('data-slide', 'next');
+    });
+
+    it('takes the stage change from a URL navigation during the touch, and the new content starts at rest', async () => {
+      const router = await openBoard();
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 170 });
+
+      act(() => {
+        void router.navigate('/?stage=interview');
+      });
+      expect(tab('Interview')).toHaveAttribute('aria-selected', 'true');
+      expect(contentOf().style.transform).toBe('');
+
+      touchEvent('pointerUp', panel(), { x: 100 });
+      expect(tab('Interview')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('does not follow under reduced motion, and the stage still changes on a swipe', async () => {
+      installMatchMedia().setMatch('(prefers-reduced-motion: reduce)', true);
+      const router = await openBoard();
+
+      touchEvent('pointerDown', panel(), { x: 200 });
+      touchEvent('pointerMove', panel(), { x: 160 });
+      expect(contentOf().style.transform).toBe('');
+
+      touchEvent('pointerUp', panel(), { x: 120 });
+      expect(tab('Screening')).toHaveAttribute('aria-selected', 'true');
+      expect(router.state.location.search).toBe('?stage=screening');
+    });
   });
 });

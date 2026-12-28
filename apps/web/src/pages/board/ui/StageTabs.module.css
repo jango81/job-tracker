@@ -15,8 +15,16 @@
  */
 .panel {
   flex: 1 1 auto;
+  /* Edge to edge, as the tabs: the padding gives the cards and focus rings their room back. */
+  margin-inline: calc(var(--space-4) * -1);
+  padding-inline: var(--space-4);
   padding-bottom: var(--floating-button-space);
   margin-bottom: calc(var(--floating-button-space) * -1);
+  /*
+   * The content that follows a finger or slides in is clipped at the screen edge, so it never makes
+   * the page scroll sideways. Clip, not hidden: hidden would make the panel a scroll container.
+   */
+  overflow-x: clip;
   /*
    * The browser keeps vertical scrolling and pinch zoom; a horizontal touch is left to the swipe
    * handler. It is intersected with the touch-action of the ancestors, so the cards and the Move
@@ -26,31 +34,36 @@
 }
 
 /*
- * After a swipe the new stage slides in: from the right for the next stage, from the left for the
- * previous one. The distance is 16 px, the page padding, so the slide never pushes the page sideways.
- * There is no fill mode, so no transform stays after the slide: sticky and fixed elements are not
- * affected. `--duration` is 0ms under prefers-reduced-motion, and the rule below turns it off too.
+ * After a swipe the new stage slides in with a fade: from the right for the next stage, from the left
+ * for the previous one. It starts a good third of the panel away and ends at rest. The animation moves
+ * the `translate` property, not `transform`: the finger moves the content with an inline `transform`
+ * (see use-stage-swipe.ts), and the two compose without fighting. There is no fill mode, so no
+ * translate stays after the slide; the panel clips the part outside the screen.
  */
+.slide {
+  --slide-duration: 220ms;
+}
+
 @keyframes slide-in-from-right {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    translate: 35% 0;
   }
 }
 
 @keyframes slide-in-from-left {
   from {
     opacity: 0;
-    transform: translateX(-16px);
+    translate: -35% 0;
   }
 }
 
 .slide[data-slide='next'] {
-  animation: slide-in-from-right var(--duration) ease-out;
+  animation: slide-in-from-right var(--slide-duration) ease-out;
 }
 
 .slide[data-slide='previous'] {
-  animation: slide-in-from-left var(--duration) ease-out;
+  animation: slide-in-from-left var(--slide-duration) ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

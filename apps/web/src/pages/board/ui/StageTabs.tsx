@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useId, useState } from 'react';
+import { type RefObject, useCallback, useId, useRef, useState } from 'react';
 import {
   APPLICATION_STATUSES,
   APPLICATION_STATUS_LABELS,
@@ -70,12 +70,14 @@ export function StageTabs({
   }
   const slideDirection = slide?.direction;
   // A swipe on the panel moves to the neighbour stage, through the same change as a tab.
+  const contentRef = useRef<HTMLDivElement>(null);
   const swipe = useStageSwipe({
     stage,
     onSwipe: (next, direction) => {
       setSlide({ stage: next, direction });
       onStageChange(next);
     },
+    contentRef,
   });
 
   // Scrolls the row so the selected tab shows. It runs when the selected tab mounts: on the first
@@ -137,7 +139,12 @@ export function StageTabs({
           {...swipe}
         >
           {/* Keyed by the stage, so a new stage mounts here and plays its slide; the panel keeps its element. */}
-          <div key={stage} className={styles.slide} data-slide={slideDirection}>
+          <div
+            key={stage}
+            ref={contentRef}
+            className={styles.slide}
+            data-slide={slideDirection}
+          >
             {empty ? (
               <EmptyBoard />
             ) : (
