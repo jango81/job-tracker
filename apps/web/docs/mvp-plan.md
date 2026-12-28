@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–12 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -15,9 +15,9 @@ This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `
 | 15  | Board view                          | `feature/web-board`              | ✅   |
 | 16  | Drag and drop with optimistic moves | `feature/web-board-dnd`          | ✅   |
 | 17  | Application form                    | `feature/web-application-form`   | ✅   |
-| 18  | Application detail                  | `feature/web-application-detail` | ⬜   |
-| 19  | Contacts page                       | `feature/web-contacts-page`      | ⬜   |
-| 20  | Frontend documentation              | `docs/frontend`                  | ⬜   |
+| 18  | Application detail                  | `feature/web-application-detail` | ✅   |
+| 19  | Contacts page                       | `feature/web-contacts-page`      | ✅   |
+| 20  | Frontend documentation              | `docs/frontend`                  | ✅   |
 
 On the frontend the same rule holds: the board and moving cards come first, the contacts page last.
 
@@ -588,7 +588,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 **Branch:** `feature/web-contacts-page`. `frontend-developer`, then `code-reviewer`.
 
-**Depends on** `GET /api/v1/contacts`, which lists all contacts of the user's applications: phase 12 of the [backend plan](../../api/docs/mvp-plan.md). Do not start this phase before it is merged.
+**Depends on** `GET /api/v1/contacts`, which lists all contacts of the user's applications: phase 12 of the [backend plan](../../api/docs/mvp-plan.md).
 
 - Note (writes that change the list): done in this phase. `['contacts']` is invalidated after every write that changes the list, through `reloadContactListAfterWrite` in `entities/application`. It first cancels a load that is running, because a load started before the write could otherwise settle as fresh with the list as it was (without an observer, invalidating joined that load and kept the old list as fresh; with an observer the refetch joined it too, so the list stayed old until the next load). Then it invalidates. It is not gated by other pending writes: a gated reload would be skipped while a notes save waits, and the notes save does not reload contacts itself. The writes are: a contact add, edit or delete (`use-save-contact.ts`, `use-delete-contact.ts`, on settle); an application delete (`use-delete-application.ts`, on success, also when the page was left, and on error); a stage move (`use-move-application.ts`, on settle), since the list shows the stage; and an edit of the company or role (`use-save-application.ts`, edit mode). Create, next step and notes do not change the list and do not invalidate it.
 - Note (shared contact code): the link helpers `mailtoHref` and `telHref` moved to `shared/lib/contact-href` (domain-free). Decided in this phase: the contact schema stays in `entities/application/api/recruiter-contact.schema.ts`, the contact list schema is `entities/application/api/contact-list.schema.ts`, and there is no `contact` entity (11.4).
