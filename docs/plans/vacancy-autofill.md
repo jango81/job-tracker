@@ -1,6 +1,6 @@
 # Plan: autofill an application from a vacancy link
 
-> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are in progress in parallel.
+> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are implemented and reviewed, each in its own pull request; Stage 3 starts after both are merged.
 > - **Design:** handed over: the ["Job Tracker" artifact](https://claude.ai/artifact/WbmNCAtntjzMo5S6YBD6XH), `project/Autofill.dc.html` (screens and prototype) and `project/AutofillSpec.dc.html` (copy by state, daily limit, accessibility, behaviour, spacing).
 > - **Base:** Stage 1 is on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`, both from `origin/main`.
 
@@ -90,6 +90,8 @@ export abstract class VacancyPageReader {
 }
 ```
 
+Stage 3 extends the result of `completeJson` with token usage, which the log line needs (see "Requirements from Stages 1 and 2").
+
 `VacancyExtractor` is one for all models: prompt, language, answer validation, retry.
 
 - `apps/api/src/llm/`: module, `llm-client.ts`, `openai-compatible.client.ts`, constants, the request interface, errors (status or code only). Knows nothing about vacancies.
@@ -175,28 +177,38 @@ python -I model_check.py pages "<main checkout>/apps/api/.env"
 
 Agent: `backend-developer`.
 
-- [ ] `feat(api): add optional LLM provider settings`: variables, validation modelled on `origin-secret-required.validator.ts`, `.env.example`. In the same commit `frontend-developer` adds empty values to `apps/e2e/support/e2e-env.ts`, otherwise `e2e-env.test.ts` fails
-- [ ] `feat(api): add a provider-neutral LLM client`: on the built-in `fetch`, redirects forbidden
-- [ ] Tests with a local HTTP server: request body, protection of the fixed fields, non-JSON, empty and truncated answer, 401, 500, timeout, cancellation; neither the key nor the response body appears in errors
-- [ ] Review: `code-reviewer`, `security-reviewer`
+- [x] `feat(api): add optional LLM provider settings`: variables, validation modelled on `origin-secret-required.validator.ts`, `.env.example`. In the same commit `frontend-developer` adds empty values to `apps/e2e/support/e2e-env.ts`, otherwise `e2e-env.test.ts` fails
+- [x] `feat(api): add a provider-neutral LLM client`: on the built-in `fetch`, redirects forbidden
+- [x] Tests with a local HTTP server: request body, protection of the fixed fields, non-JSON, empty and truncated answer, 401, 500, timeout, cancellation; neither the key nor the response body appears in errors
+- [x] Review: `code-reviewer`, `security-reviewer`
 
 ### Stage 2. Page loader: `feature/api-vacancy-page-reader`
 
 Agent: `backend-developer` on Opus.
 
-- [ ] `feat(api): add a public address policy for outbound requests`
-- [ ] `feat(api): add a guarded HTTP client for vacancy pages`
-- [ ] `feat(api): parse vacancy pages into text and job data`: `htmlparser2`; title, `og:site_name`, visible text, JSON-LD (arrays, `@graph`, HTML in the description), encoding
-- [ ] `feat(api): respect robots.txt when reading vacancy pages`: `robots-parser`, checked for every new origin
-- [ ] `feat(api): read vacancy pages over HTTP`
-- [ ] Update the comment in `src/common/decorators/is-web-link.decorator.ts`: internal addresses are blocked by the loader
-- [ ] Tests: address table (loopback, private, link-local, metadata, CGNAT, IPv4-mapped IPv6, decimal and hex notation); a host with a public and a private address; redirect to an internal address; too many redirects; large and endless body; slow server; not HTML; hidden text
-- [ ] Fixtures: JSON-LD only, text only, menu only, a `page_title` title
-- [ ] Review: `code-reviewer`, `security-reviewer`
+- [x] `feat(api): add a public address policy for outbound requests`
+- [x] `feat(api): add a guarded HTTP client for vacancy pages`
+- [x] `feat(api): parse vacancy pages into text and job data`: `htmlparser2`; title, `og:site_name`, visible text, JSON-LD (arrays, `@graph`, HTML in the description), encoding
+- [x] `feat(api): respect robots.txt when reading vacancy pages`: `robots-parser`, checked for every new origin
+- [x] `feat(api): read vacancy pages over HTTP`
+- [x] Update the comment in `src/common/decorators/is-web-link.decorator.ts`: internal addresses are blocked by the loader
+- [x] Tests: address table (loopback, private, link-local, metadata, CGNAT, IPv4-mapped IPv6, decimal and hex notation); a host with a public and a private address; redirect to an internal address; too many redirects; large and endless body; slow server; not HTML; hidden text
+- [x] Fixtures: JSON-LD only, text only, menu only, a `page_title` title
+- [x] Review: `code-reviewer`, `security-reviewer`
 
 ### Stage 3. Endpoints: `feature/api-vacancy-extraction`
 
 Agents: `backend-developer`, then `doc-updater`.
+
+Requirements from Stages 1 and 2:
+
+- Import `LlmModule` and `VacancyPageModule`.
+- Before the endpoint goes live, limit the number of concurrent page reads: parsing a hostile 2 MB page can block the process for up to 0.9 s.
+- Cap the length of every page field (title, site name, text, `JobPosting` values including the description) before sending it to the model: the parser does not cut them. The total stays within the 20,000 characters.
+- Map `VacancyPageUnavailableError` to 422 `vacancy-page-unavailable`.
+- Of the `LlmClientError` reasons, retry only on `invalid-response`.
+- `completeJson` returns only the model's answer, but the log line needs the token count: extend the `LlmClient` result with token usage.
+- The abort reason of a cancelled request is rethrown unchanged by both `LlmClient` and `VacancyPageReader`, so never put page text into it.
 
 - [x] Before this stage: agree on the company rule with the user (see "Company rule")
 - [ ] `feat(api): extract a vacancy draft with an LLM`. Prompt requirements for `notes`, from Stage 0:
@@ -273,6 +285,7 @@ Reason: an agency posting names the agency in `JobPosting`, while the user needs
 
 - Model quality beyond Stage 0: the sample set was small (23 samples) and the injections were simple.
 - Vercel and Render timeouts, and whether a client disconnect reaches the API.
+- Pages that reveal the vacancy with a script: text hidden with `hidden` or `opacity:0` is dropped by design, so they may not be readable. Check on real links after Stage 3.
 
 ## 9. Done when
 
