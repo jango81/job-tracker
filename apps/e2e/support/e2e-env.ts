@@ -91,6 +91,12 @@ export function apiEnv(): Record<string, string> {
     // start without it. Pinning both keeps values from the outer environment out of the run.
     ORIGIN_SECRET: '',
     REQUIRE_ORIGIN_SECRET: 'false',
+    // Blank values keep the LLM feature off. Pinning them stops a real key in the developer's
+    // shell from reaching the run, so e2e never calls a real provider.
+    LLM_API_KEY: '',
+    LLM_BASE_URL: '',
+    LLM_MODEL: '',
+    LLM_EXTRA_BODY: '',
   };
 }
 
