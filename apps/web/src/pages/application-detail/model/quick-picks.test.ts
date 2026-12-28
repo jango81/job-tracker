@@ -17,7 +17,7 @@ describe('quickPicks', () => {
     // Thursday 2026-11-12: Tomorrow is Friday, so the Friday pick is the same day and is left out.
     expect(picksOn(2026, 10, 12)).toStrictEqual([
       ['Tomorrow', '2026-11-13'],
-      ['Mon, Nov 16', '2026-11-16'],
+      ['Next Mon, Nov 16', '2026-11-16'],
     ]);
   });
 
@@ -26,7 +26,7 @@ describe('quickPicks', () => {
     expect(picksOn(2026, 10, 13)).toStrictEqual([
       ['Tomorrow', '2026-11-14'],
       ['Fri, Nov 20', '2026-11-20'],
-      ['Mon, Nov 16', '2026-11-16'],
+      ['Next Mon, Nov 16', '2026-11-16'],
     ]);
   });
 
@@ -43,7 +43,7 @@ describe('quickPicks', () => {
     expect(picksOn(2026, 10, 16)).toStrictEqual([
       ['Tomorrow', '2026-11-17'],
       ['Fri, Nov 20', '2026-11-20'],
-      ['Mon, Nov 23', '2026-11-23'],
+      ['Next Mon, Nov 23', '2026-11-23'],
     ]);
   });
 
@@ -51,7 +51,7 @@ describe('quickPicks', () => {
     // Thursday 2026-12-31: Tomorrow is Friday 2027-01-01, the same day as the Friday pick.
     expect(picksOn(2026, 11, 31)).toStrictEqual([
       ['Tomorrow', '2027-01-01'],
-      ['Mon, Jan 4', '2027-01-04'],
+      ['Next Mon, Jan 4', '2027-01-04'],
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('quickPicks', () => {
     expect(picksOn(2026, 2, 27)).toStrictEqual([
       ['Tomorrow', '2026-03-28'],
       ['Fri, Apr 3', '2026-04-03'],
-      ['Mon, Mar 30', '2026-03-30'],
+      ['Next Mon, Mar 30', '2026-03-30'],
     ]);
   });
 });

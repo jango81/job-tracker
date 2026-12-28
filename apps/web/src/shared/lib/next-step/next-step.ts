@@ -74,20 +74,36 @@ export function formatNextStepCountdown(nextStepAt: Date, now: Date): string {
   return `In ${days} days`;
 }
 
-/**
- * The date line of the detail card, such as "Wednesday, Nov 11 · 14:00". A time at local midnight is
- * no time, because that is how "no time" is stored. The year is added when it is not the current one.
- */
-export function formatNextStepDateLine(nextStepAt: Date, now: Date): string {
+function formatDateTimeLine(
+  nextStepAt: Date,
+  now: Date,
+  weekday: 'long' | 'short',
+): string {
   const withYear = nextStepAt.getFullYear() !== now.getFullYear();
   const day = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
+    weekday,
     month: 'short',
     day: 'numeric',
     year: withYear ? 'numeric' : undefined,
   }).format(nextStepAt);
   const { time } = toDateTimeInputs(nextStepAt);
   return time === '' ? day : `${day} · ${time}`;
+}
+
+/**
+ * The date line of the detail card, such as "Wednesday, Nov 11 · 14:00". A time at local midnight is
+ * no time, because that is how "no time" is stored. The year is added when it is not the current one.
+ */
+export function formatNextStepDateLine(nextStepAt: Date, now: Date): string {
+  return formatDateTimeLine(nextStepAt, now, 'long');
+}
+
+/**
+ * The same line with the short weekday, such as "Wed, Nov 11 · 14:00", for the dialog. The rules are
+ * those of `formatNextStepDateLine`.
+ */
+export function formatNextStepShortLine(nextStepAt: Date, now: Date): string {
+  return formatDateTimeLine(nextStepAt, now, 'short');
 }
 
 /** The month (upper case) and the day of the calendar tile of the detail card. */

@@ -2,17 +2,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  /* The row below asks the width of the form, not the viewport, so it stacks where the fields would clip. */
+  container-type: inline-size;
 }
 
+/* The design's bar: a grey strip with the current date, 13px like the labels around it. */
 .currently {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface2);
-  font-size: var(--font-size-body);
+  font-size: var(--font-size-label);
 }
 
 .currentlyLabel {
@@ -39,14 +42,18 @@
   font-weight: 600;
 }
 
-.pick {
-  min-height: 44px;
+/* Pills, as in the design. The button stays 44 px high for touch, which is taller than the 36 px artboard. */
+.picks > .pick {
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-label);
 }
 
 /* The pick that equals the chosen date: a border and a tinted background, not a shade alone, so it shows
    in both themes; the inset line keeps the size of the button. Hover and focus keep the same look. */
-.pick[aria-pressed='true'],
-.pick[aria-pressed='true']:hover {
+.picks > .pick[aria-pressed='true'],
+.picks > .pick[aria-pressed='true']:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--text);
@@ -55,8 +62,42 @@
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+/*
+ * One row when both native inputs fit, as in the design. The widths are the 12-hour en-US time (127 px) and
+ * the date (152 px) with the gap: 152 + 12 + 132 = 296 px. Narrower forms stack the fields.
+ */
+@container (min-width: 296px) {
+  .row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(8.25rem, 1fr);
+  }
+}
+
+/* The "(optional)" of the time label, muted as in the design. */
+.optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* The design's info box: the chosen date and time, in the accent tint. */
+.summary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--font-size-label);
+}
+
+.summaryIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
 }
 
 .footer {
@@ -66,11 +107,5 @@
 }
 
 .footer > button {
-  min-height: 44px;
-}
-
-@media (max-width: 767px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  min-height: var(--control-height);
 }
