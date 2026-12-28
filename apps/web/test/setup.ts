@@ -24,7 +24,7 @@ globalThis.Request = class PageRelativeRequest extends NodeRequest {
 
 beforeAll(() => {
   // A request without a handler fails the test instead of reaching the network.
-  server.listen({ onUnhandledRequest: 'error' });
+  server.listen({ onUnhandledFrame: 'error' });
 });
 
 beforeAll(() => {
