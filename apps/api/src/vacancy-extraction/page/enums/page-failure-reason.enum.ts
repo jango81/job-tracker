@@ -18,4 +18,6 @@ export enum PageFailureReason {
   UNSUPPORTED_ENCODING = 'unsupported-encoding',
   UNSUPPORTED_CONTENT_TYPE = 'unsupported-content-type',
   TOO_LARGE = 'too-large',
+  /** Elements are nested deeper than any real page needs. */
+  TOO_DEEP = 'too-deep',
 }
