@@ -281,8 +281,11 @@ describe('adding a recruiter contact', () => {
     expect(
       screen.getByRole('form', { name: 'New contact' }),
     ).toBeInTheDocument();
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Added Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Added Jane Recruiter.',
+      ),
     );
     expect(bodies).toHaveLength(1);
   });
@@ -300,8 +303,11 @@ describe('adding a recruiter contact', () => {
     expect(
       screen.getByRole('form', { name: 'New contact' }),
     ).toBeInTheDocument();
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Added Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Added Jane Recruiter.',
+      ),
     );
     expect(bodies).toHaveLength(1);
   });
@@ -325,8 +331,11 @@ describe('adding a recruiter contact', () => {
 
     await user.click(within(form).getByRole('button', { name: 'Add contact' }));
 
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Added Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Added Jane Recruiter.',
+      ),
     );
     expect(bodies).toEqual([
       {
@@ -464,8 +473,11 @@ describe('adding a recruiter contact', () => {
     });
     hold.open();
 
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Added Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Added Jane Recruiter.',
+      ),
     );
     expect(
       screen.queryByRole('form', { name: 'New contact' }),
@@ -553,8 +565,11 @@ describe('the contact form while a save runs', () => {
     expect(name).toHaveValue('Jane Recruiter');
     expect(name).toHaveFocus();
     hold.open();
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Added Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Added Jane Recruiter.',
+      ),
     );
     expect(bodies).toEqual([
       {

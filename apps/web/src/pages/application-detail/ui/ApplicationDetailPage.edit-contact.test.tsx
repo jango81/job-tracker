@@ -66,8 +66,11 @@ describe('editing a recruiter contact', () => {
     expect(patches).toEqual([
       { id: JANE_ID, body: { name: 'Jane Roe', note: 'Calls after noon.' } },
     ]);
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Saved Jane Roe.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Saved Jane Roe.',
+      ),
     );
     expect(
       screen.queryByRole('form', { name: 'Edit contact' }),
@@ -87,8 +90,11 @@ describe('editing a recruiter contact', () => {
     );
 
     expect(patches).toEqual([{ id: JANE_ID, body: { email: null } }]);
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Saved Jane Recruiter.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Saved Jane Recruiter.',
+      ),
     );
   });
 
@@ -306,8 +312,11 @@ describe('editing a recruiter contact', () => {
     ).toBeInTheDocument();
 
     hold.open();
-    expect(await within(contactsCard()).findByRole('status')).toHaveTextContent(
-      'Saved Jane Roe.',
+    // The status region is mounted and empty until the save answers: wait for the text itself.
+    await waitFor(() =>
+      expect(within(contactsCard()).getByRole('status')).toHaveTextContent(
+        'Saved Jane Roe.',
+      ),
     );
   });
 });
