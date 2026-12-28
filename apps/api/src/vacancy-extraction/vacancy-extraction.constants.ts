@@ -22,9 +22,24 @@ export const VACANCY_EXTRACTION_LIMITS = {
   maxJobTitleLength: 300,
   /** Cap of the `JobPosting` company name in the model input. */
   maxCompanyNameLength: 200,
-  /** Cap of the `JobPosting` description in the model input. */
+  /**
+   * Characters of the `JobPosting` description that always reach the model. A longer
+   * description may use the budget the visible text does not need.
+   */
   maxDescriptionLength: 4_000,
+  /** Time limit of one whole extraction, queue and retry included; the frontend waits 45 s. */
+  totalTimeoutMs: 35_000,
+  /** Page reads (including parsing) that run at the same time in this process. */
+  pageReadConcurrency: 4,
+  /** Page reads that may wait for a slot; a full queue answers 503 at once. */
+  pageReadQueueLength: 20,
 } as const;
+
+/** Route segment of `POST /api/v1/applications/extract`. */
+export const EXTRACT_ROUTE = 'extract';
+
+/** Route segment of `GET /api/v1/applications/extract/availability`. */
+export const AVAILABILITY_ROUTE = 'extract/availability';
 
 /** Name of the language in the prompt, per supported language. */
 export const EXTRACTION_LANGUAGE_NAMES: Readonly<

@@ -47,11 +47,14 @@ export class ExtractionQuotaWindow {
    * before the reset.
    *
    * @param day - The window whose reset is awaited.
-   * @returns At least 1 before the reset.
+   * @returns At least 1, also when midnight passed after the window was taken.
    */
   secondsUntilReset(day: ExtractionQuotaDay): number {
-    return Math.ceil(
-      (Date.parse(day.resetsAt) - Date.now()) / MILLISECONDS_PER_SECOND,
+    return Math.max(
+      1,
+      Math.ceil(
+        (Date.parse(day.resetsAt) - Date.now()) / MILLISECONDS_PER_SECOND,
+      ),
     );
   }
 }

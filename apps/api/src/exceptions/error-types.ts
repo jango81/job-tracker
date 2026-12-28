@@ -32,4 +32,12 @@ export const ERROR_TYPES: Record<ErrorType, ErrorTypeInfo> = {
     status: 503,
     title: 'Service unavailable',
   },
+  [ErrorType.VACANCY_PAGE_UNAVAILABLE]: {
+    status: 422,
+    title: 'Vacancy page unavailable',
+  },
+  [ErrorType.VACANCY_NOT_RECOGNIZED]: {
+    status: 422,
+    title: 'Vacancy not recognized',
+  },
 };

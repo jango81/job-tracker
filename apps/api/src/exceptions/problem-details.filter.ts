@@ -7,6 +7,7 @@ import {
 import type { Request, Response } from 'express';
 import type { ProblemDetails } from './interfaces/problem-details.interface.js';
 import { PROBLEM_CONTENT_TYPE } from './exceptions.constants.js';
+import { ClientDisconnectedError } from '../common/cancellation/client-disconnected.error.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
 
 /**
@@ -36,6 +37,10 @@ export class ProblemDetailsFilter implements ExceptionFilter {
    * @param host - Execution context of the failed request.
    */
   catch(exception: unknown, host: ArgumentsHost): void {
+    // The client left, so there is nobody to answer and nothing to report.
+    if (exception instanceof ClientDisconnectedError) {
+      return;
+    }
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();

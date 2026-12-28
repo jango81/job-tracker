@@ -1,0 +1,663 @@
+import { Logger } from '@nestjs/common';
+import type { Redis } from 'ioredis';
+import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './extraction-quota.constants.js';
+import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { ClientDisconnectedError } from '@/common/cancellation/client-disconnected.error.js';
+import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
+import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
+import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
+import { LlmClientError } from '@/llm/llm-client.error.js';
+import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
+import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
+import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-outcome.enum.js';
+import { ExtractionLanguage } from './enums/extraction-language.enum.js';
+import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
+import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
+import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
+import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
+import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailable.error.js';
+import { ExtractionQuotaService } from './extraction-quota.service.js';
+import { ExtractionQuotaWindow } from './extraction-quota-window.js';
+import { ExtractionDeadline } from './extraction-deadline.js';
+import { PageReadLimiter } from './page-read-limiter.js';
+import { DraftCleaner } from './extractor/draft-cleaner.js';
+import { DraftGrounder } from './extractor/draft-grounder.js';
+import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
+import { PageInputBuilder } from './extractor/page-input.builder.js';
+import { TextLimiter } from './extractor/text-limiter.js';
+import { TextSanitizer } from './extractor/text-sanitizer.js';
+import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
+import { VacancyExtractor } from './vacancy-extractor.js';
+import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-policy.js';
+import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
+import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
+import { VacancyExtractionService } from './vacancy-extraction.service.js';
+import type { ExtractionQuota } from './interfaces/extraction-quota.interface.js';
+import type { ExtractionQuotaAvailability } from './interfaces/extraction-quota-availability.interface.js';
+import type { ExtractionQuotaChargeResult } from './interfaces/extraction-quota-charge-result.type.js';
+import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
+import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
+import { FakeVacancyPageReader } from '../../test/doubles/fake-vacancy-page-reader.js';
+import {
+  buildJobPosting,
+  buildVacancyPage,
+  VACANCY_PAGE_TEXT,
+} from '../../test/builders/vacancy-page.builder.js';
+
+const USER_ID = 'user-1';
+const LINK = 'https://jobs.example.com/backend-developer?token=secret-token';
+const NOON_UTC = new Date('2026-12-28T12:00:00.000Z');
+/** Seconds from noon UTC to the next midnight UTC. */
+const SECONDS_TO_MIDNIGHT = 43_200;
+
+const RECEIPT: ExtractionQuotaReceipt = {
+  userId: USER_ID,
+  day: '2026-12-28',
+  chargeId: 'charge-1',
+};
+const QUOTA_AFTER_CHARGE: ExtractionQuota = {
+  limit: 30,
+  remaining: 29,
+  resetsAt: '2026-12-29T00:00:00Z',
+};
+const QUOTA_WITH_ATTEMPTS: ExtractionQuota = {
+  ...QUOTA_AFTER_CHARGE,
+  remaining: 10,
+};
+const USAGE: LlmTokenUsage = { inputTokens: 1200, outputTokens: 90 };
+const VACANCY_ANSWER = {
+  isVacancy: true,
+  company: 'Acme Oy',
+  role: 'Backend Developer',
+  notes: 'Helsinki, hybrid work.',
+};
+const EMPTY_ANSWER = {
+  isVacancy: false,
+  company: null,
+  role: null,
+  notes: null,
+};
+
+/** Quota service with scripted answers; the Redis-backed behaviour is tested elsewhere. */
+class QuotaStub extends ExtractionQuotaService {
+  readonly availabilityOf =
+    vi.fn<(userId: string) => Promise<ExtractionQuotaAvailability>>();
+  readonly chargeOf =
+    vi.fn<(userId: string) => Promise<ExtractionQuotaChargeResult>>();
+  readonly refundOf =
+    vi.fn<(receipt: ExtractionQuotaReceipt) => Promise<void>>();
+
+  override getAvailability(
+    userId: string,
+  ): Promise<ExtractionQuotaAvailability> {
+    return this.availabilityOf(userId);
+  }
+
+  override charge(userId: string): Promise<ExtractionQuotaChargeResult> {
+    return this.chargeOf(userId);
+  }
+
+  override refund(receipt: ExtractionQuotaReceipt): Promise<void> {
+    return this.refundOf(receipt);
+  }
+}
+
+/** Redis double; the quota stub overrides every method that would use it. */
+class RedisStub implements Pick<Redis, 'eval' | 'mget'> {
+  readonly eval = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+  readonly mget = vi.fn<(...keys: unknown[]) => Promise<(string | null)[]>>();
+}
+
+/** Lets pending promise callbacks and immediate timers run; timers stay fake. */
+function flush(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Builds the service with real collaborators, a fake model and page reader, and the quota stub. */
+function buildService(
+  llm: FakeLlmClient,
+  reader: FakeVacancyPageReader,
+  quota: QuotaStub,
+): VacancyExtractionService {
+  const textLimiter = new TextLimiter();
+  const sanitizer = new TextSanitizer();
+  const extractor = new VacancyExtractor(
+    llm,
+    new VacancyPromptBuilder(new PageInputBuilder(textLimiter, sanitizer)),
+    new ExtractionAnswerReader(),
+    new DraftGrounder(),
+    new DraftCleaner(textLimiter, sanitizer),
+  );
+  const window = new ExtractionQuotaWindow();
+  const pipeline = new VacancyExtractionPipeline(
+    llm,
+    reader,
+    new PageReadLimiter(),
+    extractor,
+    quota,
+    window,
+  );
+  return new VacancyExtractionService(
+    llm,
+    quota,
+    pipeline,
+    new ExtractionDeadline(),
+    new VacancyExtractionFailurePolicy(),
+    new VacancyExtractionLogger(),
+  );
+}
+
+describe('VacancyExtractionService', () => {
+  let llm: FakeLlmClient;
+  let reader: FakeVacancyPageReader;
+  let quota: QuotaStub;
+  let service: VacancyExtractionService;
+
+  /** Runs one extraction with the given link and language. */
+  function extract(
+    dto: ExtractVacancyDto = { url: LINK },
+    signal: AbortSignal = new AbortController().signal,
+  ) {
+    return service.extract(USER_ID, dto, signal);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(NOON_UTC);
+    llm = new FakeLlmClient();
+    reader = new FakeVacancyPageReader();
+    quota = new QuotaStub(
+      new RedisStub(),
+      new ExtractionQuotaWindow(),
+      new ErrorCodeReader(),
+      DEFAULT_EXTRACTION_QUOTA_LIMITS,
+    );
+    quota.availabilityOf.mockResolvedValue({
+      quota: QUOTA_WITH_ATTEMPTS,
+      applicationLimitReached: false,
+    });
+    quota.chargeOf.mockResolvedValue({
+      outcome: ExtractionQuotaChargeOutcome.CHARGED,
+      quota: QUOTA_AFTER_CHARGE,
+      receipt: RECEIPT,
+    });
+    quota.refundOf.mockResolvedValue(undefined);
+    service = buildService(llm, reader, quota);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('availability', () => {
+    it('reports disabled without reading the quota when no model is configured', async () => {
+      llm = new (class extends FakeLlmClient {
+        override readonly isConfigured = false;
+      })();
+      service = buildService(llm, reader, quota);
+
+      const availability = await service.availability(USER_ID);
+
+      expect(availability).toEqual({
+        status: ExtractionAvailabilityStatus.DISABLED,
+        quota: null,
+      });
+      expect(quota.availabilityOf).not.toHaveBeenCalled();
+    });
+
+    it('reports unavailable-today when the application-wide limit is used up', async () => {
+      quota.availabilityOf.mockResolvedValue({
+        quota: QUOTA_WITH_ATTEMPTS,
+        applicationLimitReached: true,
+      });
+
+      const availability = await service.availability(USER_ID);
+
+      expect(availability.status).toBe(
+        ExtractionAvailabilityStatus.UNAVAILABLE_TODAY,
+      );
+      expect(availability.quota).toEqual(QUOTA_WITH_ATTEMPTS);
+    });
+
+    it('reports available with zero remaining when the user has no attempts left', async () => {
+      quota.availabilityOf.mockResolvedValue({
+        quota: { ...QUOTA_WITH_ATTEMPTS, remaining: 0 },
+        applicationLimitReached: false,
+      });
+
+      const availability = await service.availability(USER_ID);
+
+      expect(availability).toEqual({
+        status: ExtractionAvailabilityStatus.AVAILABLE,
+        quota: { ...QUOTA_WITH_ATTEMPTS, remaining: 0 },
+      });
+    });
+  });
+
+  describe('extract: success', () => {
+    it('returns the draft and the quota after the charged attempt', async () => {
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const outcome = await extract();
+
+      expect(outcome).toEqual({
+        draft: {
+          company: 'Acme Oy',
+          role: 'Backend Developer',
+          notes: 'Helsinki, hybrid work.',
+        },
+        quota: QUOTA_AFTER_CHARGE,
+      });
+    });
+
+    it('asks the model for English notes when no language is given', async () => {
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await extract();
+
+      expect(JSON.stringify(llm.requests[0]?.messages)).toContain('English');
+    });
+
+    it('asks the model for English notes when the language is en', async () => {
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await extract({ url: LINK, language: ExtractionLanguage.ENGLISH });
+
+      expect(JSON.stringify(llm.requests[0]?.messages)).toContain('English');
+    });
+
+    it('writes the one log line with the result, the host and the counts, but no page text or full link', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await extract();
+
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          msg: 'vacancy extraction',
+          userId: USER_ID,
+          host: 'jobs.example.com',
+          result: ExtractionLogResult.SUCCESS,
+          model: 'fake-model',
+          inputTokens: 1200,
+          outputTokens: 90,
+          attempts: 1,
+        }),
+      );
+      const written = JSON.stringify(log.mock.calls);
+      expect(written).not.toContain('secret-token');
+      expect(written).not.toContain(VACANCY_PAGE_TEXT);
+    });
+  });
+
+  describe('extract: refusals before the model', () => {
+    it('refuses with 429 before the page is read when the user has no attempts left', async () => {
+      quota.availabilityOf.mockResolvedValue({
+        quota: { ...QUOTA_WITH_ATTEMPTS, remaining: 0 },
+        applicationLimitReached: false,
+      });
+
+      await expect(extract()).rejects.toBeInstanceOf(RateLimitedException);
+      expect(reader.reads).toHaveLength(0);
+    });
+
+    it('gives the seconds until the midnight UTC reset as Retry-After when the user has no attempts left', async () => {
+      quota.availabilityOf.mockResolvedValue({
+        quota: { ...QUOTA_WITH_ATTEMPTS, remaining: 0 },
+        applicationLimitReached: false,
+      });
+
+      await expect(extract()).rejects.toMatchObject({
+        retryAfterSeconds: SECONDS_TO_MIDNIGHT,
+      });
+    });
+
+    it('refuses with 503 when the application-wide limit is used up, before the page is read', async () => {
+      quota.availabilityOf.mockResolvedValue({
+        quota: QUOTA_WITH_ATTEMPTS,
+        applicationLimitReached: true,
+      });
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        ExtractionUnavailableTodayException,
+      );
+      expect(reader.reads).toHaveLength(0);
+    });
+
+    it('refuses with 503 when the model is not configured, and touches neither the page nor Redis', async () => {
+      llm = new (class extends FakeLlmClient {
+        override readonly isConfigured = false;
+      })();
+      service = buildService(llm, reader, quota);
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      expect(reader.reads).toHaveLength(0);
+      expect(quota.availabilityOf).not.toHaveBeenCalled();
+    });
+
+    it('refuses with 429 when the charge finds the user limit reached', async () => {
+      quota.chargeOf.mockResolvedValue({
+        outcome: ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED,
+        retryAfterSeconds: 60,
+      });
+
+      await expect(extract()).rejects.toMatchObject({
+        retryAfterSeconds: 60,
+      });
+      expect(llm.requests).toHaveLength(0);
+    });
+
+    it('refuses with 503 when the charge finds the application limit reached', async () => {
+      quota.chargeOf.mockResolvedValue({
+        outcome: ExtractionQuotaChargeOutcome.APPLICATION_LIMIT_REACHED,
+      });
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        ExtractionUnavailableTodayException,
+      );
+      expect(llm.requests).toHaveLength(0);
+    });
+  });
+
+  describe('extract: the page', () => {
+    it('answers vacancy-page-unavailable and charges nothing when the page cannot be read', async () => {
+      reader.respondWith(new VacancyPageUnavailableError());
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        VacancyPageUnavailableException,
+      );
+      expect(quota.chargeOf).not.toHaveBeenCalled();
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('answers vacancy-not-recognized and charges nothing when the page has too little content', async () => {
+      reader.respondWith(buildVacancyPage({ text: 'Short page.' }));
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        VacancyNotRecognizedException,
+      );
+      expect(quota.chargeOf).not.toHaveBeenCalled();
+      expect(llm.requests).toHaveLength(0);
+    });
+
+    it('reads a page that has a JobPosting even when its text is short', async () => {
+      reader.respondWith(
+        buildVacancyPage({ text: 'Short.', jobPosting: buildJobPosting() }),
+      );
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await expect(extract()).resolves.toMatchObject({
+        draft: { company: 'Acme Oy' },
+      });
+    });
+  });
+
+  describe('extract: not recognised after the model', () => {
+    it('answers vacancy-not-recognized when the model finds no vacancy, and keeps the attempt spent', async () => {
+      llm.queue({ content: EMPTY_ANSWER, usage: USAGE });
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        VacancyNotRecognizedException,
+      );
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('answers vacancy-not-recognized when neither company nor role is on the page', async () => {
+      llm.queue({
+        content: {
+          isVacancy: true,
+          company: 'Other Ltd',
+          role: 'Pilot',
+          notes: null,
+        },
+        usage: USAGE,
+      });
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        VacancyNotRecognizedException,
+      );
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('extract: failures after the charge', () => {
+    it('refunds the attempt and answers 503 when the model call fails', async () => {
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.HTTP_STATUS, { status: 500 }),
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+    });
+
+    it('makes one retry on an invalid answer, and refunds when the retry is invalid too', async () => {
+      llm.queue(
+        { content: 'not an object', usage: USAGE },
+        { content: 'still not', usage: USAGE },
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      expect(llm.requests).toHaveLength(2);
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+    });
+
+    it('refunds the attempt and answers 503 when our total time limit passes during the model call', async () => {
+      llm.queue(HANG);
+      const pending = extract();
+      const assertion = expect(pending).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      await vi.advanceTimersByTimeAsync(35_000);
+
+      await assertion;
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+    });
+
+    it('does not refund and rethrows the disconnect when the client leaves during the model call', async () => {
+      llm.queue(HANG);
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+      const disconnect = new ClientDisconnectedError();
+
+      controller.abort(disconnect);
+
+      await expect(pending).rejects.toBe(disconnect);
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('does not charge when the client leaves while the page is being read', async () => {
+      reader.respondWith(HANG);
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      controller.abort(new ClientDisconnectedError());
+
+      await expect(pending).rejects.toBeInstanceOf(ClientDisconnectedError);
+      expect(quota.chargeOf).not.toHaveBeenCalled();
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('refunds and rethrows an unexpected error unchanged after the charge', async () => {
+      const unexpected = new TypeError('unexpected failure');
+      llm.queue(unexpected);
+
+      await expect(extract()).rejects.toBe(unexpected);
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+    });
+
+    it('rethrows an unexpected error before the charge unchanged and refunds nothing', async () => {
+      const unexpected = new TypeError('page reader broke');
+      reader.respondWith(unexpected);
+
+      await expect(extract()).rejects.toBe(unexpected);
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('answers 503 and refunds nothing when the charge itself cannot reach Redis', async () => {
+      quota.chargeOf.mockRejectedValue(new DependencyUnavailableException());
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('logs a disconnect as cancelled', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      llm.queue(HANG);
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      controller.abort(new ClientDisconnectedError());
+      await expect(pending).rejects.toBeInstanceOf(ClientDisconnectedError);
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ result: ExtractionLogResult.CANCELLED }),
+      );
+    });
+  });
+
+  describe('extract: a charge that completes after the caller gave up', () => {
+    /** Holds the charge in flight; the returned function lets it complete. */
+    function holdCharge(): (result: ExtractionQuotaChargeResult) => void {
+      let release!: (result: ExtractionQuotaChargeResult) => void;
+      quota.chargeOf.mockReturnValue(
+        new Promise<ExtractionQuotaChargeResult>((resolve) => {
+          release = resolve;
+        }),
+      );
+      return (result) => release(result);
+    }
+
+    const CHARGED_RESULT: ExtractionQuotaChargeResult = {
+      outcome: ExtractionQuotaChargeOutcome.CHARGED,
+      quota: QUOTA_AFTER_CHARGE,
+      receipt: RECEIPT,
+    };
+
+    it('returns the late charge and never calls the model when the client leaves during the charge', async () => {
+      const completeCharge = holdCharge();
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+      const disconnect = new ClientDisconnectedError();
+
+      controller.abort(disconnect);
+      await expect(pending).rejects.toBe(disconnect);
+      completeCharge(CHARGED_RESULT);
+      await flush();
+
+      expect(quota.refundOf).toHaveBeenCalledTimes(1);
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+      expect(llm.requests).toHaveLength(0);
+    });
+
+    it('returns the late charge once when our time limit passes during the charge', async () => {
+      const completeCharge = holdCharge();
+      const pending = extract();
+      const assertion = expect(pending).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+      await vi.advanceTimersByTimeAsync(35_000);
+      await assertion;
+
+      completeCharge(CHARGED_RESULT);
+      await flush();
+
+      expect(quota.refundOf).toHaveBeenCalledTimes(1);
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+      expect(llm.requests).toHaveLength(0);
+    });
+  });
+
+  describe('extract: the cause of a model failure in the log', () => {
+    it('writes a provider 402 at warn level with its status and no error message', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.HTTP_STATUS, { status: 402 }),
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          msg: 'vacancy extraction',
+          result: ExtractionLogResult.MODEL_FAILED,
+          modelFailureReason: 'http-status',
+          providerStatus: 402,
+          networkCode: null,
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(
+        'LLM request failed',
+      );
+    });
+
+    it('writes a network failure with its machine code', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.NETWORK, {
+          code: 'ECONNREFUSED',
+        }),
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelFailureReason: 'network',
+          providerStatus: null,
+          networkCode: 'ECONNREFUSED',
+        }),
+      );
+    });
+
+    it('writes an invalid answer with the invalid-answer reason after the retry', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      llm.queue(
+        { content: 'not an object', usage: USAGE },
+        { content: 'still not', usage: USAGE },
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelFailureReason: 'invalid-answer',
+          providerStatus: null,
+          networkCode: null,
+          attempts: 2,
+        }),
+      );
+    });
+  });
+});

@@ -35,6 +35,9 @@ export class ProblemDetailsMapper {
     [ErrorType.INTERNAL_ERROR]: 'An unexpected error occurred.',
     [ErrorType.SERVICE_UNAVAILABLE]:
       'A required service is temporarily unavailable.',
+    [ErrorType.VACANCY_PAGE_UNAVAILABLE]: 'The vacancy page could not be read.',
+    [ErrorType.VACANCY_NOT_RECOGNIZED]:
+      'No single vacancy was found on the page.',
   };
 
   /** HTTP statuses that map to a catalog type; the generic type wins on a shared status. */

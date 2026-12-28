@@ -13,6 +13,7 @@ import { LoggingModule } from './logging/logging.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { ThrottlingModule } from './throttling/throttling.module.js';
 import { UsersModule } from './users/users.module.js';
+import { VacancyExtractionModule } from './vacancy-extraction/vacancy-extraction.module.js';
 
 // Awaited at module load so invalid environment variables make importing this file
 // (and therefore booting the app) fail immediately with a clear message.
@@ -37,6 +38,7 @@ const configModule = await ConfigModule.forRoot({
     AuthModule,
     ApplicationsModule,
     BoardModule,
+    VacancyExtractionModule,
   ],
 })
 export class AppModule {}
