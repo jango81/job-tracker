@@ -8,4 +8,10 @@ export const LLM_REQUEST = {
 
   /** Path appended to the configured base URL, following the OpenAI-compatible API. */
   CHAT_COMPLETIONS_PATH: '/chat/completions',
+
+  /**
+   * Largest response body read, counted after decompression. A bigger answer is cut off and
+   * reported as invalid, so a small compressed body cannot expand into unbounded memory.
+   */
+  MAX_RESPONSE_BYTES: 1_048_576,
 } as const;

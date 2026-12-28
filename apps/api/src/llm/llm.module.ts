@@ -23,10 +23,10 @@ import { LlmResponseParser } from './llm-response.parser.js';
       ) =>
         new OpenAiCompatibleClient(
           {
-            apiKey: config.get('LLM_API_KEY'),
-            baseUrl: config.get('LLM_BASE_URL'),
-            model: config.get('LLM_MODEL'),
-            extraBody: config.get('LLM_EXTRA_BODY'),
+            apiKey: config.get('LLM_API_KEY', { infer: true }),
+            baseUrl: config.get('LLM_BASE_URL', { infer: true }),
+            model: config.get('LLM_MODEL', { infer: true }),
+            extraBody: config.get('LLM_EXTRA_BODY', { infer: true }),
             timeoutMs: LLM_REQUEST.TIMEOUT_MS,
           },
           parser,

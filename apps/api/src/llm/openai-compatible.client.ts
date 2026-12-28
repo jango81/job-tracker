@@ -106,7 +106,36 @@ export class OpenAiCompatibleClient implements LlmClient {
         status: response.status,
       });
     }
-    return response.text();
+    return this.readBody(response);
+  }
+
+  /**
+   * Reads the body as a stream and stops above `MAX_RESPONSE_BYTES`. The count is taken
+   * after decompression, so the limit holds even when a small compressed body expands. A
+   * missing body counts as empty text, which the parser then rejects. A character split
+   * across two chunks is kept intact because `TextDecoder` runs in streaming mode.
+   *
+   * @throws LlmClientError with reason `invalid-response` when the body is too large.
+   */
+  private async readBody(response: Response): Promise<string> {
+    if (response.body === null) {
+      return '';
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    let chunk = await reader.read();
+    while (!chunk.done) {
+      bytes += chunk.value.byteLength;
+      if (bytes > LLM_REQUEST.MAX_RESPONSE_BYTES) {
+        await this.cancelQuietly(reader);
+        throw new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE);
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+      chunk = await reader.read();
+    }
+    return text + decoder.decode();
   }
 
   /**
@@ -170,14 +199,25 @@ export class OpenAiCompatibleClient implements LlmClient {
   }
 
   /**
-   * Frees the connection of an error response without reading its body. A failing cancel is
-   * ignored, because the status is the error that matters.
+   * Frees the connection of an error response without reading its body.
    */
   private async discardBody(response: Response): Promise<void> {
+    if (response.body !== null) {
+      await this.cancelQuietly(response.body);
+    }
+  }
+
+  /**
+   * Cancels a body stream. A failing cancel is ignored, because the error the caller is about
+   * to throw (a status or a size limit) is the one that matters.
+   */
+  private async cancelQuietly(body: {
+    cancel(): Promise<void>;
+  }): Promise<void> {
     try {
-      await response.body?.cancel();
+      await body.cancel();
     } catch {
-      // The HTTP status error is more useful than a failed cancel, so it is kept.
+      // The error being reported is more useful than a failed cancel, so it is kept.
     }
   }
 }

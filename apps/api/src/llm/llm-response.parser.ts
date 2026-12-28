@@ -18,7 +18,11 @@ export class LlmResponseParser {
   parse(body: string): unknown {
     const envelope = this.parseJson(body);
     const choice = this.firstChoice(envelope);
-    return this.parseJson(this.contentOf(choice));
+    const content = this.parseJson(this.contentOf(choice));
+    if (!this.isRecord(content)) {
+      throw this.invalidResponse();
+    }
+    return content;
   }
 
   /** Parses JSON text; any failure becomes `invalid-response` without the input. */

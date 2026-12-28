@@ -5,11 +5,13 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { inspect } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import { ErrorLogSerializer } from '@/logging/error-log-serializer.js';
 import { LlmClientErrorReason } from './enums/llm-client-error-reason.enum.js';
 import type { LlmClientOptions } from './interfaces/llm-client-options.interface.js';
 import type { LlmJsonRequest } from './interfaces/llm-json-request.interface.js';
 import { LlmClientError } from './llm-client.error.js';
+import { LLM_REQUEST } from './llm.constants.js';
 import { LlmResponseParser } from './llm-response.parser.js';
 import { OpenAiCompatibleClient } from './openai-compatible.client.js';
 
@@ -28,7 +30,7 @@ const SHORT_TIMEOUT_MS = 50;
 const REQUEST: LlmJsonRequest = {
   messages: [
     { role: 'system', content: 'Return JSON.' },
-    { role: 'user', content: 'Vacancy text.' },
+    { role: 'user', content: 'Input text.' },
   ],
   maxTokens: 512,
 };
@@ -38,7 +40,7 @@ const EXPECTED_BODY = {
   model: MODEL,
   messages: [
     { role: 'system', content: 'Return JSON.' },
-    { role: 'user', content: 'Vacancy text.' },
+    { role: 'user', content: 'Input text.' },
   ],
   response_format: { type: 'json_object' },
   max_tokens: 512,
@@ -135,6 +137,32 @@ function envelope(content: string, finishReason = 'stop'): string {
       {
         finish_reason: finishReason,
         message: { role: 'assistant', content },
+      },
+    ],
+  });
+}
+
+/**
+ * A valid completion whose content is a JSON object, padded to exactly `totalBytes` bytes
+ * with an ignored top-level field. Without a size limit the call would succeed, so a size
+ * failure can only come from the limit.
+ */
+function paddedEnvelope(totalBytes: number): Buffer {
+  const paddingLength = totalBytes - Buffer.byteLength(shellWithPadding(''));
+  if (paddingLength < 0) {
+    throw new Error('the total size is smaller than the envelope');
+  }
+  return Buffer.from(shellWithPadding('x'.repeat(paddingLength)));
+}
+
+/** Serializes a completion envelope with a padding field of the given content. */
+function shellWithPadding(padding: string): string {
+  return JSON.stringify({
+    padding,
+    choices: [
+      {
+        finish_reason: 'stop',
+        message: { role: 'assistant', content: '{"ok":true}' },
       },
     ],
   });
@@ -307,6 +335,11 @@ describe('OpenAiCompatibleClient', () => {
         'a truncated answer whose content still parses',
         envelope('{"title":"Acme"}', 'length'),
       ],
+      ['content that is JSON null', envelope('null')],
+      ['content that is a JSON number', envelope('42')],
+      ['content that is a JSON string', envelope('"text"')],
+      ['content that is a JSON boolean', envelope('true')],
+      ['content that is a JSON array', envelope('[1]')],
     ])('reports %s as invalid-response', async (_case, body) => {
       const server = await servers.start((response) => {
         reply(response, 200, body);
@@ -321,6 +354,120 @@ describe('OpenAiCompatibleClient', () => {
       expect(error).toMatchObject({
         reason: LlmClientErrorReason.INVALID_RESPONSE,
       });
+    });
+  });
+
+  describe('body reading', () => {
+    it('accepts a valid completion of exactly the size limit', async () => {
+      const server = await servers.start((response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(paddedEnvelope(LLM_REQUEST.MAX_RESPONSE_BYTES));
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const result = await client.completeJson(
+        REQUEST,
+        new AbortController().signal,
+      );
+
+      expect(result).toEqual({ ok: true });
+    });
+
+    it('reports a valid completion one byte over the size limit as invalid-response', async () => {
+      const server = await servers.start((response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(paddedEnvelope(LLM_REQUEST.MAX_RESPONSE_BYTES + 1));
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({
+        reason: LlmClientErrorReason.INVALID_RESPONSE,
+      });
+    });
+
+    it('counts the decompressed size, so a small gzip completion that expands past the limit is invalid-response', async () => {
+      const compressed = gzipSync(
+        paddedEnvelope(LLM_REQUEST.MAX_RESPONSE_BYTES + 1),
+      );
+      // Premise of the test: the body is small on the wire, and only its decoded size is over the limit.
+      expect(compressed.byteLength).toBeLessThan(
+        LLM_REQUEST.MAX_RESPONSE_BYTES,
+      );
+      const server = await servers.start((response) => {
+        response.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Content-Encoding': 'gzip',
+        });
+        response.end(compressed);
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({
+        reason: LlmClientErrorReason.INVALID_RESPONSE,
+      });
+    });
+
+    it('keeps a multi-byte character whose bytes arrive in two chunks', async () => {
+      const body = Buffer.from(envelope('{"currency":"€"}'));
+      // Split after the first of the three UTF-8 bytes of the euro sign.
+      const splitAt = body.indexOf(Buffer.from('€')) + 1;
+      const server = await servers.start((response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        // The second write starts only once the first one has been flushed. The split is
+        // best effort: TCP may still merge the chunks, and the assertion holds either way.
+        response.write(body.subarray(0, splitAt), () => {
+          response.end(body.subarray(splitAt));
+        });
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const result = await client.completeJson(
+        REQUEST,
+        new AbortController().signal,
+      );
+
+      expect(result).toEqual({ currency: '€' });
+    });
+
+    it('reports a response without a body as invalid-response', async () => {
+      const server = await servers.start((response) => {
+        response.writeHead(204);
+        response.end();
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({
+        reason: LlmClientErrorReason.INVALID_RESPONSE,
+      });
+    });
+
+    it('reports a connection dropped while the body is read as network', async () => {
+      const server = await servers.start((response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        // Drop the socket after the first part of the body has been flushed.
+        response.write('{"choices":', () => {
+          response.destroy();
+        });
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({ reason: LlmClientErrorReason.NETWORK });
     });
   });
 
@@ -422,6 +569,29 @@ describe('OpenAiCompatibleClient', () => {
       const server = await servers.start(() => {
         // Cancel once the request has reached the server, so the call is in flight.
         controller.abort(reason);
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, controller.signal),
+      );
+
+      expect(error).toBe(reason);
+    });
+
+    it('rethrows the same caller reason when the caller cancels after part of the body arrived', async () => {
+      const controller = new AbortController();
+      const reason = new Error('caller gave up mid-body');
+      const server = await servers.start((response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        // The body is never completed. The caller cancels once this first part is flushed.
+        // The client may still be waiting for the headers at that moment, or already reading
+        // the body. Both orders return the same reason, because throwFailure checks the
+        // caller's signal before any other classification. The test therefore holds without
+        // a fixed sleep.
+        response.write('{"choices":', () => {
+          controller.abort(reason);
+        });
       });
       const client = buildClient({ baseUrl: server.url });
 
