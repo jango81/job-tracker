@@ -707,6 +707,9 @@ describe('validateEnv', () => {
       ['a query', 'https://api.test/v1?x=1'],
       ['a bare question mark', 'https://api.test/v1?'],
       ['a fragment', 'https://api.test/v1#frag'],
+      ['a space inside the path', 'https://api.test/v 1'],
+      ['a line break inside the path', 'https://api.test/\nv1'],
+      ['a tab inside the path', 'https://api.test/v\t1'],
     ])('rejects an LLM_BASE_URL with %s', (_case, url) => {
       const raw = buildRawEnv({ LLM_BASE_URL: url });
 

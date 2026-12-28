@@ -50,7 +50,7 @@ const NO_WHITESPACE_PATTERN = /^\S+$/;
 /** Printable ASCII without spaces. The LLM API key goes into an HTTP header, where other characters break the request. */
 const PRINTABLE_ASCII_NO_SPACE_PATTERN = /^[\x21-\x7E]+$/;
 
-/** A trailing slash, which is removed from the LLM base URL so the request path joins cleanly. */
+/** One or more trailing slashes, all removed from the LLM base URL so the request path joins cleanly. */
 const TRAILING_SLASHES_PATTERN = /\/+$/;
 
 /**

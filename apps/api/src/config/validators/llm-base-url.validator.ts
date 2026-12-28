@@ -9,9 +9,16 @@ import { HttpsOrLoopbackUrlRule } from './https-or-loopback-url.rule.js';
 const QUERY_OR_FRAGMENT_PATTERN = /[?#]/;
 
 /**
+ * Any whitespace, including line breaks. The URL parser silently strips or encodes some of it,
+ * so it must be rejected on the raw value, after the outer blanks were trimmed.
+ */
+const WHITESPACE_PATTERN = /\s/;
+
+/**
  * Checks `LLM_BASE_URL`: an absolute https URL (or http for loopback, in every environment),
- * with no credentials, query or fragment. A path is allowed, for example `https://host/v1`.
- * Credentials are rejected because the URL may hold secrets, and the message never quotes it.
+ * with no credentials, query, fragment or whitespace. A path is allowed, for example
+ * `https://host/v1`. Credentials are rejected because the URL may hold secrets, and the
+ * message never quotes it.
  */
 @ValidatorConstraint({ name: 'llmBaseUrl' })
 export class LlmBaseUrlValidator implements ValidatorConstraintInterface {
@@ -20,11 +27,13 @@ export class LlmBaseUrlValidator implements ValidatorConstraintInterface {
 
   /**
    * @param value - The normalized `LLM_BASE_URL`.
-   * @returns `true` when the value is an allowed URL without credentials, query or fragment.
+   * @returns `true` when the value is an allowed URL without credentials, query, fragment or
+   * whitespace.
    */
   validate(value: unknown): boolean {
     return (
       typeof value === 'string' &&
+      !WHITESPACE_PATTERN.test(value) &&
       this.urlRule.isAllowed(value) &&
       !QUERY_OR_FRAGMENT_PATTERN.test(value) &&
       this.hasNoCredentials(value)
@@ -33,7 +42,7 @@ export class LlmBaseUrlValidator implements ValidatorConstraintInterface {
 
   /** The message names the variable and the rule, never the value. */
   defaultMessage(args: ValidationArguments): string {
-    return `${args.property} must be an absolute https:// URL (http:// only for localhost or 127.0.0.1) without credentials, query or fragment`;
+    return `${args.property} must be an absolute https:// URL (http:// only for localhost or 127.0.0.1) without credentials, query, fragment or whitespace`;
   }
 
   /** Only called after `urlRule` accepted the value, so the URL always parses. */
