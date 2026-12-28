@@ -14,9 +14,11 @@ import { Trim } from './trim.decorator.js';
  *
  * Credentials (`user:pass@host`, `user@host`) are rejected, so a link cannot pose as
  * another site when displayed (`https://linkedin.com@evil.com`). Internal hosts such
- * as `127.0.0.1` or `169.254.169.254` are accepted on purpose: the API never fetches
- * the link. Any future server-side fetch must block private, loopback and link-local
- * addresses.
+ * as `127.0.0.1` or `169.254.169.254` pass this validator: it checks only the text, and a
+ * public name can resolve to an internal address anyway. Internal addresses are blocked
+ * where the link is fetched, by the vacancy page loader (`GuardedHttpClient` in
+ * `src/vacancy-extraction/page/`). Any other server-side fetch of a user's link must go
+ * through the same guard.
  *
  * It does not decide whether the field is optional or nullable; combine it with
  * `@IsOptional()` where `null` or a missing value is allowed.

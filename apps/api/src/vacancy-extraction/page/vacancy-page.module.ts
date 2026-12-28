@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { GuardedHttpClient } from './guarded-http-client.js';
+import { GuardedLookup } from './guarded-lookup.js';
+import { HiddenElementDetector } from './hidden-element.detector.js';
+import { HostResolver } from './host-resolver.js';
+import { HtmlContentExtractor } from './html-content.extractor.js';
+import { HttpVacancyPageReader } from './http-vacancy-page-reader.js';
+import { JobPostingReader } from './job-posting.reader.js';
+import { PageDeadline } from './page-deadline.js';
+import { PageDecoder } from './page-decoder.js';
+import { PageUrlValidator } from './page-url.validator.js';
+import {
+  DEFAULT_PAGE_LOADER_OPTIONS,
+  PAGE_LOADER_OPTIONS,
+} from './page.constants.js';
+import { PublicAddressPolicy } from './public-address.policy.js';
+import { RobotsPolicy } from './robots-policy.js';
+import { RobotsTxtReducer } from './robots-txt.reducer.js';
+import { VacancyPageParser } from './vacancy-page-parser.js';
+import { VacancyPageReader } from './vacancy-page-reader.js';
+
+/** Provides `VacancyPageReader`, the only safe way to fetch a link given by a user. */
+@Module({
+  providers: [
+    { provide: PAGE_LOADER_OPTIONS, useValue: DEFAULT_PAGE_LOADER_OPTIONS },
+    { provide: VacancyPageReader, useClass: HttpVacancyPageReader },
+    GuardedHttpClient,
+    GuardedLookup,
+    HiddenElementDetector,
+    HostResolver,
+    HtmlContentExtractor,
+    JobPostingReader,
+    PageDeadline,
+    PageDecoder,
+    PageUrlValidator,
+    PublicAddressPolicy,
+    RobotsPolicy,
+    RobotsTxtReducer,
+    VacancyPageParser,
+  ],
+  exports: [VacancyPageReader],
+})
+export class VacancyPageModule {}
