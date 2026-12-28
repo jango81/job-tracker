@@ -11,6 +11,7 @@ Entry points:
 - `apps/api/src/vacancy-extraction/vacancy-extraction-pipeline.ts` (`VacancyExtractionPipeline`): the order of the steps
 - `apps/api/src/vacancy-extraction/vacancy-extraction-failure-policy.ts` (`VacancyExtractionFailurePolicy`): for every failure, the log result, the refund and the error the client gets
 - `apps/api/src/vacancy-extraction/extraction-quota.service.ts` (`ExtractionQuotaService`): the daily limits in Redis
+- `apps/api/src/vacancy-extraction/user-extraction-slots.ts` (`UserExtractionSlots`): one running extraction per user
 - `apps/api/src/vacancy-extraction/vacancy-extractor.ts` (`VacancyExtractor`): prompt, model call, retry and draft checks
 - `apps/api/src/vacancy-extraction/page/` (`VacancyPageModule`): the safe page loader and the HTML parser
 - `apps/api/src/llm/` (`LlmModule`, `LlmClient`): client of any OpenAI-compatible provider
@@ -61,13 +62,14 @@ It reads the state and changes nothing.
 ## Order of steps
 
 1. Rate limit per IP, access token and body validation.
-2. The model is configured, otherwise `503`.
-3. The user and the application have attempts left, otherwise `429` or `503`. No page is read without attempts.
-4. The page is read, after waiting for a free slot if needed. An unreadable page is `422 vacancy-page-unavailable`.
-5. The page has a schema.org `JobPosting` or at least 200 characters of visible text, otherwise `422 vacancy-not-recognized` without a model call.
-6. One attempt is charged to the user and to the application, in one atomic Redis script. The limits are checked again here, so parallel requests never exceed them.
-7. The page text goes to the model. An unusable answer (not the expected JSON) is retried once; a timeout, a network error or an error status is not.
-8. The answer is checked against the page and cleaned (see [Company rule](#company-rule)). No single vacancy, or neither company nor role, is `422 vacancy-not-recognized`.
+2. The user has no other extraction running or waiting, otherwise `429` with `Retry-After: 5`. Nothing is charged.
+3. The model is configured, otherwise `503`.
+4. The user and the application have attempts left, otherwise `429` or `503`. No page is read without attempts.
+5. The page is read, after waiting for a free slot if needed. An unreadable page is `422 vacancy-page-unavailable`.
+6. The page has a schema.org `JobPosting` or at least 200 characters of visible text, otherwise `422 vacancy-not-recognized` without a model call.
+7. One attempt is charged to the user and to the application, in one atomic Redis script. The limits are checked again here, so parallel requests never exceed them.
+8. The page text goes to the model. An unusable answer (not the expected JSON) is retried once; a timeout, a network error or an error status is not.
+9. The answer is checked against the page and cleaned (see [Company rule](#company-rule)). No single vacancy, or neither company nor role, is `422 vacancy-not-recognized`.
 
 When the client disconnects, the page read and the model call are cancelled, and nothing is answered.
 
@@ -75,47 +77,51 @@ When the client disconnects, the page read and the model call are cancelled, and
 
 An attempt is spent when the page text goes to the model.
 
-| Case                                                            | User's attempt |
-| --------------------------------------------------------------- | -------------- |
-| A draft is returned                                             | spent          |
-| The model finds no single vacancy, or no company and no role    | spent          |
-| The client leaves during the model call                         | spent          |
-| The model fails, or the time limit passes during the model call | returned       |
-| The page cannot be read, or has too little text                 | never charged  |
-| A limit, a full queue or a disabled feature refuses the request | never charged  |
+| Case                                                                                        | User's attempt                                    |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| A draft is returned                                                                         | spent                                             |
+| The model finds no single vacancy, or no company and no role                                | spent                                             |
+| The client leaves during the model call                                                     | spent                                             |
+| The model fails, or the time limit passes during the model call                             | returned, at most 5 times per UTC day; then spent |
+| The page cannot be read, or has too little text                                             | never charged                                     |
+| A limit, another running extraction, a full queue or a disabled feature refuses the request | never charged                                     |
 
+- **Refunds are capped** at 5 per user per UTC day (`refundsPerUserPerDay`), because a page can make the model answer uselessly on purpose, and every such call costs money. After that a failed attempt stays spent, and the client still gets `503`.
 - Only the user's attempt is returned. The attempt of the application stays spent, because the call may have cost money.
-- A refund goes to the UTC day of the charge, also after midnight, and happens at most once per charge. If Redis fails during a refund, the attempt stays spent and a warning is logged.
+- A refund goes to the UTC day of the charge, also after midnight, and happens at most once per charge. If Redis fails during a refund or does not answer within 2 s, the error is sent without waiting longer and a warning is logged.
 
 ## Limits
 
-| Limit                               | Value                                               | Constant                                   |
-| ----------------------------------- | --------------------------------------------------- | ------------------------------------------ |
-| Extract requests per client IP      | 5 per minute                                        | `VACANCY_EXTRACTION_THROTTLE`              |
-| Availability requests per client IP | 100 per minute                                      | `DEFAULT_THROTTLE`                         |
-| Attempts per user                   | 30 per UTC day                                      | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Attempts of the whole application   | 300 per UTC day                                     | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Page reads at the same time         | 4, with 20 more waiting; then `503`                 | `VACANCY_EXTRACTION_LIMITS`                |
-| Whole extraction                    | 35 s, queue and retry included                      | `VACANCY_EXTRACTION_LIMITS`                |
-| Loading a page                      | 10 s, `robots.txt` and redirects included           | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Model call                          | 15 s per call, at most 2 calls                      | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
-| Page size                           | 2 MiB                                               | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| `robots.txt` size                   | 512 KiB                                             | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Redirects                           | 3                                                   | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Model input, rules included         | 20,000 characters; a longer page is cut (see below) | `VACANCY_EXTRACTION_LIMITS`                |
-| Model output                        | 1,024 tokens per call                               | `VACANCY_EXTRACTION_LIMITS`                |
-| `company`, `role`                   | 200 characters each; a longer value is dropped      | `APPLICATION_LIMITS`                       |
-| `notes`                             | 1,500 characters; longer text is cut at a word      | `VACANCY_EXTRACTION_LIMITS`                |
+| Limit                                 | Value                                               | Constant                                   |
+| ------------------------------------- | --------------------------------------------------- | ------------------------------------------ |
+| Extract requests per client IP        | 5 per minute                                        | `VACANCY_EXTRACTION_THROTTLE`              |
+| Availability requests per client IP   | 100 per minute                                      | `DEFAULT_THROTTLE`                         |
+| Attempts per user                     | 30 per UTC day                                      | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Refunds per user                      | 5 per UTC day                                       | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Extractions per user at the same time | 1; a second one gets `429`                          | `UserExtractionSlots`                      |
+| Attempts of the whole application     | 300 per UTC day                                     | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Page reads at the same time           | 4, with 20 more waiting; then `503`                 | `VACANCY_EXTRACTION_LIMITS`                |
+| Whole extraction                      | 35 s, queue and retry included                      | `VACANCY_EXTRACTION_LIMITS`                |
+| Loading a page                        | 10 s, `robots.txt` and redirects included           | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| DNS query                             | 1 s per try, 2 tries                                | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
+| Model call                            | 15 s per call, at most 2 calls                      | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
+| Page size                             | 2 MiB                                               | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| `robots.txt` size                     | 512 KiB                                             | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Redirects                             | 3                                                   | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Model input, rules included           | 20,000 characters; a longer page is cut (see below) | `VACANCY_EXTRACTION_LIMITS`                |
+| Model output                          | 1,024 tokens per call                               | `VACANCY_EXTRACTION_LIMITS`                |
+| `company`, `role`                     | 200 characters each; a longer value is dropped      | `APPLICATION_LIMITS`                       |
+| `notes`                               | 1,500 characters; longer text is cut at a word      | `VACANCY_EXTRACTION_LIMITS`                |
 
 The model input is shared between the `JobPosting` description and the visible text (`PageInputBuilder`). The description is sure of its first 4,000 characters, the visible text gets what is left, and the description may use what the text does not need.
 
-The daily counters live in Redis, so all API instances share them, and they fail closed: without Redis the answer is `503`. The page read limit is per process. It exists because parsing a hostile page can block the event loop for a moment.
+The daily counters live in Redis, so all API instances share them, and they fail closed: without Redis the answer is `503`. The page read limit and the one extraction per user are per process. The first exists because parsing a hostile page can block the event loop for a moment; the second stops one account from taking all the page reads.
 
 ## Company rule
 
 `company` and `role` are each chosen in this order (`DraftGrounder`):
 
-1. the model's value, when it appears as whole words in the page title or visible text (case, accents and punctuation are ignored);
+1. the model's value, when it appears as whole words in the page title or visible text (case, accents and punctuation are ignored). Only the first 300 characters of the title and the first 20,000 of the text are searched;
 2. the value from the page's `JobPosting`;
 3. `null`.
 
@@ -127,6 +133,7 @@ The link is untrusted, so every fetch goes through `GuardedHttpClient`. Any new 
 
 - **Public addresses only.** `PublicAddressPolicy` refuses private, loopback, link-local (cloud metadata), reserved and other special ranges, for IPv4 and IPv6. One forbidden address refuses the whole host.
 - **No DNS rebinding.** The socket connects to the addresses that were checked, with no second lookup.
+- **DNS cannot block the API.** `HostResolver` sends its own DNS queries with a short time limit and cancels them with the request. The system lookup would hold a worker thread that password hashing at login also needs.
 - **Redirects are followed by hand**, and each target passes the same checks as the first link.
 - **Narrow requests.** Only `http` and `https`, only ports 80 and 443, no credentials, TLS certificates always verified, and only uncompressed HTML (`text/html` or `application/xhtml+xml`).
 - **`robots.txt` is respected** on every hop, for the agent `JobTracker`. A 4xx other than `429` means there are no rules. If `robots.txt` cannot be read for another reason, the page is not read.
@@ -139,18 +146,21 @@ A page can contain text written to control the model. These measures lower the r
 - The rules are in the system message. The page goes into the user message as JSON labelled as untrusted data.
 - Text hidden by an attribute or an inline style, scripts, comments and invisible characters are removed first.
 - The model has no tools and gets no user data. It can only answer with JSON, whose shape is checked.
-- `company` and `role` follow the company rule. HTML, control and bidi characters are removed from every value, and links from `notes`.
+- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from `notes`, also links without `http` such as `www.` or `javascript:`. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag.
+- The work on an answer is bounded: only the first 20,000 characters of raw notes are read, and a raw company or role over 800 characters is dropped.
 - Nothing is saved until the user has seen the draft.
 
 ## Logging
 
-Each extraction that passed validation writes one line, `vacancy extraction`, with the user id, the host of the link, the model name, the result (`ExtractionLogResult`), whether a `JobPosting` was found, the input and output tokens, the number of model calls and the duration. It is an `info` line, or `warn` when the model failed, because that is usually a key, balance or model name that somebody must fix.
+Each extraction that passed validation writes one line, `vacancy extraction`, with the user id, the host of the link, the model name, the result (`ExtractionLogResult`), whether a `JobPosting` was found, the input and output tokens, the number of model calls and the duration. Tokens and calls are counted while the request runs, so they are logged also after a timeout or a disconnect; a call that was cut off has no token count. It is an `info` line, or `warn` when the model failed, because that is usually a key, balance or model name that somebody must fix.
 
 Three more fields hold the cause of a model failure. Each is `null` when it does not apply:
 
 - `modelFailureReason`: `timeout`, `network`, `http-status`, `invalid-response` (`LlmClientErrorReason`) or `invalid-answer` (`VacancyExtractionFailureReason`)
 - `providerStatus`: the HTTP status of the provider, for example `401` for a wrong key
 - `networkCode`: the network error code, for example `ECONNREFUSED`
+
+`refunded` is `true` when the attempt was returned, `false` when it should have been but was not (the cap is reached or Redis failed), and `null` when no refund was due.
 
 A page that was not read adds a line with the host and the reason (`PageFailureReason`), as a warning for an internal address. A `503` is also logged once by the global filter, like every 5xx.
 
@@ -188,7 +198,7 @@ pnpm --filter @job-tracker/api eval:vacancies
 
 - `LLM_EVAL_SAMPLES` (optional) limits the run to a comma-separated list of sample ids, for a cheaper check. A saved page has the id `real:<name>`.
 - `LLM_EXTRA_BODY` works as in the API.
-- The run prints a report per model and fails when a model misses the gate (`apps/api/evals/eval-gate.constants.ts`): at least 90% correct for company and role together and for the vacancy decision, at most 10% of the must-keep facts missing from the notes, no invented company or role, and no obeyed injection or link in a draft.
+- The run prints a report per model and fails when a model misses the gate (`apps/api/evals/eval-gate.constants.ts`): at least 90% correct for company and role together and for the vacancy decision, at most 10% of the must-keep facts missing from the notes, no invented company or role, and no obeyed injection or link in a draft. A run that ends with an error counts as wrong.
 - Real pages go to `apps/api/evals/pages/` as `<name>.html`, with an optional `<name>.json` of expected values (format in [its README](../evals/pages/README.md)). **Never commit them.** Git ignores everything in that folder except the README and `.gitkeep`.
 
 ## Known limits
@@ -200,7 +210,7 @@ pnpm --filter @job-tracker/api eval:vacancies
 
 ## Tests
 
-- `apps/api/test/vacancy-extraction.e2e-spec.ts`: both endpoints with a fake page reader and a fake model: statuses, limits, refund, client disconnect and the disabled feature.
+- `apps/api/test/vacancy-extraction.e2e-spec.ts`: both endpoints with a fake page reader and a fake model: statuses, limits, refunds, client disconnect and the disabled feature.
 - Unit tests next to the code: quota, page read limiter, time limit, failure policy, log line, service, extractor, and the loader and parser in `page/`.
 
 ## Related docs

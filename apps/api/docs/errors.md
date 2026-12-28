@@ -142,13 +142,16 @@ The application endpoints (`/api/v1/applications/...`) and the contacts list (`G
 | `POST` answer         | Availability answer             | Case                                                                                      |
 | --------------------- | ------------------------------- | ----------------------------------------------------------------------------------------- |
 | `rate-limited`        | `quota.remaining` is `0`        | The user's daily attempts are used up. `Retry-After` runs until midnight UTC              |
-| `rate-limited`        | `quota.remaining` is above `0`  | The limit per minute of the client IP. `Retry-After` is short                             |
+| `rate-limited`        | `quota.remaining` is above `0`  | The limit per minute of the client IP. `Retry-After` is at most a minute                  |
+| `rate-limited`        | any `quota.remaining`           | The user already has an extraction running. `Retry-After` is `5`, and nothing is charged  |
 | `service-unavailable` | `status` is `disabled`          | No model is configured                                                                    |
 | `service-unavailable` | `status` is `unavailable-today` | The daily attempts of the whole application are used up until midnight UTC                |
 | `service-unavailable` | `status` is `available`         | The model failed, the time limit passed or too many pages are waiting. The user can retry |
 | `service-unavailable` | `service-unavailable`           | Redis is down                                                                             |
 
-These `503` answers have no `Retry-After`.
+The two short `429` cases need no different handling: wait for `Retry-After` and offer a retry. When `quota.remaining` is `0`, a short `Retry-After` can mean that the last attempt is still running, so take the daily limit only when the wait runs until `quota.resetsAt`.
+
+These `503` answers have no `Retry-After`. A model failure or a time limit normally returns the attempt, but only 5 times per user per UTC day; read `quota.remaining` instead of assuming it.
 
 ## Implementation (Nest.js)
 

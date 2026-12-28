@@ -1,8 +1,8 @@
 # Plan: autofill an application from a vacancy link
 
-> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are implemented and reviewed, each in its own pull request; Stage 3 starts after both are merged.
+> - **Status:** approved by the user. Stage 0 passed; Stages 1 and 2 are merged; Stage 3 is implemented and in a pull request. Next: Stage 4 (deploy) and Stage 5 (frontend).
 > - **Design:** handed over: the ["Job Tracker" artifact](https://claude.ai/artifact/WbmNCAtntjzMo5S6YBD6XH), `project/Autofill.dc.html` (screens and prototype) and `project/AutofillSpec.dc.html` (copy by state, daily limit, accessibility, behaviour, spacing).
-> - **Base:** Stage 1 is on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`, both from `origin/main`.
+> - **Base:** Stage 1 was on branch `feature/api-llm-provider`, Stage 2 on `feature/api-vacancy-page-reader`; Stage 3 is on `feature/api-vacancy-extraction`, from `origin/main`.
 
 ## Before starting
 
@@ -21,7 +21,7 @@ In the create application form the user pastes a link and presses "Autofill". Th
 - The model and provider are changed through env. The first model is `deepseek-flash`. The DeepSeek Fetch API is not used.
 - `robots.txt` is respected. As a result Duunitori and LinkedIn do not work, and the user knows it. No proxies, no third-party cookies, no bypassing of blocks.
 - First market: Finland.
-- Limits: 5 requests per minute per IP, 30 per day per user (shown in the UI), 300 per day per application (not shown).
+- Limits: 5 requests per minute per IP, 30 per day per user (shown in the UI), 300 per day per application (not shown). One extraction per user at a time. At most 5 returned attempts per user per day.
 - The page loader (Stage 2) is written by Opus, not by Haiku, which `backend-developer` runs on by default.
 - The user is warned that the page text is sent to an external AI service.
 - Design layout: Option A. The link field with the Autofill button goes first, above Company and Role (`create` mode). With the feature off the form keeps today's order.
@@ -47,7 +47,7 @@ Response `200`: `{ "company": string|null, "role": string|null, "notes": string|
 | No token                                                                                   | 401 `unauthenticated`                |
 | Dead link, site refusal, `robots.txt`, timeout, not HTML, page too large, internal address | 422 `vacancy-page-unavailable` (new) |
 | Page was read, but there is no single vacancy on it                                        | 422 `vacancy-not-recognized` (new)   |
-| Per-minute limit or the user's daily limit                                                 | 429 `rate-limited` + `Retry-After`   |
+| Per-minute limit, the user's daily limit or another extraction of the user still running   | 429 `rate-limited` + `Retry-After`   |
 | No key, model failure, invalid answer twice, no Redis, global limit used up                | 503 `service-unavailable`            |
 
 An internal address gets the same response as a dead link, otherwise the endpoint becomes a network scanner. The exact reason goes only to the log.
@@ -111,7 +111,7 @@ According to the DeepSeek documentation: the address is `https://api.deepseek.co
 
 ### Processing order
 
-1. Check that the key is set and the limits are not used up.
+1. Check that the user has no other extraction running, the key is set and the limits are not used up.
 2. Load the page. Take `JobPosting` only if there is exactly one.
 3. Fewer than 200 characters of text and no `JobPosting`: `vacancy-not-recognized`, the model is not called.
 4. Atomically charge the attempt right before calling the model.
@@ -127,7 +127,7 @@ Time: page 10 s, model 15 s per attempt, 35 s in total; the frontend waits 45 s.
 ### Limits
 
 - Counters are in Redis and reset at midnight UTC. If Redis is unavailable, the request is rejected.
-- A user attempt is spent only if the text went to the model, including when the model finds no vacancy on the page. On a model failure it is returned. The global counter is not returned: the money may already be spent.
+- A user attempt is spent only if the text went to the model, including when the model finds no vacancy on the page. On a model failure or timeout it is returned, at most 5 times per user per UTC day; after that it stays spent (decided by the user on 2026-12-28, because a page can make the model answer uselessly on purpose). The global counter is not returned: the money may already be spent.
 - The existing `AppThrottlerGuard` counts by IP and runs before authentication, so the per-user limit needs a separate service.
 
 ## 5. Security
@@ -144,7 +144,7 @@ Time: page 10 s, model 15 s per attempt, 35 s in total; the frontend waits 45 s.
 - Rules go in the system message; the page and `JobPosting` are separate, marked as data and not instructions. The model has no tools.
 - Remove links and HTML from `notes` and limit it to about 1500 characters. The frontend renders it as plain text.
 
-**Logs:** one `info` line per request: `userId`, host, result, whether there was a `JobPosting`, duration, model, tokens. Never: page text, draft, prompt, full URL, key.
+**Logs:** one line per request, `info`, or `warn` on a model failure: `userId`, host, result, whether there was a `JobPosting`, duration, model, tokens, model calls, the cause of a model failure, whether the attempt was returned. Never: page text, draft, prompt, full URL, key.
 
 ## 6. Stages
 
@@ -211,23 +211,24 @@ Requirements from Stages 1 and 2:
 - The abort reason of a cancelled request is rethrown unchanged by both `LlmClient` and `VacancyPageReader`, so never put page text into it.
 
 - [x] Before this stage: agree on the company rule with the user (see "Company rule")
-- [ ] `feat(api): extract a vacancy draft with an LLM`. Prompt requirements for `notes`, from Stage 0:
+- [x] `feat(api): extract a vacancy draft with an LLM`. Prompt requirements for `notes`, from Stage 0:
   - copy numbers as written on the page (the model rewrote the salary "€4.027" as "€4,027")
   - do not list what the page does not state (two notes did)
   - keep to the 800 characters asked for in the prompt (one note had 820)
-- [ ] `test(api): add a manual eval for vacancy extraction`: an `eval:vacancies` command with its own Vitest config, outside CI; compares the models from `LLM_EVAL_MODELS`, includes injections. Only synthetic samples are in the repository; real pages are in a folder ignored by git
-- [ ] `feat(api): limit vacancy extraction per user and per day`
-- [ ] `feat(api): add the vacancy extraction endpoints`: error types, controller, per-minute limit, cancellation when the client disconnects (must not be logged as 500), OpenAPI
-- [ ] `docs(api): describe vacancy extraction`: `apps/api/docs/vacancy-extraction.md`, `errors.md`
-- [ ] Unit tests: one retry and no more, `null` fields, company rule (the model's value is on the page; fallback to `JobPosting` when it is not; an agency in `JobPosting` does not replace the employer), language (default, `en`, unsupported), `notes` cleaning, even if the model obeyed an injection
-- [ ] E2E with a substituted loader and model: 200 with `quota` and without a new row in the database, 400, 401, both 422s, 429 (another user is not affected), 503, every `status`, charging and returning an attempt
-- [ ] Review: `code-reviewer`, `security-reviewer`
+- [x] `test(api): add a manual eval for vacancy extraction`: an `eval:vacancies` command with its own Vitest config, outside CI; compares the models from `LLM_EVAL_MODELS`, includes injections. Only synthetic samples are in the repository; real pages are in a folder ignored by git
+- [x] `feat(api): limit vacancy extraction per user and per day`
+- [x] `feat(api): add the vacancy extraction endpoints`: error types, controller, per-minute limit, cancellation when the client disconnects (must not be logged as 500), OpenAPI
+- [x] `docs(api): describe vacancy extraction`: `apps/api/docs/vacancy-extraction.md`, `errors.md`
+- [x] Unit tests: one retry and no more, `null` fields, company rule (the model's value is on the page; fallback to `JobPosting` when it is not; an agency in `JobPosting` does not replace the employer), language (default, `en`, unsupported), `notes` cleaning, even if the model obeyed an injection
+- [x] E2E with a substituted loader and model: 200 with `quota` and without a new row in the database, 400, 401, both 422s, 429 (another user is not affected), 503, every `status`, charging and returning an attempt
+- [x] Review: `code-reviewer`, `security-reviewer`
 
 ### Stage 4. Deploy: `chore/llm-deploy-settings`
 
 Agents: `devops-engineer`, then `doc-updater`.
 
-- [ ] `chore(ci): pass optional LLM settings to the API`: `.github/scripts/render-env-vars.sh` replaces all Render variables and fails on an empty one, so it needs a list of optional ones. Also `ci.yml`, `deploy-preflight.sh`, `docker-compose.yml`
+- [ ] `chore(ci): pass optional LLM settings to the API`: `.github/scripts/render-env-vars.sh` replaces all Render variables and fails on an empty one, so it needs a list of optional ones. The settings are `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_EXTRA_BODY`. Also `ci.yml`, `deploy-preflight.sh`, `docker-compose.yml`
+- [ ] `.dockerignore`: add `apps/api/evals`, so the eval and any real pages saved there stay out of the build context
 - [ ] `docs: describe the LLM settings in production`: turning on, turning off, changing the model, key rotation, the spending limit at the provider
 - [ ] Check: the deploy passes both with and without the key
 - [ ] Review: `security-reviewer`
@@ -248,6 +249,8 @@ Behavior:
 - Fill a field only if it is empty or holds an untouched value from a previous autofill, which is replaced. Do not replace the user's text; offer the found value next to it.
 - Loading can be cancelled. Ignore the response if the link changed, the form was submitted or the user left.
 - Show the remaining limit next to the link field. Take the number from the API: set it from the `POST /extract` response, and refetch availability after an error. Show the reset time in local time.
+- Show "This didn't use an autofill." only when the refetched counter did not go down: returned attempts are capped, so a model failure can use one.
+- Render `notes` as plain text, never as links or HTML.
 - An autofill error does not block saving; the link stays in the field.
 - Pass `language` explicitly.
 
@@ -263,8 +266,8 @@ From the design (states and UI copy are in `AutofillSpec.dc.html`):
 Aligned with this plan in the design (screens, prototype and `AutofillSpec.dc.html`):
 
 - The hint under the link field (ready state) says "The page text is sent to an external AI service."
-- Three more states use the same calm block as "Can't read", with a "Try again" button: 12 "Too many tries in a row" (per-minute limit), 13 "Autofill didn't work this time" (model failure), 14 "We didn't get an answer" (network error or 45 s timeout). "Try again" moves focus to the Autofill button.
-- `rate-limited` means the daily or the per-minute limit; `service-unavailable` means the global limit or a model failure. Refetch availability to tell them apart.
+- Three more states use the same calm block as "Can't read", with a "Try again" button: 12 "Too many tries in a row" (per-minute limit, or another extraction of the user still running), 13 "Autofill didn't work this time" (model failure), 14 "We didn't get an answer" (network error or 45 s timeout). "Try again" moves focus to the Autofill button.
+- `rate-limited` means the daily limit, the per-minute limit or another extraction still running (short `Retry-After`; the last two use state 12); `service-unavailable` means the global limit or a model failure. Refetch availability to tell them apart.
 - State 8 is now "No single job ad on this page": the ad is removed or the page lists several jobs. It spends an attempt if the text already went to the model.
 - The "On the page: … Use this / Keep mine" block is drawn for Company, Role and Notes. "Not found" is drawn for Company and Role.
 - On repeated autofill, if the new page has no company or role, the untouched old value is cleared and the field is marked "Not found".
