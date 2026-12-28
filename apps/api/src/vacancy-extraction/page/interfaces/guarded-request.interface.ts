@@ -10,6 +10,8 @@ export interface GuardedRequest {
    * omitted.
    */
   readonly allowedContentTypes?: readonly string[];
+  /** Largest accepted body in bytes, when it differs from `PageLoaderOptions.maxBodyBytes`. */
+  readonly maxBodyBytes?: number;
   /** Stops the request. The client has no time limit of its own. */
   readonly signal: AbortSignal;
   /**

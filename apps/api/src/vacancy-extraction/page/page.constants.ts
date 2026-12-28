@@ -8,8 +8,13 @@ export const DEFAULT_PAGE_LOADER_OPTIONS: PageLoaderOptions = {
   allowedPorts: [80, 443],
   maxRedirects: 3,
   maxBodyBytes: 2 * 1024 * 1024,
+  // RFC 9309 asks crawlers to read at least 500 KiB.
+  maxRobotsBytes: 512 * 1024,
   deadlineMs: 10_000,
 };
 
+/** Name of the loader in `robots.txt` rules. */
+export const PAGE_LOADER_PRODUCT_TOKEN = 'JobTracker';
+
 /** Name the loader introduces itself with. */
-export const PAGE_LOADER_USER_AGENT = 'JobTracker/1.0 (vacancy autofill)';
+export const PAGE_LOADER_USER_AGENT = `${PAGE_LOADER_PRODUCT_TOKEN}/1.0 (vacancy autofill)`;

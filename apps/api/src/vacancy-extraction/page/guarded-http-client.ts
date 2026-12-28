@@ -51,7 +51,13 @@ export class GuardedHttpClient {
 
   private async send(
     url: URL,
-    { accept, allowedContentTypes, signal, beforeRequest }: GuardedRequest,
+    {
+      accept,
+      allowedContentTypes,
+      maxBodyBytes = this.options.maxBodyBytes,
+      signal,
+      beforeRequest,
+    }: GuardedRequest,
   ): Promise<HttpExchangeResult> {
     // A copy: `URL` is mutable and the checked one must not change.
     await beforeRequest?.(new URL(url));
@@ -60,7 +66,7 @@ export class GuardedHttpClient {
       lookup: this.guardedLookup.lookup,
       accept,
       allowedContentTypes,
-      maxBodyBytes: this.options.maxBodyBytes,
+      maxBodyBytes,
       signal,
     }).run();
   }

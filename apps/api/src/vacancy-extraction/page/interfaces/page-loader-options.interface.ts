@@ -6,6 +6,8 @@ export interface PageLoaderOptions {
   readonly maxRedirects: number;
   /** Largest accepted response body, in bytes. */
   readonly maxBodyBytes: number;
+  /** Largest accepted `robots.txt`, in bytes. */
+  readonly maxRobotsBytes: number;
   /** Time limit of the whole read (DNS, every request, bodies), in milliseconds. */
   readonly deadlineMs: number;
 }

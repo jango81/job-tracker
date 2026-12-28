@@ -20,4 +20,7 @@ export enum PageFailureReason {
   TOO_LARGE = 'too-large',
   /** Elements are nested deeper than any real page needs. */
   TOO_DEEP = 'too-deep',
+  ROBOTS_DISALLOWED = 'robots-disallowed',
+  /** `robots.txt` could not be read, so nobody knows whether the page may be. */
+  ROBOTS_UNAVAILABLE = 'robots-unavailable',
 }

@@ -1,18 +1,15 @@
-import { getEventListeners, once } from 'node:events';
+import { getEventListeners } from 'node:events';
 import { readFileSync } from 'node:fs';
-import {
-  createServer as createHttpServer,
-  type RequestListener,
-} from 'node:http';
+import type { RequestListener } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import {
-  createServer as createTcpServer,
-  type AddressInfo,
-  type Server,
-  type Socket,
-} from 'node:net';
+import type { Socket } from 'node:net';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
+import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
+import {
+  LOOPBACK,
+  LoopbackAsPublicPolicy,
+} from './__fixtures__/loopback-as-public.policy.helper-spec.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
@@ -25,17 +22,9 @@ import { PageUrlValidator } from './page-url.validator.js';
 import { DEFAULT_PAGE_LOADER_OPTIONS } from './page.constants.js';
 import { PublicAddressPolicy } from './public-address.policy.js';
 
-const LOOPBACK = '127.0.0.1';
 const PRIVATE_ADDRESS = '10.0.0.1';
 const PAGE_HTML = '<p>Backend developer</p>';
 const FIXTURES = join(import.meta.dirname, '__fixtures__');
-
-/** Treats the address of the local test servers as public; the rest is the real policy. */
-class LoopbackAsPublicPolicy extends PublicAddressPolicy {
-  override isAllowed(address: string): boolean {
-    return address === LOOPBACK || super.isAllowed(address);
-  }
-}
 
 const servePage: RequestListener = (_request, response) => {
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -79,49 +68,19 @@ function waitForClose(socket: Socket): Promise<void> {
 
 describe('GuardedHttpClient.get', () => {
   const resolve = vi.fn<HostResolver['resolve']>();
-  let servers: Server[];
-  let sockets: Socket[];
+  let localServers: LocalServers;
   let caller: AbortController;
 
   beforeEach(() => {
-    servers = [];
-    sockets = [];
+    localServers = new LocalServers();
     caller = new AbortController();
     resolve.mockReset().mockResolvedValue([LOOPBACK]);
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
-    sockets.forEach((socket) => socket.destroy());
-    await Promise.all(
-      servers.map(async (server) => {
-        server.close();
-        await once(server, 'close');
-      }),
-    );
+    await localServers.closeAll();
   });
-
-  async function start(server: Server): Promise<number> {
-    server.on('connection', (socket: Socket) => {
-      sockets.push(socket);
-      socket.on('error', () => undefined);
-    });
-    server.listen(0, LOOPBACK);
-    await once(server, 'listening');
-    servers.push(server);
-    return (server.address() as AddressInfo).port;
-  }
-
-  function serve(listener: RequestListener): Promise<number> {
-    return start(createHttpServer(listener));
-  }
-
-  /** Answers every connection with the given bytes, for responses `node:http` cannot send. */
-  function serveRaw(answer: (socket: Socket) => void): Promise<number> {
-    return start(
-      createTcpServer((socket) => socket.once('data', () => answer(socket))),
-    );
-  }
 
   function createClient(
     allowedPorts: number[],
@@ -166,7 +125,7 @@ describe('GuardedHttpClient.get', () => {
 
   describe('a readable page', () => {
     it('returns the body, the content type and the URL', async () => {
-      const port = await serve(servePage);
+      const port = await localServers.serve(servePage);
 
       const response = await createClient([port]).get(
         buildRequest(`http://jobs.test:${port}/ad`),
@@ -178,7 +137,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('connects to a literal public IP without resolving it', async () => {
-      const port = await serve(servePage);
+      const port = await localServers.serve(servePage);
 
       const response = await createClient([port]).get(
         buildRequest(`http://${LOOPBACK}:${port}/`),
@@ -190,7 +149,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('sends only honest and neutral headers', async () => {
       const received = vi.fn();
-      const port = await serve((request, response) => {
+      const port = await localServers.serve((request, response) => {
         received(request.method, request.url, request.headers);
         servePage(request, response);
       });
@@ -209,7 +168,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('accepts a body of exactly the size limit', async () => {
-      const port = await serve(servePage);
+      const port = await localServers.serve(servePage);
       const client = createClient([port], { maxBodyBytes: PAGE_HTML.length });
 
       const response = await client.get(
@@ -289,7 +248,7 @@ describe('GuardedHttpClient.get', () => {
       '[64:ff9b::7f00:1]',
     ])('refuses the literal internal host %s', async (host) => {
       const onRequest = vi.fn(servePage);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       const client = createClient([port], {}, new PublicAddressPolicy());
 
       await expect(
@@ -314,7 +273,7 @@ describe('GuardedHttpClient.get', () => {
       },
     ])('refuses a host with $label', async ({ addresses }) => {
       const onRequest = vi.fn(servePage);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       resolve.mockResolvedValue(addresses);
 
       await expect(
@@ -325,7 +284,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('refuses localhost through the system resolver', async () => {
       const onRequest = vi.fn(servePage);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       const systemResolver = new HostResolver();
       resolve.mockImplementation((host) => systemResolver.resolve(host));
       const client = createClient([port], {}, new PublicAddressPolicy());
@@ -337,7 +296,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('connects to the address it checked when DNS changes afterwards', async () => {
-      const port = await serve(servePage);
+      const port = await localServers.serve(servePage);
       resolve
         .mockResolvedValueOnce([LOOPBACK])
         .mockResolvedValue([PRIVATE_ADDRESS]);
@@ -352,7 +311,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('resolves and checks the same host again on the next hop', async () => {
       const onRequest = vi.fn(redirectTo('/next'));
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       resolve
         .mockResolvedValueOnce([LOOPBACK])
         .mockResolvedValueOnce([PRIVATE_ADDRESS]);
@@ -383,7 +342,7 @@ describe('GuardedHttpClient.get', () => {
 
   describe('redirects', () => {
     it('follows three redirects with relative targets', async () => {
-      const port = await serve(countDown);
+      const port = await localServers.serve(countDown);
 
       const response = await createClient([port]).get(
         buildRequest(`http://jobs.test:${port}/3`),
@@ -395,7 +354,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('refuses the fourth redirect without requesting its target', async () => {
       const onRequest = vi.fn(countDown);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/4`)),
@@ -405,8 +364,8 @@ describe('GuardedHttpClient.get', () => {
 
     it('does not request a literal internal target', async () => {
       const onInternalRequest = vi.fn(servePage);
-      const internalPort = await serve(onInternalRequest);
-      const port = await serve(
+      const internalPort = await localServers.serve(onInternalRequest);
+      const port = await localServers.serve(
         redirectTo(`http://[::ffff:127.0.0.1]:${internalPort}/admin`),
       );
 
@@ -420,8 +379,8 @@ describe('GuardedHttpClient.get', () => {
 
     it('does not request a target whose name resolves to an internal address', async () => {
       const onInternalRequest = vi.fn(servePage);
-      const internalPort = await serve(onInternalRequest);
-      const port = await serve(
+      const internalPort = await localServers.serve(onInternalRequest);
+      const port = await localServers.serve(
         redirectTo(`http://internal.test:${internalPort}/admin`),
       );
       resolve.mockImplementation((host) =>
@@ -440,8 +399,10 @@ describe('GuardedHttpClient.get', () => {
 
     it('does not request a target on a forbidden port', async () => {
       const onOtherRequest = vi.fn(servePage);
-      const otherPort = await serve(onOtherRequest);
-      const port = await serve(redirectTo(`http://jobs.test:${otherPort}/`));
+      const otherPort = await localServers.serve(onOtherRequest);
+      const port = await localServers.serve(
+        redirectTo(`http://jobs.test:${otherPort}/`),
+      );
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
@@ -454,7 +415,7 @@ describe('GuardedHttpClient.get', () => {
       { label: 'credentials', location: 'http://user:pass@jobs.test/' },
       { label: 'an invalid URL', location: 'http://[broken/' },
     ])('refuses a target with $label', async ({ location }) => {
-      const port = await serve(redirectTo(location));
+      const port = await localServers.serve(redirectTo(location));
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
@@ -462,7 +423,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('refuses a redirect without a Location', async () => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(302).end();
       });
 
@@ -472,7 +433,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('follows a redirect without waiting for its body', async () => {
-      const port = await serve((request, response) => {
+      const port = await localServers.serve((request, response) => {
         if (request.url === '/page') {
           servePage(request, response);
           return;
@@ -490,7 +451,7 @@ describe('GuardedHttpClient.get', () => {
 
   describe('beforeRequest', () => {
     it('receives the URL of every hop', async () => {
-      const port = await serve((request, response) => {
+      const port = await localServers.serve((request, response) => {
         const answer = request.url === '/new' ? servePage : redirectTo('/new');
         answer(request, response);
       });
@@ -512,9 +473,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('sends nothing and rethrows when it rejects', async () => {
-      const onConnection = vi.fn();
-      const port = await serveRaw(onConnection);
-      servers[0].on('connection', onConnection);
+      const port = await localServers.serve(servePage);
       const refusal = new Error('refused by the hook');
 
       await expect(
@@ -525,12 +484,12 @@ describe('GuardedHttpClient.get', () => {
         ),
       ).rejects.toBe(refusal);
       expect(resolve).not.toHaveBeenCalled();
-      expect(onConnection).not.toHaveBeenCalled();
+      expect(localServers.sockets).toHaveLength(0);
     });
 
     it('does not request a redirect target it rejects', async () => {
       const onRequest = vi.fn(redirectTo('/private'));
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       const refusal = new Error('refused by the hook');
 
       await expect(
@@ -559,7 +518,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('cannot change the URL that is requested', async () => {
       const onRequest = vi.fn(servePage);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
 
       const response = await createClient([port]).get(
         buildRequest(`http://jobs.test:${port}/ad`, {
@@ -577,7 +536,7 @@ describe('GuardedHttpClient.get', () => {
 
   describe('refused responses', () => {
     it.each([304, 404, 429, 500])('reports the status %i', async (status) => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(status, { 'Content-Type': 'text/html' }).end();
       });
 
@@ -593,7 +552,7 @@ describe('GuardedHttpClient.get', () => {
       },
       { label: 'without an Upgrade header', head: '' },
     ])('refuses a protocol switch $label', async ({ head }) => {
-      const port = await serveRaw((socket) =>
+      const port = await localServers.serveRaw((socket) =>
         socket.write(`HTTP/1.1 101 Switching Protocols\r\n${head}\r\n`),
       );
 
@@ -608,7 +567,7 @@ describe('GuardedHttpClient.get', () => {
       { label: 'a similar type', contentType: 'text/html-sandboxed' },
       { label: 'an empty type', contentType: '' },
     ])('refuses $label before the body arrives', async ({ contentType }) => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(200, { 'Content-Type': contentType });
         response.flushHeaders();
       });
@@ -619,7 +578,9 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('refuses a missing content type when a list is given', async () => {
-      const port = await serve((_request, response) => response.end('text'));
+      const port = await localServers.serve((_request, response) =>
+        response.end('text'),
+      );
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
@@ -627,7 +588,9 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('accepts a missing content type when no list is given', async () => {
-      const port = await serve((_request, response) => response.end('text'));
+      const port = await localServers.serve((_request, response) =>
+        response.end('text'),
+      );
 
       const response = await createClient([port]).get(
         buildRequest(`http://jobs.test:${port}/`, {
@@ -639,7 +602,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('matches the content type without regard to case', async () => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(200, { 'Content-Type': 'Text/HTML ;charset=utf-8' });
         response.end(PAGE_HTML);
       });
@@ -652,7 +615,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('refuses a compressed response', async () => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(200, {
           'Content-Type': 'text/html',
           'Content-Encoding': 'gzip',
@@ -666,7 +629,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('refuses a large body by its Content-Length before it arrives', async () => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(200, {
           'Content-Type': 'text/html',
           'Content-Length': '1001',
@@ -682,7 +645,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('stops an endless chunked body and closes the connection', async () => {
-      const port = await serve((_request, response) => {
+      const port = await localServers.serve((_request, response) => {
         response.writeHead(200, { 'Content-Type': 'text/html' });
         const writeMore = (): void => {
           response.write('x'.repeat(500), () => {
@@ -699,11 +662,11 @@ describe('GuardedHttpClient.get', () => {
           buildRequest(`http://jobs.test:${port}/`),
         ),
       ).rejects.toEqual(failure(PageFailureReason.TOO_LARGE));
-      await waitForClose(sockets[0]);
+      await waitForClose(localServers.sockets[0]);
     });
 
     it('survives a connection reset right after a refused response', async () => {
-      const port = await serveRaw((socket) => {
+      const port = await localServers.serveRaw((socket) => {
         socket.write('HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\n\r\n');
         socket.resetAndDestroy();
       });
@@ -712,17 +675,15 @@ describe('GuardedHttpClient.get', () => {
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
       ).rejects.toThrow(PageLoadError);
       // An unhandled `error` event fails the Vitest run.
-      await waitForClose(sockets[0]);
+      await waitForClose(localServers.sockets[0]);
       await new Promise((done) => setImmediate(done));
     });
   });
 
   describe('connection failures', () => {
     it('reports a refused connection', async () => {
-      const port = await serve(servePage);
-      const [server] = servers.splice(0);
-      server.close();
-      await once(server, 'close');
+      const port = await localServers.serve(servePage);
+      await localServers.closeAll();
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
@@ -741,7 +702,7 @@ describe('GuardedHttpClient.get', () => {
           'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 100\r\n\r\npart',
       },
     ])('reports $label', async ({ answer }) => {
-      const port = await serveRaw((socket) => socket.end(answer));
+      const port = await localServers.serveRaw((socket) => socket.end(answer));
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
@@ -751,7 +712,7 @@ describe('GuardedHttpClient.get', () => {
     it('refuses a self-signed certificate even when the environment allows it', async () => {
       vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
       const onRequest = vi.fn(servePage);
-      const port = await start(
+      const port = await localServers.start(
         createHttpsServer(
           {
             cert: readFileSync(
@@ -790,7 +751,7 @@ describe('GuardedHttpClient.get', () => {
       { label: 'headers never arrive', listener: hang },
       { label: 'the body never ends', listener: hangInBody },
     ])('times out when $label', async ({ listener }) => {
-      const port = await serve(listener);
+      const port = await localServers.serve(listener);
 
       await expect(getWithDeadline(port, 50)).rejects.toEqual(
         failure(PageFailureReason.TIMEOUT),
@@ -799,7 +760,7 @@ describe('GuardedHttpClient.get', () => {
 
     it('times out when DNS hangs, and ignores its late answer', async () => {
       const onRequest = vi.fn(servePage);
-      const port = await serve(onRequest);
+      const port = await localServers.serve(onRequest);
       let answerLate: (addresses: string[]) => void = () => undefined;
       resolve.mockReturnValue(
         new Promise((answer) => {
@@ -818,14 +779,14 @@ describe('GuardedHttpClient.get', () => {
 
     it('rethrows the abort reason of the caller and closes the connection', async () => {
       const reason = new Error('client disconnected');
-      const port = await serve(() => {
+      const port = await localServers.serve(() => {
         caller.abort(reason);
       });
 
       await expect(
         createClient([port]).get(buildRequest(`http://jobs.test:${port}/`)),
       ).rejects.toBe(reason);
-      await waitForClose(sockets[0]);
+      await waitForClose(localServers.sockets[0]);
     });
 
     it('does nothing when the signal is already aborted', async () => {
@@ -859,7 +820,7 @@ describe('GuardedHttpClient.get', () => {
     });
 
     it('leaves no abort listener after a success', async () => {
-      const port = await serve(servePage);
+      const port = await localServers.serve(servePage);
 
       await createClient([port]).get(buildRequest(`http://jobs.test:${port}/`));
 
