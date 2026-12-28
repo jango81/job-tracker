@@ -3,7 +3,7 @@ import type { LookupAddress } from 'node:dns';
 import { isIP, type LookupFunction } from 'node:net';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
-import { HostResolver } from './host-resolver.js';
+import { HostAddressResolver } from './host-address-resolver.js';
 import { PublicAddressPolicy } from './public-address.policy.js';
 
 /**
@@ -14,27 +14,33 @@ import { PublicAddressPolicy } from './public-address.policy.js';
 @Injectable()
 export class GuardedLookup {
   constructor(
-    private readonly resolver: HostResolver,
+    private readonly resolver: HostAddressResolver,
     private readonly policy: PublicAddressPolicy,
   ) {}
 
   /**
-   * Implements the `lookup` option of `node:net`. It answers with a list when the socket
-   * asks for all addresses (`autoSelectFamily`) and with the first address otherwise.
-   * Failures are reported as a `PageLoadError`.
+   * Builds the `lookup` option of `node:net` for one request. The request's signal reaches the
+   * DNS queries, so a cancelled request releases them at once. The function answers with a list
+   * when the socket asks for all addresses (`autoSelectFamily`) and with the first address
+   * otherwise. Failures are reported as a `PageLoadError`.
    *
    * Node.js never calls it for a literal IP host; `PageUrlValidator` checks those.
+   *
+   * @param signal - Signal of the request.
    */
-  readonly lookup: LookupFunction = (hostname, options, callback) => {
-    void this.answer(hostname, options.all === true, callback);
-  };
+  forRequest(signal: AbortSignal): LookupFunction {
+    return (hostname, options, callback) => {
+      void this.answer(hostname, options.all === true, callback, signal);
+    };
+  }
 
   private async answer(
     hostname: string,
     all: boolean,
     callback: Parameters<LookupFunction>[2],
+    signal: AbortSignal,
   ): Promise<void> {
-    const outcome = await this.resolveChecked(hostname);
+    const outcome = await this.resolveChecked(hostname, signal);
     if (outcome instanceof PageLoadError) {
       callback(outcome, []);
       return;
@@ -50,10 +56,11 @@ export class GuardedLookup {
   /** One forbidden address refuses the whole host: it is never a legitimate public site. */
   private async resolveChecked(
     hostname: string,
+    signal: AbortSignal,
   ): Promise<[LookupAddress, ...LookupAddress[]] | PageLoadError> {
     let addresses: string[];
     try {
-      addresses = await this.resolver.resolve(hostname);
+      addresses = await this.resolver.resolve(hostname, signal);
     } catch {
       return new PageLoadError(PageFailureReason.DNS_FAILURE);
     }

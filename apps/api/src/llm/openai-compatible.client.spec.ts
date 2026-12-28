@@ -168,6 +168,19 @@ function shellWithPadding(padding: string): string {
   });
 }
 
+/** A chat completion envelope whose first choice holds `content` and whose usage is `usage`. */
+function envelopeWithUsage(content: string, usage: unknown): string {
+  return JSON.stringify({
+    choices: [
+      {
+        finish_reason: 'stop',
+        message: { role: 'assistant', content },
+      },
+    ],
+    usage,
+  });
+}
+
 /** Builds a configured client against the given options; overrides replace single fields. */
 function buildClient(
   overrides: Partial<LlmClientOptions> = {},
@@ -310,7 +323,7 @@ describe('OpenAiCompatibleClient', () => {
         new AbortController().signal,
       );
 
-      expect(result).toEqual({ title: 'Acme' });
+      expect(result.content).toEqual({ title: 'Acme' });
     });
 
     it.each([
@@ -355,6 +368,94 @@ describe('OpenAiCompatibleClient', () => {
         reason: LlmClientErrorReason.INVALID_RESPONSE,
       });
     });
+
+    it('returns the token usage the provider reported', async () => {
+      const server = await servers.start((response) => {
+        reply(
+          response,
+          200,
+          envelopeWithUsage('{"title":"Acme"}', {
+            prompt_tokens: 120,
+            completion_tokens: 30,
+          }),
+        );
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const result = await client.completeJson(
+        REQUEST,
+        new AbortController().signal,
+      );
+
+      expect(result.usage).toEqual({ inputTokens: 120, outputTokens: 30 });
+    });
+
+    it.each([
+      ['no usage object', undefined],
+      ['a usage that is not an object', 'many'],
+      ['a missing prompt count', { completion_tokens: 3 }],
+      [
+        'a count that is a string',
+        { prompt_tokens: '1', completion_tokens: 2 },
+      ],
+      ['a negative count', { prompt_tokens: -1, completion_tokens: 2 }],
+      ['a fractional count', { prompt_tokens: 1.5, completion_tokens: 2 }],
+    ])(
+      'reports usage as null when the provider sent %s',
+      async (_case, usage) => {
+        const server = await servers.start((response) => {
+          reply(response, 200, envelopeWithUsage('{"title":"Acme"}', usage));
+        });
+        const client = buildClient({ baseUrl: server.url });
+
+        const result = await client.completeJson(
+          REQUEST,
+          new AbortController().signal,
+        );
+
+        expect(result.content).toEqual({ title: 'Acme' });
+        expect(result.usage).toBeNull();
+      },
+    );
+
+    it('keeps the usage on an invalid-response error so the spent tokens can be logged', async () => {
+      const server = await servers.start((response) => {
+        reply(
+          response,
+          200,
+          envelopeWithUsage('not json', {
+            prompt_tokens: 10,
+            completion_tokens: 4,
+          }),
+        );
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({
+        reason: LlmClientErrorReason.INVALID_RESPONSE,
+        usage: { inputTokens: 10, outputTokens: 4 },
+      });
+    });
+
+    it('reports no usage on an invalid-response error when the envelope had none', async () => {
+      const server = await servers.start((response) => {
+        reply(response, 200, envelope('not json'));
+      });
+      const client = buildClient({ baseUrl: server.url });
+
+      const error = await captureError(
+        client.completeJson(REQUEST, new AbortController().signal),
+      );
+
+      expect(error).toMatchObject({
+        reason: LlmClientErrorReason.INVALID_RESPONSE,
+        usage: null,
+      });
+    });
   });
 
   describe('body reading', () => {
@@ -370,7 +471,7 @@ describe('OpenAiCompatibleClient', () => {
         new AbortController().signal,
       );
 
-      expect(result).toEqual({ ok: true });
+      expect(result.content).toEqual({ ok: true });
     });
 
     it('reports a valid completion one byte over the size limit as invalid-response', async () => {
@@ -434,7 +535,7 @@ describe('OpenAiCompatibleClient', () => {
         new AbortController().signal,
       );
 
-      expect(result).toEqual({ currency: '€' });
+      expect(result.content).toEqual({ currency: '€' });
     });
 
     it('reports a response without a body as invalid-response', async () => {
@@ -649,6 +750,20 @@ describe('OpenAiCompatibleClient', () => {
       const client = buildClient({ baseUrl: 'https://llm.example.test/v1' });
 
       expect(client.isConfigured).toBe(true);
+    });
+  });
+
+  describe('model', () => {
+    it('exposes the configured model name', () => {
+      const client = buildClient({ baseUrl: 'https://llm.example.test/v1' });
+
+      expect(client.model).toBe(MODEL);
+    });
+
+    it('exposes no model name when the client is not configured', () => {
+      const client = buildClient({ apiKey: undefined });
+
+      expect(client.model).toBeNull();
     });
   });
 

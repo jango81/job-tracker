@@ -2,6 +2,11 @@ import { Module } from '@nestjs/common';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import { GuardedLookup } from './guarded-lookup.js';
 import { HiddenElementDetector } from './hidden-element.detector.js';
+import {
+  DEFAULT_HOST_RESOLVER_OPTIONS,
+  HOST_RESOLVER_OPTIONS,
+} from './host-resolver.constants.js';
+import { HostAddressResolver } from './host-address-resolver.js';
 import { HostResolver } from './host-resolver.js';
 import { HtmlContentExtractor } from './html-content.extractor.js';
 import { HttpVacancyPageReader } from './http-vacancy-page-reader.js';
@@ -27,7 +32,9 @@ import { VacancyPageReader } from './vacancy-page-reader.js';
     GuardedHttpClient,
     GuardedLookup,
     HiddenElementDetector,
+    { provide: HOST_RESOLVER_OPTIONS, useValue: DEFAULT_HOST_RESOLVER_OPTIONS },
     HostResolver,
+    { provide: HostAddressResolver, useExisting: HostResolver },
     HtmlContentExtractor,
     JobPostingReader,
     PageDeadline,

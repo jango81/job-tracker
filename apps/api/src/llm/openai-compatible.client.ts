@@ -5,6 +5,7 @@ import { LLM_REQUEST } from './llm.constants.js';
 import type { LlmClientOptions } from './interfaces/llm-client-options.interface.js';
 import type { LlmConnectionSettings } from './interfaces/llm-connection-settings.interface.js';
 import type { LlmJsonRequest } from './interfaces/llm-json-request.interface.js';
+import type { LlmJsonResult } from './interfaces/llm-json-result.interface.js';
 import { LlmResponseParser } from './llm-response.parser.js';
 
 /** A machine error code such as `ECONNREFUSED`. Anything else is dropped rather than returned. */
@@ -19,6 +20,9 @@ const ERROR_CODE_PATTERN = /^[A-Z0-9_]{1,64}$/;
 export class OpenAiCompatibleClient implements LlmClient {
   /** `true` when the key, base URL and model are all set. */
   readonly isConfigured: boolean;
+
+  /** Model name sent with every request, or `null` when the client is not configured. */
+  readonly model: string | null;
 
   /** Request settings, present only when the client is configured. */
   private readonly connection: LlmConnectionSettings | undefined;
@@ -41,6 +45,7 @@ export class OpenAiCompatibleClient implements LlmClient {
           }
         : undefined;
     this.isConfigured = this.connection !== undefined;
+    this.model = this.connection?.model ?? null;
   }
 
   /**
@@ -49,7 +54,7 @@ export class OpenAiCompatibleClient implements LlmClient {
    *
    * @param request - The chat messages and the output token limit.
    * @param signal - Caller cancellation. An already aborted signal sends nothing.
-   * @returns The parsed content of the first choice.
+   * @returns The parsed content of the first choice and its token usage.
    * @throws The caller's `signal.reason`, unchanged, when the caller cancelled.
    * @throws LlmClientError with reason `not-configured`, `timeout`, `network`, `http-status`
    * or `invalid-response`.
@@ -57,7 +62,7 @@ export class OpenAiCompatibleClient implements LlmClient {
   async completeJson(
     request: LlmJsonRequest,
     signal: AbortSignal,
-  ): Promise<unknown> {
+  ): Promise<LlmJsonResult> {
     const connection = this.connection;
     if (connection === undefined) {
       throw new LlmClientError(LlmClientErrorReason.NOT_CONFIGURED);

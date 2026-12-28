@@ -122,4 +122,4 @@ docs/       Project documentation
 - [UI kit and theming](docs/web-ui-kit.md): design tokens, themes and shared components
 - [Local development](docs/local-development.md): the API in Docker, the app on a phone
 - [Deployment](docs/deployment.md): production setup, deploy pipeline and rollback
-- API reference: [applications](apps/api/docs/applications.md), [board](apps/api/docs/board.md), [authentication](apps/api/docs/authentication.md) and [error format](apps/api/docs/errors.md)
+- API reference: [applications](apps/api/docs/applications.md), [board](apps/api/docs/board.md), [vacancy extraction](apps/api/docs/vacancy-extraction.md), [authentication](apps/api/docs/authentication.md) and [error format](apps/api/docs/errors.md)

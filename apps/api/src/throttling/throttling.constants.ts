@@ -33,6 +33,12 @@ export const LOGOUT_THROTTLE: ThrottleLimit = {
   ttl: ONE_MINUTE_MS,
 };
 
+/** Vacancy extraction (`POST /applications/extract`): 5 per minute per client IP, against page-read and model cost. */
+export const VACANCY_EXTRACTION_THROTTLE: ThrottleLimit = {
+  limit: 5,
+  ttl: ONE_MINUTE_MS,
+};
+
 /** Token refresh: 10 per minute per client IP; several tabs may refresh at once. */
 export const REFRESH_THROTTLE: ThrottleLimit = {
   limit: 10,

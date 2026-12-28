@@ -15,4 +15,6 @@ export enum ErrorType {
   RATE_LIMITED = 'rate-limited',
   INTERNAL_ERROR = 'internal-error',
   SERVICE_UNAVAILABLE = 'service-unavailable',
+  VACANCY_PAGE_UNAVAILABLE = 'vacancy-page-unavailable',
+  VACANCY_NOT_RECOGNIZED = 'vacancy-not-recognized',
 }

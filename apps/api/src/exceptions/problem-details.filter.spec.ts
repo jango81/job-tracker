@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { PostgresErrorInspector } from '@/database/postgres-error-inspector.js';
 import type { EnvironmentVariables } from '@/config/env.validation.js';
+import { ClientDisconnectedError } from '../common/cancellation/client-disconnected.error.js';
 import { RateLimitedException } from './generic/rate-limited.exception.js';
 import { ProblemDetailsFilter } from './problem-details.filter.js';
 import { ProblemDetailsMapper } from './problem-details.mapper.js';
@@ -124,6 +125,19 @@ describe('ProblemDetailsFilter', () => {
     filter.catch(new Error('late'), buildHost(response, '/api/v1/x'));
 
     expect(response.json).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing and logs nothing when the client disconnected', () => {
+    const response = buildResponse();
+
+    filter.catch(
+      new ClientDisconnectedError(),
+      buildHost(response, '/api/v1/applications/extract'),
+    );
+
+    expect(response.status).not.toHaveBeenCalled();
+    expect(response.json).not.toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('still sends the problem document when logging throws', () => {

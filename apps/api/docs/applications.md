@@ -386,6 +386,7 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 ## Related docs
 
 - [board.md](./board.md): `GET /api/v1/board`, the whole board grouped by column, read after the creates, moves and deletes described here.
+- [vacancy-extraction.md](./vacancy-extraction.md): reading a vacancy link into a draft for the create form.
 - [errors.md](./errors.md): problem document format; ["Application errors"](./errors.md#application-errors) lists the responses of these endpoints.
 - [authentication.md](./authentication.md): access tokens, `@CurrentUser()` and rate limiting.
 - [testing.md](./testing.md): how to run the e2e tests and the helpers they use.

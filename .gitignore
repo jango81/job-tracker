@@ -41,3 +41,8 @@ apps/e2e/playwright-report/
 apps/e2e/test-results/
 apps/e2e/blob-report/
 apps/e2e/playwright/.cache/
+
+# real pages for the vacancy eval (only the README and .gitkeep are tracked)
+apps/api/evals/pages/*
+!apps/api/evals/pages/.gitkeep
+!apps/api/evals/pages/README.md

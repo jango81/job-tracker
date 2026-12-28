@@ -310,7 +310,9 @@ describe('GuardedHttpClient.get', () => {
       const onRequest = vi.fn(servePage);
       const port = await localServers.serve(onRequest);
       const systemResolver = new HostResolver();
-      resolve.mockImplementation((host) => systemResolver.resolve(host));
+      resolve.mockImplementation((host, signal) =>
+        systemResolver.resolve(host, signal),
+      );
       const client = createClient([port], {}, new PublicAddressPolicy());
 
       await expect(
@@ -330,7 +332,10 @@ describe('GuardedHttpClient.get', () => {
       );
 
       expect(response.body.toString()).toBe(PAGE_HTML);
-      expect(resolve).toHaveBeenCalledExactlyOnceWith('jobs.test');
+      expect(resolve).toHaveBeenCalledExactlyOnceWith(
+        'jobs.test',
+        expect.any(AbortSignal),
+      );
     });
 
     it('resolves and checks the same host again on the next hop', async () => {
@@ -607,7 +612,10 @@ describe('GuardedHttpClient.get', () => {
       );
 
       expect(response.url.hostname).toBe('jobs.test');
-      expect(resolve).toHaveBeenCalledExactlyOnceWith('jobs.test');
+      expect(resolve).toHaveBeenCalledExactlyOnceWith(
+        'jobs.test',
+        expect.any(AbortSignal),
+      );
     });
   });
 

@@ -192,15 +192,16 @@ The flow is covered in `apps/api/test/auth.e2e-spec.ts`: a short smoke test (`co
 
 `ThrottlingModule` registers `AppThrottlerGuard` (`apps/api/src/throttling/app-throttler.guard.ts`) as a global guard. `AppModule` imports `ThrottlingModule` before `AuthModule`, so the rate limit runs **before** authentication and also counts requests with invalid tokens.
 
-| Route                     | Limit per client IP | Constant            |
-| ------------------------- | ------------------- | ------------------- |
-| `POST /auth/login`        | 5 per minute        | `LOGIN_THROTTLE`    |
-| `POST /auth/register`     | 5 per minute        | `REGISTER_THROTTLE` |
-| `POST /auth/refresh`      | 10 per minute       | `REFRESH_THROTTLE`  |
-| `POST /auth/logout`       | 10 per minute       | `LOGOUT_THROTTLE`   |
-| every other route         | 100 per minute      | `DEFAULT_THROTTLE`  |
-| `GET /api/v1/health`      | not limited         | `@SkipThrottle()`   |
-| `GET /api/v1/health/live` | not limited         | `@SkipThrottle()`   |
+| Route                        | Limit per client IP | Constant                      |
+| ---------------------------- | ------------------- | ----------------------------- |
+| `POST /auth/login`           | 5 per minute        | `LOGIN_THROTTLE`              |
+| `POST /auth/register`        | 5 per minute        | `REGISTER_THROTTLE`           |
+| `POST /auth/refresh`         | 10 per minute       | `REFRESH_THROTTLE`            |
+| `POST /auth/logout`          | 10 per minute       | `LOGOUT_THROTTLE`             |
+| `POST /applications/extract` | 5 per minute        | `VACANCY_EXTRACTION_THROTTLE` |
+| every other route            | 100 per minute      | `DEFAULT_THROTTLE`            |
+| `GET /api/v1/health`         | not limited         | `@SkipThrottle()`             |
+| `GET /api/v1/health/live`    | not limited         | `@SkipThrottle()`             |
 
 The constants live in `apps/api/src/throttling/throttling.constants.ts`.
 

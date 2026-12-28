@@ -1,4 +1,5 @@
 import type { LlmClientErrorReason } from './enums/llm-client-error-reason.enum.js';
+import type { LlmTokenUsage } from './interfaces/llm-token-usage.interface.js';
 
 /**
  * A failed LLM call. It is not a `DomainException`: turning it into an HTTP response is the
@@ -19,12 +20,23 @@ export class LlmClientError extends Error {
   readonly code: string | undefined;
 
   /**
+   * Tokens the provider reported for the failed call. Set only for `invalid-response`
+   * when the envelope held a well-formed usage object, so the caller can still log the
+   * tokens that were spent; `null` otherwise.
+   */
+  readonly usage: LlmTokenUsage | null;
+
+  /**
    * @param reason - Why the call failed.
-   * @param details - Status or network code, when the reason has one.
+   * @param details - Status, network code and usage, when the reason has them.
    */
   constructor(
     reason: LlmClientErrorReason,
-    details: { readonly status?: number; readonly code?: string } = {},
+    details: {
+      readonly status?: number;
+      readonly code?: string;
+      readonly usage?: LlmTokenUsage | null;
+    } = {},
   ) {
     super(
       `LLM request failed: ${reason}` +
@@ -35,5 +47,6 @@ export class LlmClientError extends Error {
     this.reason = reason;
     this.status = details.status;
     this.code = details.code;
+    this.usage = details.usage ?? null;
   }
 }
