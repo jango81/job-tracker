@@ -92,4 +92,89 @@ describe('PageInputBuilder.build', () => {
 
     expect(parsed).toMatchObject({ text: 'First line\nSecond line' });
   });
+
+  describe('PageInputBuilder.build budget split', () => {
+    const TAIL = 'THE-END-OF-THE-DESCRIPTION';
+
+    it('keeps the tail of a long description when the visible text is empty', () => {
+      const page = buildVacancyPage({
+        text: '',
+        jobPosting: buildJobPosting({
+          description: `${'x'.repeat(9_000)}${TAIL}`,
+        }),
+      });
+
+      const parsed: unknown = JSON.parse(pageInput.build(page, 20_000));
+
+      expect(parsed).toMatchObject({
+        jobPosting: {
+          description: expect.stringMatching(new RegExp(`${TAIL}$`)),
+        },
+      });
+    });
+
+    it('gives the description its 4,000 guaranteed characters when the visible text is long', () => {
+      const page = buildVacancyPage({
+        text: 'a'.repeat(9_000),
+        jobPosting: buildJobPosting({ description: 'd'.repeat(9_000) }),
+      });
+
+      const json = pageInput.build(page, 10_000);
+      const parsed: unknown = JSON.parse(json);
+
+      expect(json.length).toBe(10_000);
+      expect(parsed).toMatchObject({
+        jobPosting: { description: 'd'.repeat(4_000) },
+      });
+    });
+
+    it('lets a long description use the budget a short visible text leaves', () => {
+      const page = buildVacancyPage({
+        text: 'Short.',
+        jobPosting: buildJobPosting({ description: 'd'.repeat(9_000) }),
+      });
+
+      const json = pageInput.build(page, 10_000);
+      const parsed: unknown = JSON.parse(json);
+
+      expect(json.length).toBeLessThanOrEqual(10_000);
+      expect(parsed).toMatchObject({ text: 'Short.' });
+      expect(parsed).toMatchObject({
+        jobPosting: { description: 'd'.repeat(9_000) },
+      });
+    });
+
+    it('stays within the budget when both values are long and every character is escaped', () => {
+      const page = buildVacancyPage({
+        text: '"'.repeat(20_000),
+        jobPosting: buildJobPosting({ description: '\\'.repeat(20_000) }),
+      });
+
+      const json = pageInput.build(page, 20_000);
+      const parsed: unknown = JSON.parse(json);
+
+      expect(json.length).toBeLessThanOrEqual(20_000);
+      expect(parsed).toMatchObject({
+        jobPosting: { description: expect.stringMatching(/^\\{4000,}$/) },
+      });
+    });
+
+    it('never throws on lone surrogates and stays within the budget', () => {
+      const page = buildVacancyPage({
+        text: '\uD800'.repeat(5_000),
+        jobPosting: buildJobPosting({ description: '\uDC00'.repeat(9_000) }),
+      });
+
+      const json = pageInput.build(page, 20_000);
+
+      expect(json.length).toBeLessThanOrEqual(20_000);
+      expect(() => JSON.parse(json)).not.toThrow();
+    });
+
+    it('returns an empty object when the fixed fields alone do not fit the budget', () => {
+      const page = buildVacancyPage({ text: 'a'.repeat(50) });
+
+      expect(pageInput.build(page, 10)).toBe('{}');
+    });
+  });
 });

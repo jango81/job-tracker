@@ -503,9 +503,10 @@ describe('VacancyExtractor', () => {
           companyName: 'C'.repeat(
             VACANCY_EXTRACTION_LIMITS.maxCompanyNameLength,
           ),
-          description: 'D'.repeat(
-            VACANCY_EXTRACTION_LIMITS.maxDescriptionLength,
-          ),
+          // The page has no visible text, so the description may use the budget beyond its
+          // guaranteed maxDescriptionLength characters. Changed from maxDescriptionLength (4,000)
+          // when the adaptive description budget was introduced.
+          description: 'D'.repeat(9_000),
         },
       });
     });

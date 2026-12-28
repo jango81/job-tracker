@@ -54,6 +54,18 @@ describe('VacancyPromptBuilder.build', () => {
     );
   });
 
+  it('counts an ad for one job as a vacancy when the ad is closed but still describes the job', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain('closed, filled or expired');
+    expect(system.content).toContain(
+      'Set it to false when the page only says that the ad was removed',
+    );
+  });
+
   it('labels the page data in the user message as untrusted', () => {
     const [, user] = prompts.build(
       buildVacancyPage(),

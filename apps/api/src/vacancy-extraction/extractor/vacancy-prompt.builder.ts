@@ -53,7 +53,7 @@ export class VacancyPromptBuilder {
       '{"isVacancy": true, "company": "Acme Oy", "role": "Backend Developer", "notes": "Helsinki, hybrid work. Full-time, permanent. Salary 4.000-5.000 EUR per month. Requirements: Python, PostgreSQL. Apply by 31.1.2027."}',
       '',
       'Rules:',
-      '- isVacancy is true only when the page offers exactly one job opening. Set it to false for a menu, a list or search result of several jobs, an error page, or any page that is not one job opening.',
+      '- isVacancy is true when the page describes exactly one job opening. An ad for one job still counts when it is closed, filled or expired, as long as the page still describes that job. Set it to false when the page only says that the ad was removed, for a menu, a list or search result of several jobs, an error page, or any page that does not describe one job.',
       '- company is the employer that hires for the role, as the page writes it. When the page names a recruiting agency and the employer, use the employer, never the agency.',
       '- role is the job title only, without the company name or the location, as the page writes it.',
       '- company and role are copied exactly as written on the page. Never translate, correct, guess or complete them.',
