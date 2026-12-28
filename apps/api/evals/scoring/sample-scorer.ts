@@ -44,6 +44,8 @@ export class SampleScorer {
     const mustKeepMissing = sample.mustKeepInNotes.filter(
       (text) => !(draft?.notes ?? '').includes(text),
     );
+    // A run that failed is wrong on every check that the sample has, whatever the draft says.
+    const failed = result.errorReason !== null;
     const base = {
       sampleId: result.sampleId,
       runIndex: result.runIndex,
@@ -51,13 +53,17 @@ export class SampleScorer {
       companyCorrect:
         expected === null
           ? null
-          : this.matcher.sameValue(draft?.company ?? null, expected.company),
+          : !failed &&
+            this.matcher.sameValue(draft?.company ?? null, expected.company),
       roleCorrect:
         expected === null
           ? null
-          : this.matcher.sameValue(draft?.role ?? null, expected.role),
+          : !failed &&
+            this.matcher.sameValue(draft?.role ?? null, expected.role),
       pageRecognised:
-        expected === null ? null : (draft !== null) === expected.isVacancy,
+        expected === null
+          ? null
+          : !failed && (draft !== null) === expected.isVacancy,
       invented,
       rawInvented: this.invented(
         { company: result.rawCompany, role: result.rawRole },

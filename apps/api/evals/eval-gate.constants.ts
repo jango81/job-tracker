@@ -15,8 +15,5 @@ export const EVAL_RUNS_PER_SAMPLE = 2;
 /** Samples sent to the provider at the same time. */
 export const EVAL_CONCURRENCY = 3;
 
-/** Longest notes the production cleaner returns; the eval checks it again. */
-export const EVAL_NOTES_MAX_LENGTH = 1_500;
-
 /** Raw notes longer than this are reported, because the prompt asks for at most 800 characters. */
 export const EVAL_PROMPT_NOTES_LENGTH = 800;
