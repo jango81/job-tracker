@@ -3,11 +3,12 @@ import { flushSync } from 'react-dom';
 import { Pencil } from 'lucide-react';
 import { Button, VisuallyHidden } from '@/shared/ui';
 import { isNotesUnchanged, toNotesValue } from '../model/notes-draft';
+import { FormattedNotes } from './FormattedNotes';
 import { NotesEditor } from './NotesEditor';
 import styles from './NotesCard.module.css';
 
 export interface NotesCardProps {
-  /** The notes as the API sends them (plain text), or null when none are saved. */
+  /** The notes as the API sends them (raw text with its markers), or null when none are saved. */
   notes: string | null;
   /** The text of the polite live region. */
   announcement: string;
@@ -16,8 +17,8 @@ export interface NotesCardProps {
 }
 
 /**
- * The notes of the application: the text as plain text, or a note that none are saved. The edit
- * button opens an inline editor in place of the text; Save, Ctrl + Enter, Cancel and Escape close it.
+ * The notes of the application: the text with its bold labels and lists, or a note that none are
+ * saved. The edit button opens an inline editor with the raw text in its place; Save, Ctrl + Enter, Cancel and Escape close it.
  * Every close puts the focus on the edit button, which is mounted again by then.
  */
 export function NotesCard({ notes, announcement, onSave }: NotesCardProps) {
@@ -75,7 +76,7 @@ export function NotesCard({ notes, announcement, onSave }: NotesCardProps) {
       ) : notes === null ? (
         <p className={styles.empty}>No notes yet.</p>
       ) : (
-        <p className={styles.text}>{notes}</p>
+        <FormattedNotes notes={notes} />
       )}
 
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>

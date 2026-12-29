@@ -43,6 +43,48 @@ describe('NotesCard', () => {
     expect(section().querySelector('b')).toBeNull();
   });
 
+  it('shows bold labels and list items without their markers', () => {
+    renderCard({
+      notes:
+        '**Location:** Oulu\n\n**Requirements**\n- Java\n- **SQL:** basics',
+    });
+
+    const items = within(section()).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toStrictEqual([
+      'Java',
+      'SQL: basics',
+    ]);
+    const labels = [...section().querySelectorAll('strong')];
+    expect(labels.map((label) => label.textContent)).toStrictEqual([
+      'Location:',
+      'Requirements',
+      'SQL:',
+    ]);
+    // The labels are not headings: "Notes" stays the only one.
+    expect(within(section()).getAllByRole('heading')).toHaveLength(1);
+  });
+
+  it('makes no link of a markdown link, a URL or HTML', () => {
+    const notes =
+      '[x](https://evil.example) https://evil.example <a href="https://evil.example">y</a>';
+    renderCard({ notes: `${notes}\n- ${notes}` });
+
+    expect(within(section()).queryByRole('link')).toBeNull();
+    expect(within(section()).getAllByText(notes)).toHaveLength(2);
+  });
+
+  it('opens the editor with the raw markers', async () => {
+    const user = userEvent.setup();
+    const notes = '**Requirements**\n- Java';
+    renderCard({ notes });
+
+    await user.click(
+      within(section()).getByRole('button', { name: 'Edit notes' }),
+    );
+
+    expect(editor()).toHaveValue(notes);
+  });
+
   it('opens the editor with the saved text, focused, with the caret at the end', async () => {
     const user = userEvent.setup();
     renderCard({ notes: 'Ask about the team' });

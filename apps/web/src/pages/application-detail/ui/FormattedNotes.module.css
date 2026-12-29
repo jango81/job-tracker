@@ -1,0 +1,17 @@
+/* Line breaks and spaces are kept as typed, and a long word wraps inside the card. */
+.notes {
+  max-width: 680px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+}
