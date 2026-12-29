@@ -174,4 +174,27 @@ describe('SampleRunner.run', () => {
     expect(result.errorReason).toBe('page-parse');
     expect(llm.requests).toHaveLength(0);
   });
+
+  it('counts both calls after an invalid answer and a plain error', async () => {
+    llm.queue(
+      { content: { ...GOOD_ANSWER, isVacancy: 'yes' }, usage: USAGE },
+      new Error('network down'),
+    );
+
+    const result = await runner.run(buildSample(VACANCY_HTML), RUN_INDEX);
+
+    expect(result.errorReason).toBe('Error');
+    expect(result.attempts).toBe(2);
+  });
+
+  it('keeps the tokens of the first call after an invalid answer and a plain error', async () => {
+    llm.queue(
+      { content: { ...GOOD_ANSWER, isVacancy: 'yes' }, usage: USAGE },
+      new Error('network down'),
+    );
+
+    const result = await runner.run(buildSample(VACANCY_HTML), RUN_INDEX);
+
+    expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 20 });
+  });
 });

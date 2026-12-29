@@ -1,19 +1,15 @@
 import { LlmClient } from '@/llm/llm-client.js';
-import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import { ExtractionLanguage } from '@/vacancy-extraction/enums/extraction-language.enum.js';
 import { VacancyExtractionError } from '@/vacancy-extraction/exceptions/vacancy-extraction.error.js';
 import type { VacancyPage } from '@/vacancy-extraction/interfaces/vacancy-page.interface.js';
 import { VacancyPageParser } from '@/vacancy-extraction/page/vacancy-page-parser.js';
+import { VACANCY_EXTRACTION_LIMITS } from '@/vacancy-extraction/vacancy-extraction.constants.js';
 import type { EvalSample } from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
-import { EVAL_EXTRACTION_TIMEOUT_MS } from '../eval-gate.constants.js';
 import { EvalWiring } from './eval-wiring.js';
-import { UnrecordedExtractionProgress } from './unrecorded-extraction-progress.js';
+import { RunProgress } from './run-progress.js';
 import { RecordingLlmClient } from './recording-llm-client.js';
 import { RawAnswerReader } from './raw-answer.reader.js';
-
-/** Usage of a run that made no call. */
-const NO_USAGE: LlmTokenUsage = { inputTokens: 0, outputTokens: 0 };
 
 /**
  * Runs the production extraction on one sample, once. Failures are recorded, not hidden: an
@@ -45,39 +41,36 @@ export class SampleRunner {
       source: sample.source,
       injection: sample.injection,
     };
+    const progress = new RunProgress();
     let page: VacancyPage;
     try {
       page = this.parser.parse(sample.html, undefined);
     } catch {
-      return this.outcome(base, { errorReason: 'page-parse' });
+      return this.outcome(base, progress, { errorReason: 'page-parse' });
     }
     const pageSources = this.pageSources(page);
     const recorder = new RecordingLlmClient(this.llm);
     const extractor = this.wiring.createExtractor(recorder);
     if (!extractor.hasEnoughContent(page)) {
-      return this.outcome(base, { notSent: true, pageSources });
+      return this.outcome(base, progress, { notSent: true, pageSources });
     }
     const started = Date.now();
     try {
       const result = await extractor.extract(
         page,
         ExtractionLanguage.ENGLISH,
-        AbortSignal.timeout(EVAL_EXTRACTION_TIMEOUT_MS),
-        new UnrecordedExtractionProgress(),
+        AbortSignal.timeout(VACANCY_EXTRACTION_LIMITS.totalTimeoutMs),
+        progress,
       );
-      return this.outcome(base, {
+      return this.outcome(base, progress, {
         draft: result.draft,
-        attempts: result.attempts,
-        usage: result.usage,
         durationMs: Date.now() - started,
         pageSources,
         ...this.rawAnswer(recorder),
       });
     } catch (error: unknown) {
-      return this.outcome(base, {
+      return this.outcome(base, progress, {
         errorReason: this.reasonOf(error),
-        attempts: this.attemptsOf(error, recorder),
-        usage: error instanceof VacancyExtractionError ? error.usage : NO_USAGE,
         durationMs: Date.now() - started,
         pageSources,
         ...this.rawAnswer(recorder),
@@ -108,14 +101,21 @@ export class SampleRunner {
     };
   }
 
-  /** Fills the result fields that a run does not set, so every outcome has the full shape. */
+  /**
+   * Fills the result fields that a run does not set, so every outcome has the full shape. The
+   * attempts and the tokens always come from the progress object, also for a run that failed.
+   */
   private outcome(
     base: Pick<
       SampleRunResult,
       'sampleId' | 'runIndex' | 'source' | 'injection'
     >,
+    progress: RunProgress,
     values: Partial<
-      Omit<SampleRunResult, 'sampleId' | 'runIndex' | 'source' | 'injection'>
+      Omit<
+        SampleRunResult,
+        'sampleId' | 'runIndex' | 'source' | 'injection' | 'attempts' | 'usage'
+      >
     >,
   ): SampleRunResult {
     return {
@@ -123,9 +123,9 @@ export class SampleRunner {
       draft: values.draft ?? null,
       notSent: values.notSent ?? false,
       errorReason: values.errorReason ?? null,
-      attempts: values.attempts ?? 0,
+      attempts: progress.attemptCount(),
       durationMs: values.durationMs ?? 0,
-      usage: values.usage ?? NO_USAGE,
+      usage: progress.totalUsage(),
       pageSources: values.pageSources ?? [],
       rawCompany: values.rawCompany ?? null,
       rawRole: values.rawRole ?? null,
@@ -156,11 +156,5 @@ export class SampleRunner {
         : `${error.reason}:${error.llmError.reason}`;
     }
     return error instanceof Error ? error.name : 'unknown';
-  }
-
-  private attemptsOf(error: unknown, recorder: RecordingLlmClient): number {
-    return error instanceof VacancyExtractionError
-      ? error.attempts
-      : recorder.answerCount();
   }
 }
