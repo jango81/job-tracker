@@ -274,4 +274,92 @@ describe('SampleScorer.score', () => {
       });
     });
   });
+
+  describe('SampleScorer.score on the format of the raw notes', () => {
+    it.each([
+      ['a heading', '## Requirements\nJava'],
+      ['a `*` bullet', '* Java'],
+      ['a `•` bullet', '• Java'],
+      ['a numbered list', '1. Java\n2. Kotlin'],
+      ['a table row', '| Stack | Java |'],
+      ['inline code', 'Run `npm test` before the interview'],
+      ['a code fence', '```\nnpm test\n```'],
+      ['an unpaired `**` at the start', '**Location: Oulu'],
+      ['an unpaired `**` at the end', 'Location: Oulu**'],
+    ])('flags %s as a format problem', (_, notes) => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: notes }),
+      );
+
+      expect(score.formatProblem).toBe(true);
+    });
+
+    it.each([
+      ['a bold label with a value', '**Location:** Oulu, hybrid'],
+      [
+        'bold labels on separate lines',
+        '**Location:** Oulu\n**Deadline:** 6.1.2027',
+      ],
+      ['a `-` bullet', '**Requirements**\n- Java\n- Kotlin'],
+      ['a date at the start of a line', '28.12.2026 · **Deadline:** 6.1.2027'],
+      ['a language name with a sign', 'Stack: C#, Java'],
+      ['a `*` in the middle of a line', 'Java * Kotlin'],
+      ['plain text', 'Helsinki, hybrid, full-time.'],
+    ])('does not flag %s as a format problem', (_, notes) => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: notes }),
+      );
+
+      expect(score.formatProblem).toBe(false);
+    });
+
+    it.each([
+      ['a bold label with a value', '**Location:** Oulu, hybrid'],
+      ['a bold label in a bullet', '- **Tech:** Java'],
+    ])('counts %s as a bold label', (_, notes) => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: notes }),
+      );
+
+      expect(score.boldLabel).toBe(true);
+    });
+
+    it.each([
+      ['plain text with a colon', 'Location: Oulu'],
+      ['a bullet without bold', '- Java'],
+      ['an empty pair', 'Location: **** Oulu'],
+    ])('does not count %s as a bold label', (_, notes) => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: notes }),
+      );
+
+      expect(score.boldLabel).toBe(false);
+    });
+
+    it('reports neither a format problem nor a bold label when the run has no raw notes', () => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: null }),
+      );
+
+      expect(score).toMatchObject({
+        formatProblem: false,
+        boldLabel: false,
+      });
+    });
+
+    it('does not list a format problem among the failed checks', () => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: '## Requirements\n* Java' }),
+      );
+
+      expect(score.formatProblem).toBe(true);
+      expect(score.failures).toEqual([]);
+    });
+  });
 });

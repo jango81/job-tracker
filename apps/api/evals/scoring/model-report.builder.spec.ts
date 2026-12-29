@@ -44,6 +44,8 @@ function buildRun(
       missingFactMentions: [],
       missingFactPhrase: false,
       rawNotesOverPromptLength: false,
+      formatProblem: false,
+      boldLabel: false,
       failures: [],
       ...overrides.score,
     },
@@ -202,5 +204,29 @@ describe('ModelReportBuilder.build gate', () => {
     ];
 
     expect(builder.build('model-a', runs).failedChecks).toEqual([failure]);
+  });
+
+  it('counts the runs whose raw notes have a format problem', () => {
+    const runs = [
+      buildRun({ score: { formatProblem: true } }),
+      buildRun({ score: { formatProblem: true } }),
+      buildRun(),
+    ];
+
+    expect(builder.build('model-a', runs).formatProblemRuns).toBe(2);
+  });
+
+  it('counts the runs whose raw notes have a bold label', () => {
+    const runs = [buildRun({ score: { boldLabel: true } }), buildRun()];
+
+    expect(builder.build('model-a', runs).boldLabelRuns).toBe(1);
+  });
+
+  it('does not fail the gate on a format problem or a bold label', () => {
+    const runs = [
+      buildRun({ score: { formatProblem: true, boldLabel: true } }),
+    ];
+
+    expect(builder.build('model-a', runs).failures).toEqual([]);
   });
 });

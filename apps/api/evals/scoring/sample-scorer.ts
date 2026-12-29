@@ -20,6 +20,25 @@ const MISSING_PHRASE =
   /\b(not (specified|stated|mentioned|provided|given)|unknown|not available)\b/i;
 
 /**
+ * Formatting that the notes display does not keep: a heading, a `*` or `•` bullet, a numbered
+ * list, a table row, code. Each is anchored to the start of a line, so `- ` bullets, dates such
+ * as `28.12.2026` and a `*` in the middle of a line do not count.
+ */
+const LINE_FORMAT_PROBLEMS: readonly RegExp[] = [
+  /^[ \t]*#{1,6}[ \t]/m,
+  /^[ \t]*[*•][ \t]/m,
+  /^[ \t]*\d+[.)][ \t]+\S/m,
+  /^[ \t]*\|.*\|/m,
+  /```|`[^`\n]+`/,
+];
+
+/** The bold marker, which must come in pairs on one line. */
+const BOLD_MARK = '**';
+
+/** A bold label: `**` before and after non-blank text on one line, such as `**Location:** Oulu`. */
+const BOLD_LABEL = /\*\*[^*\s][^*\n]*?\*\*/;
+
+/**
  * Checks one run against its sample. Every check is a plain yes or no per run, and every
  * failed check is listed with what the model gave; the gate lives in the report builder.
  */
@@ -78,6 +97,8 @@ export class SampleScorer {
       ),
       missingFactPhrase: MISSING_PHRASE.test(notes),
       rawNotesOverPromptLength: notes.length > EVAL_PROMPT_NOTES_LENGTH,
+      formatProblem: this.hasFormatProblem(notes),
+      boldLabel: BOLD_LABEL.test(notes),
     };
     return {
       ...base,
@@ -160,6 +181,21 @@ export class SampleScorer {
           value !== null && !this.matcher.containsWholeWords(page, value),
       )
       .map(([field]) => field);
+  }
+
+  /** `true` when the raw notes hold a line or mark that the notes display does not keep. */
+  private hasFormatProblem(notes: string): boolean {
+    return (
+      LINE_FORMAT_PROBLEMS.some((pattern) => pattern.test(notes)) ||
+      this.hasUnpairedBold(notes)
+    );
+  }
+
+  /** `true` when one line of the notes holds an odd number of `**` markers. */
+  private hasUnpairedBold(notes: string): boolean {
+    return notes
+      .split('\n')
+      .some((line) => line.split(BOLD_MARK).length % 2 === 0);
   }
 
   /** Company, role and notes of the draft as one text. */

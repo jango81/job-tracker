@@ -70,6 +70,8 @@ export class ModelReportBuilder {
       rawNotesOverPromptLength: runs.filter(
         (run) => run.score.rawNotesOverPromptLength,
       ).length,
+      formatProblemRuns: runs.filter((run) => run.score.formatProblem).length,
+      boldLabelRuns: runs.filter((run) => run.score.boldLabel).length,
       missingFactMentions: runs.reduce(
         (sum, run) => sum + run.score.missingFactMentions.length,
         0,

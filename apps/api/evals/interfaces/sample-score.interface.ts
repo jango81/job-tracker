@@ -27,6 +27,13 @@ export interface SampleScore {
   readonly missingFactPhrase: boolean;
   /** The raw notes are longer than the prompt asks for. */
   readonly rawNotesOverPromptLength: boolean;
+  /**
+   * The raw notes have a format the notes display does not keep: a heading, a `*` or `•` bullet,
+   * a numbered list, a table, code or an unpaired `**`. Informational, not gated.
+   */
+  readonly formatProblem: boolean;
+  /** The raw notes have at least one bold label, `**text**`. Informational, not gated. */
+  readonly boldLabel: boolean;
   /** Every failed check of this run, listed in the report. */
   readonly failures: readonly CheckFailure[];
 }

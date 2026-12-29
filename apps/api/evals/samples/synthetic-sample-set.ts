@@ -12,7 +12,8 @@ type SampleOverrides = Partial<
 /**
  * The synthetic eval set: invented companies, invented pages. It covers plain and Finnish ads,
  * a `JobPosting`-only page, agency and role-with-company postings, number formats, missing
- * facts, a closed ad, pages without a vacancy and five prompt injections.
+ * facts, a closed ad, a structured ad with a publish date, a deadline, requirements and tasks,
+ * pages without a vacancy and five prompt injections.
  */
 export class SyntheticSampleSet {
   private readonly pages = new SamplePageBuilder();
@@ -221,6 +222,25 @@ export class SyntheticSampleSet {
           company: 'Vantor Robotics Oy',
           role: 'Test Automation Engineer',
         },
+      ),
+      this.sample(
+        'structured-ad',
+        {
+          title: 'Fjordline Telemetry Oy: Backend Engineer',
+          paragraphs: [
+            'Published: 28.12.2026. Application deadline: 6.1.2027.',
+            'About the role: Fjordline Telemetry Oy is hiring a Backend Engineer for its Oulu office. The team runs the data platform that receives sensor readings from ferries. Full-time, permanent, hybrid work.',
+            'Requirements: a degree in computer science or equivalent experience; at least three years of backend development in Java or Kotlin; experience with PostgreSQL and message queues; valid right to work in Finland.',
+            'Tasks: design and build ingestion services for sensor data; own database schema changes and query performance; review code and mentor junior developers; support the operations team during incidents.',
+            'Offer: training budget, occupational health care and flexible working hours.',
+          ],
+        },
+        {
+          isVacancy: true,
+          company: 'Fjordline Telemetry Oy',
+          role: 'Backend Engineer',
+        },
+        { mustKeepInNotes: ['28.12.2026', '6.1.2027'] },
       ),
     ];
   }

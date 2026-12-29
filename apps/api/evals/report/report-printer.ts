@@ -1,4 +1,4 @@
-import { EVAL_GATE } from '../eval-gate.constants.js';
+import { EVAL_GATE, EVAL_PROMPT_NOTES_LENGTH } from '../eval-gate.constants.js';
 import type {
   EvalTally,
   ModelReport,
@@ -28,7 +28,9 @@ export class ReportPrinter {
       `  Runs with a retry:          ${report.retriedRuns}`,
       `  Tokens input / output:      ${report.inputTokens} / ${report.outputTokens}`,
       `  Time per run, ms:           average ${Math.round(report.averageMs)}, maximum ${Math.round(report.maxMs)}`,
-      `  Raw notes over 800 chars:   ${report.rawNotesOverPromptLength}`,
+      `  Raw notes over ${EVAL_PROMPT_NOTES_LENGTH} chars:   ${report.rawNotesOverPromptLength}`,
+      `  Runs with a format problem in raw notes: ${report.formatProblemRuns} of ${report.runCount} (not gated)`,
+      `  Runs with a bold label in raw notes:     ${report.boldLabelRuns} of ${report.runCount} (not gated)`,
       `  Notes mention missing facts: ${report.missingFactMentions} (phrases such as "not specified": ${report.missingFactPhrases})`,
       `  Result: ${report.failures.length === 0 ? 'PASS' : 'FAIL'}`,
       ...report.failures.map((failure) => `    - ${failure}`),
