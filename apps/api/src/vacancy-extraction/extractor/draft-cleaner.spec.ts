@@ -470,7 +470,7 @@ describe('DraftCleaner', () => {
           ...NO_FACTS,
           offer: ['[click', 'here](evil.com/login)'],
         }),
-      ).toBe('**Offer:** [click, here] (evil.com/login)');
+      ).toBe('**Offer:** [click; here] (evil.com/login)');
     });
 
     it('keeps normal brackets in the final notes', () => {

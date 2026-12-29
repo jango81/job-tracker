@@ -19,6 +19,12 @@ const BULLET_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>([
   'tasks',
 ]);
 
+/**
+ * One-line lists whose items are short technology names, joined with `, `. Every other one-line
+ * list joins its items with `; `, because its items can hold commas.
+ */
+const SHORT_NAME_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>(['tech']);
+
 /** Lists that lose items to fit the length, first to last. Each loses its last shown item. */
 const REMOVAL_ORDER: readonly ListKey[] = [
   'other',
@@ -242,7 +248,10 @@ export class NotesComposer {
     return [...textBlocks, ...listBlocks];
   }
 
-  /** A list as a bullet block, or as one labelled line with the items joined by ", ". */
+  /**
+   * A list as a bullet block, or as one labelled line. The items of a one-line list are joined
+   * with `; `, except technology names, which are joined with `, `.
+   */
   private listBlock(
     key: ListKey,
     items: readonly string[],
@@ -252,7 +261,11 @@ export class NotesComposer {
       const bullets = items.map((item) => `- ${item}`).join('\n');
       return { bullets: true, text: `**${labels[key]}**\n${bullets}` };
     }
-    return { bullets: false, text: `**${labels[key]}:** ${items.join(', ')}` };
+    const separator = SHORT_NAME_LIST_KEYS.has(key) ? ', ' : '; ';
+    return {
+      bullets: false,
+      text: `**${labels[key]}:** ${items.join(separator)}`,
+    };
   }
 
   /**

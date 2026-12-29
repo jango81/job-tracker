@@ -162,7 +162,7 @@ The answer reader accepts small slips without a retry: a missing field, `null` o
 
 - **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values. Empty fields are left out.
 - **Order** is the order of the table in `vacancy-facts.interface.ts`: status, location, employment, salary, published, deadline, start date, requirements, tech, advantages, tasks, offer, other.
-- **A list** of requirements or tasks is a bold label on its own line, then one `- ` line per item. Tech, advantages, offer and other are one line each, joined with `, `.
+- **A list** of requirements or tasks is a bold label on its own line, then one `- ` line per item. Tech is one line joined with `, `, because technology names are short. Advantages, offer and other are one line each, joined with `; `, because their items can hold commas.
 - **Blank lines** surround every bullet list: one blank line before its label and one after its last item. There is none at the start or the end.
 - **Status** is written only when the page says the job is closed, filled or expired, for example `**Status:** Closed, position filled`.
 - **Tech** leaves out a technology that a requirement names as a whole word, with the same letter case. A letter, digit, `#`, `+`, `-` or `&` next to the name, or a `.` before a letter, means another name: `C` is not named by `C#`, `C++`, `Objective-C` or `R&D`, `Java` is not named by `JavaScript`, and `Go` is not named by "to go on call". `React` is left out by "React Native", a known limit that is accepted. At most 15 technologies are shown; a technology that a requirement names does not count against the 15 and does not set `notesShortened`.

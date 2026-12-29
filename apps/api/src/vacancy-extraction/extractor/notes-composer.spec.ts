@@ -480,7 +480,7 @@ describe('NotesComposer', () => {
 
       // Assert
       expect(result.notes).toBe(
-        '**Other:** Fact 1, Fact 2, Fact 3, Fact 4, Fact 5, Fact 6, Fact 7, Fact 8, Fact 9, Fact 10, Fact 11, Fact 12, Fact 13, Fact 14, Fact 15',
+        '**Other:** Fact 1; Fact 2; Fact 3; Fact 4; Fact 5; Fact 6; Fact 7; Fact 8; Fact 9; Fact 10; Fact 11; Fact 12; Fact 13; Fact 14; Fact 15',
       );
     });
 
@@ -535,7 +535,7 @@ describe('NotesComposer', () => {
         '**Location:** Helsinki\n' +
           '**Salary:** 4,000 EUR\n' +
           '**Deadline:** 30.1.2027\n' +
-          `**Other:** ${NUMBERED_ITEMS.slice(0, 7).join(', ')}`,
+          `**Other:** ${NUMBERED_ITEMS.slice(0, 7).join('; ')}`,
       );
     });
 
@@ -552,7 +552,27 @@ describe('NotesComposer', () => {
 
       // Assert
       expect(result.notes).toBe(
-        `**Offer:** ${NUMBERED_ITEMS.slice(0, 7).join(', ')}`,
+        `**Offer:** ${NUMBERED_ITEMS.slice(0, 7).join('; ')}`,
+      );
+    });
+
+    it('joins one-line list items with "; " so items that hold commas stay apart, and keeps ", " for technologies', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        tech: ['Java', 'Kotlin'],
+        advantages: ['Kubernetes, Helm experience'],
+        offer: ['Flexible hours, remote days', 'Training budget, books'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result.notes).toBe(
+        '**Tech:** Java, Kotlin\n' +
+          '**Advantages:** Kubernetes, Helm experience\n' +
+          '**Offer:** Flexible hours, remote days; Training budget, books',
       );
     });
 
