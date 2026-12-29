@@ -1,5 +1,5 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
 import type { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';

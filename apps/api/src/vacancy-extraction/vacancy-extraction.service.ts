@@ -4,7 +4,7 @@ import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import { ExtractionQuotaService } from './extraction-quota.service.js';
+import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
 import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
