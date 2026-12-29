@@ -12,6 +12,7 @@ import {
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
 } from './builders/application.builder.js';
+import { LOGO_KEY } from './builders/logo.builder.js';
 import { ArrivalBarrier } from './utils/arrival-barrier.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
@@ -43,6 +44,12 @@ const CONCURRENT_CREATE_AND_DELETE = 2;
 const SMUGGLED_USER_ID = '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c';
 /** A script link smuggled into the body; it must neither be accepted nor echoed. */
 const SCRIPT_URL = 'javascript:alert(document.cookie)';
+/** Public address of `LOGO_KEY` in this suite: storage is on and `S3_PUBLIC_URL` is set (vitest.config.e2e.ts). */
+const LOGO_URL = `${String(process.env.S3_PUBLIC_URL)}/${LOGO_KEY}.webp`;
+/** A logo draft id smuggled into a body; it must be rejected until the logo phase accepts it. */
+const LOGO_DRAFT_ID = '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f';
+/** A logo address smuggled into a body; it must be rejected, the server computes `logoUrl`. */
+const SMUGGLED_LOGO_URL = 'https://storage.example.test/company-logos/x.webp';
 
 /** The smallest valid create body. */
 const MINIMAL_BODY = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
@@ -102,6 +109,14 @@ describe('applications endpoints (e2e)', () => {
       .patch(`${APPLICATIONS_PATH}/${id}`)
       .set('Authorization', `Bearer ${user.accessToken}`)
       .send(body);
+  }
+
+  /** Stores a logo key on an application directly in the database; no endpoint writes keys yet. */
+  async function storeLogoKey(id: string): Promise<void> {
+    await app
+      .get(DataSource)
+      .getRepository(Application)
+      .update({ id }, { logoKey: LOGO_KEY });
   }
 
   /** Sends `DELETE /applications/:id` as the given user. */
@@ -206,6 +221,7 @@ describe('applications endpoints (e2e)', () => {
         nextStepAt: '2026-11-20T13:00:00.000Z',
         nextStepLabel: 'Technical interview',
         notes: 'Referred by a former colleague.',
+        logoUrl: null,
         createdAt: expect.stringMatching(ISO_DATE_PATTERN),
         updatedAt: expect.stringMatching(ISO_DATE_PATTERN),
       });
@@ -233,6 +249,24 @@ describe('applications endpoints (e2e)', () => {
         role: APPLICATION_ROLE,
       });
     });
+
+    it.each([
+      ['logoUrl', { logoUrl: SMUGGLED_LOGO_URL }],
+      ['logoKey', { logoKey: LOGO_KEY }],
+      ['logoDraftId', { logoDraftId: LOGO_DRAFT_ID }],
+    ])(
+      'rejects %s in the body with 400 and creates nothing',
+      async (field, body) => {
+        const response = await create(owner, { ...MINIMAL_BODY, ...body });
+
+        expect(response.status).toBe(400);
+        expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+        expect(response.body.errors).toEqual([
+          expect.objectContaining({ pointer: `#/${field}` }),
+        ]);
+        expect(await storedColumn(owner.userId)).toEqual([]);
+      },
+    );
 
     it('appends a second application to the end of the same column', async () => {
       await create(owner, MINIMAL_BODY);
@@ -388,6 +422,15 @@ describe('applications endpoints (e2e)', () => {
       expect(response.body).toStrictEqual({ ...created.body, contacts: [] });
     });
 
+    it('returns the public logo address of a stored logo key', async () => {
+      const id = await createdId(owner);
+      await storeLogoKey(id);
+
+      const response = await get(owner, id);
+
+      expect(response.body.logoUrl).toBe(LOGO_URL);
+    });
+
     it('returns the contacts of the application in creation order', async () => {
       const id = await createdId(owner);
       const first = await createContact(owner, id, 'Jane Recruiter');
@@ -518,6 +561,39 @@ describe('applications endpoints (e2e)', () => {
       expect(response.status).toBe(200);
       expect(response.body).toStrictEqual(created.body);
     });
+
+    it('keeps the logo address when another field changes', async () => {
+      const id = await createdId(owner);
+      await storeLogoKey(id);
+
+      const response = await patch(owner, id, { role: 'Staff Engineer' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.logoUrl).toBe(LOGO_URL);
+    });
+
+    it.each([
+      ['logoUrl', { logoUrl: SMUGGLED_LOGO_URL }],
+      ['logoUrl null', { logoUrl: null }],
+      ['logoKey', { logoKey: LOGO_KEY }],
+      ['logoDraftId', { logoDraftId: LOGO_DRAFT_ID }],
+    ])(
+      'rejects %s in the body with 400 and changes nothing',
+      async (_name, body) => {
+        const id = await createdId(owner);
+
+        const response = await patch(owner, id, body);
+
+        expect(response.status).toBe(400);
+        expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+        const stored = await app
+          .get(DataSource)
+          .getRepository(Application)
+          .findOneByOrFail({ id });
+        expect(stored.company).toBe(APPLICATION_COMPANY);
+        expect(stored.logoKey).toBeNull();
+      },
+    );
 
     it.each([
       ['company', { company: null }],

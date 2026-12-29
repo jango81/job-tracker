@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
+import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import {
   APPLICATION_COMPANY,
@@ -11,6 +12,7 @@ import {
   buildApplication,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
+import { buildLogoUrlBuilder } from '../../test/builders/logo.builder.js';
 import {
   buildStatusHistoryEntry,
   STATUS_HISTORY_CHANGED_AT,
@@ -126,6 +128,7 @@ describe('ApplicationsService', () => {
         ApplicationsService,
         ApplicationMapper,
         StatusHistoryMapper,
+        { provide: LogoUrlBuilder, useValue: buildLogoUrlBuilder() },
         { provide: DataSource, useValue: { transaction } },
         { provide: BoardLockService, useValue: { lock } },
         {

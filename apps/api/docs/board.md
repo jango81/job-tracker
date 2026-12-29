@@ -1,6 +1,6 @@
 # Board
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 How the Job Tracker API returns the kanban board: one endpoint that lists all cards of the user grouped by column. Moving cards and the status history are described in [applications.md](./applications.md); the error responses are in [errors.md](./errors.md).
 
@@ -33,6 +33,7 @@ Entry points:
           "id": "5d1f3c2a-8b4e-4a6f-9c7d-2e3f4a5b6c7d",
           "company": "Acme Corp",
           "role": "Backend Developer",
+          "logoUrl": null,
           "nextStepAt": "2026-11-20T13:00:00.000Z",
           "nextStepLabel": "Technical interview",
           "contactCount": 2
@@ -48,8 +49,8 @@ Entry points:
 }
 ```
 
-- **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`, `contactCount`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`; `contactCount` is the number of recruiter contacts of the application, an integer, `0` when it has none.
-- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `position`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The card carries only the number of contacts; the contacts themselves are in `GET /api/v1/applications/:id`.
+- **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `logoUrl`, `nextStepAt`, `nextStepLabel`, `contactCount`). `logoUrl` is the public address of the application's logo, or `null` when it has no logo or logo storage is off; logos cannot be saved yet, so it is `null` for every card for now. `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`; `contactCount` is the number of recruiter contacts of the application, an integer, `0` when it has none.
+- **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id, logo key or `position`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The card carries only the number of contacts; the contacts themselves are in `GET /api/v1/applications/:id`.
 - **Always six columns.** There is exactly one column per `ApplicationStatus` value, in column order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
 - **Errors:** `401 unauthenticated`, `429 rate-limited` and `503 service-unavailable`, as for every protected route (see [errors.md](./errors.md#authentication-errors)). The board of a user without applications, or of a deleted account whose token is still valid, is six empty columns, not an error.
 
@@ -57,7 +58,7 @@ Entry points:
 
 `BoardService.getBoard` runs two queries, whatever the number of cards and contacts:
 
-1. One `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`.
+1. One `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `logoKey`, `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`.
 2. One grouped count of the contacts (`BoardService.countContacts`): `SELECT contact.application_id, COUNT(*)::int FROM recruiter_contacts contact JOIN applications application ON application.id = contact.application_id WHERE application.user_id = ? GROUP BY contact.application_id`, built with the query builder through the read-only `RecruiterContact.application` relation. The join scopes the count by the owner, so another user's contacts are never counted. The rows (`ContactCountRow`) become a `Map` of application id to count; a card without a row gets `0`. `::int` makes PostgreSQL return a number instead of the `bigint` string of `COUNT(*)`. The `(application_id, created_at)` index of `recruiter_contacts` serves the join.
 
 The query count does not grow with the number of cards or contacts (no query per card or per column). Two tests guard this: the unit tests in `board.service.spec.ts` check that the repository and the count query each run once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (with `SqlQueryCounter` from `test/utils/sql-query-counter.ts`) for a board of 2 cards and a board of 20 cards, both with contacts, and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_position` leads with `user_id`, and its btree index serves this query.

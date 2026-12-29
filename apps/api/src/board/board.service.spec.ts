@@ -4,7 +4,9 @@ import type { Repository } from 'typeorm';
 import { Application } from '@/applications/entities/application.entity.js';
 import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
+import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { buildApplication } from '../../test/builders/application.builder.js';
+import { buildLogoUrlBuilder } from '../../test/builders/logo.builder.js';
 import { USER_ID } from '../../test/builders/user.builder.js';
 import { BoardService } from './board.service.js';
 import type { ContactCountRow } from './interfaces/contact-count-row.interface.js';
@@ -51,6 +53,7 @@ describe('BoardService.getBoard', () => {
       providers: [
         BoardService,
         BoardMapper,
+        { provide: LogoUrlBuilder, useValue: buildLogoUrlBuilder() },
         { provide: getRepositoryToken(Application), useValue: { find } },
         {
           provide: getRepositoryToken(RecruiterContact),
@@ -140,6 +143,7 @@ describe('BoardService.getBoard', () => {
       'company',
       'contactCount',
       'id',
+      'logoUrl',
       'nextStepAt',
       'nextStepLabel',
       'role',
@@ -221,6 +225,7 @@ describe('BoardService.getBoard', () => {
       id: true,
       company: true,
       role: true,
+      logoKey: true,
       nextStepAt: true,
       nextStepLabel: true,
       status: true,

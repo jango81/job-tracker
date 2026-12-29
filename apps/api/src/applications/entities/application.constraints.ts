@@ -23,5 +23,11 @@ export const APPLICATIONS_ROLE_CHECK = 'CHK_applications_role_not_blank';
 export const APPLICATIONS_VACANCY_URL_CHECK =
   'CHK_applications_vacancy_url_http';
 
+/**
+ * Check that `applications.logo_key`, when set, is a SHA-256 hex digest: 64 lowercase
+ * hexadecimal characters.
+ */
+export const APPLICATIONS_LOGO_KEY_CHECK = 'CHK_applications_logo_key_sha256';
+
 /** Name of the PostgreSQL enum type shared by `applications` and `status_history`. */
 export const APPLICATION_STATUS_ENUM_NAME = 'application_status';

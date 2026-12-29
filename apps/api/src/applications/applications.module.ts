@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BoardModule } from '@/board/board.module.js';
+import { CompanyLogosModule } from '@/company-logos/company-logos.module.js';
 import { ApplicationsController } from './applications.controller.js';
 import { ApplicationsService } from './applications.service.js';
 import { ContactsController } from './contacts.controller.js';
@@ -29,6 +30,7 @@ import { RecruiterContactsService } from './recruiter-contacts.service.js';
       RecruiterContact,
     ]),
     BoardModule,
+    CompanyLogosModule,
   ],
   controllers: [
     ApplicationsController,

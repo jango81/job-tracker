@@ -1,6 +1,6 @@
 # Data model
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 The PostgreSQL schema of Job Tracker: five tables and one enum, managed only by TypeORM migrations (`synchronize` and `migrationsRun` are off). This page shows the relations; the column-by-column reference, constraints and validation rules are in [apps/api/docs/applications.md, "Data model"](../apps/api/docs/applications.md#data-model) and [apps/api/docs/authentication.md, "Sessions"](../apps/api/docs/authentication.md#sessions).
 
@@ -51,6 +51,7 @@ erDiagram
         varchar notes "nullable"
         timestamptz next_step_at "nullable"
         varchar next_step_label "nullable"
+        char logo_key "nullable, SHA-256, 64 chars"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -78,13 +79,13 @@ erDiagram
 
 ## Tables
 
-| Table                | Purpose                                                           | Entity               | Migration                                                                                     |
-| -------------------- | ----------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
-| `users`              | Accounts (unique lowercase email, argon2id password hash)         | `User`               | `1794076597915-CreateUsers.ts`                                                                |
-| `sessions`           | One refresh-token session per login                               | `Session`            | `1794077002251-CreateSessions.ts`, then `1798412472160-AddSessionPreviousRefreshTokenHash.ts` |
-| `applications`       | Job applications; each one is a card with a column and a position | `Application`        | `1794091937981-CreateApplications.ts`, then `1794160257480-RenameBoardOrderToPosition.ts`     |
-| `status_history`     | One row per status change of an application                       | `StatusHistoryEntry` | `1794092277069-CreateStatusHistory.ts`                                                        |
-| `recruiter_contacts` | Recruiters and other contacts of an application                   | `RecruiterContact`   | `1794240739795-CreateRecruiterContacts.ts`                                                    |
+| Table                | Purpose                                                           | Entity               | Migration                                                                                                                                |
+| -------------------- | ----------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`              | Accounts (unique lowercase email, argon2id password hash)         | `User`               | `1794076597915-CreateUsers.ts`                                                                                                           |
+| `sessions`           | One refresh-token session per login                               | `Session`            | `1794077002251-CreateSessions.ts`, then `1798412472160-AddSessionPreviousRefreshTokenHash.ts`                                            |
+| `applications`       | Job applications; each one is a card with a column and a position | `Application`        | `1794091937981-CreateApplications.ts`, then `1794160257480-RenameBoardOrderToPosition.ts`, then `1798585272160-AddApplicationLogoKey.ts` |
+| `status_history`     | One row per status change of an application                       | `StatusHistoryEntry` | `1794092277069-CreateStatusHistory.ts`                                                                                                   |
+| `recruiter_contacts` | Recruiters and other contacts of an application                   | `RecruiterContact`   | `1794240739795-CreateRecruiterContacts.ts`                                                                                               |
 
 All migrations are in `apps/api/src/database/migrations/`.
 
@@ -95,6 +96,7 @@ All migrations are in `apps/api/src/database/migrations/`.
 - `IDX_recruiter_contacts_application_id_created_at` on `(application_id, created_at)`: contacts of one application and their count on the board.
 - `UQ_sessions_refresh_token_hash` (unique) and `IDX_sessions_user_id`: look up a session by the hashed refresh token, and by its user.
 - `IDX_sessions_previous_refresh_token_hash` (plain, not unique) on `previous_refresh_token_hash`: the hash of the token a session was last rotated from. Logout uses this index, with `refresh_token_hash`, to find the session of a token rotated once.
+- `CHK_applications_logo_key_sha256` (`CHECK`): `applications.logo_key`, when set, is 64 lowercase hex characters. It is the SHA-256 of the stored logo; no index, because nothing filters by it. Responses never return the key, only the public address `logoUrl` (see [applications.md](../apps/api/docs/applications.md#data-model)).
 - `CHECK` constraints reject blank `company`, `role` and contact `name`, negative `position`, and links that do not start with `http://` or `https://`.
 - Deleting a user deletes its sessions and applications; deleting an application deletes its history and contacts.
 

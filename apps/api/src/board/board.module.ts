@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Application } from '@/applications/entities/application.entity.js';
 import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
+import { CompanyLogosModule } from '@/company-logos/company-logos.module.js';
 import { UsersModule } from '@/users/users.module.js';
 import { BoardController } from './board.controller.js';
 import { BoardLockService } from './board-lock.service.js';
@@ -22,6 +23,7 @@ import { BoardMapper } from './mappers/board.mapper.js';
   imports: [
     TypeOrmModule.forFeature([Application, RecruiterContact]),
     UsersModule,
+    CompanyLogosModule,
   ],
   controllers: [BoardController],
   providers: [
