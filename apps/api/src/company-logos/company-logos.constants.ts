@@ -1,0 +1,32 @@
+/** Limits of the company logo images. The image normaliser and its spec use them. */
+export const LOGO_IMAGE_LIMITS = {
+  /** Longest edge of a stored logo in pixels. Larger images are scaled down, never up. */
+  maxEdgePixels: 128,
+  /** Largest input the decoder accepts, in pixels (width times height). */
+  maxInputPixels: 4_000_000,
+  /** Largest stored logo in bytes. */
+  maxOutputBytes: 32 * 1024,
+  /** Time limit for decoding and encoding one image, in seconds. */
+  processingTimeoutSeconds: 3,
+  /** WebP quality of the single encoding attempt, from 1 to 100. */
+  webpQuality: 80,
+} as const;
+
+/** Formats the decoder may report for an input. Every other format is refused. */
+export const LOGO_INPUT_FORMATS = ['png', 'jpeg', 'webp', 'gif'] as const;
+
+/**
+ * libvips loader operations. All loaders are blocked first; the buffer loaders of the
+ * accepted formats are then unblocked. The GIF loader is the libnsgif one.
+ */
+export const LIBVIPS_LOADERS = {
+  /** Blocks every loader: libvips matches this name as a prefix. */
+  blocked: ['VipsForeignLoad'],
+  /** The buffer loaders that stay usable: PNG, JPEG, WebP and GIF. */
+  allowed: [
+    'VipsForeignLoadPngBuffer',
+    'VipsForeignLoadJpegBuffer',
+    'VipsForeignLoadWebpBuffer',
+    'VipsForeignLoadNsgifBuffer',
+  ],
+} as const;
