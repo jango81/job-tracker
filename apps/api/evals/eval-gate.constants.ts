@@ -14,6 +14,3 @@ export const EVAL_RUNS_PER_SAMPLE = 2;
 
 /** Samples sent to the provider at the same time. */
 export const EVAL_CONCURRENCY = 3;
-
-/** Raw notes longer than this are reported, because the prompt asks for at most 1,200 characters. */
-export const EVAL_PROMPT_NOTES_LENGTH = 1_200;

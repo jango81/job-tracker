@@ -10,6 +10,7 @@ import { EVAL_EXTRACTION_TIMEOUT_MS } from '../eval-gate.constants.js';
 import { EvalWiring } from './eval-wiring.js';
 import { UnrecordedExtractionProgress } from './unrecorded-extraction-progress.js';
 import { RecordingLlmClient } from './recording-llm-client.js';
+import { RawAnswerReader } from './raw-answer.reader.js';
 
 /** Usage of a run that made no call. */
 const NO_USAGE: LlmTokenUsage = { inputTokens: 0, outputTokens: 0 };
@@ -23,11 +24,13 @@ export class SampleRunner {
    * @param parser - The production page parser.
    * @param wiring - Builds the production extractor around each run's client.
    * @param llm - The real client of one model.
+   * @param answers - Reads the model's answer as it was written.
    */
   constructor(
     private readonly parser: VacancyPageParser,
     private readonly wiring: EvalWiring,
     private readonly llm: LlmClient,
+    private readonly answers: RawAnswerReader,
   ) {}
 
   /**
@@ -85,11 +88,17 @@ export class SampleRunner {
   /** The model's own company, role and notes before any check. */
   private rawAnswer(
     recorder: RecordingLlmClient,
-  ): Pick<SampleRunResult, 'rawCompany' | 'rawRole' | 'rawNotes'> {
+  ): Pick<
+    SampleRunResult,
+    'rawCompany' | 'rawRole' | 'rawNotes' | 'rawConversions' | 'rawOther'
+  > {
+    const raw = this.answers.read(recorder.lastAnswer());
     return {
-      rawCompany: recorder.lastField('company'),
-      rawRole: recorder.lastField('role'),
-      rawNotes: recorder.lastField('notes'),
+      rawCompany: raw.company,
+      rawRole: raw.role,
+      rawNotes: raw.notes.text,
+      rawConversions: raw.notes.conversions,
+      rawOther: raw.notes.other,
     };
   }
 
@@ -115,6 +124,8 @@ export class SampleRunner {
       rawCompany: values.rawCompany ?? null,
       rawRole: values.rawRole ?? null,
       rawNotes: values.rawNotes ?? null,
+      rawConversions: values.rawConversions ?? [],
+      rawOther: values.rawOther ?? [],
     };
   }
 

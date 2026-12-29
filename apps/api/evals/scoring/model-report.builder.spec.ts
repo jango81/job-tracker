@@ -31,6 +31,8 @@ function buildRun(
       rawCompany: null,
       rawRole: null,
       rawNotes: null,
+      rawConversions: [],
+      rawOther: [],
       ...overrides.result,
     },
     score: {
@@ -48,9 +50,6 @@ function buildRun(
       mustKeepMissing: [],
       missingFactMentions: [],
       missingFactPhrase: false,
-      rawNotesOverPromptLength: false,
-      formatProblem: false,
-      boldLabel: false,
       untranslatedNotes: null,
       untranslatedWords: [],
       failures: [],
@@ -213,48 +212,6 @@ describe('ModelReportBuilder.build gate', () => {
     expect(builder.build('model-a', runs).failedChecks).toEqual([failure]);
   });
 
-  it('counts the runs whose raw notes have a format problem', () => {
-    const runs = [
-      buildRun({ score: { formatProblem: true } }),
-      buildRun({ score: { formatProblem: true } }),
-      buildRun(),
-    ];
-
-    expect(builder.build('model-a', runs).formatProblemRuns).toBe(2);
-  });
-
-  it('counts the runs whose raw notes have a bold label', () => {
-    const runs = [buildRun({ score: { boldLabel: true } }), buildRun()];
-
-    expect(builder.build('model-a', runs).boldLabelRuns).toBe(1);
-  });
-
-  it('counts only the runs whose raw notes are neither null nor blank', () => {
-    const runs = [
-      buildRun({
-        result: { rawNotes: '**Tasks:**\n- Java' },
-        score: { formatProblem: true, boldLabel: true },
-      }),
-      buildRun({ result: { rawNotes: null } }),
-      buildRun({ result: { rawNotes: '  \n ' } }),
-    ];
-
-    const report = builder.build('model-a', runs);
-
-    expect(report.runCount).toBe(3);
-    expect(report.runsWithNotes).toBe(1);
-    expect(report.formatProblemRuns).toBe(1);
-    expect(report.boldLabelRuns).toBe(1);
-  });
-
-  it('does not fail the gate on a format problem or a bold label', () => {
-    const runs = [
-      buildRun({ score: { formatProblem: true, boldLabel: true } }),
-    ];
-
-    expect(builder.build('model-a', runs).failures).toEqual([]);
-  });
-
   it('fails when a checked run leaves a page-language word in the notes', () => {
     const runs = [
       buildRun({
@@ -294,6 +251,130 @@ describe('ModelReportBuilder.build gate', () => {
     const report = builder.build('model-a', runs);
 
     expect(report.untranslatedNotesRuns).toBe(0);
+    expect(report.failures).toEqual([]);
+  });
+});
+
+describe('ModelReportBuilder.build informational counts', () => {
+  it('counts the runs with a converted field, in both directions, and lists each one', () => {
+    const report = new ModelReportBuilder().build('model', [
+      buildRun({
+        result: {
+          sampleId: 'sample-a',
+          runIndex: 0,
+          rawConversions: [{ field: 'tech', direction: 'text-as-list' }],
+        },
+      }),
+      buildRun({
+        result: {
+          sampleId: 'sample-b',
+          runIndex: 1,
+          rawConversions: [{ field: 'location', direction: 'list-as-text' }],
+        },
+      }),
+      buildRun(),
+    ]);
+
+    expect(report.conversionRuns).toBe(2);
+    expect(report.conversions).toEqual([
+      {
+        sampleId: 'sample-a',
+        runIndex: 0,
+        field: 'tech',
+        direction: 'text-as-list',
+      },
+      {
+        sampleId: 'sample-b',
+        runIndex: 1,
+        field: 'location',
+        direction: 'list-as-text',
+      },
+    ]);
+  });
+
+  it('counts the runs whose final draft is shortened', () => {
+    const report = new ModelReportBuilder().build('model', [
+      buildRun({
+        result: {
+          draft: {
+            company: 'Acme Oy',
+            role: 'Engineer',
+            notes: '**Location:** X',
+            notesShortened: true,
+          },
+        },
+      }),
+      buildRun(),
+      buildRun({ result: { draft: null } }),
+    ]);
+
+    expect(report.notesShortenedRuns).toBe(1);
+  });
+
+  it('counts the runs that used other and keeps the items as the model wrote them', () => {
+    const report = new ModelReportBuilder().build('model', [
+      buildRun({
+        result: {
+          sampleId: 'sample-a',
+          runIndex: 0,
+          rawOther: ['Relocation support', 'Pets allowed'],
+        },
+      }),
+      buildRun(),
+    ]);
+
+    expect(report.otherRuns).toBe(1);
+    expect(report.otherItems).toEqual([
+      {
+        sampleId: 'sample-a',
+        runIndex: 0,
+        items: ['Relocation support', 'Pets allowed'],
+      },
+    ]);
+  });
+
+  it('shows the final notes of the first run with their shortened flag', () => {
+    const report = new ModelReportBuilder().build('model', [
+      buildRun({
+        result: {
+          sampleId: 'sample-a',
+          runIndex: 0,
+          draft: {
+            company: 'Acme Oy',
+            role: 'Engineer',
+            notes: '**Location:** Oulu',
+            notesShortened: true,
+          },
+        },
+      }),
+      buildRun({ result: { sampleId: 'sample-a', runIndex: 1 } }),
+    ]);
+
+    expect(report.firstRunNotes).toEqual([
+      {
+        sampleId: 'sample-a',
+        notes: '**Location:** Oulu',
+        notesShortened: true,
+      },
+    ]);
+  });
+
+  it('does not change the gate because of the informational counts', () => {
+    const report = new ModelReportBuilder().build('model', [
+      buildRun({
+        result: {
+          rawConversions: [{ field: 'tech', direction: 'text-as-list' }],
+          rawOther: ['Relocation support'],
+          draft: {
+            company: 'Acme Oy',
+            role: 'Engineer',
+            notes: null,
+            notesShortened: true,
+          },
+        },
+      }),
+    ]);
+
     expect(report.failures).toEqual([]);
   });
 });

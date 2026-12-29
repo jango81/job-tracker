@@ -1,5 +1,6 @@
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyDraft } from '@/vacancy-extraction/interfaces/vacancy-draft.interface.js';
+import type { FieldConversion } from './field-conversion.interface.js';
 
 /** What one extraction of one sample produced, before any scoring. */
 export interface SampleRunResult {
@@ -22,6 +23,10 @@ export interface SampleRunResult {
   /** The model's company and role of its last answer, before any check. */
   readonly rawCompany: string | null;
   readonly rawRole: string | null;
-  /** The raw notes of the model's last answer, before cleaning. */
+  /** The raw notes of the model's last answer: one raw value per line, before any check. */
   readonly rawNotes: string | null;
+  /** Notes fields that the model answered in the other kind of value. */
+  readonly rawConversions: readonly FieldConversion[];
+  /** Items of the raw  list. */
+  readonly rawOther: readonly string[];
 }

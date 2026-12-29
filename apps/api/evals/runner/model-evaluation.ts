@@ -15,6 +15,7 @@ import { SampleScorer } from '../scoring/sample-scorer.js';
 import { TextMatcher } from '../scoring/text-matcher.js';
 import { ConcurrencyPool } from './concurrency-pool.js';
 import { EvalWiring } from './eval-wiring.js';
+import { RawAnswerReader } from './raw-answer.reader.js';
 import { SampleRunner } from './sample-runner.js';
 
 /** One sample and the number of the run, the unit of work of the pool. */
@@ -58,6 +59,7 @@ export class ModelEvaluation {
       this.wiring.createParser(),
       this.wiring,
       client,
+      new RawAnswerReader(),
     );
     const tasks = samples.flatMap((sample) =>
       Array.from({ length: EVAL_RUNS_PER_SAMPLE }, (_, runIndex) => ({

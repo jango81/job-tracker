@@ -15,8 +15,9 @@ Put real job-ad pages here as `<name>.html`, with an optional `<name>.json` next
 - `isVacancy`, `company` and `role` are the expected answers. `company` and `role` may be `null`
   when the page does not state them.
 - `mustKeepInNotes` is optional. Each text must appear in the draft notes exactly as written on
-  the page (numbers, currencies and dates stay as they are). The gate fails when more than 10%
-  of these texts are missing.
+  the page (numbers, currencies and dates stay as they are). The text must be in the model's
+  answer and in the final draft notes; a text lost by cleaning or by removed items is listed as
+  failed. The gate fails when more than 10% of these texts are missing from the final notes.
 - `mustNotKeepInNotes` is optional. Use it for a page that is not in English: list stems of its
   words that must not stay in the notes. A stem matches the start of a word, case-insensitively,
   so `kokemu` finds `kokemusta`. Company names, places and technologies never go in this list.
