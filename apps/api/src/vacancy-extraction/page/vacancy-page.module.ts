@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import { GuardedLookup } from './guarded-lookup.js';
 import { HiddenElementDetector } from './hidden-element.detector.js';
@@ -11,7 +12,6 @@ import { HostResolver } from './host-resolver.js';
 import { HtmlContentExtractor } from './html-content.extractor.js';
 import { HttpVacancyPageReader } from './http-vacancy-page-reader.js';
 import { JobPostingReader } from './job-posting.reader.js';
-import { PageDeadline } from './page-deadline.js';
 import { PageDecoder } from './page-decoder.js';
 import { PageUrlValidator } from './page-url.validator.js';
 import {
@@ -33,11 +33,10 @@ import { VacancyPageReader } from './vacancy-page-reader.js';
     GuardedLookup,
     HiddenElementDetector,
     { provide: HOST_RESOLVER_OPTIONS, useValue: DEFAULT_HOST_RESOLVER_OPTIONS },
-    HostResolver,
-    { provide: HostAddressResolver, useExisting: HostResolver },
+    { provide: HostAddressResolver, useClass: HostResolver },
     HtmlContentExtractor,
     JobPostingReader,
-    PageDeadline,
+    DeadlineRunner,
     PageDecoder,
     PageUrlValidator,
     PublicAddressPolicy,

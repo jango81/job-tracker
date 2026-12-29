@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
 import type { RequestListener } from 'node:http';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
 import {
   LOOPBACK,
   LoopbackAsPublicPolicy,
 } from './__fixtures__/loopback-as-public.policy.helper-spec.js';
+import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import { GuardedLookup } from './guarded-lookup.js';
 import { HiddenElementDetector } from './hidden-element.detector.js';
@@ -14,7 +16,6 @@ import { HtmlContentExtractor } from './html-content.extractor.js';
 import { HttpVacancyPageReader } from './http-vacancy-page-reader.js';
 import type { PageLoaderOptions } from './interfaces/page-loader-options.interface.js';
 import { JobPostingReader } from './job-posting.reader.js';
-import { PageDeadline } from './page-deadline.js';
 import { PageDecoder } from './page-decoder.js';
 import { PageUrlValidator } from './page-url.validator.js';
 import { DEFAULT_PAGE_LOADER_OPTIONS } from './page.constants.js';
@@ -101,7 +102,8 @@ describe('HttpVacancyPageReader.read', () => {
     return new HttpVacancyPageReader(
       client,
       new RobotsPolicy(client, new RobotsTxtReducer(), options),
-      new PageDeadline(options),
+      new DeadlineRunner(),
+      options,
       parser,
     );
   }
@@ -410,6 +412,33 @@ describe('HttpVacancyPageReader.read', () => {
           caller.signal,
         ),
       ).rejects.toBe(reason);
+    });
+  });
+
+  describe('time limit', () => {
+    const PAGE_DEADLINE_MS = 10_000;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('fails with reason timeout at the 10 s page limit, and is still pending before it', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      resolve.mockReturnValue(new Promise<string[]>(() => undefined));
+      const read = createReader([80]).read('http://jobs.test/', caller.signal);
+      const settled = vi.fn();
+      read.then(settled, settled);
+
+      await vi.advanceTimersByTimeAsync(PAGE_DEADLINE_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(read).rejects.toBeInstanceOf(
+        VacancyPageUnavailableException,
+      );
+      expect(info.mock.calls.concat(warn.mock.calls).flat()).toContainEqual(
+        expect.objectContaining({ reason: PageFailureReason.TIMEOUT }),
+      );
     });
   });
 });

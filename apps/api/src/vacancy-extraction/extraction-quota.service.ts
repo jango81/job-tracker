@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
 import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-outcome.enum.js';
 import {
-  DEFAULT_EXTRACTION_QUOTA_LIMITS,
   EXTRACTION_QUOTA_KEY_PREFIX,
   EXTRACTION_QUOTA_LIMITS,
   EXTRACTION_QUOTA_REFUND_WAIT_MS,
@@ -47,16 +47,17 @@ export class ExtractionQuotaService {
    * @param redis - Shared Redis client (only the commands the scripts need).
    * @param window - Maps instants to UTC quota days.
    * @param errorCodes - Reads error codes for the log without reading messages.
-   * @param limits - Daily limits; the production defaults apply when none is provided.
+   * @param timeoutRunner - Limits the wait for a refund.
+   * @param limits - Daily limits.
    */
   constructor(
     @Inject(REDIS_CLIENT)
     private readonly redis: Pick<Redis, 'eval' | 'mget'>,
     private readonly window: ExtractionQuotaWindow,
     private readonly errorCodes: ErrorCodeReader,
-    @Optional()
+    private readonly timeoutRunner: TimeoutRunner,
     @Inject(EXTRACTION_QUOTA_LIMITS)
-    private readonly limits: ExtractionQuotaLimits = DEFAULT_EXTRACTION_QUOTA_LIMITS,
+    private readonly limits: ExtractionQuotaLimits,
   ) {}
 
   /**
@@ -122,7 +123,7 @@ export class ExtractionQuotaService {
   async refund(receipt: ExtractionQuotaReceipt): Promise<boolean> {
     const day = this.window.forDay(receipt.day);
     try {
-      const reply = await this.withinRefundWait(
+      const reply = await this.timeoutRunner.run(
         this.redis.eval(
           REFUND_SCRIPT,
           REFUND_KEY_COUNT,
@@ -132,6 +133,7 @@ export class ExtractionQuotaService {
           day.expiresAtUnix,
           this.limits.refundsPerUserPerDay,
         ),
+        EXTRACTION_QUOTA_REFUND_WAIT_MS,
       );
       return reply === REFUND_REPLY_RETURNED;
     } catch (error: unknown) {
@@ -141,27 +143,6 @@ export class ExtractionQuotaService {
         errorCode: this.errorCodes.read(error),
       });
       return false;
-    }
-  }
-
-  /**
-   * Waits for a refund at most `EXTRACTION_QUOTA_REFUND_WAIT_MS`. The operation itself is not
-   * cancelled; if it completes later, the refund still counts.
-   *
-   * @throws Error when the wait is over; the caller logs it like any failed refund.
-   */
-  private async withinRefundWait<T>(operation: Promise<T>): Promise<T> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('refund wait is over')),
-        EXTRACTION_QUOTA_REFUND_WAIT_MS,
-      );
-    });
-    try {
-      return await Promise.race([operation, limit]);
-    } finally {
-      clearTimeout(timer);
     }
   }
 

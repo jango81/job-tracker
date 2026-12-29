@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import { ExtractionDeadline } from './extraction-deadline.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
+import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
+import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
 import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-policy.js';
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
@@ -38,7 +40,7 @@ export class VacancyExtractionService {
     private readonly llm: LlmClient,
     private readonly quota: ExtractionQuotaService,
     private readonly pipeline: VacancyExtractionPipeline,
-    private readonly deadline: ExtractionDeadline,
+    private readonly deadline: DeadlineRunner,
     private readonly slots: UserExtractionSlots,
     private readonly failures: VacancyExtractionFailurePolicy,
     private readonly logs: VacancyExtractionLogger,
@@ -124,8 +126,11 @@ export class VacancyExtractionService {
     record: VacancyExtractionRecord,
   ): Promise<VacancyExtractionOutcome> {
     try {
-      return await this.deadline.run(clientSignal, (signal) =>
-        this.pipeline.run(userId, url, language, signal, record),
+      return await this.deadline.run(
+        clientSignal,
+        VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
+        () => new ExtractionTimeoutError(),
+        (signal) => this.pipeline.run(userId, url, language, signal, record),
       );
     } finally {
       slot.release();
