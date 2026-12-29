@@ -41,10 +41,10 @@ jobs:
     name: Unit and e2e tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # The api e2e tests run against a real PostgreSQL and Redis (see
-    # apps/api/vitest.config.e2e.ts). Both come from docker-compose.e2e.yml, the same
-    # stack as in web-e2e, so the images are pinned only in the compose files, where
-    # Dependabot updates them.
+    # The api e2e tests run against a real PostgreSQL, Redis and SeaweedFS (S3 storage
+    # for company logos); see apps/api/vitest.config.e2e.ts. All three come from
+    # docker-compose.e2e.yml, the same stack as in web-e2e, so the images are pinned only
+    # in the compose files, where Dependabot updates them.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +57,7 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Start the e2e PostgreSQL and Redis
+      - name: Start the e2e PostgreSQL, Redis and SeaweedFS
         run: docker compose -f docker-compose.e2e.yml up --detach --wait
 
       # The ports and the throwaway test-only credentials of docker-compose.e2e.yml.
@@ -68,9 +68,12 @@ jobs:
           POSTGRES_PASSWORD: e2e-postgres-password-16+
           REDIS_PORT: '16379'
           REDIS_PASSWORD: e2e-redis-password-16+
+          S3_ENDPOINT: http://localhost:18333
+          S3_ACCESS_KEY_ID: job_tracker_e2e
+          S3_SECRET_ACCESS_KEY: e2e-s3-secret-16+
         run: pnpm --filter @job-tracker/api test:e2e
 
-      - name: Show the e2e PostgreSQL and Redis logs
+      - name: Show the e2e PostgreSQL, Redis and SeaweedFS logs
         if: failure()
         run: docker compose -f docker-compose.e2e.yml logs
 
@@ -80,9 +83,10 @@ jobs:
     timeout-minutes: 20
     # Playwright starts the built api (port 3100) and the vite preview (port 4173)
     # against a real PostgreSQL and Redis; see apps/e2e/playwright.config.ts.
-    # PostgreSQL and Redis come from docker-compose.e2e.yml, the same stack as
-    # `make e2e` locally. Every setting of the run is hardcoded in
-    # apps/e2e/support/e2e-env.ts, so this job passes no env to the tests.
+    # They come from docker-compose.e2e.yml, the same stack as `make e2e` locally.
+    # Its SeaweedFS starts too, but company logos are off in this run. Every setting
+    # is hardcoded in apps/e2e/support/e2e-env.ts, so this job passes no env to the
+    # tests.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +96,7 @@ jobs:
       - name: Set up the workspace
         uses: ./.github/actions/setup
 
-      - name: Start the e2e PostgreSQL and Redis
+      - name: Start the e2e PostgreSQL, Redis and SeaweedFS
         run: docker compose -f docker-compose.e2e.yml up --detach --wait
 
       # The browser cache key follows the installed @playwright/test version.
@@ -127,7 +131,7 @@ jobs:
       - name: Web e2e tests
         run: pnpm exec turbo run test:e2e --filter=@job-tracker/e2e
 
-      - name: Show the e2e PostgreSQL and Redis logs
+      - name: Show the e2e PostgreSQL, Redis and SeaweedFS logs
         if: failure()
         run: docker compose -f docker-compose.e2e.yml logs
 

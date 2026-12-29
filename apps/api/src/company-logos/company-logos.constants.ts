@@ -15,6 +15,18 @@ export const LOGO_IMAGE_LIMITS = {
 /** Formats the decoder may report for an input. Every other format is refused. */
 export const LOGO_INPUT_FORMATS = ['png', 'jpeg', 'webp', 'gif'] as const;
 
+/** How a stored logo is written to object storage. */
+export const LOGO_STORAGE = {
+  /** File extension appended to the key of a stored logo. */
+  extension: 'webp',
+  /** Content type sent with every upload. */
+  contentType: 'image/webp',
+  /** Browser cache policy. The key is a hash of the bytes, so the object never changes. */
+  cacheControl: 'public, max-age=31536000, immutable',
+  /** SDK attempts per request, the first one included. The caller's time limit bounds the total. */
+  maxAttempts: 2,
+} as const;
+
 /**
  * libvips loader operations. All loaders are blocked first; the buffer loaders of the
  * accepted formats are then unblocked. The GIF loader is the libnsgif one.

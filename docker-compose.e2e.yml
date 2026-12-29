@@ -9,9 +9,10 @@
 # throwaway test-only values, not secrets.
 #
 # Keep in step:
-# - ports, user, passwords and database name with apps/e2e/support/e2e-env.ts
-#   (e2e-env.test.ts compares them);
-# - ports, user and passwords with the api e2e step in .github/workflows/ci.yml;
+# - ports, user, passwords and database name of PostgreSQL and Redis with
+#   apps/e2e/support/e2e-env.ts (e2e-env.test.ts compares them);
+# - ports, user, passwords and the S3 key with the api e2e step in
+#   .github/workflows/ci.yml;
 # - image digests and hardening with docker-compose.yml (Dependabot updates both files).
 #
 # Separate from the development stack (own project name, ports 15432, 16379 and 18333), so
