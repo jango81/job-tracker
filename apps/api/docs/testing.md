@@ -11,7 +11,7 @@ How the API tests are organized and what they need to run. Entry points: `apps/a
 | Unit | `apps/api/src/**/*.spec.ts`      | `pnpm test` (all workspaces) or `make test`                   | nothing                                                 |
 | E2E  | `apps/api/test/**/*.e2e-spec.ts` | `make test-e2e`, or `pnpm --filter @job-tracker/api test:e2e` | PostgreSQL, Redis and S3-compatible storage (SeaweedFS) |
 
-Unit tests mock their collaborators. E2E tests boot the real Nest app with the production HTTP pipeline (`configureApp` from `apps/api/src/app.setup.ts`, through `apps/api/test/utils/create-test-app.ts`) and run against a **real PostgreSQL and Redis**.
+Unit tests mock their collaborators. E2E tests boot the real Nest app with the production HTTP pipeline (`configureApp` from `apps/api/src/app.setup.ts`, through `apps/api/test/utils/create-test-app.ts`) and run against a **real PostgreSQL and Redis**. The logo storage suite also runs against a **real S3-compatible service** (SeaweedFS).
 
 ## Running the e2e tests locally
 
@@ -26,7 +26,7 @@ Unit tests mock their collaborators. E2E tests boot the real Nest app with the p
 
    If the containers are already running (for example after `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
 
-   The e2e suite can also run against the isolated test stack of `docker-compose.e2e.yml` (`docker compose -f docker-compose.e2e.yml up -d --wait`). That stack uses other host ports (PostgreSQL 15432, Redis 16379, SeaweedFS 18333) and test-only credentials, which the CI-style values in the [E2E environment](#e2e-environment) section match.
+   The e2e suite can also run against the isolated test stack of `docker-compose.e2e.yml` (`docker compose -f docker-compose.e2e.yml up -d --wait`). That stack uses other host ports (PostgreSQL 15432, Redis 16379, SeaweedFS 18333) and its own S3 key and secret, so the ports and the storage values differ from the [E2E environment](#e2e-environment) fallbacks. Pass them explicitly in the environment, as the `env` block of the "API e2e tests" step in `.github/workflows/ci.yml` does. Values from the process environment win over `apps/api/.env`, and `apps/api/.env` wins over the fallbacks.
 
 The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
@@ -34,8 +34,8 @@ The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
 `apps/api/vitest.config.e2e.ts` builds the test environment:
 
-- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from CI-style fallbacks. Locally this means the tests use the same credentials as `make infra`.
-- **Storage settings** (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`) use the same order. A blank value counts as not set and falls through to the next source, because `.env.example` leaves the credentials empty. Locally the fallbacks are the dev compose defaults (`http://localhost:8333`, `job_tracker_local`).
+- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from fallbacks: `localhost` on the default ports 5432 and 6379, with the PostgreSQL user `test` and the two passwords of `docker-compose.e2e.yml`. Only the ports differ from that stack (15432 and 16379), so run it with those ports set explicitly. With an `apps/api/.env` the tests use its values; without one they use the fallbacks.
+- **Storage settings** (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`) use the same order. A blank value counts as not set and falls through to the next source, because `.env.example` leaves the credentials empty. The storage fallbacks are the dev compose defaults (the `seaweedfs` service of `docker-compose.yml`: `http://localhost:8333` and key `job_tracker_local`), not the isolated e2e stack, whose key is `job_tracker_e2e`.
 - **Everything else is fixed**, so the tests behave the same everywhere: `NODE_ENV=test`, `LOG_LEVEL=silent`, a test `JWT_ACCESS_SECRET`, `CORS_ORIGIN=http://allowed.test`, the two isolated databases below, and the logo bucket settings (`S3_REGION=us-east-1`, `S3_BUCKET=company-logos`, `S3_PUBLIC_URL` = the endpoint plus `/company-logos`).
 
 ### Logo storage in the e2e suite

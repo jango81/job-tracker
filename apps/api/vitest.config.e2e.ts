@@ -32,7 +32,11 @@ const connectionEnv = Object.fromEntries(
   ]),
 );
 
-/** Local storage of the e2e stack (`docker-compose.e2e.yml`), with the dev compose defaults as fallbacks. */
+/**
+ * Storage fallbacks: the dev compose defaults of the `seaweedfs` service in `docker-compose.yml`.
+ * They are not the isolated e2e stack (`docker-compose.e2e.yml`, key `job_tracker_e2e`): a run
+ * against that stack passes its values in the environment, as the CI "API e2e tests" step does.
+ */
 const STORAGE_FALLBACKS = {
   S3_ENDPOINT: 'http://localhost:8333',
   S3_ACCESS_KEY_ID: 'job_tracker_local',
