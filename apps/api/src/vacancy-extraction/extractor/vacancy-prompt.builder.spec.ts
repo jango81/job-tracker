@@ -50,8 +50,70 @@ describe('VacancyPromptBuilder.build', () => {
     );
 
     expect(system.content).toContain(
-      'plain text in English, at most 800 characters',
+      'written in English, at most 1200 characters',
     );
+  });
+
+  it('takes the notes length from the limits constant', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(VACANCY_EXTRACTION_LIMITS.promptNotesLength).toBe(1200);
+    expect(system.content).toContain(
+      `at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters`,
+    );
+  });
+
+  it('asks for labelled lines with a bold label and a colon', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain('as short labelled lines');
+    expect(system.content).toContain(
+      'Start a line with a bold label and a colon, for example "**Location:** Helsinki, hybrid".',
+    );
+  });
+
+  it('allows "- " bullets only for lists under a bold label on its own line', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'Use "- " bullets only for lists of requirements and tasks, under a bold label on its own line.',
+    );
+  });
+
+  it('allows bold only for labels and no other markup', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'bold only the labels, never the values. No headings, numbered lists, nested lists, tables, code, links, URLs or HTML.',
+    );
+  });
+
+  it('shows an example reply whose notes are JSON with line breaks, a bold label and a bullet', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const reply = system.content
+      .split('\n')
+      .find((line) => line.startsWith('{"isVacancy": true'));
+    const answer: { notes: string } = JSON.parse(reply ?? '');
+
+    expect(answer.notes).toContain('\n');
+    expect(answer.notes).toContain('**Location:**');
+    expect(answer.notes).toContain('\n- ');
   });
 
   it('counts an ad for one job as a vacancy when the ad is closed but still describes the job', () => {

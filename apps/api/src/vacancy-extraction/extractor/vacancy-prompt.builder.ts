@@ -50,7 +50,7 @@ export class VacancyPromptBuilder {
       '{"isVacancy": boolean, "company": string or null, "role": string or null, "notes": string or null}',
       '',
       'Example reply:',
-      '{"isVacancy": true, "company": "Acme Oy", "role": "Backend Developer", "notes": "Helsinki, hybrid work. Full-time, permanent. Salary 4.000-5.000 EUR per month. Requirements: Python, PostgreSQL. Apply by 31.1.2027."}',
+      '{"isVacancy": true, "company": "Acme Oy", "role": "Backend Developer", "notes": "**Location:** Helsinki, hybrid\\n**Employment:** Full-time, permanent\\n**Salary:** 4.000-5.000 EUR per month\\n**Deadline:** 31.1.2027\\n\\n**Requirements**\\n- Python and PostgreSQL\\n- Three years of backend development\\n\\n**Tech:** Python, PostgreSQL, Docker"}',
       '',
       'Rules:',
       '- isVacancy is true when the page describes exactly one job opening. An ad for one job still counts when it is closed, filled or expired, as long as the page still describes that job. Set it to false when the page only says that the ad was removed, for a menu, a list or search result of several jobs, an error page, or any page that does not describe one job.',
@@ -58,10 +58,11 @@ export class VacancyPromptBuilder {
       '- role is the job title only, without the company name or the location, as the page writes it.',
       '- company and role are copied exactly as written on the page. Never translate, correct, guess or complete them.',
       '- Use null for every field the page does not state. Never invent a value.',
-      `- notes: plain text in ${languageName}, at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters. Include the facts the page states about the location, work mode (remote, hybrid or on site), employment type, salary, deadline, main requirements and tech stack.`,
+      `- notes: written in ${languageName}, at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters, as short labelled lines. Start a line with a bold label and a colon, for example "**Location:** Helsinki, hybrid". Use "- " bullets only for lists of requirements and tasks, under a bold label on its own line.`,
+      '- notes: order: location and work mode, employment type, salary, dates, requirements, tech stack, advantages, tasks, offer. Write a label only when the page states its fact. Leave out every other label.',
       '- notes: use only facts written on the page. Copy numbers, currencies and dates exactly as written on the page: "4.027" stays "4.027", it is not "4,027"; do not convert currencies or dates.',
       '- notes: do not mention what the page does not state. Do not write "not specified", "unknown" or similar phrases. When the page gives none of these facts, use null.',
-      '- notes: no links, no URLs, no HTML and no markdown.',
+      '- notes: bold only the labels, never the values. No headings, numbered lists, nested lists, tables, code, links, URLs or HTML.',
     ].join('\n');
   }
 }

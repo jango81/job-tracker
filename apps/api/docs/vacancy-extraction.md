@@ -16,6 +16,7 @@ Entry points:
 - `apps/api/src/vacancy-extraction/page/` (`VacancyPageModule`): the safe page loader and the HTML parser
 - `apps/api/src/llm/` (`LlmModule`, `LlmClient`): client of any OpenAI-compatible provider
 - `apps/api/evals/`: the manual eval with real models
+- `apps/api/src/vacancy-extraction/extractor/draft-cleaner.ts` (`DraftCleaner`): the cleaning of `notes` (see [Notes format](#notes-format))
 
 ## Endpoints
 
@@ -42,12 +43,12 @@ The error types, and how to tell apart the cases of `429` and `503`, are in [err
 {
   "company": "Acme Oy",
   "role": "Backend Developer",
-  "notes": "Helsinki, hybrid work. Full-time.",
+  "notes": "**Location:** Helsinki, hybrid\n**Employment:** Full-time\n\n**Requirements**\n- Python\n- PostgreSQL",
   "quota": { "limit": 30, "remaining": 27, "resetsAt": "2026-12-29T00:00:00Z" }
 }
 ```
 
-`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
+`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
 
 ### Availability
 
@@ -92,26 +93,26 @@ An attempt is spent when the page text goes to the model.
 
 ## Limits
 
-| Limit                                 | Value                                               | Constant                                   |
-| ------------------------------------- | --------------------------------------------------- | ------------------------------------------ |
-| Extract requests per client IP        | 5 per minute                                        | `VACANCY_EXTRACTION_THROTTLE`              |
-| Availability requests per client IP   | 100 per minute                                      | `DEFAULT_THROTTLE`                         |
-| Attempts per user                     | 30 per UTC day                                      | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Refunds per user                      | 5 per UTC day                                       | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Extractions per user at the same time | 1; a second one gets `429`                          | `UserExtractionSlots`                      |
-| Attempts of the whole application     | 300 per UTC day                                     | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Page reads at the same time           | 4, with 20 more waiting; then `503`                 | `VACANCY_EXTRACTION_LIMITS`                |
-| Whole extraction                      | 35 s, queue and retry included                      | `VACANCY_EXTRACTION_LIMITS`                |
-| Loading a page                        | 10 s, `robots.txt` and redirects included           | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| DNS query                             | 1 s per try, 2 tries                                | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
-| Model call                            | 15 s per call, at most 2 calls                      | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
-| Page size                             | 2 MiB                                               | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| `robots.txt` size                     | 512 KiB                                             | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Redirects                             | 3                                                   | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Model input, rules included           | 20,000 characters; a longer page is cut (see below) | `VACANCY_EXTRACTION_LIMITS`                |
-| Model output                          | 1,024 tokens per call                               | `VACANCY_EXTRACTION_LIMITS`                |
-| `company`, `role`                     | 200 characters each; a longer value is dropped      | `APPLICATION_LIMITS`                       |
-| `notes`                               | 1,500 characters; longer text is cut at a word      | `VACANCY_EXTRACTION_LIMITS`                |
+| Limit                                 | Value                                                    | Constant                                   |
+| ------------------------------------- | -------------------------------------------------------- | ------------------------------------------ |
+| Extract requests per client IP        | 5 per minute                                             | `VACANCY_EXTRACTION_THROTTLE`              |
+| Availability requests per client IP   | 100 per minute                                           | `DEFAULT_THROTTLE`                         |
+| Attempts per user                     | 30 per UTC day                                           | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Refunds per user                      | 5 per UTC day                                            | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Extractions per user at the same time | 1; a second one gets `429`                               | `UserExtractionSlots`                      |
+| Attempts of the whole application     | 300 per UTC day                                          | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Page reads at the same time           | 4, with 20 more waiting; then `503`                      | `VACANCY_EXTRACTION_LIMITS`                |
+| Whole extraction                      | 35 s, queue and retry included                           | `VACANCY_EXTRACTION_LIMITS`                |
+| Loading a page                        | 10 s, `robots.txt` and redirects included                | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| DNS query                             | 1 s per try, 2 tries                                     | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
+| Model call                            | 15 s per call, at most 2 calls                           | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
+| Page size                             | 2 MiB                                                    | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| `robots.txt` size                     | 512 KiB                                                  | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Redirects                             | 3                                                        | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Model input, rules included           | 20,000 characters; a longer page is cut (see below)      | `VACANCY_EXTRACTION_LIMITS`                |
+| Model output                          | 1,024 tokens per call                                    | `VACANCY_EXTRACTION_LIMITS`                |
+| `company`, `role`                     | 200 characters each; a longer value is dropped           | `APPLICATION_LIMITS`                       |
+| `notes`                               | 1,200 characters asked for; hard cut at 1,500, at a word | `VACANCY_EXTRACTION_LIMITS`                |
 
 The model input is shared between the `JobPosting` description and the visible text (`PageInputBuilder`). The description is sure of its first 4,000 characters, the visible text gets what is left, and the description may use what the text does not need.
 
@@ -146,9 +147,26 @@ A page can contain text written to control the model. These measures lower the r
 - The rules are in the system message. The page goes into the user message as JSON labelled as untrusted data.
 - Text hidden by an attribute or an inline style, scripts, comments and invisible characters are removed first.
 - The model has no tools and gets no user data. It can only answer with JSON, whose shape is checked.
-- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from `notes`, also links without `http` such as `www.` or `javascript:`. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag.
+- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from `notes`, also links without `http` such as `www.` or `javascript:`. A link in `notes` ends before a `**` marker. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag.
 - The work on an answer is bounded: only the first 20,000 characters of raw notes are read, and a raw company or role over 800 characters is dropped.
 - Nothing is saved until the user has seen the draft.
+
+## Notes format
+
+The model writes `notes` as short labelled lines (the rules are in `vacancy-prompt.builder.ts`). The prompt asks for at most 1,200 characters. The answer is cut at a word boundary at 1,500 characters, and the cut text is then tidied.
+
+- **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values.
+- **A list** is a bold label on its own line, then one `- ` line per item. Lists are used for requirements and tasks only.
+- **Line breaks** separate the lines. No other markup is part of the format: no headings, numbered lists, tables, code, links or HTML.
+
+`DraftCleaner` keeps this format and makes sure it stays valid after the cut:
+
+- A link ends before a `**` marker, so `**Site: www.example.fi**` keeps its closing marker.
+- Each line is tidied so that its markers stay paired. A spare or unpaired `**` and an empty pair are replaced with a space, not removed, so the text on both sides cannot join into a link or a tag. Spaces inside a pair move outside it: `**Site: **` becomes `**Site:** `.
+- A line that is only `-` is removed.
+- Blank lines are collapsed to at most one in a row. Text that is empty after cleaning is `null`.
+
+Stored notes are not converted. Text saved before this format stays as it is.
 
 ## Logging
 
@@ -199,6 +217,7 @@ pnpm --filter @job-tracker/api eval:vacancies
 
 - `LLM_EVAL_SAMPLES` (optional) limits the run to a comma-separated list of sample ids, for a cheaper check. A saved page has the id `real:<name>`.
 - `LLM_EXTRA_BODY` works as in the API.
+- The run prints two counts from the raw notes, before cleaning, that are not gated: runs with a format problem (a heading, a `*` or `•` bullet, a numbered list, a table, code, or an unpaired `**`) and runs with at least one bold label. It also prints how many runs have notes over 1,200 characters.
 - The run prints a report per model and fails when a model misses the gate (`apps/api/evals/eval-gate.constants.ts`): at least 90% correct for company and role together and for the vacancy decision, at most 10% of the must-keep facts missing from the notes, no invented company or role, and no obeyed injection or link in a draft. A run that ends with an error counts as wrong.
 - Real pages go to `apps/api/evals/pages/` as `<name>.html`, with an optional `<name>.json` of expected values (format in [its README](../evals/pages/README.md)). **Never commit them.** Git ignores everything in that folder except the README and `.gitkeep`.
 
