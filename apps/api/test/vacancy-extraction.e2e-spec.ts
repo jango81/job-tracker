@@ -9,7 +9,7 @@ import { LlmClient } from '@/llm/llm-client.js';
 import { LlmClientError } from '@/llm/llm-client.error.js';
 import { ExtractionQuotaService } from '@/vacancy-extraction/extraction-quota.service.js';
 import { VacancyPageReader } from '@/vacancy-extraction/page/vacancy-page-reader.js';
-import { VacancyPageUnavailableError } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.error.js';
+import { VacancyPageUnavailableException } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.exception.js';
 import { ExtractionAvailabilityStatus } from '@/vacancy-extraction/enums/extraction-availability-status.enum.js';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from '@/vacancy-extraction/extraction-quota.constants.js';
 import { buildVacancyPage } from './builders/vacancy-page.builder.js';
@@ -266,7 +266,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
     });
 
     it('answers 422 vacancy-page-unavailable with the same body for every unreadable link', async () => {
-      reader.respondWith(new VacancyPageUnavailableError());
+      reader.respondWith(new VacancyPageUnavailableException());
 
       const first = await postExtract(alice, { url: LINK });
       const second = await postExtract(alice, { url: OTHER_LINK });

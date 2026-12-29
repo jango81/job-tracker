@@ -15,7 +15,6 @@ import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
 import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailable.error.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { ExtractionDeadline } from './extraction-deadline.js';
@@ -418,7 +417,7 @@ describe('VacancyExtractionService', () => {
 
   describe('extract: the page', () => {
     it('answers vacancy-page-unavailable and charges nothing when the page cannot be read', async () => {
-      reader.respondWith(new VacancyPageUnavailableError());
+      reader.respondWith(new VacancyPageUnavailableException());
 
       await expect(extract()).rejects.toBeInstanceOf(
         VacancyPageUnavailableException,

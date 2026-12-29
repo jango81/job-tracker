@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { VacancyPageUnavailableError } from '../exceptions/vacancy-page-unavailable.error.js';
+import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import type { VacancyPage } from '../interfaces/vacancy-page.interface.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
@@ -49,7 +49,7 @@ export class HttpVacancyPageReader extends VacancyPageReader {
       }
       this.logFailure(url, error);
       // Without `cause`: the reason must not leave this class.
-      throw new VacancyPageUnavailableError();
+      throw new VacancyPageUnavailableException();
     }
   }
 

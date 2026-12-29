@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { RequestListener } from 'node:http';
-import { VacancyPageUnavailableError } from '../exceptions/vacancy-page-unavailable.error.js';
+import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
 import {
   LOOPBACK,
@@ -163,7 +163,7 @@ describe('HttpVacancyPageReader.read', () => {
 
       await expect(
         createReader([port]).read(`http://jobs.test:${port}/ad`, caller.signal),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
       expect(paths).toEqual(['/robots.txt']);
     });
 
@@ -183,7 +183,7 @@ describe('HttpVacancyPageReader.read', () => {
           `http://jobs.test:${port}/old`,
           caller.signal,
         ),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
       expect(paths).toEqual(['/robots.txt', '/old']);
     });
 
@@ -202,7 +202,7 @@ describe('HttpVacancyPageReader.read', () => {
           `http://jobs.test:${port}/old`,
           caller.signal,
         ),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
       expect(otherPaths).toEqual(['/robots.txt']);
     });
   });
@@ -236,8 +236,14 @@ describe('HttpVacancyPageReader.read', () => {
         fail(`http://jobs.test:${port}/hang`, impatientReader),
       ]);
 
-      const expected = describeError(new VacancyPageUnavailableError());
-      expect(Object.keys(expected)).toEqual(['prototype', 'message', 'name']);
+      const expected = describeError(new VacancyPageUnavailableException());
+      expect(Object.keys(expected)).toEqual([
+        'prototype',
+        'message',
+        'detail',
+        'name',
+        'errorType',
+      ]);
       expect(errors).toEqual(Array(5).fill(expected));
       expect(info.mock.calls.concat(warn.mock.calls).flat()).toEqual(
         expect.arrayContaining(
@@ -262,7 +268,7 @@ describe('HttpVacancyPageReader.read', () => {
 
       await expect(
         createReader([port]).read(`http://jobs.test:${port}/ad`, caller.signal),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
     });
 
     it('counts robots.txt and the page against one time limit', async () => {
@@ -283,7 +289,7 @@ describe('HttpVacancyPageReader.read', () => {
           `http://jobs.test:${port}/ad`,
           caller.signal,
         ),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
       expect(info).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ reason: 'timeout' }),
       );
@@ -315,7 +321,7 @@ describe('HttpVacancyPageReader.read', () => {
           `http://jobs.test:${port}/ad/jane?token=1#part`,
           caller.signal,
         ),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
 
       expect(info).toHaveBeenCalledExactlyOnceWith({
         msg: 'vacancy page not read',
@@ -335,7 +341,7 @@ describe('HttpVacancyPageReader.read', () => {
           `http://jobs.test:${port}/old`,
           caller.signal,
         ),
-      ).rejects.toThrow(VacancyPageUnavailableError);
+      ).rejects.toThrow(VacancyPageUnavailableException);
 
       expect(warn).toHaveBeenCalledExactlyOnceWith({
         msg: 'vacancy page not read',
@@ -355,7 +361,7 @@ describe('HttpVacancyPageReader.read', () => {
       async ({ url, host }) => {
         await expect(
           createReader([80]).read(url, caller.signal),
-        ).rejects.toThrow(VacancyPageUnavailableError);
+        ).rejects.toThrow(VacancyPageUnavailableException);
 
         expect(info).toHaveBeenCalledExactlyOnceWith({
           msg: 'vacancy page not read',
