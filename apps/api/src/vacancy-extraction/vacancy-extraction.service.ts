@@ -89,8 +89,16 @@ export class VacancyExtractionService {
     const language = dto.language ?? ExtractionLanguage.ENGLISH;
     const startedAt = Date.now();
     try {
+      // The user's slot is held around the deadline, so it is freed as soon as the deadline
+      // settles. A retry after an abort therefore does not wait for the abandoned work.
       const outcome = await this.slots.run(userId, () =>
-        this.runUnderDeadline(userId, dto.url, language, clientSignal, record),
+        this.deadline.run(
+          clientSignal,
+          VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
+          () => new ExtractionTimeoutError(),
+          (signal) =>
+            this.pipeline.run(userId, dto.url, language, signal, record),
+        ),
       );
       record.setResult(ExtractionLogResult.SUCCESS);
       record.setNotesShortened(outcome.draft.notesShortened);
@@ -100,26 +108,6 @@ export class VacancyExtractionService {
     } finally {
       this.logs.write(userId, record, Date.now() - startedAt);
     }
-  }
-
-  /**
-   * Runs the pipeline under the deadline. The user's slot is held around the deadline, so it
-   * is freed as soon as the deadline settles. A retry after an abort therefore does not wait
-   * for the abandoned work.
-   */
-  private async runUnderDeadline(
-    userId: string,
-    url: string,
-    language: ExtractionLanguage,
-    clientSignal: AbortSignal,
-    record: VacancyExtractionRecord,
-  ): Promise<VacancyExtractionOutcome> {
-    return this.deadline.run(
-      clientSignal,
-      VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
-      () => new ExtractionTimeoutError(),
-      (signal) => this.pipeline.run(userId, url, language, signal, record),
-    );
   }
 
   /**
@@ -134,11 +122,7 @@ export class VacancyExtractionService {
     record: VacancyExtractionRecord,
   ): Promise<unknown> {
     if (error instanceof VacancyExtractionError) {
-      record.setModelFailure({
-        reason: error.llmError?.reason ?? error.reason,
-        status: error.llmError?.status ?? null,
-        networkCode: error.llmError?.code ?? null,
-      });
+      record.setModelFailure(error);
     }
     const decision = this.failures.decide(error, clientSignal);
     record.setResult(decision.result);

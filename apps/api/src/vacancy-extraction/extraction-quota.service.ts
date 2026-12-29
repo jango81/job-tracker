@@ -178,7 +178,7 @@ export class ExtractionQuotaService {
     if (reply.outcome === ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED) {
       return {
         outcome: ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED,
-        retryAfterSeconds: this.window.secondsUntilReset(charge.day),
+        retryAfterSeconds: this.window.secondsUntil(charge.day.resetsAt),
       };
     }
     if (

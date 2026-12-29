@@ -6,11 +6,10 @@ import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-ou
 import type { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
-import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
-import type { VacancyExtractionCharge } from './interfaces/vacancy-extraction-charge.interface.js';
+import type { ExtractionQuotaChargeResult } from './interfaces/extraction-quota-charge-result.type.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
@@ -136,7 +135,12 @@ export class VacancyExtractionPipeline {
   private async charge(
     userId: string,
     record: VacancyExtractionRecord,
-  ): Promise<VacancyExtractionCharge> {
+  ): Promise<
+    Extract<
+      ExtractionQuotaChargeResult,
+      { outcome: ExtractionQuotaChargeOutcome.CHARGED }
+    >
+  > {
     const charge = await this.quota.charge(userId);
     if (charge.outcome === ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED) {
       throw new RateLimitedException(
@@ -150,6 +154,6 @@ export class VacancyExtractionPipeline {
       throw new ExtractionUnavailableTodayException();
     }
     record.attachReceipt(charge.receipt);
-    return { quota: charge.quota, receipt: charge.receipt };
+    return charge;
   }
 }
