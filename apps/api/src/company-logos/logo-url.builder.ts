@@ -9,9 +9,8 @@ import { LOGO_STORAGE } from './company-logos.constants.js';
 export class LogoUrlBuilder {
   /**
    * @param publicUrl - The public base URL of the bucket, or `undefined` exactly when logo
-   * storage is off. `LogoStorageSettingsReader` returns the settings only when all six variables are
-   * set, so the public URL is `undefined` whenever a credential is missing, even if the other values
-   * are set.
+   * storage is off. Storage is off when no access key is set, and then `LogoStorageSettingsReader`
+   * returns no settings, so the public URL is `undefined` even if the other values are set.
    */
   constructor(private readonly publicUrl: string | undefined) {}
 
