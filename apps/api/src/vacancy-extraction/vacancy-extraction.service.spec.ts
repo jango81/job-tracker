@@ -25,6 +25,7 @@ import { PageReadLimiter } from './page-read-limiter.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
+import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
 import { TextSanitizer } from './extractor/text-sanitizer.js';
@@ -73,7 +74,21 @@ const VACANCY_ANSWER = {
   isVacancy: true,
   company: 'Acme Oy',
   role: 'Backend Developer',
-  notes: 'Helsinki, hybrid work.',
+  notes: {
+    status: null,
+    location: 'Helsinki, hybrid work.',
+    employment: null,
+    salary: null,
+    published: null,
+    deadline: null,
+    startDate: null,
+    requirements: [],
+    tech: [],
+    advantages: [],
+    tasks: [],
+    offer: [],
+    other: [],
+  },
 };
 const EMPTY_ANSWER = {
   isVacancy: false,
@@ -131,6 +146,7 @@ function buildService(
     new ExtractionAnswerReader(),
     new DraftGrounder(),
     new DraftCleaner(textLimiter, sanitizer),
+    new NotesComposer(textLimiter),
   );
   const window = new ExtractionQuotaWindow();
   const pipeline = new VacancyExtractionPipeline(
@@ -279,7 +295,8 @@ describe('VacancyExtractionService', () => {
         draft: {
           company: 'Acme Oy',
           role: 'Backend Developer',
-          notes: 'Helsinki, hybrid work.',
+          notes: '**Location:** Helsinki, hybrid work.',
+          notesShortened: false,
         },
         quota: QUOTA_AFTER_CHARGE,
       });

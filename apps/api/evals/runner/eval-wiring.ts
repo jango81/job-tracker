@@ -2,6 +2,7 @@ import { LlmClient } from '@/llm/llm-client.js';
 import { DraftCleaner } from '@/vacancy-extraction/extractor/draft-cleaner.js';
 import { DraftGrounder } from '@/vacancy-extraction/extractor/draft-grounder.js';
 import { ExtractionAnswerReader } from '@/vacancy-extraction/extractor/extraction-answer.reader.js';
+import { NotesComposer } from '@/vacancy-extraction/extractor/notes-composer.js';
 import { PageInputBuilder } from '@/vacancy-extraction/extractor/page-input.builder.js';
 import { TextLimiter } from '@/vacancy-extraction/extractor/text-limiter.js';
 import { TextSanitizer } from '@/vacancy-extraction/extractor/text-sanitizer.js';
@@ -41,6 +42,7 @@ export class EvalWiring {
       new ExtractionAnswerReader(),
       new DraftGrounder(),
       new DraftCleaner(limiter, sanitizer),
+      new NotesComposer(limiter),
     );
   }
 }

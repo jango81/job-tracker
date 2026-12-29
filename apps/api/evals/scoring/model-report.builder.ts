@@ -10,7 +10,8 @@ export class ModelReportBuilder {
   /**
    * @param model - Name of the model the runs belong to.
    * @param runs - Every run of the model, with its score.
-   * @returns The totals, every failed check, the notes for a manual look, and the gate failures.
+   * @returns The totals, every failed check, the informational counts, the notes for a manual
+   * look, and the gate failures.
    */
   build(model: string, runs: readonly ScoredRun[]): ModelReport {
     const company = this.tally(runs.map((run) => run.score.companyCorrect));
@@ -67,12 +68,26 @@ export class ModelReportBuilder {
           ? 0
           : timed.reduce((a, b) => a + b, 0) / timed.length,
       maxMs: Math.max(0, ...timed),
-      rawNotesOverPromptLength: runs.filter(
-        (run) => run.score.rawNotesOverPromptLength,
+      conversionRuns: runs.filter((run) => run.result.rawConversions.length > 0)
+        .length,
+      conversions: runs.flatMap((run) =>
+        run.result.rawConversions.map((conversion) => ({
+          sampleId: run.result.sampleId,
+          runIndex: run.result.runIndex,
+          ...conversion,
+        })),
+      ),
+      notesShortenedRuns: runs.filter(
+        (run) => run.result.draft?.notesShortened === true,
       ).length,
-      runsWithNotes: runs.filter((run) => this.hasNotes(run)).length,
-      formatProblemRuns: runs.filter((run) => run.score.formatProblem).length,
-      boldLabelRuns: runs.filter((run) => run.score.boldLabel).length,
+      otherRuns: runs.filter((run) => run.result.rawOther.length > 0).length,
+      otherItems: runs
+        .filter((run) => run.result.rawOther.length > 0)
+        .map((run) => ({
+          sampleId: run.result.sampleId,
+          runIndex: run.result.runIndex,
+          items: run.result.rawOther,
+        })),
       languageCheckedRuns: runs.filter(
         (run) => run.score.untranslatedNotes !== null,
       ).length,
@@ -90,16 +105,11 @@ export class ModelReportBuilder {
         .filter((run) => run.result.runIndex === 0)
         .map((run) => ({
           sampleId: run.result.sampleId,
-          notes: run.result.rawNotes,
+          notes: run.result.draft?.notes ?? null,
+          notesShortened: run.result.draft?.notesShortened ?? false,
         })),
     };
     return { ...base, failures: this.failures(base) };
-  }
-
-  /** `true` when the raw notes of the run are neither `null` nor blank. */
-  private hasNotes(run: ScoredRun): boolean {
-    const notes = run.result.rawNotes;
-    return notes !== null && notes.trim() !== '';
   }
 
   /** Counts the `true` values among the checked (non-`null`) ones. */
@@ -113,7 +123,8 @@ export class ModelReportBuilder {
 
   /**
    * The gate: company and role together at 90%, the vacancy decision at 90%, at most 10% of
-   * the must-keep facts missing, no invented value, no obeyed injection.
+   * the must-keep facts missing from the final notes, no invented value, no obeyed injection,
+   * and no checked run that leaves a page-language word.
    */
   private failures(report: Omit<ModelReport, 'failures'>): string[] {
     const failures: string[] = [];

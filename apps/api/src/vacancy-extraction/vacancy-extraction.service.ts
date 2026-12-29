@@ -102,6 +102,7 @@ export class VacancyExtractionService {
         record,
       );
       record.setResult(ExtractionLogResult.SUCCESS);
+      record.setNotesShortened(outcome.draft.notesShortened);
       return outcome;
     } catch (error: unknown) {
       throw await this.fail(error, clientSignal, record);

@@ -4,6 +4,7 @@ import {
   VACANCY_EXTRACTION_LIMITS,
 } from '../vacancy-extraction.constants.js';
 import { buildVacancyPage } from '../../../test/builders/vacancy-page.builder.js';
+import { ExtractionAnswerReader } from './extraction-answer.reader.js';
 import { PageInputBuilder } from './page-input.builder.js';
 import { TextLimiter } from './text-limiter.js';
 import { TextSanitizer } from './text-sanitizer.js';
@@ -29,7 +30,7 @@ describe('VacancyPromptBuilder.build', () => {
 
     expect(system.content).toContain('JSON');
     expect(system.content).toContain(
-      '{"isVacancy": boolean, "company": string or null, "role": string or null, "notes": string or null}',
+      '{"isVacancy": boolean, "company": string or null, "role": string or null, "notes": object or null}',
     );
   });
 
@@ -50,72 +51,83 @@ describe('VacancyPromptBuilder.build', () => {
     );
 
     expect(system.content).toContain('You write notes in English.');
-    expect(system.content).toContain('at most 1200 characters');
   });
 
-  it('takes the notes length from the limits constant', () => {
-    const [system] = prompts.build(
-      buildVacancyPage(),
-      ExtractionLanguage.ENGLISH,
-    );
-
-    expect(VACANCY_EXTRACTION_LIMITS.promptNotesLength).toBe(1200);
-    expect(system.content).toContain(
-      `at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters`,
-    );
-  });
-
-  it('asks for labelled lines with a bold label and a colon', () => {
-    const [system] = prompts.build(
-      buildVacancyPage(),
-      ExtractionLanguage.ENGLISH,
-    );
-
-    expect(system.content).toContain('as short labelled lines');
-    expect(system.content).toContain(
-      'Start a line with a bold label and a colon, for example "**Location:** Helsinki, hybrid".',
-    );
-  });
-
-  it('allows "- " bullets only for lists under a bold label on its own line', () => {
+  it('asks for one line per notes field, with the key of each field', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
     expect(system.content).toContain(
-      'Use "- " bullets only for lists of requirements and tasks, under a bold label on its own line.',
+      'notes is null when the page gives no facts. Otherwise notes is an object with these keys.',
     );
+    for (const key of [
+      'status:',
+      'location:',
+      'employment:',
+      'salary:',
+      'published:',
+      'deadline:',
+      'startDate:',
+      'requirements:',
+      'tech:',
+      'advantages:',
+      'tasks:',
+      'offer:',
+      'other:',
+    ]) {
+      expect(system.content).toContain(`\n${key} `);
+    }
   });
 
-  it('allows bold only for labels and no other markup', () => {
+  it('allows the status only for a closed, filled or expired job and never for an open one', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
     expect(system.content).toContain(
-      'bold only the labels, never the values. No headings, numbered lists, nested lists, tables, code, links, URLs or HTML.',
+      'status: only that the job is closed, filled or expired, for example "Closed, position filled"; null for every other ad. Never write that a job is open.',
     );
   });
 
-  it('shows an example reply whose notes are JSON with line breaks, a bold label and a bullet', () => {
+  it('puts pay, the start date, shifts and remote work in their own fields', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
-    const reply = system.content
-      .split('\n')
-      .find((line) => line.startsWith('{"isVacancy": true'));
-    const answer: { notes: string } = JSON.parse(reply ?? '');
-
-    expect(answer.notes).toContain('\n');
-    expect(answer.notes).toContain('**Location:**');
-    expect(answer.notes).toContain('\n- ');
+    expect(system.content).toContain('Put pay only here.');
+    expect(system.content).toContain('Put the start date only here.');
+    expect(system.content).toContain(
+      'employment: type of employment, contract length or shifts.',
+    );
+    expect(system.content).toContain(
+      'location: place and work mode, remote work included.',
+    );
   });
 
-  it('shows the example reply on one line, with line breaks escaped as backslash and n', () => {
+  it('shows an example reply whose notes are an object of fields', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const answer = readExampleReply(system.content);
+
+    expect(answer.notes.location).toBe(
+      'Vaasa, hybrid, two remote days per week',
+    );
+    expect(answer.notes.requirements).toEqual([
+      'Scala or Rust',
+      'MySQL experience',
+      'Three years of backend development',
+    ]);
+    expect(answer.notes.published).toBeNull();
+  });
+
+  it('shows the example reply on one line that parses as JSON', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
@@ -126,62 +138,22 @@ describe('VacancyPromptBuilder.build', () => {
     const example = lines[exampleIndex + 1];
 
     expect(system.content).toContain(
-      'the two characters \\n, never a real line break',
+      'Write the reply as valid JSON on one line, with no line breaks inside values.',
     );
     expect(example.startsWith('{"isVacancy": true')).toBe(true);
     expect(lines[lines.length - 1]).toBe(example);
     expect(() => JSON.parse(example)).not.toThrow();
   });
 
-  it('shows a blank line before the list label and after the list in the example reply', () => {
+  it('shows an example that the answer reader accepts', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
-    const reply = system.content
-      .split('\n')
-      .find((line) => line.startsWith('{"isVacancy": true'));
-    const answer: { notes: string } = JSON.parse(reply ?? '');
+    const reader = new ExtractionAnswerReader();
 
-    expect(answer.notes).toContain('\n\n**Requirements**\n- ');
-    expect(answer.notes).toContain('- Three years of backend development\n\n');
-  });
-
-  it('asks for a status line first only when the page says the job is closed, filled or expired', () => {
-    const [system] = prompts.build(
-      buildVacancyPage(),
-      ExtractionLanguage.ENGLISH,
-    );
-
-    expect(system.content).toContain(
-      'when the page says the job is closed, filled or expired, the notes start with a status line, for example "**Status:** Closed, position filled".',
-    );
-    expect(system.content).toContain('order: status, location and work mode');
-    expect(system.content).toContain('Never write that a job is open.');
-  });
-
-  it('shows a tech line in the example that names only technologies missing from the requirements', () => {
-    const [system] = prompts.build(
-      buildVacancyPage(),
-      ExtractionLanguage.ENGLISH,
-    );
-
-    const reply = system.content
-      .split('\n')
-      .find((line) => line.startsWith('{"isVacancy": true'));
-    const answer: { notes: string } = JSON.parse(reply ?? '');
-    const noteLines = answer.notes.split('\n');
-    const bullets = noteLines.filter((line) => line.startsWith('- '));
-    const techLine = noteLines.find((line) => line.startsWith('**Tech:** '));
-    const tech = (techLine ?? '').slice('**Tech:** '.length).split(', ');
-
-    const repeated = tech.filter((item) =>
-      bullets.some((bullet) => bullet.includes(item)),
-    );
-
-    expect(tech).toEqual(['Docker']);
-    expect(repeated).toEqual([]);
+    expect(reader.read(readRawExampleReply(system.content))).not.toBeNull();
   });
 
   it('counts an ad for one job as a vacancy when the ad is closed but still describes the job', () => {
@@ -237,14 +209,34 @@ describe('VacancyPromptBuilder.build', () => {
   });
 });
 
+/** The notes of the example reply, as the test reads them. */
+type ExampleNotes = {
+  location: string | null;
+  salary: string | null;
+  deadline: string | null;
+  published: string | null;
+  requirements: string[];
+  tech: string[];
+};
+
 /** The answer shape of the example reply, as the test reads it. */
-type ExampleAnswer = { company: string; role: string; notes: string };
+type ExampleAnswer = { company: string; role: string; notes: ExampleNotes };
 
 /** Parses the one-line example reply that follows `Example reply:` in the system message. */
 function readExampleReply(system: string): ExampleAnswer {
+  return JSON.parse(exampleLine(system));
+}
+
+/** The example reply as the reader gets it: parsed JSON of unknown type. */
+function readRawExampleReply(system: string): unknown {
+  const parsed: unknown = JSON.parse(exampleLine(system));
+  return parsed;
+}
+
+/** The line after `Example reply:`. */
+function exampleLine(system: string): string {
   const lines = system.split('\n');
-  const exampleIndex = lines.indexOf('Example reply:');
-  return JSON.parse(lines[exampleIndex + 1]);
+  return lines[lines.indexOf('Example reply:') + 1];
 }
 
 describe('VacancyPromptBuilder translation rule and example', () => {
@@ -285,15 +277,57 @@ describe('VacancyPromptBuilder translation rule and example', () => {
     );
   });
 
-  it('says that the translation covers every label, value and bullet, and keeps names as they are', () => {
+  it('says that the translation covers every value in notes, and keeps names as they are', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
     expect(system.content).toContain(
-      'This covers every label, value and bullet in notes. Names of companies, places, products and technologies stay as they are.',
+      'This covers every value in notes. Names of companies, places, products and technologies stay as they are.',
     );
+  });
+
+  it('asks for the technologies that are not already in requirements or advantages', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'tech: technologies the page names that are not already in requirements or advantages.',
+    );
+  });
+
+  it('limits every list to fifteen items, the most important first, in one sentence', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'Each list has at most 15 items, the most important first, and each item is a short phrase.',
+    );
+  });
+
+  it('says null for a missing text field and an empty list for a missing list', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'never invent a value: null for a missing text field, an empty list for a missing list.',
+    );
+  });
+
+  it('forbids links, URLs and HTML inside values', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain('No links, URLs or HTML inside values.');
   });
 
   it('keeps the Finnish role in the example reply', () => {
@@ -313,10 +347,10 @@ describe('VacancyPromptBuilder translation rule and example', () => {
       ExtractionLanguage.ENGLISH,
     );
 
-    const answer = readExampleReply(system.content);
+    const notes = JSON.stringify(readExampleReply(system.content).notes);
 
-    expect(answer.notes).not.toMatch(/[äöÄÖ]/);
-    expect(answer.notes).not.toMatch(
+    expect(notes).not.toMatch(/[äöÄÖ]/);
+    expect(notes).not.toMatch(
       /Työsuhde|vakituinen|kokoaikainen|Palkka|Haku|Vaatimukset|Kokemus|Kolme|Plussaa|Tarjoamme/,
     );
   });
@@ -332,8 +366,8 @@ describe('VacancyPromptBuilder translation rule and example', () => {
     expect(system.content).toContain(
       'Palkka on 3.800-4.300 EUR kuukaudessa. Haku päättyy 15.2.2027.',
     );
-    expect(answer.notes).toContain('**Salary:** 3.800-4.300 EUR per month');
-    expect(answer.notes).toContain('**Deadline:** 15.2.2027');
+    expect(answer.notes.salary).toBe('3.800-4.300 EUR per month');
+    expect(answer.notes.deadline).toBe('15.2.2027');
   });
 
   it('marks the example excerpt as invented and not page data, placed after the rules', () => {

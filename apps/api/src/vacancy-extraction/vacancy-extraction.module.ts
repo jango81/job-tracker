@@ -5,6 +5,7 @@ import { VacancyPageModule } from './page/vacancy-page.module.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
+import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
 import { TextSanitizer } from './extractor/text-sanitizer.js';
@@ -38,6 +39,7 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     DraftCleaner,
     DraftGrounder,
     ExtractionAnswerReader,
+    NotesComposer,
     PageInputBuilder,
     TextLimiter,
     TextSanitizer,

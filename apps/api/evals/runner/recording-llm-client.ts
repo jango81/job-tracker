@@ -4,7 +4,7 @@ import type { LlmJsonResult } from '@/llm/interfaces/llm-json-result.interface.j
 
 /**
  * Passes every call to the real client and keeps the raw answer of each attempt, so the
- * eval can read the model's notes before the production cleaning. One instance per run.
+ * eval can read the model's values before the production check and cleaning. One instance per run.
  */
 export class RecordingLlmClient extends LlmClient {
   readonly isConfigured: boolean;
@@ -29,17 +29,9 @@ export class RecordingLlmClient extends LlmClient {
     return result;
   }
 
-  /**
-   * @param field - A text field of the answer.
-   * @returns The text of `field` in the last recorded answer, or `null` when there is none.
-   */
-  lastField(field: 'company' | 'role' | 'notes'): string | null {
-    const last: unknown = this.contents.at(-1);
-    if (typeof last !== 'object' || last === null) {
-      return null;
-    }
-    const value = Reflect.get(last, field);
-    return typeof value === 'string' ? value : null;
+  /** @returns The content of the last recorded answer as the model wrote it, or `null` when there is none. */
+  lastAnswer(): unknown {
+    return this.contents.at(-1) ?? null;
   }
 
   /** @returns Number of successful answers recorded so far. */

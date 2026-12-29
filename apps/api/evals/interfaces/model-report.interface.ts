@@ -14,7 +14,7 @@ export interface ModelReport {
   readonly role: EvalTally;
   readonly companyAndRole: EvalTally;
   readonly pageRecognition: EvalTally;
-  /** Must-keep texts found in the notes, out of the required ones. */
+  /** Must-keep texts found in the final notes, out of the required ones. Gated. */
   readonly mustKeep: EvalTally;
   readonly invented: number;
   /** Company or role values the model returned that the page does not hold, before the production check. */
@@ -28,25 +28,38 @@ export interface ModelReport {
   readonly outputTokens: number;
   readonly averageMs: number;
   readonly maxMs: number;
-  readonly rawNotesOverPromptLength: number;
-  /** Runs whose raw notes are neither `null` nor blank. The base of the format and bold counts. */
-  readonly runsWithNotes: number;
-  /** Runs whose raw notes have a format problem (see `SampleScore.formatProblem`). Not gated. */
-  readonly formatProblemRuns: number;
-  /** Runs whose raw notes have at least one bold label. Not gated. */
-  readonly boldLabelRuns: number;
+  /** Runs in which the model answered at least one notes field in the other kind of value. Not gated. */
+  readonly conversionRuns: number;
+  /** Every converted field of every run, in run order. Not gated. */
+  readonly conversions: readonly {
+    readonly sampleId: string;
+    readonly runIndex: number;
+    readonly field: string;
+    readonly direction: 'text-as-list' | 'list-as-text';
+  }[];
+  /** Runs whose final draft has `notesShortened`. Not gated. */
+  readonly notesShortenedRuns: number;
+  /** Runs in which the model put at least one item in `other`. Not gated. */
+  readonly otherRuns: number;
+  /** The items of `other` of every run that has some, as the model wrote them. Not gated. */
+  readonly otherItems: readonly {
+    readonly sampleId: string;
+    readonly runIndex: number;
+    readonly items: readonly string[];
+  }[];
   /** Runs of samples that list page-language words, so that their notes are checked. */
   readonly languageCheckedRuns: number;
-  /** Checked runs whose notes are missing or hold a page-language word. Gated: must be 0. */
+  /** Checked runs whose raw notes are missing or hold a page-language word. Gated: must be 0. */
   readonly untranslatedNotesRuns: number;
   readonly missingFactMentions: number;
   readonly missingFactPhrases: number;
   /** Every failed check of every run, in run order. */
   readonly failedChecks: readonly CheckFailure[];
-  /** Raw notes of the first run of every sample, for a manual look. */
+  /** Final notes of the first run of every sample, as the user sees them. */
   readonly firstRunNotes: readonly {
     readonly sampleId: string;
     readonly notes: string | null;
+    readonly notesShortened: boolean;
   }[];
   /** Gate failures; empty when the model passes. */
   readonly failures: readonly string[];

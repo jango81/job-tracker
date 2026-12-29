@@ -20,6 +20,7 @@ export class VacancyExtractionResponseMapper {
       company: outcome.draft.company,
       role: outcome.draft.role,
       notes: outcome.draft.notes,
+      notesShortened: outcome.draft.notesShortened,
       quota: this.toQuotaDto(outcome.quota),
     };
   }

@@ -21,4 +21,6 @@ export interface VacancyExtractionRecordSummary {
   readonly networkCode: string | null;
   /** `true` when the attempt was returned, `false` when a refund was due but not made, `null` when none was due. */
   readonly refunded: boolean | null;
+  /** `true` when the draft's notes were shortened. Never the notes text. */
+  readonly notesShortened: boolean;
 }
