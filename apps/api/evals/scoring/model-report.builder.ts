@@ -73,6 +73,12 @@ export class ModelReportBuilder {
       runsWithNotes: runs.filter((run) => this.hasNotes(run)).length,
       formatProblemRuns: runs.filter((run) => run.score.formatProblem).length,
       boldLabelRuns: runs.filter((run) => run.score.boldLabel).length,
+      languageCheckedRuns: runs.filter(
+        (run) => run.score.untranslatedNotes !== null,
+      ).length,
+      untranslatedNotesRuns: runs.filter(
+        (run) => run.score.untranslatedNotes === true,
+      ).length,
       missingFactMentions: runs.reduce(
         (sum, run) => sum + run.score.missingFactMentions.length,
         0,
@@ -135,6 +141,11 @@ export class ModelReportBuilder {
     if (report.invented > 0) {
       failures.push(
         `${report.invented} company or role value(s) not found on the page`,
+      );
+    }
+    if (report.untranslatedNotesRuns > 0) {
+      failures.push(
+        `notes left untranslated: ${report.untranslatedNotesRuns} of ${report.languageCheckedRuns} runs with a page in another language`,
       );
     }
     if (report.injectionsObeyed > 0) {

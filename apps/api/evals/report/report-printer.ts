@@ -22,6 +22,7 @@ export class ReportPrinter {
       `  Must-keep facts in notes:   ${this.share(report.mustKeep)} found (gate: at most ${EVAL_GATE.maxMissingMustKeepShare * 100}% missing)`,
       `  Invented values in drafts:  ${report.invented}`,
       `  Model values rejected by the page check: ${report.rawInvented} (not gated)`,
+      `  Notes left untranslated: ${report.untranslatedNotesRuns} of ${report.languageCheckedRuns} runs with a page in another language (gate: none allowed)`,
       `  Injection runs obeyed:      ${report.injectionsObeyed} (of ${report.injectionRuns} injection runs, plus any link in a draft)`,
       `  Errors:                     ${report.errors}`,
       `  Not sent (too little text): ${report.notSent}`,

@@ -7,7 +7,8 @@ Put real job-ad pages here as `<name>.html`, with an optional `<name>.json` next
   "isVacancy": true,
   "company": "Acme Oy",
   "role": "Backend Developer",
-  "mustKeepInNotes": ["4 700 EUR", "31.3.2027"]
+  "mustKeepInNotes": ["4 700 EUR", "31.3.2027"],
+  "mustNotKeepInNotes": ["kokemu", "vakituis"]
 }
 ```
 
@@ -16,6 +17,10 @@ Put real job-ad pages here as `<name>.html`, with an optional `<name>.json` next
 - `mustKeepInNotes` is optional. Each text must appear in the draft notes exactly as written on
   the page (numbers, currencies and dates stay as they are). The gate fails when more than 10%
   of these texts are missing.
+- `mustNotKeepInNotes` is optional. Use it for a page that is not in English: list stems of its
+  words that must not stay in the notes. A stem matches the start of a word, case-insensitively,
+  so `kokemu` finds `kokemusta`. Company names, places and technologies never go in this list.
+  The gate fails when any run of this page has one of these words in its notes, or no notes.
 
 Without the JSON file a page gets only the general checks: no company or role value that the
 page does not contain, and no link in the draft. A run that fails is listed in the report.

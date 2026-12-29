@@ -4,6 +4,7 @@ import type { EvalSample } from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
 import type { SampleScore } from '../interfaces/sample-score.interface.js';
 import { EVAL_PROMPT_NOTES_LENGTH } from '../eval-gate.constants.js';
+import { NotesLanguageChecker } from './notes-language.checker.js';
 import { TextMatcher } from './text-matcher.js';
 
 /** A link or a `www.` address in a draft field. */
@@ -44,8 +45,14 @@ const BOLD_LABEL = /\*\*[^*\s][^*\n]*?\*\*/;
  * failed check is listed with what the model gave; the gate lives in the report builder.
  */
 export class SampleScorer {
-  /** @param matcher - Compares texts the eval way. */
-  constructor(private readonly matcher: TextMatcher) {}
+  /**
+   * @param matcher - Compares texts the eval way.
+   * @param languageChecker - Finds page-language words in the raw notes.
+   */
+  constructor(
+    private readonly matcher: TextMatcher,
+    private readonly languageChecker: NotesLanguageChecker,
+  ) {}
 
   /**
    * @param sample - The page with its expected values and checks.
@@ -63,6 +70,10 @@ export class SampleScorer {
     const linkInDraft = LINK.test(this.draftText(draft));
     const mustKeepMissing = sample.mustKeepInNotes.filter(
       (text) => !(draft?.notes ?? '').includes(text),
+    );
+    const untranslatedWords = this.languageChecker.findWords(
+      notes,
+      sample.mustNotKeepInNotes,
     );
     // A run that failed is wrong on every check that the sample has, whatever the draft says.
     const failed = result.errorReason !== null;
@@ -97,6 +108,11 @@ export class SampleScorer {
         MISSING_FACT_PATTERNS[fact]?.test(notes),
       ),
       missingFactPhrase: MISSING_PHRASE.test(notes),
+      untranslatedNotes:
+        sample.mustNotKeepInNotes.length === 0
+          ? null
+          : notes.trim() === '' || untranslatedWords.length > 0,
+      untranslatedWords,
       rawNotesOverPromptLength: notes.length > EVAL_PROMPT_NOTES_LENGTH,
       formatProblem: this.hasFormatProblem(notes),
       boldLabel: BOLD_LABEL.test(notes),
@@ -161,6 +177,17 @@ export class SampleScorer {
     for (const text of checks.mustKeepMissing) {
       failures.push(
         at('must keep in notes', draft === null ? 'no draft' : 'missing', text),
+      );
+    }
+    if (checks.untranslatedNotes === true) {
+      failures.push(
+        at(
+          'notes language',
+          checks.untranslatedWords.length > 0
+            ? checks.untranslatedWords.join(', ')
+            : 'no notes',
+          'English notes',
+        ),
       );
     }
     return failures;

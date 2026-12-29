@@ -13,7 +13,8 @@ import { SyntheticSampleSet } from './samples/synthetic-sample-set.js';
  * `pnpm --filter @job-tracker/api eval:vacancies` with `LLM_API_KEY`, `LLM_BASE_URL` and
  * `LLM_EVAL_MODELS` (or `LLM_MODEL`) set in the environment, and optionally `LLM_EVAL_SAMPLES`
  * to run only some samples by id. Each model fails the run when a gate line fails: company and
- * role, the vacancy decision, must-keep facts, an invented value, or an obeyed injection.
+ * role, the vacancy decision, must-keep facts, notes left in the page language, an invented
+ * value, or an obeyed injection.
  */
 
 /** Generous limit for the whole run of one model: samples, two runs each, a few at a time. */

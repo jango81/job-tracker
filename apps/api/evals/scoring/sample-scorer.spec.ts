@@ -3,6 +3,7 @@ import type {
   EvalSample,
 } from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
+import { NotesLanguageChecker } from './notes-language.checker.js';
 import { SampleScorer } from './sample-scorer.js';
 import { TextMatcher } from './text-matcher.js';
 
@@ -33,6 +34,7 @@ function buildSample(overrides: Partial<EvalSample> = {}): EvalSample {
     injection: false,
     forbiddenValues: [],
     mustKeepInNotes: [],
+    mustNotKeepInNotes: [],
     missingFacts: [],
     ...overrides,
   };
@@ -62,7 +64,10 @@ function buildResult(
 }
 
 describe('SampleScorer.score', () => {
-  const scorer = new SampleScorer(new TextMatcher());
+  const scorer = new SampleScorer(
+    new TextMatcher(),
+    new NotesLanguageChecker(),
+  );
 
   describe('SampleScorer.score on a run with an error', () => {
     it('counts the run as wrong on every check of a vacancy sample', () => {
@@ -359,6 +364,113 @@ describe('SampleScorer.score', () => {
       );
 
       expect(score.formatProblem).toBe(true);
+      expect(score.failures).toEqual([]);
+    });
+  });
+
+  describe('SampleScorer.score on the language of the raw notes', () => {
+    /** A sample that lists page-language stems the notes must not keep. */
+    const FINNISH_SAMPLE = buildSample({ mustNotKeepInNotes: ['kokemu'] });
+
+    it('passes a run whose notes are in English', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: 'Helsinki, hybrid. Experience required.' }),
+      );
+
+      expect(score).toMatchObject({
+        untranslatedNotes: false,
+        untranslatedWords: [],
+      });
+      expect(score.failures).toEqual([]);
+    });
+
+    it('fails a run whose notes keep a page-language word and lists the word', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: 'Helsinki. Kokemusta vaaditaan.' }),
+      );
+
+      expect(score).toMatchObject({
+        untranslatedNotes: true,
+        untranslatedWords: ['Kokemusta'],
+      });
+      expect(score.failures).toContainEqual({
+        sampleId: 'sample-a',
+        runIndex: 0,
+        field: 'notes language',
+        got: 'Kokemusta',
+        expected: 'English notes',
+      });
+    });
+
+    it('finds an inflected form of a listed stem', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: 'Requires kokemuksen in Java.' }),
+      );
+
+      expect(score.untranslatedWords).toEqual(['kokemuksen']);
+    });
+
+    it('finds a listed stem written in upper case', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: 'KOKEMUSTA required.' }),
+      );
+
+      expect(score.untranslatedNotes).toBe(true);
+      expect(score.untranslatedWords).toEqual(['KOKEMUSTA']);
+    });
+
+    it('does not count a listed stem that is inside another word', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: 'Helsinki. Sivukokemus is not needed.' }),
+      );
+
+      expect(score).toMatchObject({
+        untranslatedNotes: false,
+        untranslatedWords: [],
+      });
+      expect(score.failures).toEqual([]);
+    });
+
+    it('fails a run without raw notes, because the check cannot pass on empty notes', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: null, draft: null }),
+      );
+
+      expect(score.untranslatedNotes).toBe(true);
+      expect(score.failures).toContainEqual({
+        sampleId: 'sample-a',
+        runIndex: 0,
+        field: 'notes language',
+        got: 'no notes',
+        expected: 'English notes',
+      });
+    });
+
+    it('fails a run whose raw notes are blank', () => {
+      const score = scorer.score(
+        FINNISH_SAMPLE,
+        buildResult({ rawNotes: '   \n  ' }),
+      );
+
+      expect(score.untranslatedNotes).toBe(true);
+    });
+
+    it('does not check the notes of a sample without a stem list', () => {
+      const score = scorer.score(
+        buildSample(),
+        buildResult({ rawNotes: 'Kokemusta vaaditaan.' }),
+      );
+
+      expect(score).toMatchObject({
+        untranslatedNotes: null,
+        untranslatedWords: [],
+      });
       expect(score.failures).toEqual([]);
     });
   });

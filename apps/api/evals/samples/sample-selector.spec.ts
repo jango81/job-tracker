@@ -11,6 +11,7 @@ function buildSample(id: string): EvalSample {
     injection: false,
     forbiddenValues: [],
     mustKeepInNotes: [],
+    mustNotKeepInNotes: [],
     missingFacts: [],
   };
 }

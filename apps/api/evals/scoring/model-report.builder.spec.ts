@@ -46,6 +46,8 @@ function buildRun(
       rawNotesOverPromptLength: false,
       formatProblem: false,
       boldLabel: false,
+      untranslatedNotes: null,
+      untranslatedWords: [],
       failures: [],
       ...overrides.score,
     },
@@ -246,5 +248,47 @@ describe('ModelReportBuilder.build gate', () => {
     ];
 
     expect(builder.build('model-a', runs).failures).toEqual([]);
+  });
+
+  it('fails when a checked run leaves a page-language word in the notes', () => {
+    const runs = [
+      buildRun({
+        score: { untranslatedNotes: true, untranslatedWords: ['kokemusta'] },
+      }),
+    ];
+
+    expect(builder.build('model-a', runs).failures).toEqual([
+      'notes left untranslated: 1 of 1 runs with a page in another language',
+    ]);
+  });
+
+  it('counts the checked runs out of all runs and fails on the untranslated ones only', () => {
+    const runs = [
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: true, untranslatedWords: [] } }),
+      buildRun(),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.languageCheckedRuns).toBe(3);
+    expect(report.untranslatedNotesRuns).toBe(1);
+    expect(report.failures).toEqual([
+      'notes left untranslated: 1 of 3 runs with a page in another language',
+    ]);
+  });
+
+  it('passes when no checked run leaves a page-language word in the notes', () => {
+    const runs = [
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun(),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.untranslatedNotesRuns).toBe(0);
+    expect(report.failures).toEqual([]);
   });
 });

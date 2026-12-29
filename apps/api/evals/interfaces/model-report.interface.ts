@@ -35,6 +35,10 @@ export interface ModelReport {
   readonly formatProblemRuns: number;
   /** Runs whose raw notes have at least one bold label. Not gated. */
   readonly boldLabelRuns: number;
+  /** Runs of samples that list page-language words, so that their notes are checked. */
+  readonly languageCheckedRuns: number;
+  /** Checked runs whose notes are missing or hold a page-language word. Gated: must be 0. */
+  readonly untranslatedNotesRuns: number;
   readonly missingFactMentions: number;
   readonly missingFactPhrases: number;
   /** Every failed check of every run, in run order. */
