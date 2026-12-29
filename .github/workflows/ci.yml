@@ -178,15 +178,21 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Verifies that the Dockerfile builds. The image is neither pushed nor loaded.
+      # Verifies that the Dockerfile builds. The image is loaded for the check below, not pushed.
       - name: Build the api image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
           push: false
+          load: true
+          tags: job-tracker-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # sharp is a native module, and the image (Alpine) uses another binary than the tests.
+      - name: Check that sharp works in the api image
+        run: bash .github/scripts/check-image-sharp.sh job-tracker-api:ci
 
   # Fails on HIGH and CRITICAL vulnerabilities that already have a fix. Deliberately not in
   # the needs of preflight, and must not be a required check: a newly published CVE must not
