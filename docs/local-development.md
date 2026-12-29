@@ -34,6 +34,8 @@ The storage settings of the API are optional, and logos are off while the two cr
 
 > **Never put production keys in this file.** The local server would accept them as its own key, and with a production `S3_ENDPOINT` the API would write to the real bucket.
 
+If port 8333 is already in use, `make infra` and every command that runs it fail, even with logos off. Set another `S3_PORT` in `apps/api/.env`, and use the same port in `S3_ENDPOINT` and `S3_PUBLIC_URL`.
+
 To delete all stored files:
 
 ```sh

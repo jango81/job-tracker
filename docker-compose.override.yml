@@ -18,4 +18,4 @@ services:
   seaweedfs:
     ports:
       # S3 only: the other ports of this service have no authentication.
-      - '127.0.0.1:8333:8333'
+      - '127.0.0.1:${S3_PORT:-8333}:8333'
