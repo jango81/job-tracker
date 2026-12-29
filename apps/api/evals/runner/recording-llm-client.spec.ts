@@ -23,6 +23,22 @@ describe('RecordingLlmClient.lastAnswer', () => {
     await recorder.completeJson(request, signal);
 
     expect(recorder.lastAnswer()).toEqual({ company: 'Second Oy' });
-    expect(recorder.answerCount()).toBe(2);
+    expect(inner.requests).toHaveLength(2);
+  });
+
+  it('keeps the earlier answer when a later call throws', async () => {
+    const inner = new FakeLlmClient();
+    inner.queue(
+      { content: { company: 'First Oy' }, usage: null },
+      new Error('boom'),
+    );
+    const recorder = new RecordingLlmClient(inner);
+
+    await recorder.completeJson(request, signal);
+    await expect(recorder.completeJson(request, signal)).rejects.toThrow(
+      'boom',
+    );
+
+    expect(recorder.lastAnswer()).toEqual({ company: 'First Oy' });
   });
 });

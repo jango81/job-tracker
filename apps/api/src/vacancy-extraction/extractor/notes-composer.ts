@@ -9,24 +9,18 @@ import {
 import {
   VACANCY_LIST_FACT_KEYS,
   VACANCY_TEXT_FACT_KEYS,
+  type VacancyListFactKey,
+  type VacancyTextFactKey,
 } from '../vacancy-fact-keys.constants.js';
-import { ListValues, type ListKey } from './list-values.js';
+import { ListValues } from './list-values.js';
 import { TextLimiter } from './text-limiter.js';
 
 /** Lists written as a bold heading and `- ` bullets; the other lists are one line. */
-const BULLET_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>([
-  'requirements',
-  'tasks',
-]);
-
-/**
- * One-line lists whose items are short technology names, joined with `, `. Every other one-line
- * list joins its items with `; `, because its items can hold commas.
- */
-const SHORT_NAME_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>(['tech']);
+const BULLET_LIST_KEYS: ReadonlySet<VacancyListFactKey> =
+  new Set<VacancyListFactKey>(['requirements', 'tasks']);
 
 /** Lists that lose items to fit the length, first to last. Each loses its last shown item. */
-const REMOVAL_ORDER: readonly ListKey[] = [
+const REMOVAL_ORDER: readonly VacancyListFactKey[] = [
   'other',
   'offer',
   'tasks',
@@ -35,8 +29,7 @@ const REMOVAL_ORDER: readonly ListKey[] = [
   'requirements',
 ];
 
-type TextKey = (typeof VACANCY_TEXT_FACT_KEYS)[number];
-type TextValues = Map<TextKey, string>;
+type TextValues = Map<VacancyTextFactKey, string>;
 type Labels = Readonly<Record<keyof VacancyFacts, string>>;
 
 /** One piece of notes: a labelled line, or a bold heading with its bullets. */
@@ -66,18 +59,14 @@ export class NotesComposer {
     const labels = VACANCY_FACT_LABELS[language];
     const texts = this.limitTexts(facts);
     const lists = this.limitLists(facts);
-    const removedForLength = this.removeForLength(
-      texts.values,
-      lists.values,
-      labels,
-    );
-    const blocks = this.buildBlocks(texts.values, lists.values, labels);
+    const fitted = this.fit(texts.values, lists.values, labels);
     return {
-      notes: blocks.length === 0 ? null : this.joinBlocks(blocks),
+      // The text is empty only when no block is left, because every block has a label or a bullet.
+      notes: fitted.notes === '' ? null : fitted.notes,
       shortened:
         texts.shortened ||
         lists.shortened ||
-        removedForLength ||
+        fitted.removed ||
         lists.values.overflowsItemLimit(),
     };
   }
@@ -111,7 +100,7 @@ export class NotesComposer {
     values: ListValues;
     shortened: boolean;
   } {
-    const items = new Map<ListKey, string[]>();
+    const items = new Map<VacancyListFactKey, readonly string[]>();
     let shortened = false;
     for (const key of VACANCY_LIST_FACT_KEYS) {
       const limited = facts[key]
@@ -122,8 +111,7 @@ export class NotesComposer {
       items.set(key, this.dropRepeats(limited.map((item) => item.text)));
       shortened = shortened || limited.some((item) => item.cut);
     }
-    const namedBy = this.namedTechnologies(items);
-    return { values: new ListValues(items, namedBy), shortened };
+    return { values: new ListValues(items), shortened };
   }
 
   /** Trims a value and cuts it at a word boundary when it is longer than the limit. */
@@ -150,54 +138,25 @@ export class NotesComposer {
   }
 
   /**
-   * For each technology, the requirements that name it as a whole word. Only the requirements
-   * that the notes can show are read: the first items of the requirement list, up to the item
-   * limit. A requirement past that limit cannot hide a technology.
-   *
-   * @param items - The cleaned lists, with repeats already dropped.
-   * @returns Technology to the set of naming requirements; technologies that no requirement
-   * names are left out of the map.
-   */
-  private namedTechnologies(
-    items: ReadonlyMap<ListKey, readonly string[]>,
-  ): ReadonlyMap<string, ReadonlySet<string>> {
-    const requirements = (items.get('requirements') ?? []).slice(
-      0,
-      VACANCY_EXTRACTION_LIMITS.maxNotesItems,
-    );
-    const namedBy = new Map<string, ReadonlySet<string>>();
-    for (const technology of items.get('tech') ?? []) {
-      const pattern = this.technologyPattern(technology);
-      const named = requirements.filter((requirement) =>
-        pattern.test(requirement),
-      );
-      if (named.length > 0) {
-        namedBy.set(technology, new Set(named));
-      }
-    }
-    return namedBy;
-  }
-
-  /**
    * Removes the last shown item of the first list in REMOVAL_ORDER that still has one, until the
    * text fits. A removed requirement can show a technology again, which then counts as a shown
-   * item of its own. The text is rebuilt per removal; the items are few, so this is cheap.
+   * item of its own. The text is rebuilt after each removal, and the last built text is returned,
+   * so nothing is built twice.
    *
    * @param texts - Text values; not changed.
    * @param lists - Lists; the removed items are taken out of them.
    * @param labels - Labels of the language.
-   * @returns True when at least one item was removed.
+   * @returns The notes text, empty when no block is left, and whether at least one item was
+   * removed.
    */
-  private removeForLength(
+  private fit(
     texts: TextValues,
     lists: ListValues,
     labels: Labels,
-  ): boolean {
+  ): { notes: string; removed: boolean } {
+    let notes = this.joinBlocks(this.buildBlocks(texts, lists, labels));
     let removed = false;
-    while (
-      this.joinBlocks(this.buildBlocks(texts, lists, labels)).length >
-      VACANCY_EXTRACTION_LIMITS.maxNotesLength
-    ) {
+    while (notes.length > VACANCY_EXTRACTION_LIMITS.maxNotesLength) {
       const key = REMOVAL_ORDER.find(
         (listKey) => lists.shown(listKey).length > 0,
       );
@@ -206,27 +165,9 @@ export class NotesComposer {
       }
       lists.removeLastShown(key);
       removed = true;
+      notes = this.joinBlocks(this.buildBlocks(texts, lists, labels));
     }
-    return removed;
-  }
-
-  /**
-   * The regular expression of a technology: the name as a whole word, with the same letter case.
-   * A neighbouring letter, digit, `#`, `+`, `-` or `&` means another name, and so does `.` before
-   * a letter: `C` is not named by `C#`, `C++`, `Objective-C` or `R&D`, `Java` is not named by
-   * `JavaScript`, `Node` is not named by `Node.js`, and `.NET` is not named by `ASP.NET`. `Go` is
-   * not named by "to go on call", because the case differs.
-   *
-   * Known limit: `React` is named by "React Native", which is another technology, so `React` is
-   * left out while that requirement is shown. A duplicate is better than a lost fact, so this is
-   * accepted. The name is escaped before it enters the pattern.
-   */
-  private technologyPattern(technology: string): RegExp {
-    const escaped = technology.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&');
-    return new RegExp(
-      `(?<![\\p{L}\\p{N}#+&-])${escaped}(?![\\p{L}\\p{N}#+&-]|\\.\\p{L})`,
-      'u',
-    );
+    return { notes, removed };
   }
 
   /** Builds the blocks of the notes in order: the shown text fields, then the shown lists. */
@@ -250,10 +191,11 @@ export class NotesComposer {
 
   /**
    * A list as a bullet block, or as one labelled line. The items of a one-line list are joined
-   * with `; `, except technology names, which are joined with `, `.
+   * with `; `, except technology names, which are joined with `, `. Technology names are short,
+   * while the items of every other one-line list can hold commas.
    */
   private listBlock(
-    key: ListKey,
+    key: VacancyListFactKey,
     items: readonly string[],
     labels: Labels,
   ): NotesBlock {
@@ -261,7 +203,7 @@ export class NotesComposer {
       const bullets = items.map((item) => `- ${item}`).join('\n');
       return { bullets: true, text: `**${labels[key]}**\n${bullets}` };
     }
-    const separator = SHORT_NAME_LIST_KEYS.has(key) ? ', ' : '; ';
+    const separator = key === 'tech' ? ', ' : '; ';
     return {
       bullets: false,
       text: `**${labels[key]}:** ${items.join(separator)}`,

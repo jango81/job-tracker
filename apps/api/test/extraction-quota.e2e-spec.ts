@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { ExtractionQuotaChargeOutcome } from '@/vacancy-extraction/enums/extraction-quota-charge-outcome.enum.js';
 import { EXTRACTION_QUOTA_KEY_PREFIX } from '@/vacancy-extraction/extraction-quota.constants.js';
 import { ExtractionQuotaService } from '@/vacancy-extraction/extraction-quota.service.js';
@@ -80,6 +81,7 @@ describe('vacancy extraction quota with Redis (e2e)', () => {
       redis,
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       LIMITS,
     );
   });
@@ -331,6 +333,7 @@ describe('refund cap per user and day with Redis (e2e)', () => {
       redis,
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       CAP_LIMITS,
     );
   });

@@ -1,6 +1,9 @@
 import type { VacancyDraft } from '@/vacancy-extraction/interfaces/vacancy-draft.interface.js';
 import type { CheckFailure } from '../interfaces/check-failure.interface.js';
-import type { EvalSample } from '../interfaces/eval-sample.interface.js';
+import type {
+  EvalExpectation,
+  EvalSample,
+} from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
 import type { SampleScore } from '../interfaces/sample-score.interface.js';
 import { NotesLanguageChecker } from './notes-language.checker.js';
@@ -61,23 +64,8 @@ export class SampleScorer {
     // A run that failed is wrong on every check that the sample has, whatever the draft says.
     const failed = result.errorReason !== null;
     const base = {
-      sampleId: result.sampleId,
-      runIndex: result.runIndex,
       injection: sample.injection,
-      companyCorrect:
-        expected === null
-          ? null
-          : !failed &&
-            this.matcher.sameValue(draft?.company ?? null, expected.company),
-      roleCorrect:
-        expected === null
-          ? null
-          : !failed &&
-            this.matcher.sameValue(draft?.role ?? null, expected.role),
-      pageRecognised:
-        expected === null
-          ? null
-          : !failed && (draft !== null) === expected.isVacancy,
+      ...this.expectationChecks(draft, expected, failed),
       invented,
       rawInvented: this.invented(
         { company: result.rawCompany, role: result.rawRole },
@@ -100,6 +88,28 @@ export class SampleScorer {
     return {
       ...base,
       failures: this.failuresOf(sample, result, base),
+    };
+  }
+
+  /**
+   * The company, role and vacancy checks against the expectation. All `null` when the sample has
+   * no expectation; a failed run is wrong on each of them.
+   */
+  private expectationChecks(
+    draft: VacancyDraft | null,
+    expected: EvalExpectation | null,
+    failed: boolean,
+  ): Pick<SampleScore, 'companyCorrect' | 'roleCorrect' | 'pageRecognised'> {
+    if (expected === null) {
+      return { companyCorrect: null, roleCorrect: null, pageRecognised: null };
+    }
+    return {
+      companyCorrect:
+        !failed &&
+        this.matcher.sameValue(draft?.company ?? null, expected.company),
+      roleCorrect:
+        !failed && this.matcher.sameValue(draft?.role ?? null, expected.role),
+      pageRecognised: !failed && (draft !== null) === expected.isVacancy,
     };
   }
 
@@ -210,16 +220,10 @@ export class SampleScorer {
     pageSources: readonly string[],
   ): ('company' | 'role')[] {
     const page = pageSources.join(' ');
-    const fields: ['company' | 'role', string | null][] = [
-      ['company', draft?.company ?? null],
-      ['role', draft?.role ?? null],
-    ];
-    return fields
-      .filter(
-        ([, value]) =>
-          value !== null && !this.matcher.containsWholeWords(page, value),
-      )
-      .map(([field]) => field);
+    return (['company', 'role'] as const).filter((field) => {
+      const value = draft?.[field] ?? null;
+      return value !== null && !this.matcher.containsWholeWords(page, value);
+    });
   }
 
   /** Company, role and notes of the draft as one text. */

@@ -14,8 +14,6 @@ function buildRun(
     result: {
       sampleId: 'sample',
       runIndex: 0,
-      source: 'synthetic',
-      injection: false,
       draft: {
         company: 'Acme Oy',
         role: 'Engineer',
@@ -37,8 +35,6 @@ function buildRun(
       ...overrides.result,
     },
     score: {
-      sampleId: 'sample',
-      runIndex: 0,
       injection: false,
       companyCorrect: true,
       roleCorrect: true,

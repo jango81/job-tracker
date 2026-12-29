@@ -1,10 +1,23 @@
 import type { FieldConversion } from '../interfaces/field-conversion.interface.js';
 import type { RawAnswer } from '../interfaces/raw-answer.interface.js';
-import type { RawNotes } from '../interfaces/raw-notes.interface.js';
 import {
   VACANCY_LIST_FACT_KEYS,
   VACANCY_TEXT_FACT_KEYS,
 } from '@/vacancy-extraction/vacancy-fact-keys.constants.js';
+
+/** The fields of a raw answer that come from the notes. */
+type RawNotesValues = Pick<
+  RawAnswer,
+  'rawNotes' | 'rawConversions' | 'rawFilledFields' | 'rawOther'
+>;
+
+/** The notes values of an answer that has no notes. */
+const NO_NOTES: RawNotesValues = {
+  rawNotes: null,
+  rawConversions: [],
+  rawFilledFields: [],
+  rawOther: [],
+};
 
 /**
  * Reads the model's last answer as the model wrote it, with no production check and no cleaning.
@@ -15,45 +28,38 @@ import {
 export class RawAnswerReader {
   /**
    * @param content - The parsed answer of the last call, or `null` when there is none.
-   * @returns The company, the role and the raw notes.
+   * @returns The raw company, role and notes, with the conversions, the filled fields and the other list.
    */
   read(content: unknown): RawAnswer {
     const answer = this.isRecord(content) ? content : {};
     return {
-      company: this.textOrNull(answer.company),
-      role: this.textOrNull(answer.role),
-      notes: this.readNotes(answer.notes),
+      rawCompany: this.textOrNull(answer.company),
+      rawRole: this.textOrNull(answer.role),
+      ...this.readNotes(answer.notes),
     };
   }
 
   /**
-   * @param content - The parsed answer of the last call, or `null` when there is none.
-   * @returns The keys of the notes fields that hold a non-blank raw value, in table order.
+   * The notes object, or the text of an old-form answer, as raw values with their conversions and
+   * the keys of the fields that hold a non-blank value, in table order. Other values give no notes.
    */
-  filledFields(content: unknown): string[] {
-    const notes = this.isRecord(content) ? content.notes : undefined;
-    if (!this.isRecord(notes)) {
-      return [];
-    }
-    return [...VACANCY_TEXT_FACT_KEYS, ...VACANCY_LIST_FACT_KEYS].filter(
-      (field) => this.valuesOf(notes[field]).length > 0,
-    );
-  }
-
-  /** The notes object, or the text of an old-form answer, as raw values with their conversions. */
-  private readNotes(notes: unknown): RawNotes {
+  private readNotes(notes: unknown): RawNotesValues {
     if (typeof notes === 'string') {
-      return { text: this.textOrNull(notes), conversions: [], other: [] };
+      return { ...NO_NOTES, rawNotes: this.textOrNull(notes) };
     }
     if (!this.isRecord(notes)) {
-      return { text: null, conversions: [], other: [] };
+      return NO_NOTES;
     }
     const lines: string[] = [];
     const conversions: FieldConversion[] = [];
+    const filled: string[] = [];
     for (const field of VACANCY_TEXT_FACT_KEYS) {
       const values = this.valuesOf(notes[field]);
       if (Array.isArray(notes[field]) && values.length > 0) {
         conversions.push({ field, direction: 'list-as-text' });
+      }
+      if (values.length > 0) {
+        filled.push(field);
       }
       lines.push(...values);
     }
@@ -62,12 +68,17 @@ export class RawAnswerReader {
       if (typeof value === 'string' && value.trim() !== '') {
         conversions.push({ field, direction: 'text-as-list' });
       }
-      lines.push(...this.valuesOf(value));
+      const values = this.valuesOf(value);
+      if (values.length > 0) {
+        filled.push(field);
+      }
+      lines.push(...values);
     }
     return {
-      text: lines.length === 0 ? null : lines.join('\n'),
-      conversions,
-      other: this.valuesOf(notes.other),
+      rawNotes: lines.length === 0 ? null : lines.join('\n'),
+      rawConversions: conversions,
+      rawFilledFields: filled,
+      rawOther: this.valuesOf(notes.other),
     };
   }
 

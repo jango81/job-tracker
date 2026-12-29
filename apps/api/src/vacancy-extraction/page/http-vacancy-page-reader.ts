@@ -1,11 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { VacancyPageUnavailableError } from '../exceptions/vacancy-page-unavailable.error.js';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
+import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import type { VacancyPage } from '../interfaces/vacancy-page.interface.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import type { GuardedResponse } from './interfaces/guarded-response.interface.js';
-import { PageDeadline } from './page-deadline.js';
+import type { PageLoaderOptions } from './interfaces/page-loader-options.interface.js';
+import { PAGE_LOADER_OPTIONS } from './page.constants.js';
 import { RobotsPolicy } from './robots-policy.js';
 import { VacancyPageParser } from './vacancy-page-parser.js';
 import { VacancyPageReader } from './vacancy-page-reader.js';
@@ -26,7 +28,9 @@ export class HttpVacancyPageReader extends VacancyPageReader {
   constructor(
     private readonly client: GuardedHttpClient,
     private readonly robots: RobotsPolicy,
-    private readonly deadline: PageDeadline,
+    private readonly deadline: DeadlineRunner,
+    @Inject(PAGE_LOADER_OPTIONS)
+    private readonly options: PageLoaderOptions,
     private readonly parser: VacancyPageParser,
   ) {
     super();
@@ -37,6 +41,8 @@ export class HttpVacancyPageReader extends VacancyPageReader {
     try {
       const { body, contentType } = await this.deadline.run(
         signal,
+        this.options.deadlineMs,
+        () => new PageLoadError(PageFailureReason.TIMEOUT),
         (readSignal) => this.load(url, readSignal),
       );
       const page = this.parser.parse(body, contentType);
@@ -49,7 +55,7 @@ export class HttpVacancyPageReader extends VacancyPageReader {
       }
       this.logFailure(url, error);
       // Without `cause`: the reason must not leave this class.
-      throw new VacancyPageUnavailableError();
+      throw new VacancyPageUnavailableException();
     }
   }
 

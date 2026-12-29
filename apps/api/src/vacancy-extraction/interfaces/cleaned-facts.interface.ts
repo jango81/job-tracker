@@ -8,6 +8,9 @@ export interface CleanedFacts {
   /** The cleaned facts. Values are not yet cut to their notes limits. */
   readonly facts: VacancyFacts;
 
-  /** True when raw text or raw items were dropped before cleaning. */
+  /**
+   * True when raw text or raw items were dropped before cleaning, or a value was dropped because
+   * it did not settle.
+   */
   readonly shortened: boolean;
 }

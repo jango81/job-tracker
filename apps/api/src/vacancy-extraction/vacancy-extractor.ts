@@ -12,15 +12,12 @@ import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js'
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
 import { NotesComposer } from './extractor/notes-composer.js';
-import { TokenUsageTally } from './extractor/token-usage-tally.js';
 import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
 import type { ComposedNotes } from './interfaces/composed-notes.interface.js';
 import type { ModelAnswer } from './interfaces/model-answer.interface.js';
-import type { PageEvidence } from './interfaces/page-evidence.interface.js';
 import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 import type { VacancyDraft } from './interfaces/vacancy-draft.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
-import type { VacancyExtractionResult } from './interfaces/vacancy-extraction-result.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
 
@@ -73,16 +70,15 @@ export class VacancyExtractor {
   }
 
   /**
-   * Extracts the draft of one page. A page with no single vacancy is a result with a `null`
-   * draft, not an error. A cancellation and an error that is not from the model pass through
-   * unchanged.
+   * Extracts the draft of one page. A page with no single vacancy gives `null`, not an error.
+   * A cancellation and an error that is not from the model pass through unchanged.
    *
    * @param page - The untrusted page content.
    * @param language - Language of `notes`.
    * @param signal - Cancels the model calls.
    * @param progress - Told before each model call and for every usage the provider reports,
    * so the caller keeps the record even when the call never returns.
-   * @returns The draft or `null`, the summed token usage and the attempt count.
+   * @returns The draft, or `null` when the page holds no single vacancy.
    * @throws The abort reason of `signal`, unchanged, when it is aborted.
    * @throws VacancyExtractionError when the model failed or gave no usable answer.
    */
@@ -91,35 +87,25 @@ export class VacancyExtractor {
     language: ExtractionLanguage,
     signal: AbortSignal,
     progress: VacancyExtractionProgress,
-  ): Promise<VacancyExtractionResult> {
+  ): Promise<VacancyDraft | null> {
     const messages = this.prompts.build(page, language);
-    const tally = new TokenUsageTally();
     for (let attempt = 1; ; attempt += 1) {
-      const outcome = await this.runAttempt(messages, signal, tally, progress);
+      const outcome = await this.runAttempt(messages, signal, progress);
       if ('answer' in outcome) {
-        return {
-          draft: this.toDraft(outcome.answer, page, language),
-          usage: tally.total(),
-          attempts: attempt,
-        };
+        return this.toDraft(outcome.answer, page, language);
       }
       if (
         !outcome.retryable ||
         attempt >= VACANCY_EXTRACTION_LIMITS.maxAttempts
       ) {
-        throw new VacancyExtractionError({
-          reason: outcome.reason,
-          llmError: outcome.llmError,
-          usage: tally.total(),
-          attempts: attempt,
-        });
+        throw new VacancyExtractionError(outcome.reason, outcome.llmError);
       }
     }
   }
 
   /**
    * Makes one model call and checks its answer. Reports the attempt before the call, and every
-   * usage the provider reports (failed calls included) to the tally and to the progress object.
+   * usage the provider reports (failed calls included) to the progress object.
    *
    * @throws The abort reason of `signal` when it was aborted.
    * @throws Any error that is not an `LlmClientError`, unchanged.
@@ -127,7 +113,6 @@ export class VacancyExtractor {
   private async runAttempt(
     messages: readonly LlmMessage[],
     signal: AbortSignal,
-    tally: TokenUsageTally,
     progress: VacancyExtractionProgress,
   ): Promise<AttemptOutcome> {
     progress.attemptStarted();
@@ -136,7 +121,7 @@ export class VacancyExtractor {
         { messages, maxTokens: VACANCY_EXTRACTION_LIMITS.maxOutputTokens },
         signal,
       );
-      this.recordUsage(result.usage, tally, progress);
+      this.reportUsage(result.usage, progress);
       const answer = this.answers.read(result.content);
       return answer === null
         ? {
@@ -152,7 +137,7 @@ export class VacancyExtractor {
       if (!(error instanceof LlmClientError)) {
         throw error;
       }
-      this.recordUsage(error.usage, tally, progress);
+      this.reportUsage(error.usage, progress);
       return {
         reason: VacancyExtractionFailureReason.MODEL_ERROR,
         llmError: error,
@@ -161,17 +146,14 @@ export class VacancyExtractor {
     }
   }
 
-  /** Adds a known usage to the tally and reports it; an unknown usage is ignored. */
-  private recordUsage(
+  /** Reports a known usage; an unknown usage is not reported. */
+  private reportUsage(
     usage: LlmTokenUsage | null,
-    tally: TokenUsageTally,
     progress: VacancyExtractionProgress,
   ): void {
-    if (usage === null) {
-      return;
+    if (usage !== null) {
+      progress.usageReported(usage);
     }
-    tally.add(usage);
-    progress.usageReported(usage);
   }
 
   /**
@@ -187,7 +169,7 @@ export class VacancyExtractor {
     if (!answer.isVacancy) {
       return null;
     }
-    const evidence: PageEvidence = this.grounder.prepare(page);
+    const haystack = this.grounder.prepare(page);
     const company = this.grounder.choose(
       this.cleaner.cleanLine(
         answer.company,
@@ -197,7 +179,7 @@ export class VacancyExtractor {
         page.jobPosting?.companyName ?? null,
         APPLICATION_LIMITS.companyMaxLength,
       ),
-      evidence,
+      haystack,
     );
     const role = this.grounder.choose(
       this.cleaner.cleanLine(answer.role, APPLICATION_LIMITS.roleMaxLength),
@@ -205,7 +187,7 @@ export class VacancyExtractor {
         page.jobPosting?.title ?? null,
         APPLICATION_LIMITS.roleMaxLength,
       ),
-      evidence,
+      haystack,
     );
     if (company === null && role === null) {
       return null;

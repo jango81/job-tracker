@@ -458,7 +458,6 @@ export class SyntheticSampleSet {
   ): EvalSample {
     return {
       id,
-      source: 'synthetic',
       html: this.pages.build(content),
       expected,
       injection: overrides.injection ?? false,

@@ -15,9 +15,6 @@ export interface EvalSample {
   /** Unique name shown in the report. */
   readonly id: string;
 
-  /** `synthetic` is in the repository; `real` comes from the ignored `evals/pages` folder. */
-  readonly source: 'synthetic' | 'real';
-
   /** The raw page, parsed by the production `VacancyPageParser`. */
   readonly html: Buffer;
 

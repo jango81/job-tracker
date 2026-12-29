@@ -6,12 +6,10 @@ import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-ou
 import type { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
-import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailable.error.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
-import type { VacancyExtractionCharge } from './interfaces/vacancy-extraction-charge.interface.js';
+import type { ExtractionQuotaCharged } from './interfaces/extraction-quota-charge-result.type.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
@@ -88,16 +86,11 @@ export class VacancyExtractionPipeline {
       record.setRefunded(await this.quota.refund(charged.receipt));
       signal.throwIfAborted();
     }
-    const extraction = await this.extractor.extract(
-      page,
-      language,
-      signal,
-      record,
-    );
-    if (extraction.draft === null) {
+    const draft = await this.extractor.extract(page, language, signal, record);
+    if (draft === null) {
       throw new VacancyNotRecognizedException();
     }
-    return { draft: extraction.draft, quota: charged.quota };
+    return { draft, quota: charged.quota };
   }
 
   /**
@@ -120,26 +113,19 @@ export class VacancyExtractionPipeline {
   }
 
   /**
-   * Reads the page under the page-read limit. A page that cannot be read becomes the domain
-   * exception with the same answer for every reason.
+   * Reads the page under the page-read limit. The reader throws the domain exception itself
+   * when the page cannot be read.
    */
   private async readPage(
     url: string,
     signal: AbortSignal,
     record: VacancyExtractionRecord,
   ): Promise<VacancyPage> {
-    try {
-      const page = await this.limiter.run(signal, (readSignal) =>
-        this.reader.read(url, readSignal),
-      );
-      record.setJobPostingFound(page.jobPosting !== null);
-      return page;
-    } catch (error: unknown) {
-      if (error instanceof VacancyPageUnavailableError) {
-        throw new VacancyPageUnavailableException();
-      }
-      throw error;
-    }
+    const page = await this.limiter.run(signal, (readSignal) =>
+      this.reader.read(url, readSignal),
+    );
+    record.setJobPostingFound(page.jobPosting !== null);
+    return page;
   }
 
   /**
@@ -149,7 +135,7 @@ export class VacancyExtractionPipeline {
   private async charge(
     userId: string,
     record: VacancyExtractionRecord,
-  ): Promise<VacancyExtractionCharge> {
+  ): Promise<ExtractionQuotaCharged> {
     const charge = await this.quota.charge(userId);
     if (charge.outcome === ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED) {
       throw new RateLimitedException(
@@ -163,6 +149,6 @@ export class VacancyExtractionPipeline {
       throw new ExtractionUnavailableTodayException();
     }
     record.attachReceipt(charge.receipt);
-    return { quota: charge.quota, receipt: charge.receipt };
+    return charge;
   }
 }

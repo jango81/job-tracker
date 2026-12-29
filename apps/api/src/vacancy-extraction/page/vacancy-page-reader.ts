@@ -6,7 +6,7 @@ export abstract class VacancyPageReader {
    * @param url - Untrusted link given by a user.
    * @param signal - Cancels the read.
    * @returns The untrusted content of the page.
-   * @throws VacancyPageUnavailableError when the page cannot or may not be read, for any
+   * @throws VacancyPageUnavailableException when the page cannot or may not be read, for any
    * reason.
    * @throws The abort reason of `signal`, unchanged, when it is aborted.
    */

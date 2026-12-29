@@ -28,7 +28,6 @@ const NO_VACANCY: EvalExpectation = {
 function buildSample(overrides: Partial<EvalSample> = {}): EvalSample {
   return {
     id: 'sample-a',
-    source: 'synthetic',
     html: Buffer.from(''),
     expected: VACANCY,
     injection: false,
@@ -47,8 +46,6 @@ function buildResult(
   return {
     sampleId: 'sample-a',
     runIndex: 0,
-    source: 'synthetic',
-    injection: false,
     draft: {
       company: 'Acme Oy',
       role: 'Engineer',

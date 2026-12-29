@@ -14,23 +14,19 @@ export class ConcurrencyPool {
   ): Promise<R[]> {
     const results: R[] = [];
     let next = 0;
+    // Each worker takes the next index until the list is done; results keep the index order.
+    const worker = async (): Promise<void> => {
+      while (next < items.length) {
+        const index = next;
+        next += 1;
+        results[index] = await task(items[index]);
+      }
+    };
     const workers = Array.from(
       { length: Math.min(Math.max(this.limit, 1), items.length) },
-      () => this.work(items, task, () => next++, results),
+      () => worker(),
     );
     await Promise.all(workers);
     return results;
-  }
-
-  /** Takes the next index until the list is done. Results keep the index order. */
-  private async work<T, R>(
-    items: readonly T[],
-    task: (item: T) => Promise<R>,
-    takeIndex: () => number,
-    results: R[],
-  ): Promise<void> {
-    for (let index = takeIndex(); index < items.length; index = takeIndex()) {
-      results[index] = await task(items[index]);
-    }
   }
 }

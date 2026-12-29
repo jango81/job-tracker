@@ -4,14 +4,18 @@ import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
 import { TextLimiter } from './text-limiter.js';
 import { TextSanitizer } from './text-sanitizer.js';
 
-/** The page as the model reads it, before the length fit. Strings are sanitized and capped. */
-interface PageParts {
+/**
+ * The page in the shape of the JSON the model reads, before the length fit. Strings are
+ * sanitized and capped. The keys are written in the order of the object literals.
+ */
+interface PageInput {
   readonly title: string | null;
   readonly siteName: string | null;
-  readonly hasPosting: boolean;
-  readonly jobTitle: string | null;
-  readonly companyName: string | null;
-  readonly description: string | null;
+  readonly jobPosting: {
+    readonly title: string | null;
+    readonly companyName: string | null;
+    readonly description: string | null;
+  } | null;
   readonly text: string;
 }
 
@@ -46,31 +50,30 @@ export class PageInputBuilder {
    * `maxLength` long. `{}` when the fixed fields alone do not fit.
    */
   build(page: VacancyPage, maxLength: number): string {
-    const parts = this.cappedParts(page, maxLength);
-    const fixedLength = this.serialize({
-      ...parts,
-      description: parts.hasPosting ? '' : null,
-      text: '',
-    }).length;
+    const input = this.capped(page, maxLength);
+    const fixedDescription = input.jobPosting?.description === null ? null : '';
+    const fixedLength = JSON.stringify(
+      this.withValues(input, fixedDescription, ''),
+    ).length;
     const available = maxLength - fixedLength;
     if (available < 0) {
       return EMPTY_OBJECT;
     }
-    const { description, text } = this.allocate(parts, available);
-    const json = this.serialize({ ...parts, description, text });
+    const { description, text } = this.allocate(input, available);
+    const json = JSON.stringify(this.withValues(input, description, text));
     return json.length <= maxLength ? json : EMPTY_OBJECT;
   }
 
   /** Splits the budget left after the fixed fields between the description and the text. */
   private allocate(
-    parts: PageParts,
+    input: PageInput,
     available: number,
   ): { description: string | null; text: string } {
-    const description = parts.hasPosting ? parts.description : null;
+    const description = input.jobPosting?.description ?? null;
     if (description === null) {
       return {
         description: null,
-        text: this.fitEscaped(parts.text, available),
+        text: this.fitEscaped(input.text, available),
       };
     }
     const guaranteed = this.limiter.keepFirst(
@@ -84,7 +87,7 @@ export class PageInputBuilder {
         text: '',
       };
     }
-    const text = this.fitEscaped(parts.text, available - guaranteedLength);
+    const text = this.fitEscaped(input.text, available - guaranteedLength);
     return {
       description: this.fitEscaped(
         description,
@@ -94,8 +97,23 @@ export class PageInputBuilder {
     };
   }
 
+  /** The page with the given description and text in place of the ones it holds. */
+  private withValues(
+    input: PageInput,
+    description: string | null,
+    text: string,
+  ): PageInput {
+    const posting = input.jobPosting;
+    return {
+      title: input.title,
+      siteName: input.siteName,
+      jobPosting: posting === null ? null : { ...posting, description },
+      text,
+    };
+  }
+
   /** Sanitizes and caps every value. Raw lengths never exceed `maxLength`, which bounds the work. */
-  private cappedParts(page: VacancyPage, maxLength: number): PageParts {
+  private capped(page: VacancyPage, maxLength: number): PageInput {
     const posting = page.jobPosting;
     return {
       title: this.cap(page.title, VACANCY_EXTRACTION_LIMITS.maxTitleLength),
@@ -103,16 +121,20 @@ export class PageInputBuilder {
         page.siteName,
         VACANCY_EXTRACTION_LIMITS.maxSiteNameLength,
       ),
-      hasPosting: posting !== null,
-      jobTitle: this.cap(
-        posting?.title ?? null,
-        VACANCY_EXTRACTION_LIMITS.maxJobTitleLength,
-      ),
-      companyName: this.cap(
-        posting?.companyName ?? null,
-        VACANCY_EXTRACTION_LIMITS.maxCompanyNameLength,
-      ),
-      description: this.cap(posting?.description ?? null, maxLength),
+      jobPosting:
+        posting === null
+          ? null
+          : {
+              title: this.cap(
+                posting.title,
+                VACANCY_EXTRACTION_LIMITS.maxJobTitleLength,
+              ),
+              companyName: this.cap(
+                posting.companyName,
+                VACANCY_EXTRACTION_LIMITS.maxCompanyNameLength,
+              ),
+              description: this.cap(posting.description, maxLength),
+            },
       text: this.limiter.keepFirst(
         this.sanitizer.sanitize(page.text),
         maxLength,
@@ -127,32 +149,12 @@ export class PageInputBuilder {
       : this.limiter.keepFirst(this.sanitizer.sanitize(value), maxLength);
   }
 
-  /** Builds the JSON text for the given parts. */
-  private serialize(parts: PageParts): string {
-    return JSON.stringify({
-      title: parts.title,
-      siteName: parts.siteName,
-      jobPosting: parts.hasPosting
-        ? {
-            title: parts.jobTitle,
-            companyName: parts.companyName,
-            description: parts.description,
-          }
-        : null,
-      text: parts.text,
-    });
-  }
-
   /**
-   * Length of the text between the quotes once JSON-escaped. Measured per code point, so a
-   * surrogate pair counts as written and a lone surrogate as its escape.
+   * Length of the text between the quotes once JSON-escaped. A valid surrogate pair is written
+   * as is, and a lone surrogate is escaped, as `JSON.stringify` does for the whole text.
    */
   private escapedLength(text: string): number {
-    let total = 0;
-    for (const character of text) {
-      total += JSON.stringify(character).length - 2;
-    }
-    return total;
+    return JSON.stringify(text).length - 2;
   }
 
   /**
@@ -163,7 +165,7 @@ export class PageInputBuilder {
     let used = 0;
     let end = 0;
     for (const character of text) {
-      const size = JSON.stringify(character).length - 2;
+      const size = this.escapedLength(character);
       if (used + size > maxEscaped) {
         break;
       }

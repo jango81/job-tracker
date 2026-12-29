@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { LlmModule } from '@/llm/llm.module.js';
 import { VacancyPageModule } from './page/vacancy-page.module.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
@@ -10,7 +12,10 @@ import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
 import { TextSanitizer } from './extractor/text-sanitizer.js';
 import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
-import { ExtractionDeadline } from './extraction-deadline.js';
+import {
+  DEFAULT_EXTRACTION_QUOTA_LIMITS,
+  EXTRACTION_QUOTA_LIMITS,
+} from './extraction-quota.constants.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
@@ -34,7 +39,12 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     ErrorCodeReader,
     ExtractionQuotaService,
     ExtractionQuotaWindow,
-    ExtractionDeadline,
+    {
+      provide: EXTRACTION_QUOTA_LIMITS,
+      useValue: DEFAULT_EXTRACTION_QUOTA_LIMITS,
+    },
+    DeadlineRunner,
+    TimeoutRunner,
     PageReadLimiter,
     DraftCleaner,
     DraftGrounder,

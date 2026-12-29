@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './extraction-quota.constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { ClientDisconnectedError } from '@/common/cancellation/client-disconnected.error.js';
 import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
 import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
@@ -15,10 +17,8 @@ import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
 import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailable.error.js';
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
-import { ExtractionDeadline } from './extraction-deadline.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import { VacancyPageReader } from './page/vacancy-page-reader.js';
 import { PageReadLimiter } from './page-read-limiter.js';
@@ -161,7 +161,7 @@ function buildService(
     llm,
     quota,
     pipeline,
-    new ExtractionDeadline(),
+    new DeadlineRunner(),
     new UserExtractionSlots(),
     new VacancyExtractionFailurePolicy(),
     new VacancyExtractionLogger(),
@@ -220,6 +220,7 @@ describe('VacancyExtractionService', () => {
       new RedisStub(),
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       DEFAULT_EXTRACTION_QUOTA_LIMITS,
     );
     quota.availabilityOf.mockResolvedValue({
@@ -418,7 +419,7 @@ describe('VacancyExtractionService', () => {
 
   describe('extract: the page', () => {
     it('answers vacancy-page-unavailable and charges nothing when the page cannot be read', async () => {
-      reader.respondWith(new VacancyPageUnavailableError());
+      reader.respondWith(new VacancyPageUnavailableException());
 
       await expect(extract()).rejects.toBeInstanceOf(
         VacancyPageUnavailableException,
@@ -706,6 +707,8 @@ describe('VacancyExtractionService', () => {
           providerStatus: null,
           networkCode: null,
           attempts: 2,
+          inputTokens: 2400,
+          outputTokens: 180,
         }),
       );
     });

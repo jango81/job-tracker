@@ -1,7 +1,6 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Resolver } from 'node:dns/promises';
 import {
-  DEFAULT_HOST_RESOLVER_OPTIONS,
   HOST_RESOLVER_OPTIONS,
   LOCALHOST_ADDRESSES,
 } from './host-resolver.constants.js';
@@ -22,9 +21,8 @@ export class HostResolver extends HostAddressResolver {
    * @param options - Servers, time limit and tries of the DNS queries.
    */
   constructor(
-    @Optional()
     @Inject(HOST_RESOLVER_OPTIONS)
-    private readonly options: HostResolverOptions = DEFAULT_HOST_RESOLVER_OPTIONS,
+    private readonly options: HostResolverOptions,
   ) {
     super();
   }

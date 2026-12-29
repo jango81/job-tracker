@@ -13,8 +13,6 @@ function buildRun(
     result: {
       sampleId: 'sample-a',
       runIndex: 0,
-      source: 'synthetic',
-      injection: false,
       draft: null,
       notSent: false,
       errorReason: null,
@@ -31,8 +29,6 @@ function buildRun(
       ...result,
     },
     score: {
-      sampleId: 'sample-a',
-      runIndex: 0,
       injection: false,
       companyCorrect: true,
       roleCorrect: true,

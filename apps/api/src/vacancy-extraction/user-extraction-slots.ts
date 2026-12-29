@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { UserExtractionSlot } from './interfaces/user-extraction-slot.interface.js';
+import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 
 /**
  * Lets one user run one vacancy extraction at a time, in this process. A second extraction of
@@ -11,24 +11,26 @@ export class UserExtractionSlots {
   private readonly busyUsers = new Set<string>();
 
   /**
-   * Claims the user's slot.
+   * Runs the task while it holds the user's slot. The check and the claim happen before the
+   * first `await`, so two calls in the same tick cannot both pass. The slot is freed when the
+   * task settles, whether it succeeds or fails.
    *
    * @param userId - The user who wants to run an extraction.
-   * @returns The claim, or `null` when the user already has an extraction running or queued.
+   * @param task - The work to run under the slot.
+   * @returns The value of the task.
+   * @throws ExtractionAlreadyRunningException when the user already has an extraction running
+   * or queued; the task is not called then.
+   * @throws The error of the task, unchanged, when it fails.
    */
-  acquire(userId: string): UserExtractionSlot | null {
+  async run<T>(userId: string, task: () => Promise<T>): Promise<T> {
     if (this.busyUsers.has(userId)) {
-      return null;
+      throw new ExtractionAlreadyRunningException();
     }
     this.busyUsers.add(userId);
-    let held = true;
-    return {
-      release: () => {
-        if (held) {
-          held = false;
-          this.busyUsers.delete(userId);
-        }
-      },
-    };
+    try {
+      return await task();
+    } finally {
+      this.busyUsers.delete(userId);
+    }
   }
 }
