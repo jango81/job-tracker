@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
-import type { CleanedFacts } from '../interfaces/cleaned-facts.interface.js';
 import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import { TextLimiter } from './text-limiter.js';
 import { TextSanitizer } from './text-sanitizer.js';
@@ -70,6 +69,21 @@ const LEADING_BULLET = /^[-*•](?:\s|$)/u;
 
 /** Whitespace of a one-line value. */
 const WHITESPACE_RUN = /\s+/g;
+
+/**
+ * The facts of one vacancy after cleaning: one line per value, no markup or links, and no more
+ * raw text than the reader keeps.
+ */
+interface CleanedFacts {
+  /** The cleaned facts. Values are not yet cut to their notes limits. */
+  readonly facts: VacancyFacts;
+
+  /**
+   * True when raw text or raw items were dropped before cleaning, or a value was dropped because
+   * it did not settle.
+   */
+  readonly shortened: boolean;
+}
 
 /**
  * Turns the model's strings into values that may be stored: no markup, links, control, bidi or

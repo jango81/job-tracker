@@ -9,7 +9,18 @@ import { ExtractionUnavailableTodayException } from './exceptions/extraction-una
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
 import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import type { ExtractionFailureDecision } from './interfaces/extraction-failure-decision.interface.js';
+
+/** What a failed extraction means for the log and the attempt. */
+interface ExtractionFailureDecision {
+  /** The result to log. */
+  readonly result: ExtractionLogResult;
+
+  /** Whether a charged attempt must be returned to the user. */
+  readonly refund: boolean;
+
+  /** The error to throw to the caller, already mapped to a domain exception when needed. */
+  readonly error: unknown;
+}
 
 /**
  * Decides, for every failure of one extraction, the log result, whether the charged attempt
