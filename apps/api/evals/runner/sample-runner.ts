@@ -11,7 +11,10 @@ import { RunProgress } from './run-progress.js';
 import { RecordingLlmClient } from './recording-llm-client.js';
 import { RawAnswerReader } from './raw-answer.reader.js';
 
-/** The run fields that every outcome has: the values of a run that made no model call. */
+/**
+ * The run fields that a run sets itself. Attempts and usage are not here: they come from the
+ * progress object, for every outcome.
+ */
 type RunValues = Omit<
   SampleRunResult,
   'sampleId' | 'runIndex' | 'attempts' | 'usage'

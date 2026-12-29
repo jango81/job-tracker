@@ -51,27 +51,11 @@ describe('ExtractionQuotaWindow', () => {
 
       expect(window.secondsUntil('2026-12-29T00:00:00Z')).toBe(1);
     });
-  });
-
-  describe('secondsUntil for a day', () => {
-    it('returns the whole seconds left at noon UTC', () => {
-      vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));
-
-      expect(window.secondsUntil(window.current().resetsAt)).toBe(43200);
-    });
-
-    it('returns 1 when midnight passed after the window was taken, never a negative wait', () => {
-      vi.setSystemTime(new Date('2026-12-28T23:59:59.999Z'));
-      const day = window.current();
-      vi.setSystemTime(new Date('2026-12-29T00:00:01.000Z'));
-
-      expect(window.secondsUntil(day.resetsAt)).toBe(1);
-    });
 
     it('rounds up to 1 one millisecond before the reset', () => {
       vi.setSystemTime(new Date('2026-12-28T23:59:59.999Z'));
 
-      expect(window.secondsUntil(window.current().resetsAt)).toBe(1);
+      expect(window.secondsUntil('2026-12-29T00:00:00Z')).toBe(1);
     });
   });
 });

@@ -9,7 +9,7 @@ import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recogniz
 import { ExtractionQuotaService } from './extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
-import type { ExtractionQuotaChargeResult } from './interfaces/extraction-quota-charge-result.type.js';
+import type { ExtractionQuotaCharged } from './interfaces/extraction-quota-charge-result.type.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
@@ -135,12 +135,7 @@ export class VacancyExtractionPipeline {
   private async charge(
     userId: string,
     record: VacancyExtractionRecord,
-  ): Promise<
-    Extract<
-      ExtractionQuotaChargeResult,
-      { outcome: ExtractionQuotaChargeOutcome.CHARGED }
-    >
-  > {
+  ): Promise<ExtractionQuotaCharged> {
     const charge = await this.quota.charge(userId);
     if (charge.outcome === ExtractionQuotaChargeOutcome.USER_LIMIT_REACHED) {
       throw new RateLimitedException(

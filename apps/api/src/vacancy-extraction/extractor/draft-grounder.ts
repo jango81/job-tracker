@@ -12,7 +12,8 @@ const SEPARATOR_RUN = /[\p{P}\p{S}\s]+/gu;
  * Decides whether a value the model gave really comes from the page. A value counts as found
  * when, after normalisation, it appears as whole words in the page title or visible text, so
  * `Oy` is not found inside `Oyster`. The page is normalised once per extraction, and only its
- * first characters are read, the same ones the model saw.
+ * first characters are read, the same ones the model saw. Only the parts the model could see are
+ * kept, so the check stays linear for hostile pages.
  */
 @Injectable()
 export class DraftGrounder {

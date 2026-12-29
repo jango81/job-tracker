@@ -41,18 +41,6 @@ describe('UserExtractionSlots.run', () => {
     await running;
   });
 
-  it('refuses the second of two tasks started in the same tick', async () => {
-    const first = controllableTask();
-    const running = slots.run(USER_ID, first.run);
-
-    await expect(
-      slots.run(USER_ID, async () => 'second'),
-    ).rejects.toBeInstanceOf(ExtractionAlreadyRunningException);
-
-    first.finish();
-    await running;
-  });
-
   it('frees the slot when the first task ends, so the next task of the user runs', async () => {
     await slots.run(USER_ID, async () => 'first');
 

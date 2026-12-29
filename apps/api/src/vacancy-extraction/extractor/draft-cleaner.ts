@@ -141,8 +141,9 @@ export class DraftCleaner {
    * limit is dropped; both set `state.shortened`. An empty result is not a loss.
    *
    * @param value - One raw fact value.
-   * @param state - Set to `shortened` when raw text is lost. Callers that do not need the flag
-   * may omit it.
+   * @param state - Set to `shortened` when raw text is lost. Production always passes the state
+   * of the call to `cleanFacts`. The default is for callers that need only the text, such as the
+   * specs.
    * @returns The cleaned line, or `null` when nothing is left or the value did not settle.
    */
   cleanFactValue(

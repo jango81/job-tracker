@@ -150,8 +150,8 @@ export class PageInputBuilder {
   }
 
   /**
-   * Length of the text between the quotes once JSON-escaped. Measured per code point, so a
-   * surrogate pair counts as written and a lone surrogate as its escape.
+   * Length of the text between the quotes once JSON-escaped. A valid surrogate pair is written
+   * as is, and a lone surrogate is escaped, as `JSON.stringify` does for the whole text.
    */
   private escapedLength(text: string): number {
     return JSON.stringify(text).length - 2;
