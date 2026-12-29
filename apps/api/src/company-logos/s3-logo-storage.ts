@@ -1,9 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  PutObjectCommand,
-  S3Client,
-  S3ServiceException,
-} from '@aws-sdk/client-s3';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { LogoStorageErrorReason } from './enums/logo-storage-error-reason.enum.js';
 import { LOGO_STORAGE } from './company-logos.constants.js';
@@ -106,18 +102,18 @@ export class S3LogoStorage extends LogoStorage implements OnModuleDestroy {
 
   /**
    * Maps an SDK failure to a safe `LogoStorageError`. SDK messages and causes can quote the
-   * request, so only the HTTP status or the machine code is kept.
+   * request, so only the HTTP status or the machine code is kept. The status is read from the
+   * `$metadata` of any thrown error: a non-XML error body (an HTML 502, a text 402) makes the SDK
+   * throw a plain error that still carries the status.
    *
    * @param error - Whatever the SDK threw.
    * @returns The error to throw in its place.
    */
   private toStorageError(error: unknown): LogoStorageError {
-    if (
-      error instanceof S3ServiceException &&
-      error.$metadata.httpStatusCode !== undefined
-    ) {
+    const status = this.httpStatusOf(error);
+    if (status !== undefined && (status < 200 || status > 299)) {
       return new LogoStorageError(LogoStorageErrorReason.HTTP_STATUS, {
-        status: error.$metadata.httpStatusCode,
+        status,
       });
     }
     const code =
@@ -130,5 +126,32 @@ export class S3LogoStorage extends LogoStorage implements OnModuleDestroy {
       return new LogoStorageError(LogoStorageErrorReason.NETWORK, { code });
     }
     return new LogoStorageError(LogoStorageErrorReason.UNEXPECTED);
+  }
+
+  /**
+   * @param error - Whatever the SDK threw.
+   * @returns The numeric HTTP status in `$metadata.httpStatusCode`, or `undefined` when the error
+   * has none.
+   */
+  private httpStatusOf(error: unknown): number | undefined {
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      !('$metadata' in error)
+    ) {
+      return undefined;
+    }
+    const metadata = error.$metadata;
+    if (
+      typeof metadata !== 'object' ||
+      metadata === null ||
+      !('httpStatusCode' in metadata)
+    ) {
+      return undefined;
+    }
+    const status = metadata.httpStatusCode;
+    return typeof status === 'number' && Number.isInteger(status)
+      ? status
+      : undefined;
   }
 }
