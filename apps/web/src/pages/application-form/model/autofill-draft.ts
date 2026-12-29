@@ -3,6 +3,8 @@
  * (never overwritten) or still tagged as filled by autofill (replaced by a new result).
  */
 
+import { NOTES_SHORTENED_TEXT } from './autofill-copy';
+
 export const AUTOFILL_FIELDS = ['company', 'role', 'notes'] as const;
 export type AutofillField = (typeof AUTOFILL_FIELDS)[number];
 
@@ -42,6 +44,7 @@ export function applyDraft(
   values: FieldValues,
   marks: FieldMarks,
   draft: AutofillDraft,
+  notesShortened = false,
 ): AppliedDraft {
   const changes: Partial<FieldValues> = {};
   const next: FieldMarks = { company: {}, role: {}, notes: {} };
@@ -73,10 +76,11 @@ export function applyDraft(
     }
   }
 
+  const text = noticeText(filled, missing, conflicts);
   return {
     changes,
     marks: next,
-    notice: noticeText(filled, missing, conflicts),
+    notice: notesShortened ? `${text} ${NOTES_SHORTENED_TEXT}` : text,
   };
 }
 

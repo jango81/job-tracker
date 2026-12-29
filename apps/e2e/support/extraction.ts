@@ -42,6 +42,13 @@ export async function fulfillDraft(route: Route): Promise<void> {
   await route.fulfill({ json: { ...DRAFT, quota: quota(26) } });
 }
 
+/** The answer when the API had to leave some facts out of the notes. */
+export async function fulfillShortenedDraft(route: Route): Promise<void> {
+  await route.fulfill({
+    json: { ...DRAFT, notesShortened: true, quota: quota(26) },
+  });
+}
+
 /** The API's answer when the model fails. */
 export async function fulfillUnavailable(route: Route): Promise<void> {
   await route.fulfill({

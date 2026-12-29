@@ -37,6 +37,31 @@ describe('extractVacancy', () => {
     expect(draft).toEqual(buildDraft());
   });
 
+  it('reads a response without notesShortened as not shortened', async () => {
+    server.use(
+      http.post(EXTRACT_URL, () =>
+        HttpResponse.json({
+          company: 'A',
+          role: null,
+          notes: 'Hybrid.',
+          quota: buildQuota(),
+        }),
+      ),
+    );
+
+    const draft = await extractVacancy(LINK);
+
+    expect(draft.notesShortened).toBe(false);
+  });
+
+  it('keeps notesShortened when the response says it', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+
+    const draft = await extractVacancy(LINK);
+
+    expect(draft.notesShortened).toBe(true);
+  });
+
   it('rejects a response without a quota as a contract error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     server.use(

@@ -234,7 +234,12 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       role: form.getValues('role'),
       notes: form.getValues('notes'),
     };
-    const applied = applyDraft(values, marksRef.current, draft);
+    const applied = applyDraft(
+      values,
+      marksRef.current,
+      draft,
+      draft.notesShortened,
+    );
     snapshot.current = { values, marks: marksRef.current };
     write(applied.changes);
     setMarks(applied.marks);

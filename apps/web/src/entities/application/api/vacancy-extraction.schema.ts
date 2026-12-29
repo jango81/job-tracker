@@ -22,6 +22,8 @@ export const vacancyDraftSchema = z.object({
   company: z.string().nullable(),
   role: z.string().nullable(),
   notes: z.string().nullable(),
+  /** Some facts did not fit into `notes`. A missing flag (an older API) reads as `false`. */
+  notesShortened: z.boolean().default(false),
   quota: extractionQuotaSchema,
 });
 

@@ -41,6 +41,34 @@ describe('applyDraft', () => {
     expect(result.changes).toEqual({});
     expect(result.notice).toBe('Nothing new to fill in.');
   });
+
+  it('adds that some details did not fit in Notes when the API shortened them', () => {
+    const result = applyDraft(EMPTY, NO_MARKS, DRAFT, true);
+
+    expect(result.notice).toBe(
+      'Filled in company, role and notes from the job ad. Check them before you save. Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+    );
+  });
+
+  it('adds the same sentence when the found notes are only offered', () => {
+    const result = applyDraft(
+      { ...EMPTY, notes: 'My notes' },
+      NO_MARKS,
+      DRAFT,
+      true,
+    );
+
+    expect(result.marks.notes).toEqual({ suggestion: 'Hybrid.' });
+    expect(result.notice).toBe(
+      'Filled in company and role from the job ad. Check them before you save. Your notes differ from the page. Choose which to keep. Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+    );
+  });
+
+  it('leaves the notice as it was when the notes were not shortened', () => {
+    const result = applyDraft(EMPTY, NO_MARKS, DRAFT, false);
+
+    expect(result.notice).not.toContain('didn’t fit in Notes');
+  });
 });
 
 describe('undoDraft', () => {
