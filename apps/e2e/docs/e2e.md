@@ -159,7 +159,7 @@ The three tests in `sticky bars and keyboard focus` shorten the window to 560 px
 - Reschedule the next step with a quick pick: the time is kept and the new date shows.
 - Mark the next step done: the card offers to add one.
 - Edit the notes.
-- Formatted notes with a long word: bold labels, list items without their markers and the blank line after the list show, the page does not scroll sideways, and Edit notes shows the raw text.
+- Formatted notes with a long word: bold labels, list items without their markers and the blank lines around the list show, the page does not scroll sideways, and Edit notes shows the raw text.
 - Add a contact, rename it and delete it. The email added first is still there after the rename.
 - Change the stage: the status history has the new entry first, marked as current.
 - Delete the application: the board opens at its stage without the card.

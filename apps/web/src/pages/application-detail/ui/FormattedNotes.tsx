@@ -12,14 +12,15 @@ function Spans({ spans }: { spans: NotesSpan[] }) {
  * other markdown never become elements.
  */
 export function FormattedNotes({ notes }: { notes: string }) {
+  const blocks = parseNotes(notes);
   return (
     <div className={styles.notes}>
-      {parseNotes(notes).map((block, index) =>
+      {blocks.map((block, index) =>
         block.kind === 'text' ? (
           <p key={index} className={styles.text}>
             <Spans spans={block.spans} />
-            {/* `pre-wrap` drops the last line break, so without this a blank line next to a list is lost. */}
-            {'\n'}
+            {/* `pre-wrap` drops the last line break of a block, so a blank line before a list needs one more. */}
+            {index < blocks.length - 1 && '\n'}
           </p>
         ) : (
           <ul key={index} className={styles.list}>

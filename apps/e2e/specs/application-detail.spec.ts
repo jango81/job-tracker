@@ -192,7 +192,7 @@ test.describe('application detail', () => {
     user,
   }) => {
     const longWord = 'Donaudampfschifffahrt'.repeat(12);
-    const notes = `**Location:** Oulu\n\n**Requirements**\n- Java\n- ${longWord}\n\n**Offer:** training`;
+    const notes = `**Location:** Oulu\n\n**Requirements**\n\n- Java\n- ${longWord}\n\n**Offer:** training`;
     const [id] = await createApplications(page, user, [
       {
         company: 'Lumo Health',
@@ -220,10 +220,16 @@ test.describe('application detail', () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // The blank line after the list is visible: the next label starts more than a line below it.
+    // The blank lines around the list are visible: the labels are more than a line away from it.
     const list = await boxOf(notesCard.getByRole('list'));
     const firstItem = await boxOf(notesCard.getByRole('listitem').first());
+    const heading = await boxOf(
+      notesCard.getByText('Requirements', { exact: true }),
+    );
     const offer = await boxOf(notesCard.getByText('Offer:', { exact: true }));
+    expect(list.y - (heading.y + heading.height)).toBeGreaterThanOrEqual(
+      firstItem.height,
+    );
     expect(offer.y - (list.y + list.height)).toBeGreaterThanOrEqual(
       firstItem.height,
     );

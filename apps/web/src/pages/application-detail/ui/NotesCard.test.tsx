@@ -54,7 +54,7 @@ describe('NotesCard', () => {
       'Java',
       'SQL: basics',
     ]);
-    const labels = [...section().querySelectorAll('strong')];
+    const labels = within(section()).getAllByRole('strong');
     expect(labels.map((label) => label.textContent)).toStrictEqual([
       'Location:',
       'Requirements',
@@ -62,6 +62,14 @@ describe('NotesCard', () => {
     ]);
     // The labels are not headings: "Notes" stays the only one.
     expect(within(section()).getAllByRole('heading')).toHaveLength(1);
+  });
+
+  it('adds no line break after the last text, so a trailing one stays invisible', () => {
+    renderCard({ notes: 'Call on Friday\n' });
+
+    expect(within(section()).getByText('Call on Friday').textContent).toBe(
+      'Call on Friday\n',
+    );
   });
 
   it('makes no link of a markdown link, a URL or HTML', () => {

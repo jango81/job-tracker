@@ -105,10 +105,13 @@ describe('parseNotes', () => {
     ]);
   });
 
-  it('finds bold inside a list item, in parentheses and of one letter', () => {
+  it('finds bold inside a list item', () => {
     expect(parseNotes('- **Java:** 3 years')).toStrictEqual([
       { kind: 'list', items: [[bold('Java:'), plain(' 3 years')]] },
     ]);
+  });
+
+  it('finds bold in parentheses and of one letter', () => {
     expect(parseNotes('(**must**) **A**')).toStrictEqual([
       {
         kind: 'text',

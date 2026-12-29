@@ -18,8 +18,9 @@ export interface NotesCardProps {
 
 /**
  * The notes of the application: the text with its bold labels and lists, or a note that none are
- * saved. The edit button opens an inline editor with the raw text in its place; Save, Ctrl + Enter, Cancel and Escape close it.
- * Every close puts the focus on the edit button, which is mounted again by then.
+ * saved. The edit button opens an inline editor with the raw text in its place; Save, Ctrl + Enter,
+ * Cancel and Escape close it. Every close puts the focus on the edit button, which is mounted again
+ * by then.
  */
 export function NotesCard({ notes, announcement, onSave }: NotesCardProps) {
   const headingId = useId();
