@@ -1,9 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
-import {
-  VACANCY_LIST_FACT_KEYS,
-  VACANCY_TEXT_FACT_KEYS,
-} from '../vacancy-fact-keys.constants.js';
 import type { CleanedFacts } from '../interfaces/cleaned-facts.interface.js';
 import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import { TextLimiter } from './text-limiter.js';
@@ -75,15 +71,6 @@ const LEADING_BULLET = /^[-*•](?:\s|$)/u;
 /** Whitespace of a one-line value. */
 const WHITESPACE_RUN = /\s+/g;
 
-/** Result of cleaning one fact value: the line, or `null`, and whether it was dropped unsettled. */
-type SettledValue = {
-  readonly text: string | null;
-  readonly unsettled: boolean;
-};
-
-/** Set to `true` when a fact value of the facts did not settle while the facts were cleaned. */
-type CleaningState = { unsettled: boolean };
-
 /**
  * Turns the model's strings into values that may be stored: no markup, links, control, bidi or
  * zero-width characters, and nothing longer than the raw limit. Every raw value is bounded before
@@ -115,7 +102,7 @@ export class DraftCleaner {
     ) {
       return null;
     }
-    const line = this.collapse(this.clean(value)).trim();
+    const line = this.collapse(this.clean(value));
     return line === '' || line.length > maxLength ? null : line;
   }
 
@@ -128,7 +115,7 @@ export class DraftCleaner {
    * @returns The cleaned facts and whether raw text was dropped.
    */
   cleanFacts(facts: VacancyFacts): CleanedFacts {
-    const state: CleaningState = { unsettled: false };
+    const state = { shortened: false };
     const cleaned: VacancyFacts = {
       status: this.cleanText(facts.status, state),
       location: this.cleanText(facts.location, state),
@@ -144,29 +131,27 @@ export class DraftCleaner {
       offer: this.cleanList(facts.offer, state),
       other: this.cleanList(facts.other, state),
     };
-    return {
-      facts: cleaned,
-      shortened: state.unsettled || this.dropsRawText(facts),
-    };
+    return { facts: cleaned, shortened: state.shortened };
   }
 
   /**
    * Cleans one fact value to one line, repeating the rules until nothing changes. The last pass
    * is a check: it changes nothing, so no link, tag or bold marker is left in the result. A value
-   * that does not settle within the pass limit is dropped.
+   * longer than the raw limit is cut to it, and a value that does not settle within the pass
+   * limit is dropped; both set `state.shortened`. An empty result is not a loss.
    *
    * @param value - One raw fact value.
-   * @returns The cleaned line, or `null` when nothing is left.
+   * @param state - Set to `shortened` when raw text is lost. Callers that do not need the flag
+   * may omit it.
+   * @returns The cleaned line, or `null` when nothing is left or the value did not settle.
    */
-  cleanFactValue(value: string): string | null {
-    return this.settleFactValue(value).text;
-  }
-
-  /**
-   * The work of `cleanFactValue`, which also tells whether the value was dropped because it did
-   * not settle. An empty result is not a drop.
-   */
-  private settleFactValue(value: string): SettledValue {
+  cleanFactValue(
+    value: string,
+    state: { shortened: boolean } = { shortened: false },
+  ): string | null {
+    if (value.length > VACANCY_EXTRACTION_LIMITS.maxRawFactLength) {
+      state.shortened = true;
+    }
     let text = this.limiter.keepFirst(
       value,
       VACANCY_EXTRACTION_LIMITS.maxRawFactLength,
@@ -178,49 +163,37 @@ export class DraftCleaner {
     ) {
       const next = this.factPass(text);
       if (next === text) {
-        return { text: next === '' ? null : next, unsettled: false };
+        return next === '' ? null : next;
       }
       text = next;
     }
-    return { text: null, unsettled: true };
+    state.shortened = true;
+    return null;
   }
 
   /** Cleans a text field; `null` stays `null`, and a value with nothing left becomes `null`. */
-  private cleanText(value: string | null, state: CleaningState): string | null {
-    if (value === null) {
-      return null;
-    }
-    const settled = this.settleFactValue(value);
-    state.unsettled = state.unsettled || settled.unsettled;
-    return settled.text;
+  private cleanText(
+    value: string | null,
+    state: { shortened: boolean },
+  ): string | null {
+    return value === null ? null : this.cleanFactValue(value, state);
   }
 
-  /** Cleans the items of a list up to the raw item limit; items with nothing left are dropped. */
-  private cleanList(items: readonly string[], state: CleaningState): string[] {
+  /**
+   * Cleans the items of a list up to the raw item limit; items with nothing left are dropped. A
+   * list longer than the limit sets `state.shortened`.
+   */
+  private cleanList(
+    items: readonly string[],
+    state: { shortened: boolean },
+  ): string[] {
+    if (items.length > VACANCY_EXTRACTION_LIMITS.maxRawFactItems) {
+      state.shortened = true;
+    }
     return items
       .slice(0, VACANCY_EXTRACTION_LIMITS.maxRawFactItems)
       .map((item) => this.cleanText(item, state))
       .filter((item): item is string => item !== null);
-  }
-
-  /** `true` when a raw value or the list of raw items is longer than the reader keeps. */
-  private dropsRawText(facts: VacancyFacts): boolean {
-    const texts: readonly (string | null)[] = VACANCY_TEXT_FACT_KEYS.map(
-      (key) => facts[key],
-    );
-    const lists: readonly (readonly string[])[] = VACANCY_LIST_FACT_KEYS.map(
-      (key) => facts[key],
-    );
-    const rawLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactLength;
-    const itemLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactItems;
-    return (
-      texts.some((text) => text !== null && text.length > rawLimit) ||
-      lists.some(
-        (list) =>
-          list.length > itemLimit ||
-          list.some((item) => item.length > rawLimit),
-      )
-    );
   }
 
   /**
