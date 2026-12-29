@@ -12,10 +12,8 @@ import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-pol
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
-import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
-import type { UserExtractionSlot } from './interfaces/user-extraction-slot.interface.js';
 import type { VacancyExtractionAvailability } from './interfaces/vacancy-extraction-availability.interface.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 
@@ -91,17 +89,8 @@ export class VacancyExtractionService {
     const language = dto.language ?? ExtractionLanguage.ENGLISH;
     const startedAt = Date.now();
     try {
-      const slot = this.slots.acquire(userId);
-      if (slot === null) {
-        throw new ExtractionAlreadyRunningException();
-      }
-      const outcome = await this.runWithSlot(
-        slot,
-        userId,
-        dto.url,
-        language,
-        clientSignal,
-        record,
+      const outcome = await this.slots.run(userId, () =>
+        this.runUnderDeadline(userId, dto.url, language, clientSignal, record),
       );
       record.setResult(ExtractionLogResult.SUCCESS);
       record.setNotesShortened(outcome.draft.notesShortened);
@@ -114,27 +103,23 @@ export class VacancyExtractionService {
   }
 
   /**
-   * Runs the pipeline under the deadline and frees the user's slot as soon as the deadline
-   * settles. A retry after an abort therefore does not wait for the abandoned work.
+   * Runs the pipeline under the deadline. The user's slot is held around the deadline, so it
+   * is freed as soon as the deadline settles. A retry after an abort therefore does not wait
+   * for the abandoned work.
    */
-  private async runWithSlot(
-    slot: UserExtractionSlot,
+  private async runUnderDeadline(
     userId: string,
     url: string,
     language: ExtractionLanguage,
     clientSignal: AbortSignal,
     record: VacancyExtractionRecord,
   ): Promise<VacancyExtractionOutcome> {
-    try {
-      return await this.deadline.run(
-        clientSignal,
-        VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
-        () => new ExtractionTimeoutError(),
-        (signal) => this.pipeline.run(userId, url, language, signal, record),
-      );
-    } finally {
-      slot.release();
-    }
+    return this.deadline.run(
+      clientSignal,
+      VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
+      () => new ExtractionTimeoutError(),
+      (signal) => this.pipeline.run(userId, url, language, signal, record),
+    );
   }
 
   /**

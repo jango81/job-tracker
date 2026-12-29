@@ -1,45 +1,98 @@
+import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 
 const USER_ID = 'user-1';
 const OTHER_USER_ID = 'user-2';
+const FAILURE = new Error('task failed');
 
-describe('UserExtractionSlots', () => {
+const noop = (): void => undefined;
+
+/** A task whose end the test decides. */
+function controllableTask() {
+  let finish: () => void = noop;
+  const promise = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  return { run: () => promise, finish };
+}
+
+describe('UserExtractionSlots.run', () => {
   let slots: UserExtractionSlots;
 
   beforeEach(() => {
     slots = new UserExtractionSlots();
   });
 
-  it('gives a slot to a user who has none running', () => {
-    expect(slots.acquire(USER_ID)).not.toBeNull();
+  it('resolves with the value of the task for a user who has no task running', async () => {
+    await expect(slots.run(USER_ID, async () => 'done')).resolves.toBe('done');
   });
 
-  it('refuses a second slot for the same user while the first is held', () => {
-    slots.acquire(USER_ID);
+  it('refuses a second task of the same user while the first is running, and does not call it', async () => {
+    const first = controllableTask();
+    const running = slots.run(USER_ID, first.run);
+    const second = vi.fn(async () => 'second');
 
-    expect(slots.acquire(USER_ID)).toBeNull();
+    await expect(slots.run(USER_ID, second)).rejects.toBeInstanceOf(
+      ExtractionAlreadyRunningException,
+    );
+
+    expect(second).not.toHaveBeenCalled();
+    first.finish();
+    await running;
   });
 
-  it('gives the slot to the next request once the held one is released', () => {
-    slots.acquire(USER_ID)?.release();
+  it('refuses the second of two tasks started in the same tick', async () => {
+    const first = controllableTask();
+    const running = slots.run(USER_ID, first.run);
 
-    expect(slots.acquire(USER_ID)).not.toBeNull();
+    await expect(
+      slots.run(USER_ID, async () => 'second'),
+    ).rejects.toBeInstanceOf(ExtractionAlreadyRunningException);
+
+    first.finish();
+    await running;
   });
 
-  it('does not affect other users', () => {
-    slots.acquire(USER_ID);
+  it('frees the slot when the first task ends, so the next task of the user runs', async () => {
+    await slots.run(USER_ID, async () => 'first');
 
-    expect(slots.acquire(OTHER_USER_ID)).not.toBeNull();
+    await expect(slots.run(USER_ID, async () => 'next')).resolves.toBe('next');
   });
 
-  it('does not free a slot twice, so a late release cannot free a newer claim', () => {
-    const first = slots.acquire(USER_ID);
-    first?.release();
-    const second = slots.acquire(USER_ID);
+  it('frees the slot after a task that failed, and rethrows its error unchanged', async () => {
+    await expect(
+      slots.run(USER_ID, async () => {
+        throw FAILURE;
+      }),
+    ).rejects.toBe(FAILURE);
 
-    first?.release();
+    await expect(slots.run(USER_ID, async () => 'next')).resolves.toBe('next');
+  });
 
-    expect(slots.acquire(USER_ID)).toBeNull();
-    expect(second).not.toBeNull();
+  it('does not affect other users', async () => {
+    const first = controllableTask();
+    const running = slots.run(USER_ID, first.run);
+
+    await expect(slots.run(OTHER_USER_ID, async () => 'other')).resolves.toBe(
+      'other',
+    );
+
+    first.finish();
+    await running;
+  });
+
+  it('after the first run ended, a second one holds the slot and a third is refused', async () => {
+    await slots.run(USER_ID, async () => 'first');
+    const second = controllableTask();
+    const holding = slots.run(USER_ID, second.run);
+    const third = vi.fn(async () => 'third');
+
+    await expect(slots.run(USER_ID, third)).rejects.toBeInstanceOf(
+      ExtractionAlreadyRunningException,
+    );
+
+    expect(third).not.toHaveBeenCalled();
+    second.finish();
+    await holding;
   });
 });
