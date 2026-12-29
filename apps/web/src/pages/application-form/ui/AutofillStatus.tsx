@@ -12,11 +12,16 @@ export interface AutofillStatusProps {
   autofill: VacancyAutofill;
   /** "Try again" of a message. */
   onRetry: () => void;
+  onUndo: () => void;
 }
 
 /** The block under the link field: waiting, why nothing came, or what was filled in. */
-export function AutofillStatus({ autofill, onRetry }: AutofillStatusProps) {
-  const { loading, unavailableToday, message, notice, undo } = autofill;
+export function AutofillStatus({
+  autofill,
+  onRetry,
+  onUndo,
+}: AutofillStatusProps) {
+  const { loading, unavailableToday, message, notice } = autofill;
 
   if (loading) return <AutofillLoading />;
   return (
@@ -36,7 +41,7 @@ export function AutofillStatus({ autofill, onRetry }: AutofillStatusProps) {
           onRetry={onRetry}
         />
       ) : null}
-      {notice ? <AutofillNotice text={notice} onUndo={undo} /> : null}
+      {notice ? <AutofillNotice text={notice} onUndo={onUndo} /> : null}
     </>
   );
 }

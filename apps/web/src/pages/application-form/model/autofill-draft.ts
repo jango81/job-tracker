@@ -10,6 +10,8 @@ export type AutofillField = (typeof AUTOFILL_FIELDS)[number];
 export interface FieldMark {
   /** The value came from the page and the user has not edited it. */
   tagged?: boolean;
+  /** The last result emptied it: the page had no value in place of an autofilled one. */
+  cleared?: boolean;
   /** The page had no value for it. */
   missing?: boolean;
   /** The page's value, offered because the user's text differs. */
@@ -56,7 +58,10 @@ export function applyDraft(
       if (usersText) continue;
       if (value !== '') changes[field] = '';
       // Only Company and Role are marked "Not found".
-      next[field] = { missing: field !== 'notes' };
+      next[field] = {
+        missing: field !== 'notes',
+        ...(value !== '' && { cleared: true }),
+      };
       missing.push(field);
     } else if (!usersText) {
       changes[field] = found;
@@ -75,7 +80,10 @@ export function applyDraft(
   };
 }
 
-/** Restores the fields that still have the "From link" tag; everything else stays as it is. */
+/**
+ * Restores the fields that still have the "From link" tag, and those the last result cleared that
+ * the user has not edited. Everything else stays as it is.
+ */
 export function undoDraft(
   marks: FieldMarks,
   snapshot: AutofillSnapshot,
@@ -83,7 +91,7 @@ export function undoDraft(
   const changes: Partial<FieldValues> = {};
   const next: FieldMarks = { company: {}, role: {}, notes: {} };
   for (const field of AUTOFILL_FIELDS) {
-    if (marks[field].tagged) {
+    if (marks[field].tagged || marks[field].cleared) {
       changes[field] = snapshot.values[field];
       next[field] = snapshot.marks[field];
     }

@@ -5,9 +5,28 @@
 }
 
 .inputCell {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
+}
+
+.linkIcon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.row .input {
+  padding-left: 38px;
+}
+
+/* A stronger border than a plain secondary button while it can be pressed. */
+.row .button:not([aria-disabled='true']) {
+  border-color: var(--border-strong);
 }
 
 .button {

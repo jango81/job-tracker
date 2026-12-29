@@ -47,4 +47,16 @@ describe('classifyFailure of rate-limited', () => {
       ),
     ).toEqual({ kind: 'dailyLimit' });
   });
+
+  it('is the daily limit for a long wait when the availability is unknown', () => {
+    expect(classifyFailure(rateLimited(3600), undefined, NOW)).toEqual({
+      kind: 'dailyLimit',
+    });
+  });
+
+  it('is a short limit for a short wait when the availability is unknown', () => {
+    expect(classifyFailure(rateLimited(5), undefined, NOW)).toEqual({
+      kind: 'tooMany',
+    });
+  });
 });

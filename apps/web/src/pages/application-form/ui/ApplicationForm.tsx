@@ -230,6 +230,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
       target instanceof HTMLElement && document.activeElement === target
         ? target
         : null;
+    // The focus left the field, so it is not put back there when autofill turns on.
+    if (activeAtWindowLoss.current === null) focusedName.current = '';
   };
 
   // With autofill off the form keeps its own placeholders.
@@ -258,6 +260,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
         error={errors.vacancyUrl?.message}
         autofill={autofill}
         locked={locked}
+        footerRef={footerRef}
       />
     </div>
   );

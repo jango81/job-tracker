@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applicationReturns,
   buildApplication,
@@ -18,7 +18,9 @@ import {
   extractReturns,
 } from '../../../../test/msw/handlers/extraction';
 import { server } from '../../../../test/msw/server';
-import { renderRoutes } from '../../../../test/render';
+import { installDesktopLayout } from '../../../../test/match-media';
+import { renderRoutes, type RenderedRoutes } from '../../../../test/render';
+import { logger } from '@/shared/lib';
 import { ApplicationFormPage } from './ApplicationFormPage';
 
 const LINK = 'https://jobs.example.com/ai-developer';
@@ -72,22 +74,47 @@ function heldExtraction(draft = buildDraft()) {
   return { handler, requests, release: () => release() };
 }
 
+/** Waits until the availability query has its answer or its error. */
+async function availabilitySettled({ queryClient }: RenderedRoutes) {
+  await waitFor(() => {
+    const state = queryClient.getQueryState(['extraction-availability']);
+    expect(state?.status).not.toBe('pending');
+    expect(state?.fetchStatus).toBe('idle');
+  });
+}
+
+/** An availability answer that waits until the test releases it. */
+function heldAvailability() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    handler: availabilityReturns({}, () => held),
+    release: () => release(),
+  };
+}
+
+/** A handler that counts the extraction requests. */
+function countedExtraction() {
+  const count = { sent: 0 };
+  const handler = extractReturns(buildDraft(), () => {
+    count.sent += 1;
+  });
+  return { count, handler };
+}
+
 async function press(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Autofill from link' }));
 }
 
 describe('ApplicationForm without autofill', () => {
   it('has no Autofill button and keeps the order of the fields when the feature is off', async () => {
-    let asked = false;
-    server.use(
-      availabilityReturns({ status: 'disabled', quota: null }, () => {
-        asked = true;
-      }),
-    );
-    renderForm();
+    server.use(availabilityReturns({ status: 'disabled', quota: null }));
+    const rendered = renderForm();
 
     await screen.findByRole('textbox', { name: 'Vacancy link' });
-    await waitFor(() => expect(asked).toBe(true));
+    await availabilitySettled(rendered);
 
     expect(
       screen.queryByRole('button', { name: /autofill/i }),
@@ -102,17 +129,13 @@ describe('ApplicationForm without autofill', () => {
   });
 
   it('keeps the plain form when the availability cannot be read', async () => {
-    let asked = false;
     server.use(
-      http.get(AVAILABILITY_URL, () => {
-        asked = true;
-        return unavailableResponse(AVAILABILITY_URL);
-      }),
+      http.get(AVAILABILITY_URL, () => unavailableResponse(AVAILABILITY_URL)),
     );
-    renderForm();
+    const rendered = renderForm();
 
     await screen.findByRole('textbox', { name: 'Vacancy link' });
-    await waitFor(() => expect(asked).toBe(true));
+    await availabilitySettled(rendered);
 
     expect(
       screen.queryByRole('button', { name: /autofill/i }),
@@ -187,7 +210,8 @@ describe('ApplicationForm autofill', () => {
 
   it('shows the link error after leaving the field, not while typing, and sends nothing', async () => {
     const user = userEvent.setup();
-    server.use(availabilityReturns());
+    const extraction = countedExtraction();
+    server.use(availabilityReturns(), extraction.handler);
     renderForm();
     await screen.findByRole('button', { name: /^Autofill/ });
 
@@ -198,8 +222,9 @@ describe('ApplicationForm autofill', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Enter a full link that starts with https://',
     );
-    // An unhandled request would fail the test.
     await user.click(autofillButton());
+
+    expect(extraction.count.sent).toBe(0);
   });
 
   it('fills the empty fields, marks them and updates the counter', async () => {
@@ -391,12 +416,24 @@ describe('ApplicationForm autofill', () => {
   });
 
   it('runs on Enter in the link field and does not save', async () => {
-    server.use(extractReturns());
+    let created = 0;
+    server.use(
+      extractReturns(),
+      createSucceeds(buildApplication(), () => {
+        created += 1;
+      }),
+    );
     const { user } = await renderWithLink();
+    // With the required fields filled, a submit would reach the API.
+    await user.type(field('Company'), 'Lumo');
+    await user.type(field('Role'), 'Engineer');
 
     await user.type(field('Vacancy link'), '{Enter}');
 
-    expect(await screen.findByDisplayValue('Northwind Oy')).toBeVisible();
+    expect(
+      await screen.findByDisplayValue('Python, Azure. Hybrid, Vantaa.'),
+    ).toBeVisible();
+    expect(created).toBe(0);
   });
 
   it('cancels the request when the form is saved during loading', async () => {
@@ -428,6 +465,8 @@ describe('ApplicationForm autofill', () => {
   });
 
   it('cannot run without attempts left and says when they reset', async () => {
+    const extraction = countedExtraction();
+    server.use(extraction.handler);
     const { user } = await renderWithLink(
       availabilityReturns({ quota: buildQuota({ remaining: 0 }) }),
     );
@@ -435,8 +474,9 @@ describe('ApplicationForm autofill', () => {
       name: 'Autofill, no autofills left today',
     });
 
-    // An unhandled request would fail the test.
     await user.click(button);
+
+    expect(extraction.count.sent).toBe(0);
 
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(
@@ -684,5 +724,220 @@ describe('ApplicationForm autofill', () => {
 
     expect(field('Role')).toHaveFocus();
     expect(field('Role')).toHaveValue('AI developer');
+  });
+
+  it('keeps the request running on an invalid submit and fills the fields', async () => {
+    const extraction = heldExtraction();
+    server.use(extraction.handler);
+    const { user } = await renderWithLink();
+    await press(user);
+
+    await user.click(screen.getByRole('button', { name: 'Add to board' }));
+    await screen.findByText('Enter the company name.');
+    extraction.release();
+
+    expect(await screen.findByDisplayValue('Northwind Oy')).toBeVisible();
+    expect(extraction.requests[0]?.signal.aborted).toBe(false);
+  });
+
+  it('brings back text typed before Use this on Undo', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await user.type(field('Role'), 'ML');
+    await press(user);
+    const group = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+    await user.type(field('Role'), ' engineer');
+
+    await user.click(within(group).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(field('Role')).toHaveValue('ML engineer');
+    expect(
+      screen.getByRole('group', { name: 'Role found on the page' }),
+    ).toHaveTextContent('AI Developer');
+  });
+
+  it('keeps Undo of the earlier result after a failed and a cancelled run', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+
+    server.use(extractFails(503, 'service-unavailable'));
+    await press(user);
+    await screen.findByText('Autofill didn’t work this time');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+
+    const extraction = heldExtraction();
+    server.use(extraction.handler);
+    await press(user);
+    expect(
+      screen.queryByRole('button', { name: 'Undo' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel autofill' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    extraction.release();
+
+    expect(field('Company')).toHaveValue('');
+  });
+
+  it('brings back what the last run cleared on Undo, unless typed over', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+    server.use(
+      extractReturns(
+        buildDraft({ company: null, role: 'Other role', notes: null }),
+      ),
+    );
+    await press(user);
+    await screen.findByDisplayValue('Other role');
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(field('Role')).toHaveValue('AI Developer');
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(screen.queryByText('Not found')).not.toBeInTheDocument();
+  });
+
+  it('keeps text typed into a cleared field on Undo', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+    server.use(extractReturns(buildDraft({ company: null, role: 'Other' })));
+    await press(user);
+    await screen.findByDisplayValue('Other');
+    await user.type(field('Company'), 'Mine');
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(field('Company')).toHaveValue('Mine');
+  });
+
+  it('moves the focus to the field after Use this and Keep mine, and to Autofill after Undo', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await user.type(field('Company'), 'Mine');
+    await user.type(field('Role'), 'ML');
+    await press(user);
+    const role = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+
+    await user.click(within(role).getByRole('button', { name: 'Use this' }));
+    expect(field('Role')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Keep mine' }));
+    expect(field('Company')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(autofillButton()).toHaveFocus();
+  });
+
+  it('drops the request on leaving without a warning or a further read', async () => {
+    let reads = 0;
+    const extraction = heldExtraction();
+    server.use(extraction.handler);
+    const warn = vi.spyOn(logger, 'warn');
+    const { user, router } = await renderWithLink(
+      availabilityReturns({}, () => {
+        reads += 1;
+      }),
+    );
+    await press(user);
+    await waitFor(() => expect(extraction.requests).toHaveLength(1));
+    const readsBefore = reads;
+
+    await act(() => router.navigate('/'));
+    // Long enough for the rejection of the aborted request and a read after it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(reads).toBe(readsBefore);
+    extraction.release();
+    warn.mockRestore();
+  });
+
+  it('does not show the link error when the focus moves to the footer', async () => {
+    installDesktopLayout();
+    server.use(availabilityReturns());
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('button', { name: /^Autofill/ });
+    await user.type(field('Vacancy link'), 'jobs.example.com');
+
+    act(() => screen.getByRole('button', { name: 'Add to board' }).focus());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not pull the focus back to a field the user has left', async () => {
+    const availability = heldAvailability();
+    server.use(availability.handler);
+    const user = userEvent.setup();
+    renderForm();
+    const role = await screen.findByRole('textbox', { name: 'Role' });
+    await user.click(role);
+    act(() => role.blur());
+
+    availability.release();
+    await screen.findByRole('button', { name: /^Autofill/ });
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('shows the daily limit when the availability cannot be read after it', async () => {
+    let limited = false;
+    server.use(
+      http.get(AVAILABILITY_URL, () =>
+        limited
+          ? unavailableResponse(AVAILABILITY_URL)
+          : HttpResponse.json({ status: 'available', quota: buildQuota() }),
+      ),
+      extractFails(429, 'rate-limited', { retryAfterSeconds: 3600 }, () => {
+        limited = true;
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('button', { name: /^Autofill/ });
+    await user.type(field('Vacancy link'), LINK);
+
+    await press(user);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Autofill, no autofills left today',
+      }),
+    ).toHaveAccessibleDescription(/^No autofills left today\. Resets at .+\.$/);
+    expect(field('Vacancy link')).toHaveAccessibleDescription(
+      'You can still fill in the form yourself and save it as usual.',
+    );
+  });
+
+  it('asks again and runs when the reset time has passed', async () => {
+    let remaining = 0;
+    server.use(
+      http.get(AVAILABILITY_URL, () =>
+        HttpResponse.json({
+          status: 'available',
+          quota: buildQuota({ remaining, resetsAt: '2000-01-01T00:00:00Z' }),
+        }),
+      ),
+      extractReturns(),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('button', { name: /^Autofill/ });
+    await user.type(field('Vacancy link'), LINK);
+    remaining = 30;
+
+    await user.click(autofillButton());
+
+    expect(await screen.findByDisplayValue('Northwind Oy')).toBeVisible();
   });
 });

@@ -30,7 +30,6 @@ export { extractVacancy } from './api/vacancy-extraction.requests';
 export type {
   ExtractionAvailability,
   ExtractionQuota,
-  VacancyDraft,
 } from './api/vacancy-extraction.schema';
 export { useExtractionAvailability } from './api/use-extraction-availability';
 export { useBoard } from './api/use-board';

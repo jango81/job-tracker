@@ -1,6 +1,6 @@
-import { ScanText, X } from 'lucide-react';
+import { Link, ScanText, X } from 'lucide-react';
 import { useId, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FocusEvent, KeyboardEvent, RefObject } from 'react';
 import { useWatch } from 'react-hook-form';
 import type { Control, UseFormRegister } from 'react-hook-form';
 import { Button, FormField, type FormFieldControlProps } from '@/shared/ui';
@@ -17,6 +17,8 @@ interface VacancyLinkFieldProps {
   autofill: VacancyAutofill;
   /** True while the form is being saved: no autofill starts then. */
   locked: boolean;
+  /** The action bar of the form: focus that moves there checks nothing. */
+  footerRef: RefObject<HTMLElement | null>;
 }
 
 const PLAIN_HINT = 'Paste the link from the job ad so you can reopen it later.';
@@ -37,6 +39,7 @@ export function VacancyLinkField({
   error,
   autofill,
   locked,
+  footerRef,
 }: VacancyLinkFieldProps) {
   const link = useWatch({ control, name: 'vacancyUrl' }).trim();
   const quotaId = useId();
@@ -46,7 +49,6 @@ export function VacancyLinkField({
 
   const registration = register('vacancyUrl', {
     onChange: autofill.onLinkChange,
-    onBlur: autofill.onLinkBlur,
   });
   const input = (fieldProps: FormFieldControlProps) => (
     <input
@@ -59,8 +61,16 @@ export function VacancyLinkField({
       placeholder="https://"
       className={styles.input}
       onKeyDown={on ? onKeyDown : undefined}
+      onBlur={onBlur}
     />
   );
+
+  function onBlur(event: FocusEvent<HTMLInputElement>) {
+    void registration.onBlur(event);
+    // An error shown now would shift the page before a press in the footer lands.
+    if (footerRef.current?.contains(event.relatedTarget)) return;
+    autofill.onLinkBlur();
+  }
 
   // Enter runs autofill instead of saving the form.
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -115,6 +125,12 @@ export function VacancyLinkField({
     if (!locked) autofill.run();
   }
 
+  // Undo disappears with the notice, so the focus goes to the Autofill button.
+  function undo() {
+    buttonRef.current?.focus();
+    autofill.undo();
+  }
+
   return (
     <FormField
       label="Vacancy link"
@@ -125,11 +141,16 @@ export function VacancyLinkField({
           <AutofillQuota id={quotaId} quota={quota} />
         ) : null
       }
-      footer={<AutofillStatus autofill={autofill} onRetry={retry} />}
+      footer={
+        <AutofillStatus autofill={autofill} onRetry={retry} onUndo={undo} />
+      }
     >
       {(fieldProps) => (
         <div className={styles.row}>
-          <div className={styles.inputCell}>{input(fieldProps)}</div>
+          <div className={styles.inputCell}>
+            <Link className={styles.linkIcon} size={18} aria-hidden="true" />
+            {input(fieldProps)}
+          </div>
           <Button
             ref={buttonRef}
             variant="secondary"

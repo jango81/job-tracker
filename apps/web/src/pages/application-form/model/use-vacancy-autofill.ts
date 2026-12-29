@@ -4,10 +4,15 @@ import type { UseFormReturn } from 'react-hook-form';
 import {
   applicationKeys,
   type ExtractionAvailability,
+  type ExtractionQuota,
   extractVacancy,
   useExtractionAvailability,
 } from '@/entities/application';
-import { ContractError, toErrorLogContext } from '@/shared/api';
+import {
+  ContractError,
+  ProblemDetailsError,
+  toErrorLogContext,
+} from '@/shared/api';
 import { logger } from '@/shared/lib';
 import {
   applicationFormSchema,
@@ -17,7 +22,6 @@ import {
   AUTOFILL_MESSAGES,
   CANCELLED_ANNOUNCEMENT,
   failureAnnouncement,
-  FIELD_NAMES,
   INVALID_LINK_MESSAGE,
   STARTED_ANNOUNCEMENT,
   UNAVAILABLE_TODAY_TEXT,
@@ -53,6 +57,17 @@ function linkProblem(link: string): string | undefined {
   return result.success ? undefined : result.error.issues[0]?.message;
 }
 
+/** The used-up quota a `429` of the daily limit stands for: its wait runs until the reset. */
+function limitFrom(error: unknown): ExtractionQuota | null {
+  const wait =
+    error instanceof ProblemDetailsError
+      ? error.problem.retryAfterSeconds
+      : undefined;
+  if (wait === undefined) return null;
+  const resetsAt = new Date(Date.now() + wait * 1000).toISOString();
+  return { limit: 0, remaining: 0, resetsAt };
+}
+
 /**
  * The autofill of the create form: it asks the API for a draft of the vacancy behind the link and
  * puts it into the fields the user has not typed in. Nothing is saved here. An answer is used only
@@ -79,6 +94,8 @@ export function useVacancyAutofill({ form, enabled }: Options) {
   const [notice, setNotice] = useState<string | null>(null);
   const [message, setMessage] = useState<AutofillMessage | null>(null);
   const [linkError, setLinkError] = useState<string>();
+  // The daily limit as a `429` told it, for when the availability cannot be read after it.
+  const [limitQuota, setLimitQuota] = useState<ExtractionQuota | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
   // Read in the async answer, so a field filled after the first submit is validated again.
@@ -88,16 +105,26 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     submitted.current = isSubmitted;
   }, [isSubmitted]);
 
-  // Leaving the form drops the request.
-  useEffect(() => () => current.current?.controller.abort(), []);
+  // Leaving the form drops the request. Forgetting it makes its rejection stale, so it is neither
+  // handled as a failure nor followed by a read.
+  useEffect(
+    () => () => {
+      current.current?.controller.abort();
+      current.current = null;
+    },
+    [],
+  );
 
   const on =
     enabled &&
     availability.data !== undefined &&
     availability.data.status !== 'disabled';
-  // The counter is not shown when the latest read failed: it may be out of date.
-  const quota =
-    on && !availability.isError ? (availability.data?.quota ?? null) : null;
+  // A counter from before a failed read may be out of date, so it is not shown.
+  const quota = !on
+    ? null
+    : availability.isError
+      ? limitQuota
+      : (availability.data?.quota ?? null);
   const unavailableToday =
     on && availability.data?.status === 'unavailable-today';
   const exhausted = !unavailableToday && quota?.remaining === 0;
@@ -141,7 +168,10 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       form.setFocus('vacancyUrl');
       return;
     }
-    if (unavailableToday || exhausted) return;
+    // Once the reset time has passed, the counter on screen is out of date.
+    const resetPassed =
+      exhausted && !!quota && Date.parse(quota.resetsAt) <= Date.now();
+    if (unavailableToday || (exhausted && !resetPassed)) return;
     const problem = linkProblem(url);
     setLinkError(problem);
     if (problem) return;
@@ -149,7 +179,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     const controller = new AbortController();
     const request = { url, controller };
     current.current = request;
-    const remainingBefore = quota?.remaining;
+    let remainingBefore = quota?.remaining;
     const isStale = () =>
       current.current !== request ||
       form.getValues('vacancyUrl').trim() !== url;
@@ -158,9 +188,19 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       setLoading(false);
     };
     setLoading(true);
-    setNotice(null);
     setMessage(null);
     setAnnouncement(STARTED_ANNOUNCEMENT);
+
+    if (resetPassed) {
+      const fresh = await refetchAvailability();
+      if (isStale()) return;
+      remainingBefore = fresh?.quota?.remaining;
+      if (fresh?.status !== 'available' || !remainingBefore) {
+        finish();
+        setAnnouncement('');
+        return;
+      }
+    }
 
     let draft;
     try {
@@ -229,11 +269,12 @@ export function useVacancyAutofill({ form, enabled }: Options) {
         setLinkError(INVALID_LINK_MESSAGE);
         setAnnouncement('');
         return;
-      case 'dailyLimit':
-        setAnnouncement(
-          after?.quota ? quotaText(after.quota.remaining, after.quota) : '',
-        );
+      case 'dailyLimit': {
+        const reached = after?.quota ?? limitFrom(error);
+        setLimitQuota(reached);
+        setAnnouncement(reached ? quotaText(0, reached) : '');
         return;
+      }
       case 'unavailableToday':
         setAnnouncement(
           `${UNAVAILABLE_TODAY_TITLE}. ${UNAVAILABLE_TODAY_TEXT}`,
@@ -286,16 +327,21 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     },
     takeSuggestion(field: AutofillField) {
       const { suggestion } = marksRef.current[field];
-      if (suggestion === undefined) return;
+      if (suggestion === undefined || !snapshot.current) return;
+      // Undo must bring back the text as it is now, not as it was when the result arrived.
+      const { values, marks: before } = snapshot.current;
+      snapshot.current = {
+        values: { ...values, [field]: form.getValues(field) },
+        marks: { ...before, [field]: { suggestion } },
+      };
       write({ [field]: suggestion });
       setMarks({ ...marksRef.current, [field]: { tagged: true } });
-      setAnnouncement(
-        `${FIELD_NAMES[field]} replaced with the text from the page.`,
-      );
+      // The focused field is read out with its value, so nothing else is announced.
+      form.setFocus(field);
     },
     keepMine(field: AutofillField) {
       setMarks({ ...marksRef.current, [field]: {} });
-      setAnnouncement(`Kept your ${field}.`);
+      form.setFocus(field);
     },
     undo() {
       if (!snapshot.current) return;

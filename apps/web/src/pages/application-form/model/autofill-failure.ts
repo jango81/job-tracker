@@ -58,7 +58,7 @@ export function classifyFailure(
 
 /**
  * No attempts left is the daily limit, unless the wait is a short one that ends before the reset:
- * then the last attempt is still running.
+ * then the last attempt is still running. Without the availability, only a long wait tells it.
  */
 function isDailyLimit(
   error: ProblemDetailsError,
@@ -66,8 +66,9 @@ function isDailyLimit(
   now: Date,
 ): boolean {
   const quota = availability?.quota;
-  if (!quota || quota.remaining > 0) return false;
   const wait = error.problem.retryAfterSeconds;
+  if (!quota) return wait !== undefined && wait > SHORT_WAIT_SECONDS;
+  if (quota.remaining > 0) return false;
   if (wait === undefined || wait > SHORT_WAIT_SECONDS) return true;
   const untilReset = (Date.parse(quota.resetsAt) - now.getTime()) / 1000;
   return untilReset - wait <= SHORT_WAIT_SECONDS;
