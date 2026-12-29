@@ -7,8 +7,9 @@ import { S3UrlRule } from './s3-url.rule.js';
 
 /**
  * Checks `S3_ENDPOINT`: an absolute https URL, or http for `localhost`, `127.0.0.1` or a host
- * name without a dot (such as the Compose service `seaweedfs`), with no credentials, query,
- * fragment or whitespace. The message never quotes the value.
+ * name without a dot (such as the Compose service `seaweedfs`), with no path, credentials, query,
+ * fragment or whitespace. The endpoint is the service root; the bucket path belongs to
+ * `S3_PUBLIC_URL`. The message never quotes the value.
  */
 @ValidatorConstraint({ name: 's3EndpointUrl' })
 export class S3EndpointUrlValidator implements ValidatorConstraintInterface {
@@ -22,6 +23,6 @@ export class S3EndpointUrlValidator implements ValidatorConstraintInterface {
 
   /** The message names the variable and the rule, never the value. */
   defaultMessage(args: ValidationArguments): string {
-    return `${args.property} must be an absolute https:// URL (http:// only for localhost, 127.0.0.1 or a host name without a dot) without credentials, query, fragment or whitespace`;
+    return `${args.property} must be an absolute https:// URL (http:// only for localhost, 127.0.0.1 or a host name without a dot) without a path, credentials, query, fragment or whitespace`;
   }
 }

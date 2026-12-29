@@ -985,10 +985,39 @@ describe('validateEnv', () => {
       ['a user name and password', 'https://user:pw-in-url@s3.example.test'],
       ['a query', 'https://s3.example.test?x=1'],
       ['a fragment', 'https://s3.example.test#frag'],
+      ['a bucket path', 'https://s3.example.test/company-logos'],
+      [
+        'a bucket path with a trailing slash',
+        'https://s3.example.test/company-logos/',
+      ],
+      [
+        'a bucket path on a Compose service name',
+        'http://seaweedfs:8333/company-logos',
+      ],
+      ['a bucket path on localhost', 'http://localhost:8333/company-logos'],
     ])('refuses S3_ENDPOINT with %s', (_case, url) => {
       const raw = buildRawEnv({ S3_ENDPOINT: url });
 
       expect(() => validateEnv(raw)).toThrow(/S3_ENDPOINT/);
+    });
+
+    it('accepts the root URL with a trailing slash and stores it without the slash', () => {
+      const env = validateEnv(
+        buildRawEnv({ S3_ENDPOINT: 'https://s3.example.test/' }),
+      );
+
+      expect(env.S3_ENDPOINT).toBe('https://s3.example.test');
+    });
+
+    it('keeps the bucket path of S3_PUBLIC_URL, which the endpoint may not have', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          S3_ENDPOINT: 'https://s3.example.test',
+          S3_PUBLIC_URL: 'https://s3.example.test/company-logos',
+        }),
+      );
+
+      expect(env.S3_PUBLIC_URL).toBe('https://s3.example.test/company-logos');
     });
 
     it('never includes a credential or URL value in the error messages', () => {

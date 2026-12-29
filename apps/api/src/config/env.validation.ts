@@ -384,7 +384,8 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
    * S3-compatible object storage endpoint for company logos, for example `https://host` or
    * `http://seaweedfs:8333` in Compose. Trimmed, trailing slashes removed. Blank means not set.
    * Optional: without credentials the logo feature is off. Must be https; `http://` is allowed
-   * for `localhost`, `127.0.0.1` and a host name without a dot. No credentials, query or fragment.
+   * for `localhost`, `127.0.0.1` and a host name without a dot. No path, credentials, query or
+   * fragment: the endpoint is the service root, and the bucket path belongs to `S3_PUBLIC_URL`.
    */
   @Transform(({ value }: { value: unknown }) =>
     stripTrailingSlashes(blankToUndefined(trimString(value))),

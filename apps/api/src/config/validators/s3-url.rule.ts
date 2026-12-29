@@ -29,13 +29,17 @@ export class S3UrlRule {
   }
 
   /**
+   * The endpoint is the service root, so a path is refused: the bucket path belongs to the public
+   * URL, and a path here would be sent in front of every object key.
+   *
    * @param value - Any value; only a string that parses as an absolute URL can pass.
-   * @returns `true` for anything `isPublicUrl` accepts, or an http URL whose parsed host name
-   * has no dot, such as `http://seaweedfs:8333`.
+   * @returns `true` for a root URL (`/` or no path) that `isPublicUrl` accepts, or an http URL
+   * whose parsed host name has no dot, such as `http://seaweedfs:8333`.
    */
   isEndpointUrl(value: unknown): boolean {
     return (
       this.isStructurallyValid(value) &&
+      this.hasNoPath(value) &&
       (this.httpsOrLoopback.isAllowed(value) || this.isHttpServiceName(value))
     );
   }
@@ -55,6 +59,11 @@ export class S3UrlRule {
   private hasNoCredentials(value: string): boolean {
     const { username, password } = new URL(value);
     return username === '' && password === '';
+  }
+
+  /** Only called after `URL.canParse` accepted the value. The root path is `/`. */
+  private hasNoPath(value: string): boolean {
+    return new URL(value).pathname === '/';
   }
 
   /**
