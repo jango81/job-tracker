@@ -70,8 +70,8 @@ export class VacancyExtractor {
   }
 
   /**
-   * Extracts the draft of one page. A page with no single vacancy gives `null`, not an error. A cancellation and an error that is not from the model pass through
-   * unchanged.
+   * Extracts the draft of one page. A page with no single vacancy gives `null`, not an error.
+   * A cancellation and an error that is not from the model pass through unchanged.
    *
    * @param page - The untrusted page content.
    * @param language - Language of `notes`.
