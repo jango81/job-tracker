@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import {
   DRAFT,
   fulfillDraft,
+  fulfillShortenedDraft,
   fulfillUnavailable,
   stubAvailability,
   stubExtraction,
@@ -181,4 +182,32 @@ test('cancels a running autofill and leaves the form as it was', async ({
   ).toBeFocused();
   await expect(textbox(page, 'Company')).toHaveValue('');
   await expect(textbox(page, 'Vacancy link')).toHaveValue(LINK);
+});
+
+test('says when some details did not fit in Notes, until Undo', async ({
+  page,
+  user: _user,
+}) => {
+  const SENTENCE = 'Some details didn’t fit in Notes';
+  await stubExtraction(page, fulfillShortenedDraft);
+  await openWithLink(page);
+
+  await pressAutofill(page);
+
+  await expect(textbox(page, 'Notes')).toHaveValue(DRAFT.notes);
+  await expect(
+    page.getByText(
+      'Filled in company, role and notes from the job ad. Check them before you save. Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Autofill finished.' }),
+  ).toContainText(SENTENCE);
+  await expectNoSidewaysScroll(page);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(page.getByText(SENTENCE)).toHaveCount(0);
+  await expect(textbox(page, 'Notes')).toHaveValue('');
 });

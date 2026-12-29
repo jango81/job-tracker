@@ -3,6 +3,8 @@
  * (never overwritten) or still tagged as filled by autofill (replaced by a new result).
  */
 
+import { NOTES_SHORTENED_TEXT } from './autofill-copy';
+
 export const AUTOFILL_FIELDS = ['company', 'role', 'notes'] as const;
 export type AutofillField = (typeof AUTOFILL_FIELDS)[number];
 
@@ -16,11 +18,30 @@ export interface FieldMark {
   missing?: boolean;
   /** The page's value, offered because the user's text differs. */
   suggestion?: string;
+  /** The offered Notes were shortened by the API: taking them shows the notice sentence again. */
+  shortened?: boolean;
 }
 
 export type FieldMarks = Record<AutofillField, FieldMark>;
 export type FieldValues = Record<AutofillField, string>;
-export type AutofillDraft = Record<AutofillField, string | null>;
+export type AutofillDraft = Record<AutofillField, string | null> & {
+  notesShortened: boolean;
+};
+
+/** The mark of an offered Notes text; `shortened` is kept only when it is true. */
+export function offeredNotesMark(
+  suggestion: string,
+  shortened: boolean,
+): FieldMark {
+  return shortened ? { suggestion, shortened: true } : { suggestion };
+}
+
+/** Adds the sentence about shortened notes to a notice, once. */
+export function withNotesShortened(notice: string): string {
+  return notice.includes(NOTES_SHORTENED_TEXT)
+    ? notice
+    : `${notice} ${NOTES_SHORTENED_TEXT}`;
+}
 
 export const NO_MARKS: FieldMarks = { company: {}, role: {}, notes: {} };
 
@@ -68,15 +89,19 @@ export function applyDraft(
       next[field] = { tagged: true };
       filled.push(field);
     } else if (value.trim().toLowerCase() !== found.trim().toLowerCase()) {
-      next[field] = { suggestion: found };
+      next[field] =
+        field === 'notes'
+          ? offeredNotesMark(found, draft.notesShortened)
+          : { suggestion: found };
       conflicts.push(field);
     }
   }
 
+  const text = noticeText(filled, missing, conflicts);
   return {
     changes,
     marks: next,
-    notice: noticeText(filled, missing, conflicts),
+    notice: draft.notesShortened ? withNotesShortened(text) : text,
   };
 }
 

@@ -29,6 +29,7 @@ export function buildDraft(
     company: 'Northwind Oy',
     role: 'AI Developer',
     notes: 'Python, Azure. Hybrid, Vantaa.',
+    notesShortened: false,
     quota: buildQuota({ remaining: 26 }),
     ...overrides,
   };

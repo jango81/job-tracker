@@ -468,6 +468,7 @@ Added after the MVP, on `feature/web-vacancy-autofill`. The behavior and the lin
     - Empty Notes get no "Not found" tag.
   - Note (submit while loading): a valid submit cancels the request. An invalid one does not, so the answer can still fill the fields.
   - Note (failed run after a successful one): the error block is shown together with the earlier "Filled in" notice, so Undo stays available.
+  - Note (shortened notes, API flag `notesShortened`): when the answer has `notesShortened: true`, the notice ends with "Some details didn’t fit in Notes. Check the vacancy page for the rest." (`NOTES_SHORTENED_TEXT` in `model/autofill-copy.ts`). It is part of the same announcement, shows with filled notes and with offered notes, and goes away with Undo or with a new successful autofill. Taking an offered shortened value ("Use this") shows the sentence again, once, after an Undo. A missing flag reads as `false`, so an older API still works. Editing Notes or "Keep mine" leaves the notice as it is, as it does for the other fields.
   - Tests: `pages/application-form/ui/ApplicationForm.autofill.test.tsx`, `model/autofill-draft.test.ts`, `model/autofill-failure.test.ts`, `model/reset-time.test.ts`, `entities/application/api/vacancy-extraction.requests.test.ts`, `apps/e2e/specs/vacancy-autofill.spec.ts`.
 
 ## 18. Application detail
