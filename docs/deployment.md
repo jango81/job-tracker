@@ -1,6 +1,6 @@
 # Deployment
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 How the production setup works, how to operate it and how to recover it. `https://<project>.vercel.app` and `https://<service>.onrender.com` stand for the real addresses.
 
@@ -47,14 +47,14 @@ A push to `main` runs CI and then deploys the API. Each job starts only when the
                                                  3. dependency check
 ```
 
-| Step             | Guarantees                                                                                       | Fails when                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| CI checks        | Format, lint, types, unit and e2e tests, build and Docker image build pass                       | Any of these jobs fails                                                                                                  |
-| Preflight        | All 14 secrets are present and well formed, and the Render key can read the service              | A secret is missing or malformed (all are listed by name, never by value), or Render does not answer `200`               |
-| Migrate          | The schema is up to date before the new code starts                                              | A migration or the database connection fails; the running API is not touched                                             |
-| Render variables | Render holds exactly the list that CI sends                                                      | A value is empty or Render does not answer `200`                                                                         |
-| Deploy           | Render reports the deploy of this commit as `live`                                               | The build or start fails, the deploy is canceled, or it is not live within 30 minutes                                    |
-| Dependency check | The live API reaches PostgreSQL and Redis: three good answers in a row from `GET /api/v1/health` | A dependency stays down, or `ORIGIN_SECRET` is rejected, for about two minutes. **The new version is live and stays so** |
+| Step             | Guarantees                                                                                                                        | Fails when                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| CI checks        | Format, lint, types, unit and e2e tests, build and Docker image build pass                                                        | Any of these jobs fails                                                                                                           |
+| Preflight        | All 14 required secrets are present and well formed, `LLM_API_KEY` is well formed if set, and the Render key can read the service | A required secret is missing or any secret is malformed (all are listed by name, never by value), or Render does not answer `200` |
+| Migrate          | The schema is up to date before the new code starts                                                                               | A migration or the database connection fails; the running API is not touched                                                      |
+| Render variables | Render holds exactly the list that CI sends; an empty optional variable is left out                                               | A required value is empty or Render does not answer `200`                                                                         |
+| Deploy           | Render reports the deploy of this commit as `live`                                                                                | The build or start fails, the deploy is canceled, or it is not live within 30 minutes                                             |
+| Dependency check | The live API reaches PostgreSQL and Redis: three good answers in a row from `GET /api/v1/health`                                  | A dependency stays down, or `ORIGIN_SECRET` is rejected, for about two minutes. **The new version is live and stays so**          |
 
 Good to know:
 
@@ -86,38 +86,42 @@ This uses the `POSTGRES_*` values in `apps/api/.env`; variables set in the shell
 
 ### GitHub secrets, environment `production`
 
-No secret may be empty or contain whitespace. Preflight checks this and the rules below.
+Every secret except `LLM_API_KEY` is required, and none may contain whitespace. Preflight checks this and the rules below.
 
-| Secret                        | Purpose                                         | Rule                                                                    | Sent to Render |
-| ----------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------- | -------------- |
-| `POSTGRES_HOST`               | Neon host for the API                           | Bare host name: no scheme, port or path                                 | yes            |
-| `POSTGRES_DB`                 | Database name, for the API and the migrations   | none                                                                    | yes            |
-| `POSTGRES_USER`               | Role of the API                                 | Must differ from `MIGRATION_POSTGRES_USER`                              | yes            |
-| `POSTGRES_PASSWORD`           | Password of that role                           | 16+ characters                                                          | yes            |
-| `MIGRATION_POSTGRES_HOST`     | Neon host for the migrations                    | Bare host name                                                          | no             |
-| `MIGRATION_POSTGRES_USER`     | Owner role                                      | Must differ from `POSTGRES_USER`                                        | no             |
-| `MIGRATION_POSTGRES_PASSWORD` | Password of the owner role                      | 16+ characters                                                          | no             |
-| `REDIS_HOST`                  | Upstash host                                    | Bare host name                                                          | yes            |
-| `REDIS_PASSWORD`              | Upstash password                                | 16+ characters                                                          | yes            |
-| `JWT_ACCESS_SECRET`           | Signs the access tokens                         | 32+ characters                                                          | yes            |
-| `ORIGIN_SECRET`               | Shared with Vercel, proves the request's origin | 32+ characters                                                          | yes            |
-| `CORS_ORIGIN`                 | Address of the web app                          | One lowercase `https://` origin, without a port, path or trailing slash | yes            |
-| `RENDER_API_KEY`              | Lets CI set the variables and deploy            | none                                                                    | no             |
-| `RENDER_SERVICE_ID`           | The Render service                              | Looks like `srv-...`                                                    | no             |
+| Secret                        | Purpose                                                                       | Rule                                                                    | Sent to Render |
+| ----------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------- |
+| `POSTGRES_HOST`               | Neon host for the API                                                         | Bare host name: no scheme, port or path                                 | yes            |
+| `POSTGRES_DB`                 | Database name, for the API and the migrations                                 | none                                                                    | yes            |
+| `POSTGRES_USER`               | Role of the API                                                               | Must differ from `MIGRATION_POSTGRES_USER`                              | yes            |
+| `POSTGRES_PASSWORD`           | Password of that role                                                         | 16+ characters                                                          | yes            |
+| `MIGRATION_POSTGRES_HOST`     | Neon host for the migrations                                                  | Bare host name                                                          | no             |
+| `MIGRATION_POSTGRES_USER`     | Owner role                                                                    | Must differ from `POSTGRES_USER`                                        | no             |
+| `MIGRATION_POSTGRES_PASSWORD` | Password of the owner role                                                    | 16+ characters                                                          | no             |
+| `REDIS_HOST`                  | Upstash host                                                                  | Bare host name                                                          | yes            |
+| `REDIS_PASSWORD`              | Upstash password                                                              | 16+ characters                                                          | yes            |
+| `JWT_ACCESS_SECRET`           | Signs the access tokens                                                       | 32+ characters                                                          | yes            |
+| `ORIGIN_SECRET`               | Shared with Vercel, proves the request's origin                               | 32+ characters                                                          | yes            |
+| `CORS_ORIGIN`                 | Address of the web app                                                        | One lowercase `https://` origin, without a port, path or trailing slash | yes            |
+| `LLM_API_KEY` (optional)      | Key of the AI provider; empty turns [vacancy autofill](#vacancy-autofill) off | Printable ASCII only                                                    | yes, if set    |
+| `RENDER_API_KEY`              | Lets CI set the variables and deploy                                          | none                                                                    | no             |
+| `RENDER_SERVICE_ID`           | The Render service                                                            | Looks like `srv-...`                                                    | no             |
 
 ### Literals in `ci.yml`
 
-| Variable                 | Value                            | Used by                              |
-| ------------------------ | -------------------------------- | ------------------------------------ |
-| `NODE_ENV`               | `production`                     | API                                  |
-| `POSTGRES_PORT`          | `5432`                           | API, migrations                      |
-| `POSTGRES_TLS`           | `true`                           | API, migrations                      |
-| `REDIS_PORT`             | `6379`                           | API                                  |
-| `REDIS_TLS`              | `true`                           | API                                  |
-| `REDIS_DB`               | `0`                              | API                                  |
-| `JWT_ACCESS_TTL_SECONDS` | `900`                            | API                                  |
-| `REQUIRE_ORIGIN_SECRET`  | `true`                           | API: no start without the secret     |
-| `API_URL`                | `https://<service>.onrender.com` | Dependency check only, not on Render |
+| Variable                 | Value                              | Used by                                    |
+| ------------------------ | ---------------------------------- | ------------------------------------------ |
+| `NODE_ENV`               | `production`                       | API                                        |
+| `POSTGRES_PORT`          | `5432`                             | API, migrations                            |
+| `POSTGRES_TLS`           | `true`                             | API, migrations                            |
+| `REDIS_PORT`             | `6379`                             | API                                        |
+| `REDIS_TLS`              | `true`                             | API                                        |
+| `REDIS_DB`               | `0`                                | API                                        |
+| `JWT_ACCESS_TTL_SECONDS` | `900`                              | API                                        |
+| `REQUIRE_ORIGIN_SECRET`  | `true`                             | API: no start without the secret           |
+| `LLM_BASE_URL`           | `https://api.deepseek.com`         | API: [vacancy autofill](#vacancy-autofill) |
+| `LLM_MODEL`              | `deepseek-flash`                   | API: vacancy autofill                      |
+| `LLM_EXTRA_BODY`         | `{"thinking":{"type":"disabled"}}` | API: vacancy autofill                      |
+| `API_URL`                | `https://<service>.onrender.com`   | Dependency check only, not on Render       |
 
 Keep `JWT_ACCESS_TTL_SECONDS` at 900 or less. The API accepts more, but then a request held by a waking host could still run after the user saw it fail; see [Token lifetime limit](./authentication-flow.md#waiting-for-a-sleeping-api).
 
@@ -232,6 +236,54 @@ Do not merge to `main` during these steps: Vercel would build with the new value
 
 Meanwhile every API request through Vercel gets `403`. Users see "We could not load your account" on page load, or "We could not complete the request" on sign-in, and changes fail. Nobody is signed out, because only a `401` ends a session.
 
+## Vacancy autofill
+
+Autofill sends the text of a vacancy page to an AI model, currently at DeepSeek ([how it works](../apps/api/docs/vacancy-extraction.md)). In production it is on only when the secret `LLM_API_KEY` is set. The deploy log says `Vacancy autofill: on.` or `off`.
+
+"Re-run the deploy job" below means step 3 of [Changing a secret](#changing-a-secret). It skips preflight, so check the key yourself: printable ASCII only, no spaces or line breaks. With a malformed key the API does not start and the deploy fails.
+
+### Turning it on
+
+1. Set a spending limit at the provider first, or keep a small prepaid balance, whichever it offers.
+2. Set the key. The command asks for the value:
+
+   ```bash
+   gh secret set LLM_API_KEY --env production
+   ```
+
+3. Re-run the deploy job.
+4. Try a few real links by hand and compare each draft with its page.
+5. Check that a cancelled request reaches the API (see below).
+
+**Not verified:** whether a client disconnect reaches the API through Vercel and Render. If it does not, a cancelled extraction keeps running, and a retry by the same user gets `429` for up to 35 s. To check, cancel a request through the Vercel address while it runs: the `vacancy extraction` line in the Render logs must have the result `cancelled`. This needs the key, so do it before the web app offers autofill to users.
+
+### Turning it off
+
+```bash
+gh secret delete LLM_API_KEY --env production
+```
+
+Then re-run the deploy job. It removes the variable from Render. Availability answers `disabled`, extraction answers `503`, and the rest of the app works as before.
+
+### Changing the model or the provider
+
+The base URL, the model and the extra parameters are [literals in `ci.yml`](#literals-in-ciyml), so they change through a pull request, and the merge deploys them. Run the [eval](../apps/api/docs/vacancy-extraction.md#manual-eval) on the new model first.
+
+A new provider also needs a new key. Keep this order, so that no key is sent to the wrong provider:
+
+1. [Turn autofill off](#turning-it-off).
+2. Merge the new literals and wait for the deploy.
+3. [Turn autofill on](#turning-it-on) with the new key.
+
+### Replacing the key
+
+- **Planned:** create a new key at the provider, set it in GitHub, re-run the deploy job and try a link. Then revoke the old key.
+- **Leaked:** revoke the key at the provider first, then set a new one and re-run the deploy job. Until that deploy is live, autofill fails with `503`; the rest of the app works.
+
+### Spending limit
+
+The API allows 300 attempts per UTC day for all users together. This caps requests, not money: one attempt can call the model twice, and the price depends on the model. The limit at the provider is the backstop.
+
 ## Rollback
 
 A rollback lasts until the next push to `main`, so also revert the bad commit there.
@@ -239,7 +291,9 @@ A rollback lasts until the next push to `main`, so also revert the bad commit th
 **API**, one of:
 
 - Render dashboard: a manual deploy of an earlier commit. The variables stay as they are.
-- GitHub: re-run an old `main` run (up to 30 days old). It deploys the old commit and also sends the non-secret variables from that commit's `ci.yml`, with today's secrets.
+- GitHub: re-run an old `main` run (up to 30 days old). It deploys the old commit and also sends the non-secret variables from that commit's `ci.yml`, with today's secrets. Two effects on [vacancy autofill](#vacancy-autofill):
+  - A run from before the LLM settings were added does not have them in its list, so it deletes them from Render. Autofill is then off, or missing if the old code does not have it.
+  - A run from before a change of provider would send today's key to the old provider. Turn autofill off first.
 
 **Web**: roll back to an earlier deployment in Vercel. Vercel then stops moving the production domain to new builds until you undo the rollback or promote a deployment. An old deployment also keeps its old variables: one from before an `ORIGIN_SECRET` change gets `403` on every API call.
 

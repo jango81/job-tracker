@@ -2,8 +2,9 @@
 # Checks the production secrets before the deploy changes anything. Reports every
 # bad secret by name and never prints a value. The rules follow
 # apps/api/src/config/env.validation.ts, and some are stricter on purpose (no whitespace
-# anywhere, bare host names, one origin without a port). Then checks, read-only, that the
-# Render key can access the service.
+# anywhere, bare host names, one origin without a port). LLM_API_KEY is optional: empty
+# turns vacancy autofill off. Then checks, read-only, that the Render key can access the
+# service.
 set -euo pipefail
 
 api_url="${RENDER_API_URL:-https://api.render.com/v1}"
@@ -41,6 +42,13 @@ check CORS_ORIGIN '^https://[a-z0-9.-]+$' \
   'must be one lowercase https origin, without a port, path or trailing slash'
 check RENDER_SERVICE_ID '^srv-[A-Za-z0-9]+$' 'must look like srv-...'
 
+if [[ -z "${LLM_API_KEY:-}" ]]; then
+  echo 'LLM_API_KEY is empty: vacancy autofill will be off.'
+else
+  # The C locale makes the range plain ASCII.
+  LC_ALL=C check LLM_API_KEY '^[!-~]+$' 'must contain only printable ASCII characters'
+fi
+
 if [[ -n "${POSTGRES_USER:-}" && "$POSTGRES_USER" == "${MIGRATION_POSTGRES_USER:-}" ]]; then
   echo '::error::POSTGRES_USER must differ from MIGRATION_POSTGRES_USER: the API must not run as the database owner'
   errors=$((errors + 1))
@@ -50,7 +58,7 @@ if ((errors > 0)); then
   echo "Preflight failed: $errors problem(s) to fix in the production environment."
   exit 1
 fi
-echo 'All production secrets are present and well formed.'
+echo 'All required production secrets are present and well formed.'
 
 # The key goes through a pipe, so it never appears in process arguments.
 # tail drops the response body and keeps only the status line.

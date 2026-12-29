@@ -35,6 +35,7 @@ coverage
 # Not part of the API image
 apps/web
 apps/e2e
+apps/api/evals
 docs
 **/docs
 *.md

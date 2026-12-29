@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Replaces ALL environment variables of the Render service: a variable missing from
-# this list is deleted there. Takes effect with the next deploy.
+# these lists is deleted there. Takes effect with the next deploy.
 set -euo pipefail
 
 api_url="${RENDER_API_URL:-https://api.render.com/v1}"
 
-# PORT is not here on purpose: Render sets it.
+# PORT is not here on purpose: Render sets it. An empty required variable is an error; an
+# empty optional one is left out, so Render deletes it.
 body="$(jq --null-input '
-  [
+  def is_empty: (env[.] // "") == "";
+  def entry: {key: ., value: env[.]};
+  ([
     "NODE_ENV",
     "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER",
     "POSTGRES_PASSWORD", "POSTGRES_TLS",
@@ -15,11 +18,10 @@ body="$(jq --null-input '
     "JWT_ACCESS_SECRET", "JWT_ACCESS_TTL_SECONDS",
     "ORIGIN_SECRET", "REQUIRE_ORIGIN_SECRET",
     "CORS_ORIGIN"
-  ]
-  | map(
-      if (env[.] // "") == "" then error("\(.) is not set")
-      else {key: ., value: env[.]} end
-    )')"
+  ] | map(if is_empty then error("\(.) is not set") else entry end))
+  +
+  (["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_EXTRA_BODY"]
+    | map(select(is_empty | not) | entry))')"
 
 # The key and the body go through pipes, so they never appear in process arguments.
 # The response echoes the values back, so tail keeps only the status line. (With
@@ -43,3 +45,8 @@ if [[ "$status" != 200 ]]; then
   exit 1
 fi
 echo 'Render environment variables replaced.'
+if [[ -n "${LLM_API_KEY:-}" ]]; then
+  echo 'Vacancy autofill: on.'
+else
+  echo 'Vacancy autofill: off (LLM_API_KEY is empty).'
+fi
