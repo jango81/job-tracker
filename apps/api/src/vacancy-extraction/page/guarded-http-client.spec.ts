@@ -6,6 +6,7 @@ import type { Socket } from 'node:net';
 import { join } from 'node:path';
 import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { inspect } from 'node:util';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
 import {
   LOOPBACK,
@@ -15,10 +16,10 @@ import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import { GuardedLookup } from './guarded-lookup.js';
+import { DEFAULT_HOST_RESOLVER_OPTIONS } from './host-resolver.constants.js';
 import { HostResolver } from './host-resolver.js';
 import type { GuardedRequest } from './interfaces/guarded-request.interface.js';
 import type { PageLoaderOptions } from './interfaces/page-loader-options.interface.js';
-import { PageDeadline } from './page-deadline.js';
 import { PageUrlValidator } from './page-url.validator.js';
 import { DEFAULT_PAGE_LOADER_OPTIONS } from './page.constants.js';
 import { PublicAddressPolicy } from './public-address.policy.js';
@@ -126,12 +127,13 @@ describe('GuardedHttpClient.get', () => {
 
   function getWithDeadline(port: number, deadlineMs: number) {
     const client = createClient([port]);
-    const deadline = new PageDeadline({
-      ...DEFAULT_PAGE_LOADER_OPTIONS,
+    const deadline = new DeadlineRunner();
+    return deadline.run(
+      caller.signal,
       deadlineMs,
-    });
-    return deadline.run(caller.signal, (signal) =>
-      client.get(buildRequest(`http://jobs.test:${port}/`, { signal })),
+      () => new PageLoadError(PageFailureReason.TIMEOUT),
+      (signal) =>
+        client.get(buildRequest(`http://jobs.test:${port}/`, { signal })),
     );
   }
 
@@ -309,7 +311,7 @@ describe('GuardedHttpClient.get', () => {
     it('refuses localhost through the system resolver', async () => {
       const onRequest = vi.fn(servePage);
       const port = await localServers.serve(onRequest);
-      const systemResolver = new HostResolver();
+      const systemResolver = new HostResolver(DEFAULT_HOST_RESOLVER_OPTIONS);
       resolve.mockImplementation((host, signal) =>
         systemResolver.resolve(host, signal),
       );

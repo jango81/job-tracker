@@ -9,7 +9,18 @@ import { ExtractionUnavailableTodayException } from './exceptions/extraction-una
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
 import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import type { ExtractionFailureDecision } from './interfaces/extraction-failure-decision.interface.js';
+
+/** What a failed extraction means for the log and the attempt. */
+interface ExtractionFailureDecision {
+  /** The result to log. */
+  readonly result: ExtractionLogResult;
+
+  /** Whether a charged attempt must be returned to the user. */
+  readonly refund: boolean;
+
+  /** The error to throw to the caller, already mapped to a domain exception when needed. */
+  readonly error: unknown;
+}
 
 /**
  * Decides, for every failure of one extraction, the log result, whether the charged attempt
@@ -35,10 +46,10 @@ export class VacancyExtractionFailurePolicy {
       };
     }
     if (error instanceof VacancyExtractionError) {
-      return this.unavailable(ExtractionLogResult.MODEL_FAILED, error, true);
+      return this.unavailable(ExtractionLogResult.MODEL_FAILED, error);
     }
     if (error instanceof ExtractionTimeoutError) {
-      return this.unavailable(ExtractionLogResult.TIMEOUT, error, true);
+      return this.unavailable(ExtractionLogResult.TIMEOUT, error);
     }
     if (error instanceof VacancyPageUnavailableException) {
       return this.keep(ExtractionLogResult.PAGE_UNAVAILABLE, error);
@@ -64,15 +75,14 @@ export class VacancyExtractionFailurePolicy {
     return this.keep(ExtractionLogResult.UNAVAILABLE, error, true);
   }
 
-  /** A failure the client sees as 503; the original error stays the cause. */
+  /** A failure the client sees as 503, whose charged attempt is refunded; the original error stays the cause. */
   private unavailable(
     result: ExtractionLogResult,
     cause: unknown,
-    refund: boolean,
   ): ExtractionFailureDecision {
     return {
       result,
-      refund,
+      refund: true,
       error: new DependencyUnavailableException(undefined, { cause }),
     };
   }

@@ -1095,3 +1095,235 @@ describe('ApplicationForm autofill', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('ApplicationForm autofill when some details did not fit in Notes', () => {
+  const SHORTENED = /didn’t fit in Notes/;
+  /** The sentence on screen; the announcement is a live region and is not counted. */
+  const shortenedNotices = () =>
+    screen.queryAllByText(SHORTENED, { ignore: '[role="status"]' });
+
+  it('says so with the filled notes, in the notice and in the announcement', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+
+    await press(user);
+
+    await screen.findByDisplayValue('Northwind Oy');
+    expect(shortenedNotices()).toHaveLength(1);
+    expect(announcement()).toHaveTextContent(
+      'Autofill finished. Filled in company, role and notes from the job ad. Check them before you save. Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+    );
+  });
+
+  it('says so when the found notes are only offered, and keeps the typed notes', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await user.type(field('Notes'), 'My own notes');
+
+    await press(user);
+
+    await screen.findByRole('group', { name: 'Notes found on the page' });
+    expect(field('Notes')).toHaveValue('My own notes');
+    expect(shortenedNotices()).toHaveLength(1);
+    expect(announcement()).toHaveTextContent(
+      'Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+    );
+  });
+
+  it('does not say so when the notes were not shortened', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: false })));
+    const { user } = await renderWithLink();
+
+    await press(user);
+
+    await screen.findByDisplayValue('Northwind Oy');
+    expect(shortenedNotices()).toHaveLength(0);
+    expect(announcement()).not.toHaveTextContent(SHORTENED);
+  });
+
+  it('does not say so when an older API leaves the flag out', async () => {
+    server.use(
+      http.post(EXTRACT_URL, () =>
+        HttpResponse.json({
+          company: 'Northwind Oy',
+          role: 'AI Developer',
+          notes: 'Python, Azure. Hybrid, Vantaa.',
+          quota: buildQuota({ remaining: 26 }),
+        }),
+      ),
+    );
+    const { user } = await renderWithLink();
+
+    await press(user);
+
+    await screen.findByDisplayValue('Northwind Oy');
+    expect(shortenedNotices()).toHaveLength(0);
+    expect(announcement()).not.toHaveTextContent(SHORTENED);
+  });
+
+  it('removes the sentence on Undo', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+    expect(shortenedNotices()).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(shortenedNotices()).toHaveLength(0);
+    expect(announcement()).toHaveTextContent('Autofill undone.');
+  });
+
+  it('keeps the sentence once when the offered shortened notes are taken', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await user.type(field('Notes'), 'My own notes');
+    await press(user);
+    const notes = await screen.findByRole('group', {
+      name: 'Notes found on the page',
+    });
+
+    await user.click(within(notes).getByRole('button', { name: 'Use this' }));
+
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(shortenedNotices()).toHaveLength(1);
+  });
+
+  it('brings the sentence back once when the offered notes are taken again after Undo', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await user.type(field('Notes'), 'My own notes');
+    await press(user);
+    const notes = await screen.findByRole('group', {
+      name: 'Notes found on the page',
+    });
+    await user.click(within(notes).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(shortenedNotices()).toHaveLength(0);
+    expect(field('Notes')).toHaveValue('My own notes');
+
+    const again = await screen.findByRole('group', {
+      name: 'Notes found on the page',
+    });
+    await user.click(within(again).getByRole('button', { name: 'Use this' }));
+
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(shortenedNotices()).toHaveLength(1);
+  });
+
+  it('shows the sentence once when company and shortened notes are taken after Undo, company first', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await user.type(field('Company'), 'My company');
+    await user.type(field('Notes'), 'My own notes');
+    await press(user);
+    const company = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(company).getByRole('button', { name: 'Use this' }));
+    const notes = screen.getByRole('group', {
+      name: 'Notes found on the page',
+    });
+    await user.click(within(notes).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(shortenedNotices()).toHaveLength(0);
+
+    await user.click(
+      within(
+        await screen.findByRole('group', { name: 'Company found on the page' }),
+      ).getByRole('button', { name: 'Use this' }),
+    );
+    expect(shortenedNotices()).toHaveLength(0);
+    await user.click(
+      within(
+        await screen.findByRole('group', { name: 'Notes found on the page' }),
+      ).getByRole('button', { name: 'Use this' }),
+    );
+
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(shortenedNotices()).toHaveLength(1);
+    expect(
+      screen.getByText(
+        'Filled in company from the job ad. Check it before you save. Some details didn’t fit in Notes. Check the vacancy page for the rest.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+
+  it('brings back an earlier shortened offer after Undo of the last run, with the sentence', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await user.type(field('Notes'), 'My own notes');
+    await press(user);
+    await screen.findByRole('group', { name: 'Notes found on the page' });
+    await user.clear(field('Notes'));
+    server.use(
+      extractReturns(
+        buildDraft({ notes: 'Other notes', notesShortened: false }),
+      ),
+    );
+    await press(user);
+    await screen.findByDisplayValue('Other notes');
+    expect(shortenedNotices()).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await user.click(
+      within(
+        await screen.findByRole('group', { name: 'Notes found on the page' }),
+      ).getByRole('button', { name: 'Use this' }),
+    );
+
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(shortenedNotices()).toHaveLength(1);
+  });
+
+  it('shows no sentence when an earlier offer that was not shortened is taken after Undo', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: false })));
+    const { user } = await renderWithLink();
+    await user.type(field('Notes'), 'My own notes');
+    await press(user);
+    await screen.findByRole('group', { name: 'Notes found on the page' });
+    await user.clear(field('Notes'));
+    server.use(
+      extractReturns(
+        buildDraft({ notes: 'Other notes', notesShortened: true }),
+      ),
+    );
+    await press(user);
+    await screen.findByDisplayValue('Other notes');
+    expect(shortenedNotices()).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await user.click(
+      within(
+        await screen.findByRole('group', { name: 'Notes found on the page' }),
+      ).getByRole('button', { name: 'Use this' }),
+    );
+
+    expect(field('Notes')).toHaveValue('Python, Azure. Hybrid, Vantaa.');
+    expect(shortenedNotices()).toHaveLength(0);
+    expect(
+      screen.getByText(
+        'Filled in notes from the job ad. Check them before you save.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+  });
+
+  it('removes the sentence when a new autofill brings no shortened notes', async () => {
+    server.use(extractReturns(buildDraft({ notesShortened: true })));
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+    expect(shortenedNotices()).toHaveLength(1);
+    server.use(extractReturns(buildDraft({ notesShortened: false })));
+
+    await press(user);
+
+    await waitFor(() =>
+      expect(announcement()).toHaveTextContent('Autofill finished.'),
+    );
+    expect(shortenedNotices()).toHaveLength(0);
+  });
+});

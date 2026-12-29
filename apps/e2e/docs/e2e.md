@@ -154,11 +154,12 @@ The three tests in `sticky bars and keyboard focus` shorten the window to 560 px
 
 ### Application detail
 
-[`application-detail.spec.ts`](../specs/application-detail.spec.ts) covers the detail page. All seven tests run on both projects, and every test but the last checks the result after a reload:
+[`application-detail.spec.ts`](../specs/application-detail.spec.ts) covers the detail page. All eight tests run on both projects, and every test but the formatted notes and the layout one checks the result after a reload:
 
 - Reschedule the next step with a quick pick: the time is kept and the new date shows.
 - Mark the next step done: the card offers to add one.
 - Edit the notes.
+- Formatted notes with a long word: bold labels, list items without their markers and the blank lines around the list show, the page does not scroll sideways, and Edit notes shows the raw text.
 - Add a contact, rename it and delete it. The email added first is still there after the rename.
 - Change the stage: the status history has the new entry first, marked as current.
 - Delete the application: the board opens at its stage without the card.
@@ -184,7 +185,7 @@ Each test loads the page once or twice, and the moves and the navigation inside 
 
 ### Vacancy autofill
 
-[`vacancy-autofill.spec.ts`](../specs/vacancy-autofill.spec.ts) covers autofill of the create form, on both projects. The e2e api runs with blank `LLM_*` settings, so the first test uses the real answer: the feature is `disabled` and there is no Autofill button. The others turn it on in the browser with `page.route` stubs of the two extraction endpoints ([`extraction.ts`](../support/extraction.ts)), so no model and no vacancy site is called; every other request reaches the real api. They fill from a link and save, keep typed text and offer the found value with Use this and Undo, save by hand after a failure, and cancel a running request. The states are checked for no sideways scroll, which the `mobile` project does at 390 px. Each test loads the page once or twice.
+[`vacancy-autofill.spec.ts`](../specs/vacancy-autofill.spec.ts) covers autofill of the create form, on both projects. The e2e api runs with blank `LLM_*` settings, so the first test uses the real answer: the feature is `disabled` and there is no Autofill button. The others turn it on in the browser with `page.route` stubs of the two extraction endpoints ([`extraction.ts`](../support/extraction.ts)), so no model and no vacancy site is called; every other request reaches the real api. They fill from a link and save, keep typed text and offer the found value with Use this and Undo, save by hand after a failure, cancel a running request, and say when the API left some details out of Notes (the stub answers with `notesShortened: true`; the notice goes away with Undo). The states are checked for no sideways scroll, which the `mobile` project does at 390 px. Each test loads the page once or twice.
 
 ### Content Security Policy
 

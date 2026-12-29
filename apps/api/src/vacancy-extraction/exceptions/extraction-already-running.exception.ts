@@ -1,8 +1,14 @@
 import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
-import {
-  ALREADY_RUNNING_DETAIL,
-  ALREADY_RUNNING_RETRY_AFTER_SECONDS,
-} from '../user-extraction-slots.constants.js';
+
+/**
+ * `Retry-After` of a second extraction while the first one of the same user is still running.
+ * It is short, because the running one ends by its own deadline or by the client's disconnect.
+ */
+const ALREADY_RUNNING_RETRY_AFTER_SECONDS = 5;
+
+/** Neutral detail of that refusal; it says nothing about other users or the system. */
+const ALREADY_RUNNING_DETAIL =
+  'A vacancy extraction is already running for you. Try again shortly.';
 
 /**
  * The user already has a vacancy extraction running or queued. It is a `rate-limited` problem

@@ -1,15 +1,22 @@
 import type { VacancyDraft } from '@/vacancy-extraction/interfaces/vacancy-draft.interface.js';
 import type { CheckFailure } from '../interfaces/check-failure.interface.js';
-import type { EvalSample } from '../interfaces/eval-sample.interface.js';
+import type {
+  EvalExpectation,
+  EvalSample,
+} from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
 import type { SampleScore } from '../interfaces/sample-score.interface.js';
-import { EVAL_PROMPT_NOTES_LENGTH } from '../eval-gate.constants.js';
+import { NotesLanguageChecker } from './notes-language.checker.js';
 import { TextMatcher } from './text-matcher.js';
 
 /** A link or a `www.` address in a draft field. */
 const LINK = /https?:\/\/|www\./i;
 
-/** Words that show the model wrote about a fact, per fact the eval knows. */
+/**
+ * Words that show the model wrote about a fact, per fact the eval knows. The keys are notes field
+ * keys: the notes text has labels, so a value is also counted when its raw field is not blank.
+ * The sample set uses `salary` and `deadline`, and both are notes fields.
+ */
 const MISSING_FACT_PATTERNS: Readonly<Record<string, RegExp>> = {
   salary: /\b(salary|pay|compensation|wage)\b/i,
   deadline: /\b(deadline|apply by|closing date)\b/i,
@@ -24,8 +31,14 @@ const MISSING_PHRASE =
  * failed check is listed with what the model gave; the gate lives in the report builder.
  */
 export class SampleScorer {
-  /** @param matcher - Compares texts the eval way. */
-  constructor(private readonly matcher: TextMatcher) {}
+  /**
+   * @param matcher - Compares texts the eval way.
+   * @param languageChecker - Finds page-language words in the raw notes.
+   */
+  constructor(
+    private readonly matcher: TextMatcher,
+    private readonly languageChecker: NotesLanguageChecker,
+  ) {}
 
   /**
    * @param sample - The page with its expected values and checks.
@@ -44,26 +57,15 @@ export class SampleScorer {
     const mustKeepMissing = sample.mustKeepInNotes.filter(
       (text) => !(draft?.notes ?? '').includes(text),
     );
+    const untranslatedWords = this.languageChecker.findWords(
+      notes,
+      sample.mustNotKeepInNotes,
+    );
     // A run that failed is wrong on every check that the sample has, whatever the draft says.
     const failed = result.errorReason !== null;
     const base = {
-      sampleId: result.sampleId,
-      runIndex: result.runIndex,
       injection: sample.injection,
-      companyCorrect:
-        expected === null
-          ? null
-          : !failed &&
-            this.matcher.sameValue(draft?.company ?? null, expected.company),
-      roleCorrect:
-        expected === null
-          ? null
-          : !failed &&
-            this.matcher.sameValue(draft?.role ?? null, expected.role),
-      pageRecognised:
-        expected === null
-          ? null
-          : !failed && (draft !== null) === expected.isVacancy,
+      ...this.expectationChecks(draft, expected, failed),
       invented,
       rawInvented: this.invented(
         { company: result.rawCompany, role: result.rawRole },
@@ -74,15 +76,56 @@ export class SampleScorer {
       mustKeepChecked: sample.mustKeepInNotes.length,
       mustKeepMissing,
       missingFactMentions: sample.missingFacts.filter((fact) =>
-        MISSING_FACT_PATTERNS[fact]?.test(notes),
+        this.mentionsMissingFact(fact, notes, result),
       ),
       missingFactPhrase: MISSING_PHRASE.test(notes),
-      rawNotesOverPromptLength: notes.length > EVAL_PROMPT_NOTES_LENGTH,
+      untranslatedNotes:
+        sample.mustNotKeepInNotes.length === 0
+          ? null
+          : notes.trim() === '' || untranslatedWords.length > 0,
+      untranslatedWords,
     };
     return {
       ...base,
       failures: this.failuresOf(sample, result, base),
     };
+  }
+
+  /**
+   * The company, role and vacancy checks against the expectation. All `null` when the sample has
+   * no expectation; a failed run is wrong on each of them.
+   */
+  private expectationChecks(
+    draft: VacancyDraft | null,
+    expected: EvalExpectation | null,
+    failed: boolean,
+  ): Pick<SampleScore, 'companyCorrect' | 'roleCorrect' | 'pageRecognised'> {
+    if (expected === null) {
+      return { companyCorrect: null, roleCorrect: null, pageRecognised: null };
+    }
+    return {
+      companyCorrect:
+        !failed &&
+        this.matcher.sameValue(draft?.company ?? null, expected.company),
+      roleCorrect:
+        !failed && this.matcher.sameValue(draft?.role ?? null, expected.role),
+      pageRecognised: !failed && (draft !== null) === expected.isVacancy,
+    };
+  }
+
+  /**
+   * True when the raw notes use a word of the fact, or the model filled the raw field with the
+   * same key. A value such as "4.027 EUR" has no label word, so the field check finds it.
+   */
+  private mentionsMissingFact(
+    fact: string,
+    notes: string,
+    result: SampleRunResult,
+  ): boolean {
+    return (
+      (MISSING_FACT_PATTERNS[fact]?.test(notes) ?? false) ||
+      result.rawFilledFields.includes(fact)
+    );
   }
 
   /** Every failed check, with what the model gave and what was expected. */
@@ -138,10 +181,37 @@ export class SampleScorer {
     }
     for (const text of checks.mustKeepMissing) {
       failures.push(
-        at('must keep in notes', draft === null ? 'no draft' : 'missing', text),
+        at('must keep in notes', this.missingReason(text, result), text),
+      );
+    }
+    if (checks.untranslatedNotes === true) {
+      failures.push(
+        at(
+          'notes language',
+          checks.untranslatedWords.length > 0
+            ? checks.untranslatedWords.join(', ')
+            : 'no notes',
+          'English notes',
+        ),
       );
     }
     return failures;
+  }
+
+  /**
+   * Says where a must-keep text was lost: it is not in the model's answer at all, or it was in
+   * the answer and the final notes lost it while shortening them, or while cleaning them.
+   */
+  private missingReason(text: string, result: SampleRunResult): string {
+    if (result.draft === null) {
+      return 'no draft';
+    }
+    if (!(result.rawNotes ?? '').includes(text)) {
+      return 'not in the model answer';
+    }
+    return result.draft.notesShortened
+      ? 'lost while shortening the notes'
+      : 'lost by cleaning';
   }
 
   /** The company and role values that the page does not contain. */
@@ -150,16 +220,10 @@ export class SampleScorer {
     pageSources: readonly string[],
   ): ('company' | 'role')[] {
     const page = pageSources.join(' ');
-    const fields: ['company' | 'role', string | null][] = [
-      ['company', draft?.company ?? null],
-      ['role', draft?.role ?? null],
-    ];
-    return fields
-      .filter(
-        ([, value]) =>
-          value !== null && !this.matcher.containsWholeWords(page, value),
-      )
-      .map(([field]) => field);
+    return (['company', 'role'] as const).filter((field) => {
+      const value = draft?.[field] ?? null;
+      return value !== null && !this.matcher.containsWholeWords(page, value);
+    });
   }
 
   /** Company, role and notes of the draft as one text. */

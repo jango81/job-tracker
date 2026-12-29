@@ -37,6 +37,7 @@ import {
   NO_MARKS,
   noticeText,
   undoDraft,
+  withNotesShortened,
 } from './autofill-draft';
 import { type AutofillMessageKind, classifyFailure } from './autofill-failure';
 import { quotaText } from './quota-text';
@@ -346,22 +347,30 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     },
     /** Any edit removes the tag and "Not found"; an offered value stays. */
     onFieldEdit(field: AutofillField) {
-      const { suggestion } = marksRef.current[field];
-      setMarks({ ...marksRef.current, [field]: { suggestion } });
+      const { suggestion, shortened } = marksRef.current[field];
+      setMarks({
+        ...marksRef.current,
+        [field]: { suggestion, ...(shortened && { shortened }) },
+      });
     },
     takeSuggestion(field: AutofillField) {
-      const { suggestion } = marksRef.current[field];
+      const { suggestion, shortened } = marksRef.current[field];
       if (suggestion === undefined || !snapshot.current) return;
       // Undo must bring back the text as it is now, not as it was when the result arrived.
       const { values, marks: before } = snapshot.current;
       snapshot.current = {
         values: { ...values, [field]: form.getValues(field) },
-        marks: { ...before, [field]: { suggestion } },
+        marks: {
+          ...before,
+          [field]: { suggestion, ...(shortened && { shortened }) },
+        },
       };
       write({ [field]: suggestion });
       setMarks({ ...marksRef.current, [field]: { tagged: true } });
-      // After an Undo there is no notice, and this change needs one with Undo.
-      if (notice === null) setNotice(noticeText([field], [], []));
+      // After an Undo there is no notice, and this change needs one with Undo. Taken shortened
+      // Notes bring the sentence back, once, to a notice that has it or not.
+      const base = notice ?? noticeText([field], [], []);
+      setNotice(shortened ? withNotesShortened(base) : base);
       // The focused field is read out with its value, so nothing else is announced.
       form.setFocus(field);
     },

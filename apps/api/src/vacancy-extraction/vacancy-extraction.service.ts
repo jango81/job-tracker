@@ -1,19 +1,19 @@
 import { Injectable } from '@nestjs/common';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import { ExtractionDeadline } from './extraction-deadline.js';
-import { ExtractionQuotaService } from './extraction-quota.service.js';
+import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
+import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
+import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
 import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-policy.js';
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
-import { ExtractionAlreadyRunningException } from './exceptions/extraction-already-running.exception.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
-import type { UserExtractionSlot } from './interfaces/user-extraction-slot.interface.js';
 import type { VacancyExtractionAvailability } from './interfaces/vacancy-extraction-availability.interface.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 
@@ -38,7 +38,7 @@ export class VacancyExtractionService {
     private readonly llm: LlmClient,
     private readonly quota: ExtractionQuotaService,
     private readonly pipeline: VacancyExtractionPipeline,
-    private readonly deadline: ExtractionDeadline,
+    private readonly deadline: DeadlineRunner,
     private readonly slots: UserExtractionSlots,
     private readonly failures: VacancyExtractionFailurePolicy,
     private readonly logs: VacancyExtractionLogger,
@@ -89,45 +89,24 @@ export class VacancyExtractionService {
     const language = dto.language ?? ExtractionLanguage.ENGLISH;
     const startedAt = Date.now();
     try {
-      const slot = this.slots.acquire(userId);
-      if (slot === null) {
-        throw new ExtractionAlreadyRunningException();
-      }
-      const outcome = await this.runWithSlot(
-        slot,
-        userId,
-        dto.url,
-        language,
-        clientSignal,
-        record,
+      // The user's slot is held around the deadline, so it is freed as soon as the deadline
+      // settles. A retry after an abort therefore does not wait for the abandoned work.
+      const outcome = await this.slots.run(userId, () =>
+        this.deadline.run(
+          clientSignal,
+          VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
+          () => new ExtractionTimeoutError(),
+          (signal) =>
+            this.pipeline.run(userId, dto.url, language, signal, record),
+        ),
       );
       record.setResult(ExtractionLogResult.SUCCESS);
+      record.setNotesShortened(outcome.draft.notesShortened);
       return outcome;
     } catch (error: unknown) {
       throw await this.fail(error, clientSignal, record);
     } finally {
       this.logs.write(userId, record, Date.now() - startedAt);
-    }
-  }
-
-  /**
-   * Runs the pipeline under the deadline and frees the user's slot as soon as the deadline
-   * settles. A retry after an abort therefore does not wait for the abandoned work.
-   */
-  private async runWithSlot(
-    slot: UserExtractionSlot,
-    userId: string,
-    url: string,
-    language: ExtractionLanguage,
-    clientSignal: AbortSignal,
-    record: VacancyExtractionRecord,
-  ): Promise<VacancyExtractionOutcome> {
-    try {
-      return await this.deadline.run(clientSignal, (signal) =>
-        this.pipeline.run(userId, url, language, signal, record),
-      );
-    } finally {
-      slot.release();
     }
   }
 
@@ -143,11 +122,7 @@ export class VacancyExtractionService {
     record: VacancyExtractionRecord,
   ): Promise<unknown> {
     if (error instanceof VacancyExtractionError) {
-      record.setModelFailure({
-        reason: error.llmError?.reason ?? error.reason,
-        status: error.llmError?.status ?? null,
-        networkCode: error.llmError?.code ?? null,
-      });
+      record.setModelFailure(error);
     }
     const decision = this.failures.decide(error, clientSignal);
     record.setResult(decision.result);

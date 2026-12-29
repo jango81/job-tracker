@@ -1,3 +1,5 @@
+import type { VacancyFacts } from './vacancy-facts.interface.js';
+
 /**
  * The answer the model is asked to give. Every value is still untrusted text: it is checked
  * against the page and cleaned before it becomes a draft.
@@ -12,6 +14,6 @@ export interface ModelAnswer {
   /** Job title as written on the page, or `null`. */
   readonly role: string | null;
 
-  /** Plain-text facts from the page, or `null`. */
-  readonly notes: string | null;
+  /** The facts of the vacancy, or `null` when the page gives none. */
+  readonly notes: VacancyFacts | null;
 }

@@ -43,17 +43,6 @@ export class ExtractionQuotaWindow {
   }
 
   /**
-   * Whole seconds from now until the day resets, rounded up, so a client never retries
-   * before the reset.
-   *
-   * @param day - The window whose reset is awaited.
-   * @returns At least 1, also when midnight passed after the window was taken.
-   */
-  secondsUntilReset(day: ExtractionQuotaDay): number {
-    return this.secondsUntil(day.resetsAt);
-  }
-
-  /**
    * Whole seconds from now until a reset time, rounded up.
    *
    * @param resetsAt - Reset time as an ISO 8601 string, for example `2026-12-29T00:00:00Z`.

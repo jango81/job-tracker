@@ -7,11 +7,11 @@ import { API_PREFIX, API_VERSION, REDIS_CLIENT } from '@/common/constants.js';
 import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { LlmClientError } from '@/llm/llm-client.error.js';
-import { ExtractionQuotaService } from '@/vacancy-extraction/extraction-quota.service.js';
+import { ExtractionQuotaService } from '@/vacancy-extraction/quota/extraction-quota.service.js';
 import { VacancyPageReader } from '@/vacancy-extraction/page/vacancy-page-reader.js';
-import { VacancyPageUnavailableError } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.error.js';
+import { VacancyPageUnavailableException } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.exception.js';
 import { ExtractionAvailabilityStatus } from '@/vacancy-extraction/enums/extraction-availability-status.enum.js';
-import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from '@/vacancy-extraction/extraction-quota.constants.js';
+import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from '@/vacancy-extraction/quota/extraction-quota.constants.js';
 import { buildVacancyPage } from './builders/vacancy-page.builder.js';
 import { FakeLlmClient, HANG } from './doubles/fake-llm-client.js';
 import { FakeVacancyPageReader } from './doubles/fake-vacancy-page-reader.js';
@@ -35,7 +35,21 @@ const VACANCY_ANSWER = {
   isVacancy: true,
   company: 'Acme Oy',
   role: 'Backend Developer',
-  notes: 'Helsinki, hybrid work.',
+  notes: {
+    status: null,
+    location: 'Helsinki, hybrid work.',
+    employment: null,
+    salary: null,
+    published: null,
+    deadline: null,
+    startDate: null,
+    requirements: [],
+    tech: [],
+    advantages: [],
+    tasks: [],
+    offer: [],
+    other: [],
+  },
 };
 const EMPTY_ANSWER = {
   isVacancy: false,
@@ -151,7 +165,8 @@ describe('vacancy extraction endpoints (e2e)', () => {
       expect(response.body).toEqual({
         company: 'Acme Oy',
         role: 'Backend Developer',
-        notes: 'Helsinki, hybrid work.',
+        notes: '**Location:** Helsinki, hybrid work.',
+        notesShortened: false,
         quota: {
           limit: USER_LIMIT,
           remaining: USER_LIMIT - 1,
@@ -159,6 +174,21 @@ describe('vacancy extraction endpoints (e2e)', () => {
         },
       });
       expect(await applicationRows()).toBe(rowsBefore);
+    });
+
+    it('answers notesShortened true when the answer is too long for the notes', async () => {
+      llm.queue({
+        content: {
+          ...VACANCY_ANSWER,
+          notes: { ...VACANCY_ANSWER.notes, location: 'word '.repeat(400) },
+        },
+        usage: USAGE,
+      });
+
+      const response = await postExtract(alice);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ notesShortened: true });
     });
 
     it('asks the model for English notes when no language is sent', async () => {
@@ -236,7 +266,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
     });
 
     it('answers 422 vacancy-page-unavailable with the same body for every unreadable link', async () => {
-      reader.respondWith(new VacancyPageUnavailableError());
+      reader.respondWith(new VacancyPageUnavailableException());
 
       const first = await postExtract(alice, { url: LINK });
       const second = await postExtract(alice, { url: OTHER_LINK });

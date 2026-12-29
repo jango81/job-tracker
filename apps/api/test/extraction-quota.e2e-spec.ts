@@ -2,12 +2,13 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '@/common/constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
-import { ExtractionQuotaChargeOutcome } from '@/vacancy-extraction/enums/extraction-quota-charge-outcome.enum.js';
-import { EXTRACTION_QUOTA_KEY_PREFIX } from '@/vacancy-extraction/extraction-quota.constants.js';
-import { ExtractionQuotaService } from '@/vacancy-extraction/extraction-quota.service.js';
-import { ExtractionQuotaWindow } from '@/vacancy-extraction/extraction-quota-window.js';
-import type { ExtractionQuotaChargeResult } from '@/vacancy-extraction/interfaces/extraction-quota-charge-result.type.js';
-import type { ExtractionQuotaReceipt } from '@/vacancy-extraction/interfaces/extraction-quota-receipt.interface.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
+import { ExtractionQuotaChargeOutcome } from '@/vacancy-extraction/quota/enums/extraction-quota-charge-outcome.enum.js';
+import { EXTRACTION_QUOTA_KEY_PREFIX } from '@/vacancy-extraction/quota/extraction-quota.constants.js';
+import { ExtractionQuotaService } from '@/vacancy-extraction/quota/extraction-quota.service.js';
+import { ExtractionQuotaWindow } from '@/vacancy-extraction/quota/extraction-quota-window.js';
+import type { ExtractionQuotaChargeResult } from '@/vacancy-extraction/quota/interfaces/extraction-quota-charge-result.type.js';
+import type { ExtractionQuotaReceipt } from '@/vacancy-extraction/quota/interfaces/extraction-quota-receipt.interface.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
 
@@ -80,6 +81,7 @@ describe('vacancy extraction quota with Redis (e2e)', () => {
       redis,
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       LIMITS,
     );
   });
@@ -331,6 +333,7 @@ describe('refund cap per user and day with Redis (e2e)', () => {
       redis,
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       CAP_LIMITS,
     );
   });

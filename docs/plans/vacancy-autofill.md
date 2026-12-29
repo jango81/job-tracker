@@ -143,6 +143,7 @@ Time: page 10 s, model 15 s per attempt, 35 s in total; the frontend waits 45 s.
 - Remove comments, scripts and elements hidden through `hidden`, `aria-hidden` or inline styles.
 - Rules go in the system message; the page and `JobPosting` are separate, marked as data and not instructions. The model has no tools.
 - Remove links and HTML from `notes` and limit it to about 1500 characters. The frontend renders it as plain text.
+  - Superseded for the notes format: see [notes-formatting.md](./notes-formatting.md).
 
 **Logs:** one line per request, `info`, or `warn` on a model failure: `userId`, host, result, whether there was a `JobPosting`, duration, model, tokens, model calls, the cause of a model failure, whether the attempt was returned. Never: page text, draft, prompt, full URL, key.
 
@@ -251,6 +252,7 @@ Behavior:
 - Show the remaining limit next to the link field. Take the number from the API: set it from the `POST /extract` response, and refetch availability after an error. Show the reset time in local time.
 - Show "This didn't use an autofill." only when the refetched counter did not go down: returned attempts are capped, so a model failure can use one.
 - Render `notes` as plain text, never as links or HTML.
+  - Superseded for the notes format: see [notes-formatting.md](./notes-formatting.md).
 - An autofill error does not block saving; the link stays in the field.
 - Pass `language` explicitly.
 

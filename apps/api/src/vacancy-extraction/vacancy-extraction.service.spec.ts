@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
-import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './extraction-quota.constants.js';
+import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './quota/extraction-quota.constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
+import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { ClientDisconnectedError } from '@/common/cancellation/client-disconnected.error.js';
 import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
 import { RateLimitedException } from '@/exceptions/generic/rate-limited.exception.js';
@@ -9,22 +11,21 @@ import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.j
 import { LlmClientError } from '@/llm/llm-client.error.js';
 import type { ExtractVacancyDto } from './dto/extract-vacancy.dto.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
-import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-outcome.enum.js';
+import { ExtractionQuotaChargeOutcome } from './quota/enums/extraction-quota-charge-outcome.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { ExtractionUnavailableTodayException } from './exceptions/extraction-unavailable-today.exception.js';
 import { VacancyNotRecognizedException } from './exceptions/vacancy-not-recognized.exception.js';
 import { VacancyPageUnavailableException } from './exceptions/vacancy-page-unavailable.exception.js';
-import { VacancyPageUnavailableError } from './exceptions/vacancy-page-unavailable.error.js';
-import { ExtractionQuotaService } from './extraction-quota.service.js';
-import { ExtractionQuotaWindow } from './extraction-quota-window.js';
-import { ExtractionDeadline } from './extraction-deadline.js';
+import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
+import { ExtractionQuotaWindow } from './quota/extraction-quota-window.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import { VacancyPageReader } from './page/vacancy-page-reader.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
+import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
 import { TextSanitizer } from './extractor/text-sanitizer.js';
@@ -34,10 +35,10 @@ import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-pol
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionService } from './vacancy-extraction.service.js';
-import type { ExtractionQuota } from './interfaces/extraction-quota.interface.js';
-import type { ExtractionQuotaAvailability } from './interfaces/extraction-quota-availability.interface.js';
-import type { ExtractionQuotaChargeResult } from './interfaces/extraction-quota-charge-result.type.js';
-import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { ExtractionQuota } from './quota/interfaces/extraction-quota.interface.js';
+import type { ExtractionQuotaAvailability } from './quota/interfaces/extraction-quota-availability.interface.js';
+import type { ExtractionQuotaChargeResult } from './quota/interfaces/extraction-quota-charge-result.type.js';
+import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
@@ -73,7 +74,21 @@ const VACANCY_ANSWER = {
   isVacancy: true,
   company: 'Acme Oy',
   role: 'Backend Developer',
-  notes: 'Helsinki, hybrid work.',
+  notes: {
+    status: null,
+    location: 'Helsinki, hybrid work.',
+    employment: null,
+    salary: null,
+    published: null,
+    deadline: null,
+    startDate: null,
+    requirements: [],
+    tech: [],
+    advantages: [],
+    tasks: [],
+    offer: [],
+    other: [],
+  },
 };
 const EMPTY_ANSWER = {
   isVacancy: false,
@@ -131,6 +146,7 @@ function buildService(
     new ExtractionAnswerReader(),
     new DraftGrounder(),
     new DraftCleaner(textLimiter, sanitizer),
+    new NotesComposer(textLimiter),
   );
   const window = new ExtractionQuotaWindow();
   const pipeline = new VacancyExtractionPipeline(
@@ -145,7 +161,7 @@ function buildService(
     llm,
     quota,
     pipeline,
-    new ExtractionDeadline(),
+    new DeadlineRunner(),
     new UserExtractionSlots(),
     new VacancyExtractionFailurePolicy(),
     new VacancyExtractionLogger(),
@@ -204,6 +220,7 @@ describe('VacancyExtractionService', () => {
       new RedisStub(),
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       DEFAULT_EXTRACTION_QUOTA_LIMITS,
     );
     quota.availabilityOf.mockResolvedValue({
@@ -279,7 +296,8 @@ describe('VacancyExtractionService', () => {
         draft: {
           company: 'Acme Oy',
           role: 'Backend Developer',
-          notes: 'Helsinki, hybrid work.',
+          notes: '**Location:** Helsinki, hybrid work.',
+          notesShortened: false,
         },
         quota: QUOTA_AFTER_CHARGE,
       });
@@ -401,7 +419,7 @@ describe('VacancyExtractionService', () => {
 
   describe('extract: the page', () => {
     it('answers vacancy-page-unavailable and charges nothing when the page cannot be read', async () => {
-      reader.respondWith(new VacancyPageUnavailableError());
+      reader.respondWith(new VacancyPageUnavailableException());
 
       await expect(extract()).rejects.toBeInstanceOf(
         VacancyPageUnavailableException,
@@ -689,6 +707,8 @@ describe('VacancyExtractionService', () => {
           providerStatus: null,
           networkCode: null,
           attempts: 2,
+          inputTokens: 2400,
+          outputTokens: 180,
         }),
       );
     });

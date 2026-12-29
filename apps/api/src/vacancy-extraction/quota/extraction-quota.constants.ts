@@ -1,8 +1,8 @@
 import type { ExtractionQuotaLimits } from './interfaces/extraction-quota-limits.interface.js';
 
 /**
- * Injection token of the quota limits. When no provider is registered, the service uses
- * `DEFAULT_EXTRACTION_QUOTA_LIMITS`.
+ * Injection token of the quota limits. The module that provides `ExtractionQuotaService`
+ * must provide this token too; production uses {@link DEFAULT_EXTRACTION_QUOTA_LIMITS}.
  */
 export const EXTRACTION_QUOTA_LIMITS = Symbol('EXTRACTION_QUOTA_LIMITS');
 

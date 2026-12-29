@@ -1,12 +1,36 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
-import type { VacancyExtractionModelFailure } from './interfaces/vacancy-extraction-model-failure.interface.js';
-import type { VacancyExtractionRecordSummary } from './interfaces/vacancy-extraction-record-summary.interface.js';
+import type { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 
 /** A network code is a short machine token such as `ECONNREFUSED`; anything else is dropped. */
 const NETWORK_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** The fields of one extraction that the log line holds. None of them is page text or a URL. */
+interface VacancyExtractionRecordSummary {
+  /** Host of the link, or `null` when it cannot be read. */
+  readonly host: string | null;
+  /** Model name, or `null` when the model is not configured. */
+  readonly model: string | null;
+  readonly result: ExtractionLogResult;
+  /** Whether the page declared a `JobPosting`. */
+  readonly jobPostingFound: boolean;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** Model calls made. */
+  readonly attempts: number;
+  /** Cause of a model failure (`LlmClientErrorReason` or `VacancyExtractionFailureReason`), or `null`. */
+  readonly modelFailureReason: string | null;
+  /** HTTP status of the provider on a model failure, or `null`. */
+  readonly providerStatus: number | null;
+  /** Network code of a model failure, or `null`. */
+  readonly networkCode: string | null;
+  /** `true` when the attempt was returned, `false` when a refund was due but not made, `null` when none was due. */
+  readonly refunded: boolean | null;
+  /** `true` when the draft's notes were shortened. Never the notes text. */
+  readonly notesShortened: boolean;
+}
 
 /**
  * What happened in one extraction request, collected while it runs and written to the log
@@ -14,15 +38,18 @@ const NETWORK_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
  */
 export class VacancyExtractionRecord implements VacancyExtractionProgress {
   /** Host of the link, or `null` when it cannot be read. */
-  readonly host: string | null;
+  private readonly host: string | null;
 
   private result: ExtractionLogResult = ExtractionLogResult.UNAVAILABLE;
   private jobPostingFound = false;
   private usage: LlmTokenUsage = { inputTokens: 0, outputTokens: 0 };
   private attempts = 0;
   private quotaReceipt: ExtractionQuotaReceipt | null = null;
-  private modelFailure: VacancyExtractionModelFailure | null = null;
+  private modelFailureReason: string | null = null;
+  private modelStatus: number | null = null;
+  private modelNetworkCode: string | null = null;
   private refunded: boolean | null = null;
+  private notesShortened = false;
 
   /**
    * @param url - The link the user gave; only its host is kept.
@@ -50,6 +77,11 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
     this.jobPostingFound = found;
   }
 
+  /** Records whether the draft's notes were shortened. The text itself is never recorded. */
+  setNotesShortened(shortened: boolean): void {
+    this.notesShortened = shortened;
+  }
+
   /** Counts a model call when it starts, so a call that never returns is still counted. */
   attemptStarted(): void {
     this.attempts += 1;
@@ -74,13 +106,12 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   }
 
   /** Records the machine-readable cause of a model failure. */
-  setModelFailure(failure: VacancyExtractionModelFailure): void {
-    const networkCode =
-      failure.networkCode !== null &&
-      NETWORK_CODE_PATTERN.test(failure.networkCode)
-        ? failure.networkCode
-        : null;
-    this.modelFailure = { ...failure, networkCode };
+  setModelFailure(error: VacancyExtractionError): void {
+    const code = error.llmError?.code ?? null;
+    this.modelFailureReason = error.llmError?.reason ?? error.reason;
+    this.modelStatus = error.llmError?.status ?? null;
+    this.modelNetworkCode =
+      code !== null && NETWORK_CODE_PATTERN.test(code) ? code : null;
   }
 
   /** Keeps the receipt of the charged attempt, so a failure can return it. */
@@ -98,10 +129,11 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
       inputTokens: this.usage.inputTokens,
       outputTokens: this.usage.outputTokens,
       attempts: this.attempts,
-      modelFailureReason: this.modelFailure?.reason ?? null,
-      providerStatus: this.modelFailure?.status ?? null,
-      networkCode: this.modelFailure?.networkCode ?? null,
+      modelFailureReason: this.modelFailureReason,
+      providerStatus: this.modelStatus,
+      networkCode: this.modelNetworkCode,
       refunded: this.refunded,
+      notesShortened: this.notesShortened,
     };
   }
 }

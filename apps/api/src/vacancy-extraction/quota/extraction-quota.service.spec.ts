@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { DependencyUnavailableException } from '@/exceptions/generic/dependency-unavailable.exception.js';
 import { ExtractionQuotaChargeOutcome } from './enums/extraction-quota-charge-outcome.enum.js';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './extraction-quota.constants.js';
@@ -39,6 +40,7 @@ describe('ExtractionQuotaService', () => {
       redis,
       new ExtractionQuotaWindow(),
       new ErrorCodeReader(),
+      new TimeoutRunner(),
       DEFAULT_EXTRACTION_QUOTA_LIMITS,
     );
   });

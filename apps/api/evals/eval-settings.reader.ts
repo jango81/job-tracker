@@ -60,18 +60,19 @@ export class EvalSettingsReader {
 
   /** `LLM_EVAL_MODELS` (comma-separated), or `LLM_MODEL` when it is not set. */
   private models(env: NodeJS.ProcessEnv): string[] {
-    const raw =
-      this.optional(env.LLM_EVAL_MODELS) ?? this.optional(env.LLM_MODEL) ?? '';
-    const names = raw
-      .split(',')
-      .map((name) => name.trim())
-      .filter((name) => name !== '');
-    return [...new Set(names)];
+    return this.list(
+      this.optional(env.LLM_EVAL_MODELS) ?? this.optional(env.LLM_MODEL) ?? '',
+    );
   }
 
   /** `LLM_EVAL_SAMPLES` (comma-separated sample ids); empty means every sample. */
   private sampleIds(env: NodeJS.ProcessEnv): string[] {
-    const names = (this.optional(env.LLM_EVAL_SAMPLES) ?? '')
+    return this.list(this.optional(env.LLM_EVAL_SAMPLES) ?? '');
+  }
+
+  /** Splits a comma-separated value: trims the items, drops blank ones and duplicates, keeps the order. */
+  private list(raw: string): string[] {
+    const names = raw
       .split(',')
       .map((name) => name.trim())
       .filter((name) => name !== '');

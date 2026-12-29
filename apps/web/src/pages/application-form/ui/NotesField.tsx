@@ -41,7 +41,7 @@ export function NotesField({
         <textarea
           {...fieldProps}
           {...register('notes', { onChange: onEdit })}
-          rows={4}
+          rows={8}
           placeholder={placeholder}
           data-tinted={tinted || undefined}
         />

@@ -66,12 +66,10 @@ describe('VacancyExtractionFailurePolicy.decide', () => {
   });
 
   it('turns a model failure into a 503 and refunds the attempt', () => {
-    const modelError = new VacancyExtractionError({
-      reason: VacancyExtractionFailureReason.MODEL_ERROR,
-      llmError: null,
-      usage: { inputTokens: 0, outputTokens: 0 },
-      attempts: 1,
-    });
+    const modelError = new VacancyExtractionError(
+      VacancyExtractionFailureReason.MODEL_ERROR,
+      null,
+    );
 
     const decision = policy.decide(modelError, CONNECTED);
 

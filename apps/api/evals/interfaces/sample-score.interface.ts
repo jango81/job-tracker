@@ -2,8 +2,6 @@ import type { CheckFailure } from './check-failure.interface.js';
 
 /** How one run compares with its expectation and the checks. `null` means not checked. */
 export interface SampleScore {
-  readonly sampleId: string;
-  readonly runIndex: number;
   readonly injection: boolean;
   readonly companyCorrect: boolean | null;
   readonly roleCorrect: boolean | null;
@@ -25,8 +23,13 @@ export interface SampleScore {
   readonly missingFactMentions: readonly string[];
   /** The raw notes say the fact is missing (for example "not specified"). */
   readonly missingFactPhrase: boolean;
-  /** The raw notes are longer than the prompt asks for. */
-  readonly rawNotesOverPromptLength: boolean;
+  /**
+   * `null` when the sample lists no page-language words. Otherwise `true` when the raw notes are
+   * missing or blank, or hold one of the words; `false` when the notes are in English.
+   */
+  readonly untranslatedNotes: boolean | null;
+  /** Page-language words found in the raw notes, as written there. Empty when not checked. */
+  readonly untranslatedWords: readonly string[];
   /** Every failed check of this run, listed in the report. */
   readonly failures: readonly CheckFailure[];
 }

@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { VacancyPageUnavailableError } from '../exceptions/vacancy-page-unavailable.error.js';
+import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { HttpVacancyPageReader } from './http-vacancy-page-reader.js';
 import { VacancyPageModule } from './vacancy-page.module.js';
@@ -39,7 +39,7 @@ describe('VacancyPageModule', () => {
 
     await expect(
       reader.read(url, new AbortController().signal),
-    ).rejects.toThrow(VacancyPageUnavailableError);
+    ).rejects.toThrow(VacancyPageUnavailableException);
 
     expect(warn).toHaveBeenCalledExactlyOnceWith({
       msg: 'vacancy page not read',

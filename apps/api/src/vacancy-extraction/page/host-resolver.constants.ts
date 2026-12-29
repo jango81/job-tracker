@@ -1,6 +1,9 @@
 import type { HostResolverOptions } from './interfaces/host-resolver-options.interface.js';
 
-/** Injection token of {@link HostResolverOptions}. */
+/**
+ * Injection token of {@link HostResolverOptions}. The module that provides `HostResolver`
+ * must provide this token too; production uses {@link DEFAULT_HOST_RESOLVER_OPTIONS}.
+ */
 export const HOST_RESOLVER_OPTIONS = Symbol('HOST_RESOLVER_OPTIONS');
 
 /**

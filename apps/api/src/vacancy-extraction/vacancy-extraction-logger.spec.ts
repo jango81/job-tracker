@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { VACANCY_PAGE_TEXT } from '../../test/builders/vacancy-page.builder.js';
 import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
+import { LlmClientError } from '@/llm/llm-client.error.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
 import { VacancyExtractionFailureReason } from './enums/vacancy-extraction-failure-reason.enum.js';
+import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
 
@@ -47,8 +49,24 @@ describe('VacancyExtractionLogger.write', () => {
       providerStatus: null,
       networkCode: null,
       refunded: null,
+      notesShortened: false,
       durationMs: 1234,
     });
+  });
+
+  it('logs notesShortened true when the draft notes were shortened', () => {
+    const info = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
+    record.setResult(ExtractionLogResult.SUCCESS);
+    record.setNotesShortened(true);
+
+    logger.write(USER_ID, record, 1);
+
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ notesShortened: true }),
+    );
   });
 
   it('writes a model failure at warn level with the provider status, and no message', () => {
@@ -57,11 +75,12 @@ describe('VacancyExtractionLogger.write', () => {
       .mockImplementation(() => undefined);
     const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
     record.setResult(ExtractionLogResult.MODEL_FAILED);
-    record.setModelFailure({
-      reason: LlmClientErrorReason.HTTP_STATUS,
-      status: 402,
-      networkCode: null,
-    });
+    record.setModelFailure(
+      new VacancyExtractionError(
+        VacancyExtractionFailureReason.MODEL_ERROR,
+        new LlmClientError(LlmClientErrorReason.HTTP_STATUS, { status: 402 }),
+      ),
+    );
 
     logger.write(USER_ID, record, 5);
 
@@ -83,11 +102,14 @@ describe('VacancyExtractionLogger.write', () => {
       .mockImplementation(() => undefined);
     const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
     record.setResult(ExtractionLogResult.MODEL_FAILED);
-    record.setModelFailure({
-      reason: LlmClientErrorReason.NETWORK,
-      status: null,
-      networkCode: 'ECONNREFUSED',
-    });
+    record.setModelFailure(
+      new VacancyExtractionError(
+        VacancyExtractionFailureReason.MODEL_ERROR,
+        new LlmClientError(LlmClientErrorReason.NETWORK, {
+          code: 'ECONNREFUSED',
+        }),
+      ),
+    );
 
     logger.write(USER_ID, record, 5);
 
@@ -106,11 +128,12 @@ describe('VacancyExtractionLogger.write', () => {
       .mockImplementation(() => undefined);
     const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
     record.setResult(ExtractionLogResult.MODEL_FAILED);
-    record.setModelFailure({
-      reason: VacancyExtractionFailureReason.INVALID_ANSWER,
-      status: null,
-      networkCode: null,
-    });
+    record.setModelFailure(
+      new VacancyExtractionError(
+        VacancyExtractionFailureReason.INVALID_ANSWER,
+        null,
+      ),
+    );
 
     logger.write(USER_ID, record, 5);
 
@@ -129,11 +152,14 @@ describe('VacancyExtractionLogger.write', () => {
       .mockImplementation(() => undefined);
     const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
     record.setResult(ExtractionLogResult.MODEL_FAILED);
-    record.setModelFailure({
-      reason: LlmClientErrorReason.NETWORK,
-      status: null,
-      networkCode: 'connect to 10.0.0.5 failed',
-    });
+    record.setModelFailure(
+      new VacancyExtractionError(
+        VacancyExtractionFailureReason.MODEL_ERROR,
+        new LlmClientError(LlmClientErrorReason.NETWORK, {
+          code: 'connect to 10.0.0.5 failed',
+        }),
+      ),
+    );
 
     logger.write(USER_ID, record, 5);
 

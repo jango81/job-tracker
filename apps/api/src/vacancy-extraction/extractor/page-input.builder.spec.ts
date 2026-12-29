@@ -42,6 +42,28 @@ describe('PageInputBuilder.build', () => {
     });
   });
 
+  it('writes the keys in a fixed order, with the posting or null', () => {
+    const withPosting = buildVacancyPage({
+      title: 'Careers',
+      siteName: 'Jobs',
+      text: 'Visible text',
+      jobPosting: buildJobPosting({ description: 'Work with us' }),
+    });
+    const withoutPosting = buildVacancyPage({
+      title: 'Careers',
+      siteName: 'Jobs',
+      text: 'Visible text',
+      jobPosting: null,
+    });
+
+    expect(pageInput.build(withPosting, 1_000)).toBe(
+      '{"title":"Careers","siteName":"Jobs","jobPosting":{"title":"Backend Developer","companyName":"Acme Oy","description":"Work with us"},"text":"Visible text"}',
+    );
+    expect(pageInput.build(withoutPosting, 1_000)).toBe(
+      '{"title":"Careers","siteName":"Jobs","jobPosting":null,"text":"Visible text"}',
+    );
+  });
+
   it('keeps the visible text whole when the budget allows it', () => {
     const page = buildVacancyPage({ text: 'a'.repeat(500) });
 
@@ -169,6 +191,24 @@ describe('PageInputBuilder.build', () => {
 
       expect(json.length).toBeLessThanOrEqual(20_000);
       expect(() => JSON.parse(json)).not.toThrow();
+    });
+
+    it('keeps the posting title and the start of the text when the description is null and the text fills the budget', () => {
+      const page = buildVacancyPage({
+        title: 'Careers',
+        siteName: 'Jobs',
+        text: 'a'.repeat(1_000),
+        jobPosting: buildJobPosting({ description: null }),
+      });
+
+      const json = pageInput.build(page, 200);
+      const parsed: unknown = JSON.parse(json);
+
+      expect(json.length).toBeLessThanOrEqual(200);
+      expect(parsed).toMatchObject({
+        jobPosting: { title: 'Backend Developer', description: null },
+        text: expect.stringMatching(/^a+$/),
+      });
     });
 
     it('returns an empty object when the fixed fields alone do not fit the budget', () => {
