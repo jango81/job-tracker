@@ -98,8 +98,8 @@ export class DraftCleaner {
 
   /**
    * @param value - The model's notes.
-   * @returns Plain text without markup or links, at most `maxNotesLength` long, or `null`
-   * when nothing is left.
+   * @returns Text with line breaks and without markup or links, at most `maxNotesLength` long.
+   * It keeps paired bold labels (`**label**`) and `- ` list markers. `null` when nothing is left.
    */
   cleanNotes(value: string | null): string | null {
     if (value === null) {

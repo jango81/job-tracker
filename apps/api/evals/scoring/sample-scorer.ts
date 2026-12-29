@@ -21,8 +21,9 @@ const MISSING_PHRASE =
 
 /**
  * Formatting that the notes display does not keep: a heading, a `*` or `•` bullet, a numbered
- * list, a table row, code. Each is anchored to the start of a line, so `- ` bullets, dates such
- * as `28.12.2026` and a `*` in the middle of a line do not count.
+ * list, a table row, code. The first four patterns are anchored to the start of a line (`m`
+ * flag), so `- ` bullets, dates such as `28.12.2026` and a `*` in the middle of a line do not
+ * count. The code pattern is not anchored: it matches anywhere in the notes.
  */
 const LINE_FORMAT_PROBLEMS: readonly RegExp[] = [
   /^[ \t]*#{1,6}[ \t]/m,

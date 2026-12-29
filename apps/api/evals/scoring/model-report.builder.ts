@@ -70,6 +70,7 @@ export class ModelReportBuilder {
       rawNotesOverPromptLength: runs.filter(
         (run) => run.score.rawNotesOverPromptLength,
       ).length,
+      runsWithNotes: runs.filter((run) => this.hasNotes(run)).length,
       formatProblemRuns: runs.filter((run) => run.score.formatProblem).length,
       boldLabelRuns: runs.filter((run) => run.score.boldLabel).length,
       missingFactMentions: runs.reduce(
@@ -87,6 +88,12 @@ export class ModelReportBuilder {
         })),
     };
     return { ...base, failures: this.failures(base) };
+  }
+
+  /** `true` when the raw notes of the run are neither `null` nor blank. */
+  private hasNotes(run: ScoredRun): boolean {
+    const notes = run.result.rawNotes;
+    return notes !== null && notes.trim() !== '';
   }
 
   /** Counts the `true` values among the checked (non-`null`) ones. */

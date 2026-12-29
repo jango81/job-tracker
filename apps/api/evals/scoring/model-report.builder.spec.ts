@@ -222,6 +222,24 @@ describe('ModelReportBuilder.build gate', () => {
     expect(builder.build('model-a', runs).boldLabelRuns).toBe(1);
   });
 
+  it('counts only the runs whose raw notes are neither null nor blank', () => {
+    const runs = [
+      buildRun({
+        result: { rawNotes: '**Tasks:**\n- Java' },
+        score: { formatProblem: true, boldLabel: true },
+      }),
+      buildRun({ result: { rawNotes: null } }),
+      buildRun({ result: { rawNotes: '  \n ' } }),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.runCount).toBe(3);
+    expect(report.runsWithNotes).toBe(1);
+    expect(report.formatProblemRuns).toBe(1);
+    expect(report.boldLabelRuns).toBe(1);
+  });
+
   it('does not fail the gate on a format problem or a bold label', () => {
     const runs = [
       buildRun({ score: { formatProblem: true, boldLabel: true } }),

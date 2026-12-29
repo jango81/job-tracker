@@ -308,6 +308,12 @@ describe('DraftCleaner', () => {
       },
     );
 
+    it('drops a lone dash line between blank lines and leaves one blank line', () => {
+      expect(cleaner.cleanNotes('**A:** x\n\n- \n\n**B:** y')).toBe(
+        '**A:** x\n\n**B:** y',
+      );
+    });
+
     it('keeps two adjacent bold labels unchanged', () => {
       expect(cleaner.cleanNotes('**A:** **B:**')).toBe('**A:** **B:**');
     });

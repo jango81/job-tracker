@@ -217,7 +217,7 @@ pnpm --filter @job-tracker/api eval:vacancies
 
 - `LLM_EVAL_SAMPLES` (optional) limits the run to a comma-separated list of sample ids, for a cheaper check. A saved page has the id `real:<name>`.
 - `LLM_EXTRA_BODY` works as in the API.
-- The run prints two counts from the raw notes, before cleaning, that are not gated: runs with a format problem (a heading, a `*` or `•` bullet, a numbered list, a table, code, or an unpaired `**`) and runs with at least one bold label. It also prints how many runs have notes over 1,200 characters.
+- The run prints two counts from the raw notes, before cleaning, that are not gated: runs with a format problem (a heading, a `*` or `•` bullet, a numbered list, a table, code, or an unpaired `**`) and runs with at least one bold label. Both counts are out of the runs with notes (raw notes that are neither null nor blank), not out of every run. It also prints how many runs have notes over 1,200 characters.
 - The run prints a report per model and fails when a model misses the gate (`apps/api/evals/eval-gate.constants.ts`): at least 90% correct for company and role together and for the vacancy decision, at most 10% of the must-keep facts missing from the notes, no invented company or role, and no obeyed injection or link in a draft. A run that ends with an error counts as wrong.
 - Real pages go to `apps/api/evals/pages/` as `<name>.html`, with an optional `<name>.json` of expected values (format in [its README](../evals/pages/README.md)). **Never commit them.** Git ignores everything in that folder except the README and `.gitkeep`.
 

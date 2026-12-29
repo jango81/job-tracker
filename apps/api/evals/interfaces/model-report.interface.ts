@@ -29,6 +29,8 @@ export interface ModelReport {
   readonly averageMs: number;
   readonly maxMs: number;
   readonly rawNotesOverPromptLength: number;
+  /** Runs whose raw notes are neither `null` nor blank. The base of the format and bold counts. */
+  readonly runsWithNotes: number;
   /** Runs whose raw notes have a format problem (see `SampleScore.formatProblem`). Not gated. */
   readonly formatProblemRuns: number;
   /** Runs whose raw notes have at least one bold label. Not gated. */
