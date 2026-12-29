@@ -20,9 +20,9 @@ import { S3LogoStorage } from './s3-logo-storage.js';
     },
     {
       provide: LogoUrlBuilder,
-      inject: [LogoStorage, LogoStorageSettingsReader],
-      useFactory: (storage: LogoStorage, reader: LogoStorageSettingsReader) =>
-        new LogoUrlBuilder(storage, reader.read()?.publicUrl),
+      inject: [LogoStorageSettingsReader],
+      useFactory: (reader: LogoStorageSettingsReader) =>
+        new LogoUrlBuilder(reader.read()?.publicUrl),
     },
   ],
   exports: [LogoStorage, LogoUrlBuilder],

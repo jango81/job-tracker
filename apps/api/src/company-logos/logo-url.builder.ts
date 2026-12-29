@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { LOGO_STORAGE } from './company-logos.constants.js';
-import { LogoStorage } from './logo-storage.js';
 
 /**
  * Builds the public address of a stored logo: `<S3_PUBLIC_URL>/<key>.webp`. The address is
@@ -9,13 +8,12 @@ import { LogoStorage } from './logo-storage.js';
 @Injectable()
 export class LogoUrlBuilder {
   /**
-   * @param storage - Tells whether logo storage is configured.
-   * @param publicUrl - The public base URL of the bucket, or `undefined` when storage is off.
+   * @param publicUrl - The public base URL of the bucket, or `undefined` exactly when logo
+   * storage is off. `LogoStorageSettingsReader` returns the settings only when all six variables are
+   * set, so the public URL is `undefined` whenever a credential is missing, even if the other values
+   * are set.
    */
-  constructor(
-    private readonly storage: LogoStorage,
-    private readonly publicUrl: string | undefined,
-  ) {}
+  constructor(private readonly publicUrl: string | undefined) {}
 
   /**
    * @param key - The stored key, or `null` when the application has no logo.
@@ -23,11 +21,7 @@ export class LogoUrlBuilder {
    * is stored while storage is off gives `null`, so no link points at an unreachable bucket.
    */
   build(key: string | null): string | null {
-    if (
-      key === null ||
-      !this.storage.isConfigured ||
-      this.publicUrl === undefined
-    ) {
+    if (key === null || this.publicUrl === undefined) {
       return null;
     }
     return `${this.publicUrl}/${key}.${LOGO_STORAGE.extension}`;
