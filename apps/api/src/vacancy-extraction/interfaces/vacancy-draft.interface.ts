@@ -12,4 +12,10 @@ export interface VacancyDraft {
 
   /** Plain-text facts from the page, at most 1500 characters, or `null` when there are none. */
   readonly notes: string | null;
+
+  /**
+   * `true` when a fact was cut, dropped for length, or left out for more than 15 items. `false`
+   * when `notes` is `null`.
+   */
+  readonly notesShortened: boolean;
 }

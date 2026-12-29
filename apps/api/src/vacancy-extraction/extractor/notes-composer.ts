@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { ExtractionLanguage } from '../enums/extraction-language.enum.js';
-import { ComposedNotes } from '../interfaces/composed-notes.interface.js';
-import { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
+import type { ExtractionLanguage } from '../enums/extraction-language.enum.js';
+import type { ComposedNotes } from '../interfaces/composed-notes.interface.js';
+import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import {
   VACANCY_EXTRACTION_LIMITS,
   VACANCY_FACT_LABELS,

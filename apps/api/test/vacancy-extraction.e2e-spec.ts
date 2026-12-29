@@ -35,7 +35,21 @@ const VACANCY_ANSWER = {
   isVacancy: true,
   company: 'Acme Oy',
   role: 'Backend Developer',
-  notes: 'Helsinki, hybrid work.',
+  notes: {
+    status: null,
+    location: 'Helsinki, hybrid work.',
+    employment: null,
+    salary: null,
+    published: null,
+    deadline: null,
+    startDate: null,
+    requirements: [],
+    tech: [],
+    advantages: [],
+    tasks: [],
+    offer: [],
+    other: [],
+  },
 };
 const EMPTY_ANSWER = {
   isVacancy: false,
@@ -151,7 +165,8 @@ describe('vacancy extraction endpoints (e2e)', () => {
       expect(response.body).toEqual({
         company: 'Acme Oy',
         role: 'Backend Developer',
-        notes: 'Helsinki, hybrid work.',
+        notes: '**Location:** Helsinki, hybrid work.',
+        notesShortened: false,
         quota: {
           limit: USER_LIMIT,
           remaining: USER_LIMIT - 1,
@@ -159,6 +174,21 @@ describe('vacancy extraction endpoints (e2e)', () => {
         },
       });
       expect(await applicationRows()).toBe(rowsBefore);
+    });
+
+    it('answers notesShortened true when the answer is too long for the notes', async () => {
+      llm.queue({
+        content: {
+          ...VACANCY_ANSWER,
+          notes: { ...VACANCY_ANSWER.notes, location: 'word '.repeat(400) },
+        },
+        usage: USAGE,
+      });
+
+      const response = await postExtract(alice);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ notesShortened: true });
     });
 
     it('asks the model for English notes when no language is sent', async () => {

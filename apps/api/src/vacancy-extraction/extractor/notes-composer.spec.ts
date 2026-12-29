@@ -1,5 +1,5 @@
 import { ExtractionLanguage } from '../enums/extraction-language.enum.js';
-import { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
+import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
 import { NotesComposer } from './notes-composer.js';
 import { TextLimiter } from './text-limiter.js';

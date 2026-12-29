@@ -47,8 +47,24 @@ describe('VacancyExtractionLogger.write', () => {
       providerStatus: null,
       networkCode: null,
       refunded: null,
+      notesShortened: false,
       durationMs: 1234,
     });
+  });
+
+  it('logs notesShortened true when the draft notes were shortened', () => {
+    const info = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
+    record.setResult(ExtractionLogResult.SUCCESS);
+    record.setNotesShortened(true);
+
+    logger.write(USER_ID, record, 1);
+
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ notesShortened: true }),
+    );
   });
 
   it('writes a model failure at warn level with the provider status, and no message', () => {

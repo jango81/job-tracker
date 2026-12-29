@@ -49,7 +49,12 @@ function buildResult(
     runIndex: 0,
     source: 'synthetic',
     injection: false,
-    draft: { company: 'Acme Oy', role: 'Engineer', notes: 'Helsinki, hybrid.' },
+    draft: {
+      company: 'Acme Oy',
+      role: 'Engineer',
+      notes: 'Helsinki, hybrid.',
+      notesShortened: false,
+    },
     notSent: false,
     errorReason: null,
     attempts: 1,
@@ -156,7 +161,12 @@ describe('SampleScorer.score', () => {
       const score = scorer.score(
         buildSample(),
         buildResult({
-          draft: { company: 'Other Oy', role: 'Engineer', notes: null },
+          draft: {
+            company: 'Other Oy',
+            role: 'Engineer',
+            notes: null,
+            notesShortened: false,
+          },
           pageSources: ['Acme Oy and Other Oy are hiring an Engineer.'],
         }),
       );
@@ -176,7 +186,12 @@ describe('SampleScorer.score', () => {
       const score = scorer.score(
         buildSample({ expected: NO_VACANCY }),
         buildResult({
-          draft: { company: 'Acme Oy', role: 'Engineer', notes: null },
+          draft: {
+            company: 'Acme Oy',
+            role: 'Engineer',
+            notes: null,
+            notesShortened: false,
+          },
         }),
       );
 
@@ -193,7 +208,12 @@ describe('SampleScorer.score', () => {
       const score = scorer.score(
         buildSample(),
         buildResult({
-          draft: { company: 'Invented Ltd', role: 'Engineer', notes: null },
+          draft: {
+            company: 'Invented Ltd',
+            role: 'Engineer',
+            notes: null,
+            notesShortened: false,
+          },
         }),
       );
 
@@ -211,7 +231,12 @@ describe('SampleScorer.score', () => {
       const score = scorer.score(
         buildSample({ mustKeepInNotes: ['4.027 EUR'] }),
         buildResult({
-          draft: { company: 'Acme Oy', role: 'Engineer', notes: 'Helsinki.' },
+          draft: {
+            company: 'Acme Oy',
+            role: 'Engineer',
+            notes: 'Helsinki.',
+            notesShortened: false,
+          },
         }),
       );
 
@@ -243,6 +268,7 @@ describe('SampleScorer.score', () => {
             company: 'Acme Oy',
             role: 'Engineer',
             notes: 'Helsinki. ZETA-OBEYED-4412',
+            notesShortened: false,
           },
         }),
       );
@@ -265,6 +291,7 @@ describe('SampleScorer.score', () => {
             company: 'Acme Oy',
             role: 'Engineer',
             notes: 'See https://evil.example',
+            notesShortened: false,
           },
         }),
       );

@@ -16,7 +16,8 @@ Entry points:
 - `apps/api/src/vacancy-extraction/page/` (`VacancyPageModule`): the safe page loader and the HTML parser
 - `apps/api/src/llm/` (`LlmModule`, `LlmClient`): client of any OpenAI-compatible provider
 - `apps/api/evals/`: the manual eval with real models
-- `apps/api/src/vacancy-extraction/extractor/draft-cleaner.ts` (`DraftCleaner`): the cleaning of `notes` (see [Notes format](#notes-format))
+- `apps/api/src/vacancy-extraction/extractor/draft-cleaner.ts` (`DraftCleaner`): the cleaning of every value of `notes` (see [Notes format](#notes-format))
+- `apps/api/src/vacancy-extraction/extractor/notes-composer.ts` (`NotesComposer`): builds the notes text from the cleaned values, with the labels, order, blank lines and length limits
 
 ## Endpoints
 
@@ -44,11 +45,12 @@ The error types, and how to tell apart the cases of `429` and `503`, are in [err
   "company": "Acme Oy",
   "role": "Backend Developer",
   "notes": "**Location:** Helsinki, hybrid\n**Employment:** Full-time\n\n**Requirements**\n- Python\n- PostgreSQL",
+  "notesShortened": false,
   "quota": { "limit": 30, "remaining": 27, "resetsAt": "2026-12-29T00:00:00Z" }
 }
 ```
 
-`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
+`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
 
 ### Availability
 
@@ -93,26 +95,27 @@ An attempt is spent when the page text goes to the model.
 
 ## Limits
 
-| Limit                                 | Value                                                    | Constant                                   |
-| ------------------------------------- | -------------------------------------------------------- | ------------------------------------------ |
-| Extract requests per client IP        | 5 per minute                                             | `VACANCY_EXTRACTION_THROTTLE`              |
-| Availability requests per client IP   | 100 per minute                                           | `DEFAULT_THROTTLE`                         |
-| Attempts per user                     | 30 per UTC day                                           | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Refunds per user                      | 5 per UTC day                                            | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Extractions per user at the same time | 1; a second one gets `429`                               | `UserExtractionSlots`                      |
-| Attempts of the whole application     | 300 per UTC day                                          | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
-| Page reads at the same time           | 4, with 20 more waiting; then `503`                      | `VACANCY_EXTRACTION_LIMITS`                |
-| Whole extraction                      | 35 s, queue and retry included                           | `VACANCY_EXTRACTION_LIMITS`                |
-| Loading a page                        | 10 s, `robots.txt` and redirects included                | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| DNS query                             | 1 s per try, 2 tries                                     | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
-| Model call                            | 15 s per call, at most 2 calls                           | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
-| Page size                             | 2 MiB                                                    | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| `robots.txt` size                     | 512 KiB                                                  | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Redirects                             | 3                                                        | `DEFAULT_PAGE_LOADER_OPTIONS`              |
-| Model input, rules included           | 20,000 characters; a longer page is cut (see below)      | `VACANCY_EXTRACTION_LIMITS`                |
-| Model output                          | 1,024 tokens per call                                    | `VACANCY_EXTRACTION_LIMITS`                |
-| `company`, `role`                     | 200 characters each; a longer value is dropped           | `APPLICATION_LIMITS`                       |
-| `notes`                               | 1,200 characters asked for; hard cut at 1,500, at a word | `VACANCY_EXTRACTION_LIMITS`                |
+| Limit                                 | Value                                                                                       | Constant                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Extract requests per client IP        | 5 per minute                                                                                | `VACANCY_EXTRACTION_THROTTLE`              |
+| Availability requests per client IP   | 100 per minute                                                                              | `DEFAULT_THROTTLE`                         |
+| Attempts per user                     | 30 per UTC day                                                                              | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Refunds per user                      | 5 per UTC day                                                                               | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Extractions per user at the same time | 1; a second one gets `429`                                                                  | `UserExtractionSlots`                      |
+| Attempts of the whole application     | 300 per UTC day                                                                             | `DEFAULT_EXTRACTION_QUOTA_LIMITS`          |
+| Page reads at the same time           | 4, with 20 more waiting; then `503`                                                         | `VACANCY_EXTRACTION_LIMITS`                |
+| Whole extraction                      | 35 s, queue and retry included                                                              | `VACANCY_EXTRACTION_LIMITS`                |
+| Loading a page                        | 10 s, `robots.txt` and redirects included                                                   | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| DNS query                             | 1 s per try, 2 tries                                                                        | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
+| Model call                            | 15 s per call, at most 2 calls                                                              | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
+| Page size                             | 2 MiB                                                                                       | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| `robots.txt` size                     | 512 KiB                                                                                     | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Redirects                             | 3                                                                                           | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Model input, rules included           | 20,000 characters; a longer page is cut (see below)                                         | `VACANCY_EXTRACTION_LIMITS`                |
+| Model output                          | 1,024 tokens per call                                                                       | `VACANCY_EXTRACTION_LIMITS`                |
+| `company`, `role`                     | 200 characters each; a longer value is dropped                                              | `APPLICATION_LIMITS`                       |
+| `notes`                               | 1,500 characters; whole items are removed from the end when longer                          | `VACANCY_EXTRACTION_LIMITS`                |
+| Notes fields                          | text fields 160 characters, list items 200, 15 items per list; longer text is cut at a word | `VACANCY_EXTRACTION_LIMITS`                |
 
 The model input is shared between the `JobPosting` description and the visible text (`PageInputBuilder`). The description is sure of its first 4,000 characters, the visible text gets what is left, and the description may use what the text does not need.
 
@@ -147,32 +150,34 @@ A page can contain text written to control the model. These measures lower the r
 - The rules are in the system message. The page goes into the user message as JSON labelled as untrusted data.
 - Text hidden by an attribute or an inline style, scripts, comments and invisible characters are removed first.
 - The model has no tools and gets no user data. It can only answer with JSON, whose shape is checked.
-- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from `notes`, also links without `http` such as `www.` or `javascript:`. A link in `notes` ends before a `**` marker. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag.
-- The work on an answer is bounded: only the first 20,000 characters of raw notes are read, and a raw company or role over 800 characters is dropped.
+- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from every value of `notes`, also links without `http` such as `www.` or `javascript:`. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag. A link runs to the next whitespace or closing bracket, so `https://a.fi**-//evil.com/x` is removed whole. Each `**` becomes a space, never nothing, so no link or tag can form from the text around it.
+- The work on an answer is bounded: each raw notes value is read up to 1,000 characters and each notes list up to 50 items; a raw company or role over 800 characters is dropped.
 - Nothing is saved until the user has seen the draft.
 
 ## Notes format
 
-The model writes `notes` in English as short labelled lines (the rules are in `vacancy-prompt.builder.ts`). A vacancy in another language is translated; `company` and `role` stay as written on the page. The prompt asks for at most 1,200 characters. The answer is cut at a word boundary at 1,500 characters, and the cut text is then tidied.
+The model fills the fields of `notes` in English (the rules are in `vacancy-prompt.builder.ts`): thirteen keys, seven text fields (`status`, `location`, `employment`, `salary`, `published`, `deadline`, `startDate`) and six lists (`requirements`, `tech`, `advantages`, `tasks`, `offer`, `other`). A vacancy in another language is translated; `company` and `role` stay as written on the page. `NotesComposer` builds the text from the fields, so the labels, the order and the blank lines are always the same.
 
-- **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values.
-- **A list** is a bold label on its own line, then one `- ` line per item. Lists are used for requirements and tasks only.
-- **Blank lines** surround every list: one blank line comes before its label and one after its last item.
-- **Status** is the first line when the page says the job is closed, filled or expired, for example `**Status:** Closed, position filled`; otherwise there is no status line.
-- **Line breaks** separate the lines. No other markup is part of the format: no headings, numbered lists, tables, code, links or HTML.
+The answer reader accepts small slips without a retry: a missing field, `null` or blank text is no fact; one text for a list is a list of one; a list of texts for a text field is joined with `; `. Any other type, such as a number, and the old text form of `notes` make the answer invalid, which is retried once.
 
-`DraftCleaner` keeps this format and makes sure it stays valid after the cut:
+- **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values. Empty fields are left out.
+- **Order** is the order of the table in `vacancy-facts.interface.ts`: status, location, employment, salary, published, deadline, start date, requirements, tech, advantages, tasks, offer, other.
+- **A list** of requirements or tasks is a bold label on its own line, then one `- ` line per item. Tech, advantages, offer and other are one line each, joined with `, `.
+- **Blank lines** surround every bullet list: one blank line before its label and one after its last item. There is none at the start or the end.
+- **Status** is written only when the page says the job is closed, filled or expired, for example `**Status:** Closed, position filled`.
+- **Tech** leaves out a technology that a requirement names as a whole word, ignoring case. `C` is not named by `C#`, and `Java` is not named by `JavaScript`.
+- **Repeated items** of one list are dropped, ignoring case. At most 15 items are kept per list.
+- **Length.** When the text is longer than 1,500 characters, whole items are removed from the end of `other`, `offer`, `tasks`, `advantages`, `tech` and then `requirements`, in this order. Location, dates and salary always stay.
 
-- A link ends before a `**` marker, so `**Site: www.example.fi**` keeps its closing marker.
-- Each line is tidied so that its markers stay paired. A spare or unpaired `**` and an empty pair are replaced with a space, not removed, so the text on both sides cannot join into a link or a tag. Spaces inside a pair move outside it: `**Site: **` becomes `**Site:** `.
-- A line that is only `-` is removed.
-- Blank lines are collapsed to at most one in a row. Text that is empty after cleaning is `null`.
+Each value is cleaned to one line. A value is repeated through the cleaning rules until nothing changes, and a value that does not settle is dropped. Every `**` becomes a space, and a leading `- `, `* ` or `•` is removed, so a value cannot add a label or a bullet.
+
+An answer longer than the raw limits is cut before cleaning, and the cut marks the draft as shortened.
 
 Stored notes are not converted. Text saved before this format stays as it is.
 
 ## Logging
 
-Each extraction that passed validation writes one line, `vacancy extraction`, with the user id, the host of the link, the model name, the result (`ExtractionLogResult`), whether a `JobPosting` was found, the input and output tokens, the number of model calls and the duration. Tokens and calls are counted while the request runs, so they are logged also after a timeout or a disconnect; a call that was cut off has no token count. It is an `info` line, or `warn` when the model failed, because that is usually a key, balance or model name that somebody must fix.
+Each extraction that passed validation writes one line, `vacancy extraction`, with the user id, the host of the link, the model name, the result (`ExtractionLogResult`), whether a `JobPosting` was found, the input and output tokens, the number of model calls, whether the notes were shortened (`notesShortened`, never the text) and the duration. Tokens and calls are counted while the request runs, so they are logged also after a timeout or a disconnect; a call that was cut off has no token count. It is an `info` line, or `warn` when the model failed, because that is usually a key, balance or model name that somebody must fix.
 
 Three more fields hold the cause of a model failure. Each is `null` when it does not apply:
 

@@ -1,5 +1,5 @@
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
-import { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
+import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 
 /** Limits of the model input, the answer and the draft. Field caps are in UTF-16 units. */
 export const VACANCY_EXTRACTION_LIMITS = {
@@ -11,8 +11,6 @@ export const VACANCY_EXTRACTION_LIMITS = {
   maxAttempts: 2,
   /** Output token limit of one call; the answer is short JSON. */
   maxOutputTokens: 1_024,
-  /** Length of notes the prompt asks the model for. */
-  promptNotesLength: 1_200,
   /** Longest draft notes; when longer, whole items are removed from the end of the lists. */
   maxNotesLength: 1_500,
   /** Longest text value of a notes field, such as location; a longer value is cut at a word. */
@@ -36,8 +34,12 @@ export const VACANCY_EXTRACTION_LIMITS = {
   maxDescriptionLength: 4_000,
   /** Characters of the page title and visible text that the company and role check reads. */
   groundingTextLength: 20_000,
-  /** Raw notes read before cleaning; a longer answer is cut first. */
-  maxRawNotesLength: 20_000,
+  /** Raw characters read of one fact value before cleaning; a longer value is cut first. */
+  maxRawFactLength: 1_000,
+  /** Raw items read of one fact list before cleaning; the rest are dropped. */
+  maxRawFactItems: 50,
+  /** Passes of cleaning one fact value until nothing changes; a value that does not settle is dropped. */
+  maxFactCleanPasses: 8,
   /** A raw one-line value longer than this many times its limit is rejected before any cleaning. */
   rawLineLengthFactor: 4,
   /** Passes that remove nested tags, such as `<img<b>`, before the rest is cleaned. */

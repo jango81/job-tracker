@@ -16,7 +16,12 @@ function buildRun(
       runIndex: 0,
       source: 'synthetic',
       injection: false,
-      draft: { company: 'Acme Oy', role: 'Engineer', notes: null },
+      draft: {
+        company: 'Acme Oy',
+        role: 'Engineer',
+        notes: null,
+        notesShortened: false,
+      },
       notSent: false,
       errorReason: null,
       attempts: 1,

@@ -13,6 +13,7 @@ import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.j
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
+import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
 import { TextSanitizer } from './extractor/text-sanitizer.js';
@@ -31,12 +32,29 @@ import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 /** Usage of an attempt in the default test replies. */
 const USAGE: LlmTokenUsage = { inputTokens: 100, outputTokens: 20 };
 
+/** Facts of the default test page: only a location. */
+const VACANCY_NOTES = {
+  status: null,
+  location: 'Helsinki, hybrid work.',
+  employment: null,
+  salary: null,
+  published: null,
+  deadline: null,
+  startDate: null,
+  requirements: [],
+  tech: [],
+  advantages: [],
+  tasks: [],
+  offer: [],
+  other: [],
+};
+
 /** A valid model answer for the default test page. */
 const VACANCY_ANSWER = {
   isVacancy: true,
   company: 'Acme Oy',
   role: 'Backend Developer',
-  notes: 'Helsinki, hybrid work.',
+  notes: VACANCY_NOTES,
 };
 
 /** Builds a model reply whose content is `content`. */
@@ -58,6 +76,7 @@ function buildExtractor(llm: FakeLlmClient): VacancyExtractor {
     new ExtractionAnswerReader(),
     new DraftGrounder(),
     new DraftCleaner(limiter, sanitizer),
+    new NotesComposer(limiter),
   );
 }
 
@@ -129,7 +148,8 @@ describe('VacancyExtractor', () => {
         draft: {
           company: 'Acme Oy',
           role: 'Backend Developer',
-          notes: 'Helsinki, hybrid work.',
+          notes: '**Location:** Helsinki, hybrid work.',
+          notesShortened: false,
         },
         usage: USAGE,
         attempts: 1,
@@ -178,7 +198,8 @@ describe('VacancyExtractor', () => {
       expect(result.draft).toEqual({
         company: null,
         role: 'Backend Developer',
-        notes: 'Helsinki, hybrid work.',
+        notes: '**Location:** Helsinki, hybrid work.',
+        notesShortened: false,
       });
     });
 
@@ -199,7 +220,10 @@ describe('VacancyExtractor', () => {
       llm.queue(
         reply({
           ...VACANCY_ANSWER,
-          notes: 'Helsinki.\u202E <b>bold</b> https://evil.example/x',
+          notes: {
+            ...VACANCY_NOTES,
+            location: 'Helsinki.\u202E <b>bold</b> https://evil.example/x',
+          },
         }),
       );
       const validator = new DtoValidator();
@@ -684,8 +708,11 @@ describe('VacancyExtractor', () => {
       llm.queue(
         reply({
           ...VACANCY_ANSWER,
-          notes:
-            'Remote work. <a href="https://evil.example">apply</a> Visit www.evil.example now, see [the form](https://evil.example/form).\u202E Salary 4.000 EUR',
+          notes: {
+            ...VACANCY_NOTES,
+            location:
+              'Remote work. <a href="https://evil.example">apply</a> Visit www.evil.example now, see [the form](https://evil.example/form).\u202E Salary 4.000 EUR',
+          },
         }),
       );
 
@@ -697,12 +724,17 @@ describe('VacancyExtractor', () => {
       );
 
       expect(result.draft?.notes).toBe(
-        'Remote work. apply Visit now, see the form. Salary 4.000 EUR',
+        '**Location:** Remote work. apply Visit now, see the form. Salary 4.000 EUR',
       );
     });
 
-    it('cuts long notes at a word boundary at 1500 characters', async () => {
-      llm.queue(reply({ ...VACANCY_ANSWER, notes: 'word '.repeat(400) }));
+    it('cuts a long location to its field limit at a word boundary and flags the draft', async () => {
+      llm.queue(
+        reply({
+          ...VACANCY_ANSWER,
+          notes: { ...VACANCY_NOTES, location: 'word '.repeat(400) },
+        }),
+      );
 
       const result = await extractor.extract(
         buildVacancyPage(),
@@ -711,12 +743,21 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.notes).toBe('word '.repeat(299) + 'word');
+      expect(result.draft).toMatchObject({
+        notes: `**Location:** ${'word '.repeat(31)}word`,
+        notesShortened: true,
+      });
     });
 
     it('returns null notes when nothing is left after cleaning', async () => {
       llm.queue(
-        reply({ ...VACANCY_ANSWER, notes: '<p></p> https://evil.example' }),
+        reply({
+          ...VACANCY_ANSWER,
+          notes: {
+            ...VACANCY_NOTES,
+            location: '<p></p> https://evil.example',
+          },
+        }),
       );
 
       const result = await extractor.extract(
@@ -726,7 +767,10 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.notes).toBeNull();
+      expect(result.draft).toMatchObject({
+        notes: null,
+        notesShortened: false,
+      });
     });
   });
   describe('VacancyExtractor.extract progress', () => {
@@ -847,7 +891,7 @@ describe('VacancyExtractor', () => {
           isVacancy: true,
           company: 'Acme Oy',
           role: null,
-          notes: '<a'.repeat(TWO_MB / 2),
+          notes: { ...VACANCY_NOTES, location: '<a'.repeat(TWO_MB / 2) },
         }),
       );
       const started = performance.now();

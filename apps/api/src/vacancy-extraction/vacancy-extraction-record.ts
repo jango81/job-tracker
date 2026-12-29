@@ -23,6 +23,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   private quotaReceipt: ExtractionQuotaReceipt | null = null;
   private modelFailure: VacancyExtractionModelFailure | null = null;
   private refunded: boolean | null = null;
+  private notesShortened = false;
 
   /**
    * @param url - The link the user gave; only its host is kept.
@@ -48,6 +49,11 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   /** Records whether the page declared a `JobPosting`. */
   setJobPostingFound(found: boolean): void {
     this.jobPostingFound = found;
+  }
+
+  /** Records whether the draft's notes were shortened. The text itself is never recorded. */
+  setNotesShortened(shortened: boolean): void {
+    this.notesShortened = shortened;
   }
 
   /** Counts a model call when it starts, so a call that never returns is still counted. */
@@ -102,6 +108,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
       providerStatus: this.modelFailure?.status ?? null,
       networkCode: this.modelFailure?.networkCode ?? null,
       refunded: this.refunded,
+      notesShortened: this.notesShortened,
     };
   }
 }

@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
+import type { CleanedFacts } from '../interfaces/cleaned-facts.interface.js';
+import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import { TextLimiter } from './text-limiter.js';
 import { TextSanitizer } from './text-sanitizer.js';
 
@@ -32,46 +34,39 @@ const MARKDOWN_LINK = /\[([^[\]\n]{0,300})\]\([^()\s]{0,2000}\)/g;
  * a letter, digit, `+`, `.` or `-` before it, so `Metadata: yes` and `Big data:Spark` stay.
  * `scheme://`, `www.` and `//host` count wherever they start a word. The narrow scheme forms
  * without `//`: `javascript:` and `vbscript:` followed directly by a character, `mailto:` before
- * an address, `hxxp(s):` followed directly by a character, and `data:` before a MIME type
+ * an address, `hxxps?:` followed directly by a character, and `data:` before a MIME type
  * (`data:text/html`). Other schemes without `//` (`tel:`, `sms:`, `file:`, `ftp:`) are text, so a
  * phone number such as `Tel:040 123` stays readable.
  *
- * The value runs to the next whitespace, closing bracket or bold marker, so `(https://a.fi/x)`
- * keeps its `)` and `**Site: www.a.fi**` keeps its closing marker. The lookbehind is constant
- * time, so one scan stays linear.
+ * The value runs to the next whitespace or closing bracket, so `(https://a.fi/x)` keeps its `)`.
+ * The lookbehind is constant time, so one scan stays linear.
  */
 const BARE_LINK =
-  /(?<![\p{L}\p{N}+.-])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.|\/\/[a-z0-9-]+\.[a-z0-9.-]+|(?:javascript|vbscript):(?=\S)|mailto:(?=[^\s@]+@\S)|hxxps?:(?=\S)|data:(?=[a-z]+\/[a-z0-9.+-]+))(?:(?!\*\*)[^\s)\]}>])*/giu;
-
-/** Bold marker of a label in notes. */
-const BOLD_MARKER = '**';
+  /(?<![\p{L}\p{N}+.-])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.|\/\/[a-z0-9-]+\.[a-z0-9.-]+|(?:javascript|vbscript):(?=\S)|mailto:(?=[^\s@]+@\S)|hxxps?:(?=\S)|data:(?=[a-z]+\/[a-z0-9.+-]+))[^\s)\]}>]*/giu;
 
 /** A pair of brackets left empty after their link was removed. */
 const EMPTY_BRACKETS = /\(\s*\)|\[\s*\]/g;
 
-/** Runs of spaces and tabs. */
-const SPACE_RUN = /[ \t]+/g;
+/** Every bold marker. Each one becomes a space, never nothing, so the text around it cannot join. */
+const BOLD_MARKER = /\*\*/g;
 
-/** Spaces around a line break; spaces are collapsed first, so the match is linear. */
-const SPACE_AROUND_BREAK = / ?\n ?/g;
-
-/** Three or more line breaks in a row. */
-const BREAK_RUN = /\n{3,}/g;
+/** A bullet at the start of a value: `- `, `* ` or `•`, followed by a space or the end. */
+const LEADING_BULLET = /^[-*•](?:\s|$)/u;
 
 /** Whitespace of a one-line value. */
 const WHITESPACE_RUN = /\s+/g;
 
 /**
  * Turns the model's strings into values that may be stored: no markup, links, control, bidi or
- * zero-width characters, and never longer than the limit. Every raw value is bounded before any
- * regular expression runs. Characters are kept as the page writes them, apart from full-width
+ * zero-width characters, and nothing longer than the raw limit. Every raw value is bounded before
+ * any regular expression runs. Characters are kept as the page writes them, apart from full-width
  * ASCII, which is folded so that the link and markup rules see the characters it stands for.
- * A one-line value is never cut; the notes are cut at a word boundary.
+ * A fact value becomes one line; it is cut to the notes limits later, by the composer.
  */
 @Injectable()
 export class DraftCleaner {
   /**
-   * @param limiter - Cuts text at a length or a word boundary.
+   * @param limiter - Cuts text at a length.
    * @param sanitizer - Removes control and bidi characters.
    */
   constructor(
@@ -97,32 +92,121 @@ export class DraftCleaner {
   }
 
   /**
-   * @param value - The model's notes.
-   * @returns Text with line breaks and without markup or links, at most `maxNotesLength` long.
-   * It keeps paired bold labels (`**label**`) and `- ` list markers. `null` when nothing is left.
+   * Cleans every value of the facts, one line each. Each list is read up to its raw item limit,
+   * and each value up to its raw length limit; anything beyond is dropped and marked as shortened.
+   *
+   * @param facts - The facts from the answer reader.
+   * @returns The cleaned facts and whether raw text was dropped.
    */
-  cleanNotes(value: string | null): string | null {
-    if (value === null) {
-      return null;
-    }
-    const raw = this.limiter.keepFirst(
+  cleanFacts(facts: VacancyFacts): CleanedFacts {
+    const cleaned: VacancyFacts = {
+      status: this.cleanText(facts.status),
+      location: this.cleanText(facts.location),
+      employment: this.cleanText(facts.employment),
+      salary: this.cleanText(facts.salary),
+      published: this.cleanText(facts.published),
+      deadline: this.cleanText(facts.deadline),
+      startDate: this.cleanText(facts.startDate),
+      requirements: this.cleanList(facts.requirements),
+      tech: this.cleanList(facts.tech),
+      advantages: this.cleanList(facts.advantages),
+      tasks: this.cleanList(facts.tasks),
+      offer: this.cleanList(facts.offer),
+      other: this.cleanList(facts.other),
+    };
+    return { facts: cleaned, shortened: this.dropsRawText(facts) };
+  }
+
+  /**
+   * Cleans one fact value to one line, repeating the rules until nothing changes. The last pass
+   * is a check: it changes nothing, so no link, tag or bold marker is left in the result. A value
+   * that does not settle within the pass limit is dropped.
+   *
+   * @param value - One raw fact value.
+   * @returns The cleaned line, or `null` when nothing is left.
+   */
+  cleanFactValue(value: string): string | null {
+    let text = this.limiter.keepFirst(
       value,
-      VACANCY_EXTRACTION_LIMITS.maxRawNotesLength,
+      VACANCY_EXTRACTION_LIMITS.maxRawFactLength,
     );
-    const text = this.stripMarkup(this.stripLinks(this.clean(raw)))
-      .replace(SPACE_RUN, ' ')
-      .replace(SPACE_AROUND_BREAK, '\n')
-      .replace(BREAK_RUN, '\n\n')
-      .trim();
-    if (text === '') {
-      return null;
+    for (
+      let pass = 0;
+      pass < VACANCY_EXTRACTION_LIMITS.maxFactCleanPasses;
+      pass += 1
+    ) {
+      const next = this.factPass(text);
+      if (next === text) {
+        return next === '' ? null : next;
+      }
+      text = next;
     }
-    const cut = this.limiter.cutAtWordBoundary(
-      text,
-      VACANCY_EXTRACTION_LIMITS.maxNotesLength,
+    return null;
+  }
+
+  /** Cleans a text field; `null` stays `null`, and a value with nothing left becomes `null`. */
+  private cleanText(value: string | null): string | null {
+    return value === null ? null : this.cleanFactValue(value);
+  }
+
+  /** Cleans the items of a list up to the raw item limit; items with nothing left are dropped. */
+  private cleanList(items: readonly string[]): string[] {
+    return items
+      .slice(0, VACANCY_EXTRACTION_LIMITS.maxRawFactItems)
+      .map((item) => this.cleanFactValue(item))
+      .filter((item): item is string => item !== null);
+  }
+
+  /** `true` when a raw value or the list of raw items is longer than the reader keeps. */
+  private dropsRawText(facts: VacancyFacts): boolean {
+    const texts: readonly (string | null)[] = [
+      facts.status,
+      facts.location,
+      facts.employment,
+      facts.salary,
+      facts.published,
+      facts.deadline,
+      facts.startDate,
+    ];
+    const lists: readonly (readonly string[])[] = [
+      facts.requirements,
+      facts.tech,
+      facts.advantages,
+      facts.tasks,
+      facts.offer,
+      facts.other,
+    ];
+    const rawLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactLength;
+    const itemLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactItems;
+    return (
+      texts.some((text) => text !== null && text.length > rawLimit) ||
+      lists.some(
+        (list) =>
+          list.length > itemLimit ||
+          list.some((item) => item.length > rawLimit),
+      )
     );
-    const tidied = this.tidyNotes(cut);
-    return tidied === '' ? null : tidied;
+  }
+
+  /**
+   * One pass of the rules, in this order: markup and control characters, links, the markup that
+   * the link removal may have exposed, bold markers as spaces, leading bullets, one line.
+   * Nothing after a link or tag removal can join text into a link or a tag: a removed marker
+   * leaves a space, and a bullet is removed only at the start.
+   */
+  private factPass(text: string): string {
+    const withoutLinks = this.stripMarkup(this.stripLinks(this.clean(text)));
+    const withoutMarkers = withoutLinks.replace(BOLD_MARKER, ' ');
+    return this.collapse(this.stripLeadingBullets(withoutMarkers));
+  }
+
+  /** Removes every bullet at the start of the value, one at a time. */
+  private stripLeadingBullets(text: string): string {
+    let result = text.trimStart();
+    while (LEADING_BULLET.test(result)) {
+      result = result.replace(LEADING_BULLET, '').trimStart();
+    }
+    return result;
   }
 
   /**
@@ -196,65 +280,8 @@ export class DraftCleaner {
       .replace(EMPTY_BRACKETS, ' ');
   }
 
-  /**
-   * Tidies notes after the cut, line by line: keeps bold labels paired, drops a line that is
-   * only `-`, and collapses blank lines.
-   *
-   * @param text - Notes already cut to their maximum length.
-   * @returns The tidied notes, or an empty string.
-   */
-  private tidyNotes(text: string): string {
-    return text
-      .split('\n')
-      .map((line) => this.tidyLine(line))
-      .filter((line) => line !== '-')
-      .join('\n')
-      .replace(BREAK_RUN, '\n\n')
-      .trim();
-  }
-
-  /**
-   * Splits one line at the bold markers. Parts at odd positions are the insides of pairs; an
-   * unpaired last marker becomes a space: with nothing in its place, the text around it could join
-   * into a link or a tag after both were removed, as in `//evil**.example`.
-   *
-   * @param line - One line of notes.
-   * @returns The line with every marker paired and no space run.
-   */
-  private tidyLine(line: string): string {
-    const parts = line.split(BOLD_MARKER);
-    let result = parts[0];
-    let marker = 1;
-    while (marker < parts.length) {
-      if (marker === parts.length - 1) {
-        result += ` ${parts[marker]}`;
-        break;
-      }
-      result += this.boldPair(parts[marker]) + parts[marker + 1];
-      marker += 2;
-    }
-    return result.replace(SPACE_RUN, ' ').trim();
-  }
-
-  /**
-   * Builds one bold pair from the text between its markers. Spaces at the edges move outside
-   * the markers; a pair with nothing inside becomes a space, for the same reason as in `tidyLine`.
-   *
-   * @param inside - The text between an opening and a closing marker.
-   * @returns The pair, or the space that stands in for it.
-   */
-  private boldPair(inside: string): string {
-    const label = inside.trim();
-    if (label === '') {
-      return ' ';
-    }
-    const leading = inside.slice(0, inside.length - inside.trimStart().length);
-    const trailing = inside.slice(inside.trimEnd().length);
-    return `${leading}${BOLD_MARKER}${label}${BOLD_MARKER}${trailing}`;
-  }
-
   /** Collapses every whitespace run of a one-line value. */
   private collapse(text: string): string {
-    return text.replace(WHITESPACE_RUN, ' ');
+    return text.replace(WHITESPACE_RUN, ' ').trim();
   }
 }

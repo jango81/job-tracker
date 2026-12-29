@@ -22,11 +22,23 @@ export class VacancyExtractionResponseDto {
     type: String,
     nullable: true,
     description:
-      'Facts from the page as short lines. Labels are wrapped in `**` (bold), lists use `- ` bullet lines under a label, and lines are separated by line breaks. Show it as text, never as HTML.',
+      'Facts from the page as short lines. Labels are wrapped in `**` (bold), lists use `- ` bullet lines under a label, and lines are separated by line breaks. Show it as text, never as HTML. Null when the page gives no facts.',
     example:
       '**Location:** Helsinki, hybrid\n**Employment:** Full-time, permanent\n\n**Requirements**\n- Python and PostgreSQL\n- Three years of backend development',
   })
   notes: string | null;
+
+  /**
+   * `true` when some facts were cut to their limits, dropped for length, or left out because a
+   * list had more than 15 items. Repeated items do not count. `false` when `notes` is `null`.
+   */
+  @ApiProperty({
+    type: Boolean,
+    description:
+      'True when some facts were cut to their limits, dropped for length, or left out because a list had more than 15 items. Repeated items do not count. False when notes is null. Show a notice that details did not fit into the notes.',
+    example: false,
+  })
+  notesShortened: boolean;
 
   /** The user's quota after this attempt. */
   @ApiProperty({ type: () => ExtractionQuotaDto })

@@ -11,10 +11,13 @@ import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
+import { NotesComposer } from './extractor/notes-composer.js';
 import { TokenUsageTally } from './extractor/token-usage-tally.js';
 import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
+import type { ComposedNotes } from './interfaces/composed-notes.interface.js';
 import type { ModelAnswer } from './interfaces/model-answer.interface.js';
 import type { PageEvidence } from './interfaces/page-evidence.interface.js';
+import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 import type { VacancyDraft } from './interfaces/vacancy-draft.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
 import type { VacancyExtractionResult } from './interfaces/vacancy-extraction-result.interface.js';
@@ -44,6 +47,7 @@ export class VacancyExtractor {
    * @param answers - Checks the shape of the model answer.
    * @param grounder - Decides whether a value is really on the page.
    * @param cleaner - Turns the values into storable text.
+   * @param composer - Builds the notes text from the cleaned facts.
    */
   constructor(
     private readonly llm: LlmClient,
@@ -51,6 +55,7 @@ export class VacancyExtractor {
     private readonly answers: ExtractionAnswerReader,
     private readonly grounder: DraftGrounder,
     private readonly cleaner: DraftCleaner,
+    private readonly composer: NotesComposer,
   ) {}
 
   /**
@@ -93,7 +98,7 @@ export class VacancyExtractor {
       const outcome = await this.runAttempt(messages, signal, tally, progress);
       if ('answer' in outcome) {
         return {
-          draft: this.toDraft(outcome.answer, page),
+          draft: this.toDraft(outcome.answer, page, language),
           usage: tally.total(),
           attempts: attempt,
         };
@@ -170,10 +175,15 @@ export class VacancyExtractor {
   }
 
   /**
-   * Applies the company rule and the cleaning to an answer. A closed or non-vacancy page gives
-   * `null`, and so does a page where neither company nor role is found.
+   * Applies the company rule and the cleaning to an answer, then builds the notes from the
+   * facts. A closed or non-vacancy page gives `null`, and so does a page where neither company
+   * nor role is found.
    */
-  private toDraft(answer: ModelAnswer, page: VacancyPage): VacancyDraft | null {
+  private toDraft(
+    answer: ModelAnswer,
+    page: VacancyPage,
+    language: ExtractionLanguage,
+  ): VacancyDraft | null {
     if (!answer.isVacancy) {
       return null;
     }
@@ -200,10 +210,32 @@ export class VacancyExtractor {
     if (company === null && role === null) {
       return null;
     }
+    const notes = this.composeNotes(answer.notes, language);
     return {
       company,
       role,
-      notes: this.cleaner.cleanNotes(answer.notes),
+      notes: notes.notes,
+      notesShortened: notes.shortened,
+    };
+  }
+
+  /**
+   * Cleans the facts and composes the notes. Without facts there are no notes, and the flag
+   * is only true when notes exist.
+   */
+  private composeNotes(
+    facts: VacancyFacts | null,
+    language: ExtractionLanguage,
+  ): ComposedNotes {
+    if (facts === null) {
+      return { notes: null, shortened: false };
+    }
+    const cleaned = this.cleaner.cleanFacts(facts);
+    const composed = this.composer.compose(cleaned.facts, language);
+    return {
+      notes: composed.notes,
+      shortened:
+        composed.notes !== null && (composed.shortened || cleaned.shortened),
     };
   }
 }
