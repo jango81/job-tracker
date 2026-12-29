@@ -49,9 +49,8 @@ describe('VacancyPromptBuilder.build', () => {
       ExtractionLanguage.ENGLISH,
     );
 
-    expect(system.content).toContain(
-      'written in English, at most 1200 characters',
-    );
+    expect(system.content).toContain('You write notes in English.');
+    expect(system.content).toContain('at most 1200 characters');
   });
 
   it('takes the notes length from the limits constant', () => {
@@ -130,7 +129,7 @@ describe('VacancyPromptBuilder.build', () => {
       'the two characters \\n, never a real line break',
     );
     expect(example.startsWith('{"isVacancy": true')).toBe(true);
-    expect(lines[exampleIndex + 2]).toBe('');
+    expect(lines[lines.length - 1]).toBe(example);
     expect(() => JSON.parse(example)).not.toThrow();
   });
 
@@ -234,6 +233,122 @@ describe('VacancyPromptBuilder.build', () => {
     );
     expect(total).toBeLessThanOrEqual(
       VACANCY_EXTRACTION_LIMITS.maxModelInputLength,
+    );
+  });
+});
+
+/** The answer shape of the example reply, as the test reads it. */
+type ExampleAnswer = { company: string; role: string; notes: string };
+
+/** Parses the one-line example reply that follows `Example reply:` in the system message. */
+function readExampleReply(system: string): ExampleAnswer {
+  const lines = system.split('\n');
+  const exampleIndex = lines.indexOf('Example reply:');
+  return JSON.parse(lines[exampleIndex + 1]);
+}
+
+describe('VacancyPromptBuilder translation rule and example', () => {
+  const prompts = buildPromptBuilder();
+
+  it('makes the translation rule the first of the most important rules, before every field rule', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const translationRule = system.content.indexOf(
+      '1. You write notes in English. If the vacancy is in another language, translate it into English.',
+    );
+    const companyRule = system.content.indexOf(
+      '2. company and role are never translated',
+    );
+    const lastImportantRule = system.content.indexOf(
+      '5. Write the reply as valid JSON on one line',
+    );
+    const isVacancyRule = system.content.indexOf('isVacancy: true when');
+
+    expect(system.content).toContain('Most important rules:\n1. ');
+    expect(translationRule).toBeGreaterThan(-1);
+    expect(translationRule).toBeLessThan(companyRule);
+    expect(companyRule).toBeLessThan(lastImportantRule);
+    expect(lastImportantRule).toBeLessThan(isVacancyRule);
+  });
+
+  it('tells the model to use the employer, never the recruiting agency, when the page names both', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'When the page names a recruiting agency and the employer, use the employer, never the agency.',
+    );
+  });
+
+  it('says that the translation covers every label, value and bullet, and keeps names as they are', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'This covers every label, value and bullet in notes. Names of companies, places, products and technologies stay as they are.',
+    );
+  });
+
+  it('keeps the Finnish role in the example reply', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const answer = readExampleReply(system.content);
+
+    expect(answer.role).toBe('Järjestelmäkehittäjä');
+  });
+
+  it('writes the example notes in English, without Finnish characters or untranslated Finnish words', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const answer = readExampleReply(system.content);
+
+    expect(answer.notes).not.toMatch(/[äöÄÖ]/);
+    expect(answer.notes).not.toMatch(
+      /Työsuhde|vakituinen|kokoaikainen|Palkka|Haku|Vaatimukset|Kokemus|Kolme|Plussaa|Tarjoamme/,
+    );
+  });
+
+  it('keeps the numbers and dates of the example excerpt unchanged in the example notes', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const answer = readExampleReply(system.content);
+
+    expect(system.content).toContain(
+      'Palkka on 3.800-4.300 EUR kuukaudessa. Haku päättyy 15.2.2027.',
+    );
+    expect(answer.notes).toContain('**Salary:** 3.800-4.300 EUR per month');
+    expect(answer.notes).toContain('**Deadline:** 15.2.2027');
+  });
+
+  it('marks the example excerpt as invented and not page data, placed after the rules', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const exampleIndex = system.content.indexOf(
+      'Example (invented for the format; the excerpt is not page data):',
+    );
+
+    expect(exampleIndex).toBeGreaterThan(-1);
+    expect(exampleIndex).toBeGreaterThan(
+      system.content.indexOf('Missing facts:'),
     );
   });
 });

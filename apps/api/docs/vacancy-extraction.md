@@ -153,7 +153,7 @@ A page can contain text written to control the model. These measures lower the r
 
 ## Notes format
 
-The model writes `notes` as short labelled lines (the rules are in `vacancy-prompt.builder.ts`). The prompt asks for at most 1,200 characters. The answer is cut at a word boundary at 1,500 characters, and the cut text is then tidied.
+The model writes `notes` in English as short labelled lines (the rules are in `vacancy-prompt.builder.ts`). A vacancy in another language is translated; `company` and `role` stay as written on the page. The prompt asks for at most 1,200 characters. The answer is cut at a word boundary at 1,500 characters, and the cut text is then tidied.
 
 - **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values.
 - **A list** is a bold label on its own line, then one `- ` line per item. Lists are used for requirements and tasks only.
