@@ -1,5 +1,5 @@
-# PostgreSQL and Redis for the web e2e suite (Playwright), test-only. CI also runs the api
-# e2e tests against this stack.
+# PostgreSQL, Redis and SeaweedFS (S3 storage for company logos) for the web e2e suite
+# (Playwright), test-only. CI also runs the api e2e tests against this stack.
 #
 #   make e2e-up      # or: docker compose -f docker-compose.e2e.yml up -d --wait
 #   make e2e-down
@@ -14,8 +14,8 @@
 # - ports, user and passwords with the api e2e step in .github/workflows/ci.yml;
 # - image digests and hardening with docker-compose.yml (Dependabot updates both files).
 #
-# Separate from the development stack (own project name, ports 15432 and 16379), so both
-# can run at the same time. Ports are bound to 127.0.0.1 only. Data lives in memory and
+# Separate from the development stack (own project name, ports 15432, 16379 and 18333), so
+# both can run at the same time. Ports are bound to 127.0.0.1 only. Data lives in memory and
 # is gone after `make e2e-down`.
 
 name: job-tracker-e2e
@@ -72,3 +72,56 @@ services:
       timeout: 5s
       retries: 15
       start_period: 2s
+
+  # The bucket is created on start, and docker/seaweedfs/s3.json lets anyone read files in it.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    security_opt:
+      - no-new-privileges:true
+    user: seaweed
+    cap_drop:
+      - ALL
+    read_only: true
+    environment:
+      AWS_ACCESS_KEY_ID: job_tracker_e2e
+      AWS_SECRET_ACCESS_KEY: e2e-s3-secret-16+
+      S3_BUCKET: company-logos
+    command:
+      - mini
+      - -s3.config=/etc/seaweedfs/s3.json
+      # A wrong bucket name must fail instead of creating a new bucket.
+      - -s3.autoCreateBucket=false
+      # Extra services are off, the admin server is loopback-only, and telemetry is off.
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+      - -admin.ui=false
+      - -admin.allowInsecureBind=false
+      - -webdav=false
+      - -mq.broker=false
+      - -vector=false
+      - -master.telemetry=false
+      # Room for 8 volumes. SeaweedFS takes some for its own log, and an upload fails with
+      # a 500 when none is left.
+      - -master.volumeSizeLimitMB=64
+      - -volume.max=8
+    ports:
+      # S3 only: the other ports of this service have no authentication.
+      - '127.0.0.1:18333:8333'
+    volumes:
+      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    tmpfs:
+      - /tmp
+      # Owned by the seaweed user. In a 128m test the first upload after a pause failed.
+      - /data:size=256m,uid=1000,gid=1000,mode=0700
+    healthcheck:
+      # Healthy means that S3 answers, the bucket exists and it can be read without
+      # credentials. A missing bucket is also a 404, so the error code is checked.
+      test:
+        [
+          'CMD-SHELL',
+          'curl -s http://127.0.0.1:8333/company-logos/healthcheck | grep -q NoSuchKey',
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
