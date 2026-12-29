@@ -1,27 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { ModelAnswer } from '../interfaces/model-answer.interface.js';
 import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
-
-/** Notes keys that hold one text. */
-const TEXT_FACT_KEYS = [
-  'status',
-  'location',
-  'employment',
-  'salary',
-  'published',
-  'deadline',
-  'startDate',
-] as const;
-
-/** Notes keys that hold a list of texts. */
-const LIST_FACT_KEYS = [
-  'requirements',
-  'tech',
-  'advantages',
-  'tasks',
-  'offer',
-  'other',
-] as const;
+import {
+  VACANCY_LIST_FACT_KEYS,
+  VACANCY_TEXT_FACT_KEYS,
+} from '../vacancy-fact-keys.constants.js';
 
 /** Joins the texts of a list that was given for a text field. */
 const TEXT_JOINER = '; ';
@@ -29,8 +12,8 @@ const TEXT_JOINER = '; ';
 /**
  * Reads the model's JSON answer and checks its shape. A small slip is accepted and read into the
  * usual form: a missing field, `null` or blank text is no fact, one text for a list field is a
- * list of one, and a list of texts for a text field is joined. Any other type, and the old
- * text form of `notes`, makes the answer invalid, so it is retried once.
+ * list of one, and a list of texts for a text field is joined. Blank text as `notes` is no notes.
+ * Any other type, and the old text form of `notes`, makes the answer invalid, so it is retried once.
  */
 @Injectable()
 export class ExtractionAnswerReader {
@@ -51,11 +34,16 @@ export class ExtractionAnswerReader {
     ) {
       return null;
     }
-    if (notes === null) {
+    if (this.isNoNotes(notes)) {
       return { isVacancy, company, role, notes: null };
     }
     const facts = this.readFacts(notes);
     return facts === null ? null : { isVacancy, company, role, notes: facts };
+  }
+
+  /** `null`, or blank text, is no notes. Any other text is refused by `readFacts`. */
+  private isNoNotes(notes: unknown): boolean {
+    return notes === null || (typeof notes === 'string' && notes.trim() === '');
   }
 
   /**
@@ -66,13 +54,10 @@ export class ExtractionAnswerReader {
     if (!this.isRecord(notes)) {
       return null;
     }
-    const textKeysValid = TEXT_FACT_KEYS.every((key) =>
-      this.isFactValue(notes[key]),
+    const valid = [...VACANCY_TEXT_FACT_KEYS, ...VACANCY_LIST_FACT_KEYS].every(
+      (key) => this.isFactValue(notes[key]),
     );
-    const listKeysValid = LIST_FACT_KEYS.every((key) =>
-      this.isFactValue(notes[key]),
-    );
-    if (!textKeysValid || !listKeysValid) {
+    if (!valid) {
       return null;
     }
     return {

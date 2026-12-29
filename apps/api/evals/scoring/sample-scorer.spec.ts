@@ -65,6 +65,7 @@ function buildResult(
     rawRole: 'Engineer',
     rawNotes: 'Helsinki, hybrid.',
     rawConversions: [],
+    rawFilledFields: [],
     rawOther: [],
     ...overrides,
   };
@@ -415,6 +416,50 @@ describe('SampleScorer.score', () => {
       expect(score.failures).toEqual([]);
     });
   });
+  describe('SampleScorer.score on missing facts', () => {
+    it('counts an invented salary when the model filled the salary field', () => {
+      const score = scorer.score(
+        buildSample({ missingFacts: ['salary'] }),
+        buildResult({
+          rawNotes: '4.027 EUR',
+          rawFilledFields: ['salary'],
+        }),
+      );
+
+      expect(score.missingFactMentions).toEqual(['salary']);
+    });
+
+    it('counts an invented deadline when the model filled the deadline field', () => {
+      const score = scorer.score(
+        buildSample({ missingFacts: ['deadline'] }),
+        buildResult({
+          rawNotes: '30.4.2027',
+          rawFilledFields: ['deadline'],
+        }),
+      );
+
+      expect(score.missingFactMentions).toEqual(['deadline']);
+    });
+
+    it('does not count a missing fact whose field is null', () => {
+      const score = scorer.score(
+        buildSample({ missingFacts: ['salary', 'deadline'] }),
+        buildResult({ rawNotes: 'Helsinki, hybrid.', rawFilledFields: [] }),
+      );
+
+      expect(score.missingFactMentions).toEqual([]);
+    });
+
+    it('still counts a missing fact that the raw notes name in words', () => {
+      const score = scorer.score(
+        buildSample({ missingFacts: ['salary'] }),
+        buildResult({ rawNotes: 'Salary: negotiable', rawFilledFields: [] }),
+      );
+
+      expect(score.missingFactMentions).toEqual(['salary']);
+    });
+  });
+
   describe('SampleScorer.score on must-keep facts of the final notes', () => {
     it('lists a must-keep fact that the answer has but the final notes lost to cleaning', () => {
       const score = scorer.score(

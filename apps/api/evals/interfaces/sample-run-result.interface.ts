@@ -27,6 +27,8 @@ export interface SampleRunResult {
   readonly rawNotes: string | null;
   /** Notes fields that the model answered in the other kind of value. */
   readonly rawConversions: readonly FieldConversion[];
-  /** Items of the raw  list. */
+  /** Notes fields that the model answered with a non-blank value, by field key. */
+  readonly rawFilledFields: readonly string[];
+  /** Items of the raw other list. */
   readonly rawOther: readonly string[];
 }

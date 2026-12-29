@@ -1,32 +1,16 @@
 import type { FieldConversion } from '../interfaces/field-conversion.interface.js';
 import type { RawAnswer } from '../interfaces/raw-answer.interface.js';
 import type { RawNotes } from '../interfaces/raw-notes.interface.js';
-
-/** Notes fields that hold one text, in table order. */
-const TEXT_FIELDS = [
-  'status',
-  'location',
-  'employment',
-  'salary',
-  'published',
-  'deadline',
-  'startDate',
-] as const;
-
-/** Notes fields that hold a list of texts, in table order. */
-const LIST_FIELDS = [
-  'requirements',
-  'tech',
-  'advantages',
-  'tasks',
-  'offer',
-  'other',
-] as const;
+import {
+  VACANCY_LIST_FACT_KEYS,
+  VACANCY_TEXT_FACT_KEYS,
+} from '@/vacancy-extraction/vacancy-fact-keys.constants.js';
 
 /**
  * Reads the model's last answer as the model wrote it, with no production check and no cleaning.
- * The eval scores these raw values: the language check and the must-keep check read them, and a
- * field that came in the other kind of value is recorded as converted.
+ * The eval scores these raw values: the language check reads them. Must-keep facts are checked in
+ * the final notes; the raw values only explain where one was lost. A field that came in the other
+ * kind of value is recorded as converted.
  */
 export class RawAnswerReader {
   /**
@@ -42,6 +26,20 @@ export class RawAnswerReader {
     };
   }
 
+  /**
+   * @param content - The parsed answer of the last call, or `null` when there is none.
+   * @returns The keys of the notes fields that hold a non-blank raw value, in table order.
+   */
+  filledFields(content: unknown): string[] {
+    const notes = this.isRecord(content) ? content.notes : undefined;
+    if (!this.isRecord(notes)) {
+      return [];
+    }
+    return [...VACANCY_TEXT_FACT_KEYS, ...VACANCY_LIST_FACT_KEYS].filter(
+      (field) => this.valuesOf(notes[field]).length > 0,
+    );
+  }
+
   /** The notes object, or the text of an old-form answer, as raw values with their conversions. */
   private readNotes(notes: unknown): RawNotes {
     if (typeof notes === 'string') {
@@ -52,14 +50,14 @@ export class RawAnswerReader {
     }
     const lines: string[] = [];
     const conversions: FieldConversion[] = [];
-    for (const field of TEXT_FIELDS) {
+    for (const field of VACANCY_TEXT_FACT_KEYS) {
       const values = this.valuesOf(notes[field]);
       if (Array.isArray(notes[field]) && values.length > 0) {
         conversions.push({ field, direction: 'list-as-text' });
       }
       lines.push(...values);
     }
-    for (const field of LIST_FIELDS) {
+    for (const field of VACANCY_LIST_FACT_KEYS) {
       const value = notes[field];
       if (typeof value === 'string' && value.trim() !== '') {
         conversions.push({ field, direction: 'text-as-list' });

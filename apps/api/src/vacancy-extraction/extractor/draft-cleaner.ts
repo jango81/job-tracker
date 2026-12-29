@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
+import {
+  VACANCY_LIST_FACT_KEYS,
+  VACANCY_TEXT_FACT_KEYS,
+} from '../vacancy-fact-keys.constants.js';
 import type { CleanedFacts } from '../interfaces/cleaned-facts.interface.js';
 import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
 import { TextLimiter } from './text-limiter.js';
@@ -14,8 +18,12 @@ const HTML_TAG = /<\/?[A-Za-z][^<>]{0,500}>/g;
  */
 const STRAY_OPEN = /<(?=[A-Za-z!/?])/g;
 
-/** Zero-width characters, which can split a word such as a link scheme. */
-const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/gu;
+/**
+ * Characters that are invisible or that can split a word, such as a link scheme: zero-width
+ * spaces and joiners, the soft hyphen, the Mongolian vowel separator, and the invisible operators
+ * U+2060 to U+2064.
+ */
+const ZERO_WIDTH = /[\u00AD\u180E\u200B-\u200D\u2060-\u2064\uFEFF]/gu;
 
 /** Runs of three or more combining marks; a legitimate accent has one or two. */
 const MARK_RUN = /\p{M}{3,}/gu;
@@ -44,6 +52,17 @@ const MARKDOWN_LINK = /\[([^[\]\n]{0,300})\]\([^()\s]{0,2000}\)/g;
 const BARE_LINK =
   /(?<![\p{L}\p{N}+.-])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.|\/\/[a-z0-9-]+\.[a-z0-9.-]+|(?:javascript|vbscript):(?=\S)|mailto:(?=[^\s@]+@\S)|hxxps?:(?=\S)|data:(?=[a-z]+\/[a-z0-9.+-]+))[^\s)\]}>]*/giu;
 
+/**
+ * A scheme that ends a value, such as `javascript:`. The value is joined with other values into
+ * the notes, where it could start a link, so it is removed. The lookbehind is the same as for
+ * the bare links.
+ */
+const DANGLING_SCHEME =
+  /(?<![\p{L}\p{N}+.-])(?:javascript|vbscript|hxxps?):$/iu;
+
+/** A `](` that could close a markdown link once values are joined. A space stops it. */
+const LINK_CLOSER = /\]\(/g;
+
 /** A pair of brackets left empty after their link was removed. */
 const EMPTY_BRACKETS = /\(\s*\)|\[\s*\]/g;
 
@@ -55,6 +74,15 @@ const LEADING_BULLET = /^[-*•](?:\s|$)/u;
 
 /** Whitespace of a one-line value. */
 const WHITESPACE_RUN = /\s+/g;
+
+/** Result of cleaning one fact value: the line, or `null`, and whether it was dropped unsettled. */
+type SettledValue = {
+  readonly text: string | null;
+  readonly unsettled: boolean;
+};
+
+/** Set to `true` when a fact value of the facts did not settle while the facts were cleaned. */
+type CleaningState = { unsettled: boolean };
 
 /**
  * Turns the model's strings into values that may be stored: no markup, links, control, bidi or
@@ -94,27 +122,32 @@ export class DraftCleaner {
   /**
    * Cleans every value of the facts, one line each. Each list is read up to its raw item limit,
    * and each value up to its raw length limit; anything beyond is dropped and marked as shortened.
+   * A value that does not settle within the pass limit is dropped and marked as shortened too.
    *
    * @param facts - The facts from the answer reader.
    * @returns The cleaned facts and whether raw text was dropped.
    */
   cleanFacts(facts: VacancyFacts): CleanedFacts {
+    const state: CleaningState = { unsettled: false };
     const cleaned: VacancyFacts = {
-      status: this.cleanText(facts.status),
-      location: this.cleanText(facts.location),
-      employment: this.cleanText(facts.employment),
-      salary: this.cleanText(facts.salary),
-      published: this.cleanText(facts.published),
-      deadline: this.cleanText(facts.deadline),
-      startDate: this.cleanText(facts.startDate),
-      requirements: this.cleanList(facts.requirements),
-      tech: this.cleanList(facts.tech),
-      advantages: this.cleanList(facts.advantages),
-      tasks: this.cleanList(facts.tasks),
-      offer: this.cleanList(facts.offer),
-      other: this.cleanList(facts.other),
+      status: this.cleanText(facts.status, state),
+      location: this.cleanText(facts.location, state),
+      employment: this.cleanText(facts.employment, state),
+      salary: this.cleanText(facts.salary, state),
+      published: this.cleanText(facts.published, state),
+      deadline: this.cleanText(facts.deadline, state),
+      startDate: this.cleanText(facts.startDate, state),
+      requirements: this.cleanList(facts.requirements, state),
+      tech: this.cleanList(facts.tech, state),
+      advantages: this.cleanList(facts.advantages, state),
+      tasks: this.cleanList(facts.tasks, state),
+      offer: this.cleanList(facts.offer, state),
+      other: this.cleanList(facts.other, state),
     };
-    return { facts: cleaned, shortened: this.dropsRawText(facts) };
+    return {
+      facts: cleaned,
+      shortened: state.unsettled || this.dropsRawText(facts),
+    };
   }
 
   /**
@@ -126,6 +159,14 @@ export class DraftCleaner {
    * @returns The cleaned line, or `null` when nothing is left.
    */
   cleanFactValue(value: string): string | null {
+    return this.settleFactValue(value).text;
+  }
+
+  /**
+   * The work of `cleanFactValue`, which also tells whether the value was dropped because it did
+   * not settle. An empty result is not a drop.
+   */
+  private settleFactValue(value: string): SettledValue {
     let text = this.limiter.keepFirst(
       value,
       VACANCY_EXTRACTION_LIMITS.maxRawFactLength,
@@ -137,45 +178,39 @@ export class DraftCleaner {
     ) {
       const next = this.factPass(text);
       if (next === text) {
-        return next === '' ? null : next;
+        return { text: next === '' ? null : next, unsettled: false };
       }
       text = next;
     }
-    return null;
+    return { text: null, unsettled: true };
   }
 
   /** Cleans a text field; `null` stays `null`, and a value with nothing left becomes `null`. */
-  private cleanText(value: string | null): string | null {
-    return value === null ? null : this.cleanFactValue(value);
+  private cleanText(value: string | null, state: CleaningState): string | null {
+    if (value === null) {
+      return null;
+    }
+    const settled = this.settleFactValue(value);
+    state.unsettled = state.unsettled || settled.unsettled;
+    return settled.text;
   }
 
   /** Cleans the items of a list up to the raw item limit; items with nothing left are dropped. */
-  private cleanList(items: readonly string[]): string[] {
+  private cleanList(items: readonly string[], state: CleaningState): string[] {
     return items
       .slice(0, VACANCY_EXTRACTION_LIMITS.maxRawFactItems)
-      .map((item) => this.cleanFactValue(item))
+      .map((item) => this.cleanText(item, state))
       .filter((item): item is string => item !== null);
   }
 
   /** `true` when a raw value or the list of raw items is longer than the reader keeps. */
   private dropsRawText(facts: VacancyFacts): boolean {
-    const texts: readonly (string | null)[] = [
-      facts.status,
-      facts.location,
-      facts.employment,
-      facts.salary,
-      facts.published,
-      facts.deadline,
-      facts.startDate,
-    ];
-    const lists: readonly (readonly string[])[] = [
-      facts.requirements,
-      facts.tech,
-      facts.advantages,
-      facts.tasks,
-      facts.offer,
-      facts.other,
-    ];
+    const texts: readonly (string | null)[] = VACANCY_TEXT_FACT_KEYS.map(
+      (key) => facts[key],
+    );
+    const lists: readonly (readonly string[])[] = VACANCY_LIST_FACT_KEYS.map(
+      (key) => facts[key],
+    );
     const rawLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactLength;
     const itemLimit = VACANCY_EXTRACTION_LIMITS.maxRawFactItems;
     return (
@@ -190,14 +225,21 @@ export class DraftCleaner {
 
   /**
    * One pass of the rules, in this order: markup and control characters, links, the markup that
-   * the link removal may have exposed, bold markers as spaces, leading bullets, one line.
-   * Nothing after a link or tag removal can join text into a link or a tag: a removed marker
-   * leaves a space, and a bullet is removed only at the start.
+   * the link removal may have exposed, bold markers as spaces, the `](` that could close a link,
+   * leading bullets, a dangling scheme, one line. Nothing after a link or tag removal can join text
+   * into a link or a tag: a removed marker leaves a space, and a bullet is removed only at the start.
    */
   private factPass(text: string): string {
     const withoutLinks = this.stripMarkup(this.stripLinks(this.clean(text)));
     const withoutMarkers = withoutLinks.replace(BOLD_MARKER, ' ');
-    return this.collapse(this.stripLeadingBullets(withoutMarkers));
+    const separated = withoutMarkers.replace(LINK_CLOSER, '] (');
+    const unbulleted = this.stripLeadingBullets(separated);
+    return this.collapse(this.stripDanglingScheme(this.collapse(unbulleted)));
+  }
+
+  /** Removes a scheme that ends the value, such as `javascript:`. */
+  private stripDanglingScheme(text: string): string {
+    return text.replace(DANGLING_SCHEME, '');
   }
 
   /** Removes every bullet at the start of the value, one at a time. */

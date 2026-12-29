@@ -9,7 +9,11 @@ import { TextMatcher } from './text-matcher.js';
 /** A link or a `www.` address in a draft field. */
 const LINK = /https?:\/\/|www\./i;
 
-/** Words that show the model wrote about a fact, per fact the eval knows. */
+/**
+ * Words that show the model wrote about a fact, per fact the eval knows. The keys are notes field
+ * keys: the notes text has labels, so a value is also counted when its raw field is not blank.
+ * The sample set uses `salary` and `deadline`, and both are notes fields.
+ */
 const MISSING_FACT_PATTERNS: Readonly<Record<string, RegExp>> = {
   salary: /\b(salary|pay|compensation|wage)\b/i,
   deadline: /\b(deadline|apply by|closing date)\b/i,
@@ -84,7 +88,7 @@ export class SampleScorer {
       mustKeepChecked: sample.mustKeepInNotes.length,
       mustKeepMissing,
       missingFactMentions: sample.missingFacts.filter((fact) =>
-        MISSING_FACT_PATTERNS[fact]?.test(notes),
+        this.mentionsMissingFact(fact, notes, result),
       ),
       missingFactPhrase: MISSING_PHRASE.test(notes),
       untranslatedNotes:
@@ -97,6 +101,21 @@ export class SampleScorer {
       ...base,
       failures: this.failuresOf(sample, result, base),
     };
+  }
+
+  /**
+   * True when the raw notes use a word of the fact, or the model filled the raw field with the
+   * same key. A value such as "4.027 EUR" has no label word, so the field check finds it.
+   */
+  private mentionsMissingFact(
+    fact: string,
+    notes: string,
+    result: SampleRunResult,
+  ): boolean {
+    return (
+      (MISSING_FACT_PATTERNS[fact]?.test(notes) ?? false) ||
+      result.rawFilledFields.includes(fact)
+    );
   }
 
   /** Every failed check, with what the model gave and what was expected. */

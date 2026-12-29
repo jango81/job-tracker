@@ -12,6 +12,19 @@ const DIRECTION_LABELS: Readonly<
   'list-as-text': 'a list given for a text field',
 };
 
+/**
+ * Control characters, DEL, C1 controls and the line and paragraph separators. Model text must not
+ * fake a report line or send terminal codes, so each one becomes a space.
+ */
+// Matching control characters is the purpose here: they are replaced, never sent to the terminal.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/gu;
+
+/** The same characters without the line feed, which the final notes keep as their line breaks. */
+const CONTROL_EXCEPT_LINE_FEED =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u2028\u2029]/gu;
+
 /** Formats the report of one model as plain text for the terminal. */
 export class ReportPrinter {
   /**
@@ -46,24 +59,35 @@ export class ReportPrinter {
       `  Runs that used other:       ${report.otherRuns} of ${report.runCount} (not gated)`,
       ...report.otherItems.flatMap((entry) =>
         entry.items.map(
-          (item) => `    [${entry.sampleId} run ${entry.runIndex + 1}] ${item}`,
+          (item) =>
+            `    [${entry.sampleId} run ${entry.runIndex + 1}] ${this.plain(item)}`,
         ),
       ),
       `  Notes mention missing facts: ${report.missingFactMentions} (phrases such as "not specified": ${report.missingFactPhrases})`,
       `  Result: ${report.failures.length === 0 ? 'PASS' : 'FAIL'}`,
-      ...report.failures.map((failure) => `    - ${failure}`),
+      ...report.failures.map((failure) => `    - ${this.plain(failure)}`),
       `  Failed checks (${report.failedChecks.length}):`,
       ...report.failedChecks.map(
         (check) =>
-          `    ${check.sampleId} run ${check.runIndex + 1}: ${check.field}: got "${check.got}", expected "${check.expected}"`,
+          `    ${check.sampleId} run ${check.runIndex + 1}: ${check.field}: got "${this.plain(check.got)}", expected "${this.plain(check.expected)}"`,
       ),
       '  Final notes of the first run, as the user sees them (read by hand):',
       ...report.firstRunNotes.map(
         (entry) =>
-          `    [${entry.sampleId}]${entry.notesShortened ? ' (shortened)' : ''} ${entry.notes ?? '(no notes)'}`,
+          `    [${entry.sampleId}]${entry.notesShortened ? ' (shortened)' : ''} ${this.notesText(entry.notes ?? '(no notes)')}`,
       ),
     ];
     return lines.join('\n');
+  }
+
+  /** Replaces every control character and separator of model text with a space. */
+  private plain(text: string): string {
+    return text.replace(CONTROL_CHARACTERS, ' ');
+  }
+
+  /** Like `plain`, but keeps the line feeds of the final notes. */
+  private notesText(text: string): string {
+    return text.replace(CONTROL_EXCEPT_LINE_FEED, ' ');
   }
 
   private share(tally: EvalTally): string {

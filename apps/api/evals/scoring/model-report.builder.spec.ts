@@ -32,6 +32,7 @@ function buildRun(
       rawRole: null,
       rawNotes: null,
       rawConversions: [],
+      rawFilledFields: [],
       rawOther: [],
       ...overrides.result,
     },

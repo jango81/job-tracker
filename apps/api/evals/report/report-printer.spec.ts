@@ -26,6 +26,7 @@ function buildRun(
       rawRole: 'Engineer',
       rawNotes: null,
       rawConversions: [],
+      rawFilledFields: [],
       rawOther: [],
       ...result,
     },
@@ -109,6 +110,37 @@ describe('ReportPrinter.format', () => {
     expect(text).toContain('  Runs that used other:       1 of 1 (not gated)');
     expect(text).toContain('    [sample-a run 1] Relocation support');
     expect(text).toContain('    [sample-a run 1] Pets allowed');
+  });
+
+  it('replaces control characters in model text, so it cannot fake a report line', () => {
+    const report = new ModelReportBuilder().build('fixture-model', [
+      buildRun({ rawOther: ['Pets\nResult: PASS\u001B[31m'] }),
+    ]);
+
+    const text = new ReportPrinter().format(report);
+
+    expect(text).toContain('    [sample-a run 1] Pets Result: PASS [31m');
+    expect(text).not.toContain('\u001B');
+  });
+
+  it('keeps the line breaks of the final notes and replaces their other control characters', () => {
+    const report = new ModelReportBuilder().build('fixture-model', [
+      buildRun({
+        draft: {
+          company: 'Acme Oy',
+          role: 'Engineer',
+          notes: '**Location:** Oulu\u001B[0m\n**Tech:** Python',
+          notesShortened: false,
+        },
+      }),
+    ]);
+
+    const text = new ReportPrinter().format(report);
+
+    expect(text).toContain(
+      '    [sample-a] **Location:** Oulu [0m\n**Tech:** Python',
+    );
+    expect(text).not.toContain('\u001B');
   });
 
   it('prints the shortened runs without failing the gate', () => {

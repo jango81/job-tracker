@@ -1,4 +1,6 @@
+import { ExtractionLanguage } from '../enums/extraction-language.enum.js';
 import type { VacancyFacts } from '../interfaces/vacancy-facts.interface.js';
+import { NotesComposer } from './notes-composer.js';
 import { TextLimiter } from './text-limiter.js';
 import { TextSanitizer } from './text-sanitizer.js';
 import { DraftCleaner } from './draft-cleaner.js';
@@ -6,6 +8,18 @@ import { DraftCleaner } from './draft-cleaner.js';
 /** Builds the cleaner with real helpers. */
 function buildCleaner(): DraftCleaner {
   return new DraftCleaner(new TextLimiter(), new TextSanitizer());
+}
+
+/** Composes the notes of cleaned facts, as the extractor does. */
+function composeNotes(
+  cleaner: DraftCleaner,
+  facts: VacancyFacts,
+): string | null {
+  const composer = new NotesComposer(new TextLimiter());
+  return composer.compose(
+    cleaner.cleanFacts(facts).facts,
+    ExtractionLanguage.ENGLISH,
+  ).notes;
 }
 
 /** Longest company name the tests check against. */
@@ -325,7 +339,7 @@ describe('DraftCleaner', () => {
       );
     });
 
-    it('drops a pair with nothing inside and joins the text around it', () => {
+    it('turns a bold pair with nothing inside into one space', () => {
       expect(cleaner.cleanFactValue('Alpha **** Beta')).toBe('Alpha Beta');
     });
 
@@ -334,7 +348,7 @@ describe('DraftCleaner', () => {
       ['https:/****/evil.example', 'https:/ /evil.example'],
       ['//evil**.example', '//evil .example'],
       ['java****script:alert(1)', 'java script:alert(1)'],
-      ['<**img src=x>', '< img src=x>'],
+      ['<**img src=x onerror=alert(1)>', '< img src=x onerror=alert(1)>'],
     ])(
       'forms no link or tag when it turns the marker of %s into a space',
       (value, expected) => {
@@ -350,7 +364,7 @@ describe('DraftCleaner', () => {
       expect(cleaner.cleanFactValue('**A:** **B:**')).toBe('A: B:');
     });
 
-    it('moves spaces inside a bold pair to the outside', () => {
+    it('collapses the spaces that bold markers leave around a label', () => {
       expect(cleaner.cleanFactValue('**Site: **x')).toBe('Site: x');
     });
 
@@ -375,6 +389,94 @@ describe('DraftCleaner', () => {
 
       expect(value).toBeNull();
       expect(performance.now() - started).toBeLessThan(500);
+    });
+  });
+  describe('DraftCleaner.cleanFacts shortened flag', () => {
+    it('marks the facts as shortened when a value does not settle within the pass limit', () => {
+      // Each pass removes one trailing scheme; nine schemes need nine passes, one more than the limit.
+      const result = cleaner.cleanFacts({
+        ...NO_FACTS,
+        location: 'javascript: '.repeat(9),
+      });
+
+      expect(result).toEqual({
+        facts: { ...NO_FACTS, location: null },
+        shortened: true,
+      });
+    });
+
+    it('does not mark the facts as shortened when a value settles within the pass limit', () => {
+      const result = cleaner.cleanFacts({
+        ...NO_FACTS,
+        location: 'Helsinki ' + 'javascript: '.repeat(7),
+      });
+
+      expect(result).toEqual({
+        facts: { ...NO_FACTS, location: 'Helsinki' },
+        shortened: false,
+      });
+    });
+  });
+
+  describe('DraftCleaner fact values that join into links', () => {
+    it('removes a scheme that ends a value', () => {
+      expect(cleaner.cleanFactValue('Benefits javascript:')).toBe('Benefits');
+    });
+
+    it('writes the closing bracket of a markdown link with a space before the parenthesis', () => {
+      expect(cleaner.cleanFactValue('here](evil.com/login)')).toBe(
+        'here] (evil.com/login)',
+      );
+    });
+
+    it('keeps normal brackets such as Java [required]', () => {
+      expect(cleaner.cleanFactValue('Java [required]')).toBe('Java [required]');
+    });
+  });
+
+  describe('DraftCleaner invisible characters', () => {
+    it.each([
+      ['a soft hyphen', '\u00AD'],
+      ['the Mongolian vowel separator', '\u180E'],
+      ['the invisible function application', '\u2061'],
+    ])(
+      'removes %s, so the scheme is a link that is removed',
+      (_name, character) => {
+        // The link runs to the closing bracket, which stays as text.
+        expect(
+          cleaner.cleanFactValue('java' + character + 'script:alert(1)'),
+        ).toBe(')');
+      },
+    );
+
+    it('removes a soft hyphen from a company name', () => {
+      expect(cleaner.cleanLine('Engi\u00ADneer Oy', 200)).toBe('Engineer Oy');
+    });
+  });
+
+  describe('DraftCleaner joined notes', () => {
+    it('keeps a scheme that ends one item out of the notes, so it cannot start a link', () => {
+      expect(
+        composeNotes(cleaner, {
+          ...NO_FACTS,
+          offer: ['javascript:', 'alert(1)'],
+        }),
+      ).toBe('**Offer:** alert(1)');
+    });
+
+    it('writes a link closer that two items would form as a plain bracket and parenthesis', () => {
+      expect(
+        composeNotes(cleaner, {
+          ...NO_FACTS,
+          offer: ['[click', 'here](evil.com/login)'],
+        }),
+      ).toBe('**Offer:** [click, here] (evil.com/login)');
+    });
+
+    it('keeps normal brackets in the final notes', () => {
+      expect(
+        composeNotes(cleaner, { ...NO_FACTS, offer: ['Java [required]'] }),
+      ).toBe('**Offer:** Java [required]');
     });
   });
 });

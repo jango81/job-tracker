@@ -147,4 +147,33 @@ describe('RawAnswerReader.read', () => {
       notes: { text: null, conversions: [], other: [] },
     });
   });
+  it('lists the notes fields that hold a non-blank value, in table order', () => {
+    const fields = reader.filledFields(
+      answerWith({
+        ...EMPTY_NOTES,
+        salary: '4.027 EUR',
+        tech: ['Go'],
+        location: '  ',
+      }),
+    );
+
+    expect(fields).toEqual(['salary', 'tech']);
+  });
+
+  it('counts a text given for a list field as filled', () => {
+    const fields = reader.filledFields(
+      answerWith({ ...EMPTY_NOTES, tech: 'Docker' }),
+    );
+
+    expect(fields).toEqual(['tech']);
+  });
+
+  it('lists no field for blank values or for a missing answer', () => {
+    expect(
+      reader.filledFields(
+        answerWith({ ...EMPTY_NOTES, location: ' ', other: [null] }),
+      ),
+    ).toEqual([]);
+    expect(reader.filledFields(null)).toEqual([]);
+  });
 });

@@ -110,6 +110,28 @@ describe('ExtractionAnswerReader.read', () => {
     ).toBeNull();
   });
 
+  it('reads notes that is blank text as no notes', () => {
+    expect(
+      reader.read({
+        isVacancy: true,
+        company: null,
+        role: 'Engineer',
+        notes: '  ',
+      }),
+    ).toEqual({
+      isVacancy: true,
+      company: null,
+      role: 'Engineer',
+      notes: null,
+    });
+  });
+
+  it('reads notes that is empty text as no notes', () => {
+    expect(
+      reader.read({ isVacancy: false, company: null, role: null, notes: '' }),
+    ).toEqual({ isVacancy: false, company: null, role: null, notes: null });
+  });
+
   it('rejects the old text form of notes', () => {
     expect(
       reader.read({

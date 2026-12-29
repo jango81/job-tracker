@@ -24,6 +24,12 @@ const NO_FACTS: VacancyFacts = {
 /** A 190-character filler; with its number, every item is 192 characters long. */
 const FILLER = 'x'.repeat(190);
 
+/** Fifteen technologies that no requirement names: the most the notes show in one list. */
+const FIFTEEN_TOOLS = Array.from(
+  { length: 15 },
+  (_, index) => `Tool ${index + 1}`,
+);
+
 /** Nine items of 192 characters each, for the removal tests. */
 const NUMBERED_ITEMS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(
   (number) => `${number} ${FILLER}`,
@@ -36,6 +42,14 @@ const LONG_TEXT = 'x'.repeat(178);
 const LONG_REQUIREMENTS = ['1', '2', '3', '4', '5', '6', '7', '8'].map(
   (number) => `${number} ${LONG_TEXT}`,
 );
+
+/** Fifty items of 200 characters each, with distinct labels, for the timing test. */
+function buildLongItems(prefix: string): string[] {
+  return Array.from({ length: 50 }, (_, index) => {
+    const label = `${prefix} ${index + 1} `;
+    return label + 'x'.repeat(200 - label.length);
+  });
+}
 
 describe('NotesComposer', () => {
   let composer: NotesComposer;
@@ -209,11 +223,11 @@ describe('NotesComposer', () => {
       );
     });
 
-    it('drops a technology that a requirement names as a whole word, ignoring case', () => {
+    it('drops a technology that a requirement names as a whole word with the same case', () => {
       // Arrange
       const facts: VacancyFacts = {
         ...NO_FACTS,
-        requirements: ['Experience with java'],
+        requirements: ['Experience with Java'],
         tech: ['Java', 'Kotlin'],
       };
 
@@ -222,7 +236,24 @@ describe('NotesComposer', () => {
 
       // Assert
       expect(result.notes).toBe(
-        '**Requirements**\n- Experience with java\n\n**Tech:** Kotlin',
+        '**Requirements**\n- Experience with Java\n\n**Tech:** Kotlin',
+      );
+    });
+
+    it('keeps a technology that a requirement names only in another case', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        requirements: ['Experience with java'],
+        tech: ['Java'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result.notes).toBe(
+        '**Requirements**\n- Experience with java\n\n**Tech:** Java',
       );
     });
 
@@ -230,7 +261,7 @@ describe('NotesComposer', () => {
       // Arrange
       const facts: VacancyFacts = {
         ...NO_FACTS,
-        requirements: ['Experience with c#, C++, node.js, .net and JAVA.'],
+        requirements: ['Experience with C#, C++, Node.js, .NET and Java.'],
         tech: ['C#', 'C++', 'Node.js', '.NET', 'Java'],
       };
 
@@ -239,8 +270,118 @@ describe('NotesComposer', () => {
 
       // Assert
       expect(result.notes).toBe(
-        '**Requirements**\n- Experience with c#, C++, node.js, .net and JAVA.',
+        '**Requirements**\n- Experience with C#, C++, Node.js, .NET and Java.',
       );
+    });
+
+    it.each([
+      [
+        'Willingness to go on call',
+        'Go',
+        '**Requirements**\n- Willingness to go on call\n\n**Tech:** Go',
+      ],
+      [
+        'You can start in spring 2027',
+        'Spring',
+        '**Requirements**\n- You can start in spring 2027\n\n**Tech:** Spring',
+      ],
+      [
+        'Experience with R&D',
+        'R',
+        '**Requirements**\n- Experience with R&D\n\n**Tech:** R',
+      ],
+      [
+        'Experience with Objective-C',
+        'C',
+        '**Requirements**\n- Experience with Objective-C\n\n**Tech:** C',
+      ],
+    ])(
+      'keeps the technology when the requirement shows it only beside another name: %s',
+      (requirement, technology, expected) => {
+        // Arrange
+        const facts: VacancyFacts = {
+          ...NO_FACTS,
+          requirements: [requirement],
+          tech: [technology],
+        };
+
+        // Act
+        const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+        // Assert
+        expect(result.notes).toBe(expected);
+      },
+    );
+
+    it('shows a technology that only the sixteenth requirement names, and marks the notes shortened', () => {
+      // Arrange
+      const requirements = Array.from(
+        { length: 15 },
+        (_, index) => `Requirement ${index + 1}`,
+      );
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        requirements: [...requirements, 'Experience with Kafka'],
+        tech: ['Kafka'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result).toEqual({
+        notes:
+          '**Requirements**\n' +
+          requirements.map((requirement) => `- ${requirement}`).join('\n') +
+          '\n\n**Tech:** Kafka',
+        shortened: true,
+      });
+    });
+
+    it('composes the largest cleaned input in under 500 milliseconds', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        status: 'a'.repeat(200),
+        location: 'a'.repeat(200),
+        employment: 'a'.repeat(200),
+        salary: 'a'.repeat(200),
+        published: 'a'.repeat(200),
+        deadline: 'a'.repeat(200),
+        startDate: 'a'.repeat(200),
+        requirements: buildLongItems('Requirement'),
+        tech: buildLongItems('Technology'),
+        advantages: buildLongItems('Advantage'),
+        tasks: buildLongItems('Task'),
+        offer: buildLongItems('Offer'),
+        other: buildLongItems('Other'),
+      };
+
+      // Act
+      const started = performance.now();
+      composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('keeps a sixteenth technology that a requirement names and does not mark the notes shortened', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        requirements: ['Experience with Java'],
+        tech: [...FIFTEEN_TOOLS, 'Java'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result).toEqual({
+        notes:
+          '**Requirements**\n- Experience with Java\n\n' +
+          '**Tech:** Tool 1, Tool 2, Tool 3, Tool 4, Tool 5, Tool 6, Tool 7, Tool 8, Tool 9, Tool 10, Tool 11, Tool 12, Tool 13, Tool 14, Tool 15',
+        shortened: false,
+      });
     });
 
     it('keeps a technology that a requirement only contains inside another name', () => {
@@ -541,7 +682,7 @@ describe('NotesComposer', () => {
       // Arrange
       const facts: VacancyFacts = {
         ...NO_FACTS,
-        requirements: ['Experience with java'],
+        requirements: ['Experience with Java'],
         tech: ['Java'],
       };
 
@@ -550,6 +691,35 @@ describe('NotesComposer', () => {
 
       // Assert
       expect(result.shortened).toBe(false);
+    });
+
+    it('is false when a sixteenth technology is left out because a requirement names it', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        requirements: ['Experience with Java'],
+        tech: [...FIFTEEN_TOOLS, 'Java'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result.shortened).toBe(false);
+    });
+
+    it('is true when a list has more than fifteen technologies that no requirement names', () => {
+      // Arrange
+      const facts: VacancyFacts = {
+        ...NO_FACTS,
+        tech: [...FIFTEEN_TOOLS, 'Kotlin'],
+      };
+
+      // Act
+      const result = composer.compose(facts, ExtractionLanguage.ENGLISH);
+
+      // Assert
+      expect(result.shortened).toBe(true);
     });
 
     it('is false when the text fits and no fact is cut', () => {

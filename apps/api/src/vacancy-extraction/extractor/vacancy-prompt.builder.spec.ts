@@ -277,15 +277,57 @@ describe('VacancyPromptBuilder translation rule and example', () => {
     );
   });
 
-  it('says that the translation covers every label, value and bullet, and keeps names as they are', () => {
+  it('says that the translation covers every value in notes, and keeps names as they are', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
       ExtractionLanguage.ENGLISH,
     );
 
     expect(system.content).toContain(
-      'This covers every label, value and bullet in notes. Names of companies, places, products and technologies stay as they are.',
+      'This covers every value in notes. Names of companies, places, products and technologies stay as they are.',
     );
+  });
+
+  it('asks for the technologies that are not already in requirements or advantages', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'tech: technologies the page names that are not already in requirements or advantages.',
+    );
+  });
+
+  it('limits every list to fifteen items, the most important first, in one sentence', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'Each list has at most 15 items, the most important first, and each item is a short phrase.',
+    );
+  });
+
+  it('says null for a missing text field and an empty list for a missing list', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'never invent a value: null for a missing text field, an empty list for a missing list.',
+    );
+  });
+
+  it('forbids links, URLs and HTML inside values', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain('No links, URLs or HTML inside values.');
   });
 
   it('keeps the Finnish role in the example reply', () => {

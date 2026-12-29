@@ -90,7 +90,12 @@ export class SampleRunner {
     recorder: RecordingLlmClient,
   ): Pick<
     SampleRunResult,
-    'rawCompany' | 'rawRole' | 'rawNotes' | 'rawConversions' | 'rawOther'
+    | 'rawCompany'
+    | 'rawRole'
+    | 'rawNotes'
+    | 'rawConversions'
+    | 'rawFilledFields'
+    | 'rawOther'
   > {
     const raw = this.answers.read(recorder.lastAnswer());
     return {
@@ -98,6 +103,7 @@ export class SampleRunner {
       rawRole: raw.role,
       rawNotes: raw.notes.text,
       rawConversions: raw.notes.conversions,
+      rawFilledFields: this.answers.filledFields(recorder.lastAnswer()),
       rawOther: raw.notes.other,
     };
   }
@@ -125,6 +131,7 @@ export class SampleRunner {
       rawRole: values.rawRole ?? null,
       rawNotes: values.rawNotes ?? null,
       rawConversions: values.rawConversions ?? [],
+      rawFilledFields: values.rawFilledFields ?? [],
       rawOther: values.rawOther ?? [],
     };
   }

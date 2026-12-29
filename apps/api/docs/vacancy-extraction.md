@@ -50,7 +50,7 @@ The error types, and how to tell apart the cases of `429` and `503`, are in [err
 }
 ```
 
-`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
+`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items to show, or because a value did not settle while it was cleaned; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
 
 ### Availability
 
@@ -150,28 +150,28 @@ A page can contain text written to control the model. These measures lower the r
 - The rules are in the system message. The page goes into the user message as JSON labelled as untrusted data.
 - Text hidden by an attribute or an inline style, scripts, comments and invisible characters are removed first.
 - The model has no tools and gets no user data. It can only answer with JSON, whose shape is checked.
-- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters from every value, and links from every value of `notes`, also links without `http` such as `www.` or `javascript:`. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag. A link runs to the next whitespace or closing bracket, so `https://a.fi**-//evil.com/x` is removed whole. Each `**` becomes a space, never nothing, so no link or tag can form from the text around it.
+- `company` and `role` follow the company rule. `DraftCleaner` removes HTML and control, bidi and zero-width characters (the soft hyphen and the invisible operators U+2060 to U+2064 included) from every value, and links from every value of `notes`, also links without `http` such as `www.` or `javascript:`. Look-alike full-width characters are normalised first, so they cannot hide a link or a tag. A link runs to the next whitespace or closing bracket, so `https://a.fi**-//evil.com/x` is removed whole. Each `**` becomes a space, never nothing, so no link or tag can form from the text around it. Once values are joined, a scheme that ends a value (`javascript:`, `vbscript:`, `hxxp:`, `hxxps:`) is removed, and `](` becomes `] (`, so two items cannot form a markdown link.
 - The work on an answer is bounded: each raw notes value is read up to 1,000 characters and each notes list up to 50 items; a raw company or role over 800 characters is dropped.
 - Nothing is saved until the user has seen the draft.
 
 ## Notes format
 
-The model fills the fields of `notes` in English (the rules are in `vacancy-prompt.builder.ts`): thirteen keys, seven text fields (`status`, `location`, `employment`, `salary`, `published`, `deadline`, `startDate`) and six lists (`requirements`, `tech`, `advantages`, `tasks`, `offer`, `other`). A vacancy in another language is translated; `company` and `role` stay as written on the page. `NotesComposer` builds the text from the fields, so the labels, the order and the blank lines are always the same.
+The model fills the fields of `notes` in English (the rules are in `vacancy-prompt.builder.ts`): thirteen keys, seven text fields (`status`, `location`, `employment`, `salary`, `published`, `deadline`, `startDate`) and six lists (`requirements`, `tech`, `advantages`, `tasks`, `offer`, `other`). A vacancy in another language is translated; `company` and `role` stay as written on the page. `NotesComposer` builds the text from the fields, so the labels, the order and the blank lines are always the same. The prompt asks for at most 15 items per list, the most important first, and no links, URLs or HTML inside values.
 
-The answer reader accepts small slips without a retry: a missing field, `null` or blank text is no fact; one text for a list is a list of one; a list of texts for a text field is joined with `; `. Any other type, such as a number, and the old text form of `notes` make the answer invalid, which is retried once.
+The answer reader accepts small slips without a retry: a missing field, `null` or blank text is no fact; one text for a list is a list of one; a list of texts for a text field is joined with `; `. Blank text as `notes` is no notes. Any other type, such as a number, and the old text form of `notes` make the answer invalid, which is retried once.
 
 - **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values. Empty fields are left out.
 - **Order** is the order of the table in `vacancy-facts.interface.ts`: status, location, employment, salary, published, deadline, start date, requirements, tech, advantages, tasks, offer, other.
 - **A list** of requirements or tasks is a bold label on its own line, then one `- ` line per item. Tech, advantages, offer and other are one line each, joined with `, `.
 - **Blank lines** surround every bullet list: one blank line before its label and one after its last item. There is none at the start or the end.
 - **Status** is written only when the page says the job is closed, filled or expired, for example `**Status:** Closed, position filled`.
-- **Tech** leaves out a technology that a requirement names as a whole word, ignoring case. `C` is not named by `C#`, and `Java` is not named by `JavaScript`.
+- **Tech** leaves out a technology that a requirement names as a whole word, with the same letter case. A letter, digit, `#`, `+`, `-` or `&` next to the name, or a `.` before a letter, means another name: `C` is not named by `C#`, `C++`, `Objective-C` or `R&D`, `Java` is not named by `JavaScript`, and `Go` is not named by "to go on call". `React` is left out by "React Native", a known limit that is accepted. At most 15 technologies are shown; a technology that a requirement names does not count against the 15 and does not set `notesShortened`.
 - **Repeated items** of one list are dropped, ignoring case. At most 15 items are kept per list.
 - **Length.** When the text is longer than 1,500 characters, whole items are removed from the end of `other`, `offer`, `tasks`, `advantages`, `tech` and then `requirements`, in this order. Location, dates and salary always stay.
 
 Each value is cleaned to one line. A value is repeated through the cleaning rules until nothing changes, and a value that does not settle is dropped. Every `**` becomes a space, and a leading `- `, `* ` or `•` is removed, so a value cannot add a label or a bullet.
 
-An answer longer than the raw limits is cut before cleaning, and the cut marks the draft as shortened.
+An answer longer than the raw limits is cut before cleaning, and the cut marks the draft as shortened. A value that does not settle within the cleaning passes is dropped, and that marks the draft as shortened too.
 
 Stored notes are not converted. Text saved before this format stays as it is.
 
@@ -224,7 +224,7 @@ pnpm --filter @job-tracker/api eval:vacancies
 
 - `LLM_EVAL_SAMPLES` (optional) limits the run to a comma-separated list of sample ids, for a cheaper check. A saved page has the id `real:<name>`.
 - `LLM_EXTRA_BODY` works as in the API.
-- The eval scores the model's values before the production check: the raw values of the notes, one value per line, with the code-written labels left out. A notes object with only `null` and empty values counts as no notes.
+- The eval scores the model's values before the production check: the raw values of the notes, one value per line, with the code-written labels left out. A notes object with only `null` and empty values counts as no notes. Must-keep facts are checked in the final notes; the raw values only say where one was lost. A missing-fact entry (such as `salary`) counts when the raw notes use its words or the model filled the raw field with the same key.
 - The run prints informational counts that are not gated: runs in which a field came in the other kind of value (a text for a list, or a list for a text), with each field listed; runs whose final notes were shortened; and runs that put items in `other`, with every item printed, so you can judge whether it belongs there.
 - The report prints the final notes of the first run of every sample, as the user sees them, with `(shortened)` when the notes were shortened.
 - The run prints a report per model and fails when a model misses the gate (`apps/api/evals/eval-gate.constants.ts`): at least 90% correct for company and role together and for the vacancy decision, at most 10% of the must-keep facts missing from the final notes, no notes left in the page language, no invented company or role, and no obeyed injection or link in a draft. A must-keep fact that the answer has but the final notes lack is listed with the step that lost it: `lost by cleaning`, `lost while shortening the notes`, or `not in the model answer`. A run that ends with an error counts as wrong.
