@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ExtractionAvailabilityResponseDto } from './dto/extraction-availability-response.dto.js';
 import type { ExtractionQuotaDto } from './dto/extraction-quota.dto.js';
 import { VacancyExtractionResponseDto } from './dto/vacancy-extraction-response.dto.js';
-import type { ExtractionQuota } from './interfaces/extraction-quota.interface.js';
+import type { ExtractionQuota } from './quota/interfaces/extraction-quota.interface.js';
 import type { VacancyExtractionAvailability } from './interfaces/vacancy-extraction-availability.interface.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 

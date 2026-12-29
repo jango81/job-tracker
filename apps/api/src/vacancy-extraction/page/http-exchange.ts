@@ -6,11 +6,10 @@ import {
   type IncomingMessage,
 } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
-import type { Socket } from 'node:net';
+import type { LookupFunction, Socket } from 'node:net';
 import { BodyBuffer } from './body-buffer.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
-import type { HttpExchangeParams } from './interfaces/http-exchange-params.interface.js';
 import type { HttpExchangeResult } from './interfaces/http-exchange-result.interface.js';
 import { PAGE_LOADER_USER_AGENT } from './page.constants.js';
 
@@ -20,6 +19,18 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
 const SWITCHING_PROTOCOLS = 101;
 /** Most 1xx answers before the real one; servers send one or two (100, 103). */
 const MAX_INFORMATIONAL_RESPONSES = 10;
+
+/** Everything one `HttpExchange` needs. */
+interface HttpExchangeParams {
+  /** Checked URL; a literal IP host has already passed the address policy. */
+  readonly url: URL;
+  /** Address lookup that hands over only checked addresses. */
+  readonly lookup: LookupFunction;
+  readonly accept: string;
+  readonly allowedContentTypes?: readonly string[];
+  readonly maxBodyBytes: number;
+  readonly signal: AbortSignal;
+}
 
 /**
  * One GET request and its response, without following redirects. It holds the state of a

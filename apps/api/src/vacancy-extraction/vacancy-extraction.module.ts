@@ -15,9 +15,9 @@ import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
 import {
   DEFAULT_EXTRACTION_QUOTA_LIMITS,
   EXTRACTION_QUOTA_LIMITS,
-} from './extraction-quota.constants.js';
-import { ExtractionQuotaService } from './extraction-quota.service.js';
-import { ExtractionQuotaWindow } from './extraction-quota-window.js';
+} from './quota/extraction-quota.constants.js';
+import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
+import { ExtractionQuotaWindow } from './quota/extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import { VacancyExtractionController } from './vacancy-extraction.controller.js';

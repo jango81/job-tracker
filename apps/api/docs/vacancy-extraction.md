@@ -10,7 +10,7 @@ Entry points:
 - `apps/api/src/vacancy-extraction/vacancy-extraction.service.ts` (`VacancyExtractionService`): one request under the total time limit, the refund and the log line
 - `apps/api/src/vacancy-extraction/vacancy-extraction-pipeline.ts` (`VacancyExtractionPipeline`): the order of the steps
 - `apps/api/src/vacancy-extraction/vacancy-extraction-failure-policy.ts` (`VacancyExtractionFailurePolicy`): for every failure, the log result, the refund and the error the client gets
-- `apps/api/src/vacancy-extraction/extraction-quota.service.ts` (`ExtractionQuotaService`): the daily limits in Redis
+- `apps/api/src/vacancy-extraction/quota/extraction-quota.service.ts` (`ExtractionQuotaService`): the daily limits in Redis
 - `apps/api/src/vacancy-extraction/user-extraction-slots.ts` (`UserExtractionSlots`): one running extraction per user
 - `apps/api/src/vacancy-extraction/vacancy-extractor.ts` (`VacancyExtractor`): prompt, model call, retry and draft checks
 - `apps/api/src/vacancy-extraction/page/` (`VacancyPageModule`): the safe page loader and the HTML parser

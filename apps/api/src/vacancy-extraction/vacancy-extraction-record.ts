@@ -1,12 +1,36 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import type { ExtractionQuotaReceipt } from './interfaces/extraction-quota-receipt.interface.js';
+import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
-import type { VacancyExtractionRecordSummary } from './interfaces/vacancy-extraction-record-summary.interface.js';
 import type { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 
 /** A network code is a short machine token such as `ECONNREFUSED`; anything else is dropped. */
 const NETWORK_CODE_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** The fields of one extraction that the log line holds. None of them is page text or a URL. */
+interface VacancyExtractionRecordSummary {
+  /** Host of the link, or `null` when it cannot be read. */
+  readonly host: string | null;
+  /** Model name, or `null` when the model is not configured. */
+  readonly model: string | null;
+  readonly result: ExtractionLogResult;
+  /** Whether the page declared a `JobPosting`. */
+  readonly jobPostingFound: boolean;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** Model calls made. */
+  readonly attempts: number;
+  /** Cause of a model failure (`LlmClientErrorReason` or `VacancyExtractionFailureReason`), or `null`. */
+  readonly modelFailureReason: string | null;
+  /** HTTP status of the provider on a model failure, or `null`. */
+  readonly providerStatus: number | null;
+  /** Network code of a model failure, or `null`. */
+  readonly networkCode: string | null;
+  /** `true` when the attempt was returned, `false` when a refund was due but not made, `null` when none was due. */
+  readonly refunded: boolean | null;
+  /** `true` when the draft's notes were shortened. Never the notes text. */
+  readonly notesShortened: boolean;
+}
 
 /**
  * What happened in one extraction request, collected while it runs and written to the log
