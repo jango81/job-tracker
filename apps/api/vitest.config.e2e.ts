@@ -57,6 +57,13 @@ export default defineConfig({
       LLM_BASE_URL: '',
       LLM_MODEL: '',
       LLM_EXTRA_BODY: '',
+      // Blank, as in .env.example: logo storage is off, so real storage settings from the developer's shell never reach the API e2e run.
+      S3_ENDPOINT: '',
+      S3_REGION: '',
+      S3_BUCKET: '',
+      S3_PUBLIC_URL: '',
+      S3_ACCESS_KEY_ID: '',
+      S3_SECRET_ACCESS_KEY: '',
     },
   },
 });

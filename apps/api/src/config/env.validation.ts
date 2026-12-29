@@ -31,6 +31,9 @@ import { LlmBaseUrlValidator } from './validators/llm-base-url.validator.js';
 import { LlmSettingsRequiredValidator } from './validators/llm-settings-required.validator.js';
 import { OriginSecretRequiredValidator } from './validators/origin-secret-required.validator.js';
 import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
+import { S3EndpointUrlValidator } from './validators/s3-endpoint-url.validator.js';
+import { S3PublicUrlValidator } from './validators/s3-public-url.validator.js';
+import { S3SettingsRequiredValidator } from './validators/s3-settings-required.validator.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;
@@ -376,6 +379,78 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
   @IsOptional()
   @IsObject({ message: '$property must be a JSON object' })
   LLM_EXTRA_BODY?: Record<string, unknown>;
+
+  /**
+   * S3-compatible object storage endpoint for company logos, for example `https://host` or
+   * `http://seaweedfs:8333` in Compose. Trimmed, trailing slashes removed. Blank means not set.
+   * Optional: without credentials the logo feature is off. Must be https; `http://` is allowed
+   * for `localhost`, `127.0.0.1` and a host name without a dot. No credentials, query or fragment.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    stripTrailingSlashes(blankToUndefined(trimString(value))),
+  )
+  @IsOptional()
+  @Validate(S3EndpointUrlValidator)
+  S3_ENDPOINT?: string;
+
+  /** Region name sent to the S3 endpoint, for example `us-east-1`. Trimmed. Blank means not set. */
+  @Transform(({ value }: { value: unknown }) =>
+    blankToUndefined(trimString(value)),
+  )
+  @IsOptional()
+  @IsString()
+  S3_REGION?: string;
+
+  /** Name of the bucket that holds the company logos, for example `company-logos`. Trimmed. Blank means not set. */
+  @Transform(({ value }: { value: unknown }) =>
+    blankToUndefined(trimString(value)),
+  )
+  @IsOptional()
+  @IsString()
+  S3_BUCKET?: string;
+
+  /**
+   * Public base URL of the bucket, including the bucket path, for example
+   * `https://host/company-logos`. The API appends `/<hash>.webp` to it. Trimmed, trailing
+   * slashes removed. Blank means not set. Must be https; `http://` is allowed only for
+   * `localhost` and `127.0.0.1`. No credentials, query or fragment.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    stripTrailingSlashes(blankToUndefined(trimString(value))),
+  )
+  @IsOptional()
+  @Validate(S3PublicUrlValidator)
+  S3_PUBLIC_URL?: string;
+
+  /**
+   * Access key ID of the object storage. Blank or missing means the logo feature is off. When
+   * set, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` and `S3_PUBLIC_URL` are
+   * required too. Printable ASCII without whitespace. Never logged.
+   */
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
+  @IsOptional()
+  @IsString()
+  @Matches(PRINTABLE_ASCII_NO_SPACE_PATTERN, {
+    message:
+      '$property must contain only printable ASCII characters without whitespace',
+  })
+  @Validate(S3SettingsRequiredValidator)
+  S3_ACCESS_KEY_ID?: string;
+
+  /**
+   * Secret access key of the object storage. Blank or missing means the logo feature is off. When
+   * set, `S3_ACCESS_KEY_ID` and the other four S3 variables are required too. Printable ASCII
+   * without whitespace. Never logged.
+   */
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
+  @IsOptional()
+  @IsString()
+  @Matches(PRINTABLE_ASCII_NO_SPACE_PATTERN, {
+    message:
+      '$property must contain only printable ASCII characters without whitespace',
+  })
+  @Validate(S3SettingsRequiredValidator)
+  S3_SECRET_ACCESS_KEY?: string;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */
