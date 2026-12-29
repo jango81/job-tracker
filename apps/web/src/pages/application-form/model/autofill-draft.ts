@@ -99,7 +99,7 @@ export function undoDraft(
   return { changes, marks: next };
 }
 
-function noticeText(
+export function noticeText(
   filled: AutofillField[],
   missing: AutofillField[],
   conflicts: AutofillField[],

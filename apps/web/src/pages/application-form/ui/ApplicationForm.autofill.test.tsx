@@ -843,7 +843,7 @@ describe('ApplicationForm autofill', () => {
     const extraction = heldExtraction();
     server.use(extraction.handler);
     const warn = vi.spyOn(logger, 'warn');
-    const { user, router } = await renderWithLink(
+    const { user, router, queryClient } = await renderWithLink(
       availabilityReturns({}, () => {
         reads += 1;
       }),
@@ -853,10 +853,17 @@ describe('ApplicationForm autofill', () => {
     const readsBefore = reads;
 
     await act(() => router.navigate('/'));
-    // Long enough for the rejection of the aborted request and a read after it.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    // The aborted request has been rejected, so what follows it has run: a read would be running.
+    await waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe(
+        'error',
+      ),
+    );
 
     expect(warn).not.toHaveBeenCalled();
+    expect(
+      queryClient.isFetching({ queryKey: ['extraction-availability'] }),
+    ).toBe(0);
     expect(reads).toBe(readsBefore);
     extraction.release();
     warn.mockRestore();
@@ -939,5 +946,152 @@ describe('ApplicationForm autofill', () => {
     await user.click(autofillButton());
 
     expect(await screen.findByDisplayValue('Northwind Oy')).toBeVisible();
+  });
+
+  it('offers Undo again when a value is taken after an Undo', async () => {
+    server.use(extractReturns());
+    const { user } = await renderWithLink();
+    await user.type(field('Role'), 'ML');
+    await press(user);
+    await screen.findByRole('group', { name: 'Role found on the page' });
+    const useThis = () =>
+      user.click(screen.getByRole('button', { name: 'Use this' }));
+    const undo = () => user.click(screen.getByRole('button', { name: 'Undo' }));
+    await useThis();
+    await undo();
+
+    await useThis();
+
+    expect(
+      screen.getByText(
+        'Filled in role from the job ad. Check it before you save.',
+      ),
+    ).toBeVisible();
+    await undo();
+    expect(field('Role')).toHaveValue('ML');
+  });
+
+  it('forgets the daily limit once the availability is read again', async () => {
+    let failing = false;
+    server.use(
+      http.get(AVAILABILITY_URL, () =>
+        failing
+          ? unavailableResponse(AVAILABILITY_URL)
+          : HttpResponse.json({ status: 'available', quota: buildQuota() }),
+      ),
+      extractFails(429, 'rate-limited', { retryAfterSeconds: 3600 }, () => {
+        failing = true;
+      }),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderForm();
+    await screen.findByRole('button', { name: /^Autofill/ });
+    await user.type(field('Vacancy link'), LINK);
+    await press(user);
+    await screen.findByRole('button', {
+      name: 'Autofill, no autofills left today',
+    });
+    const read = () =>
+      act(() =>
+        queryClient.refetchQueries({ queryKey: ['extraction-availability'] }),
+      );
+    failing = false;
+    await read();
+    await screen.findByText('27 of 30 autofills left today');
+
+    failing = true;
+    await read();
+
+    // The live region still holds what was announced then, so it is not looked at.
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/autofills left/, { ignore: '[role="status"]' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(autofillButton()).not.toHaveAccessibleName(/no autofills left/);
+  });
+
+  it.each([
+    {
+      outcome: 'the read fails',
+      answer: () => unavailableResponse(AVAILABILITY_URL),
+      spoken: 'Autofill didn’t work this time. Try again, or fill in',
+    },
+    {
+      outcome: 'autofill is unavailable today',
+      answer: () =>
+        HttpResponse.json({
+          status: 'unavailable-today',
+          quota: buildQuota(),
+        }),
+      spoken: 'Autofill is unavailable today. Fill in the details yourself.',
+    },
+    {
+      outcome: 'no attempts are left',
+      answer: () =>
+        HttpResponse.json({
+          status: 'available',
+          quota: buildQuota({ remaining: 0 }),
+        }),
+      spoken: 'No autofills left today. Resets at',
+    },
+  ])(
+    'says why nothing ran after the reset time when $outcome',
+    async ({ answer, spoken }) => {
+      let pressed = false;
+      server.use(
+        http.get(AVAILABILITY_URL, () =>
+          pressed
+            ? answer()
+            : HttpResponse.json({
+                status: 'available',
+                quota: buildQuota({
+                  remaining: 0,
+                  resetsAt: '2000-01-01T00:00:00Z',
+                }),
+              }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderForm();
+      await screen.findByRole('button', { name: /^Autofill/ });
+      await user.type(field('Vacancy link'), LINK);
+      pressed = true;
+
+      await user.click(autofillButton());
+
+      await waitFor(() => expect(announcement()).toHaveTextContent(spoken));
+    },
+  );
+
+  it('offers Try again when the read after the reset time fails', async () => {
+    let pressed = false;
+    server.use(
+      http.get(AVAILABILITY_URL, () =>
+        pressed
+          ? unavailableResponse(AVAILABILITY_URL)
+          : HttpResponse.json({
+              status: 'available',
+              quota: buildQuota({
+                remaining: 0,
+                resetsAt: '2000-01-01T00:00:00Z',
+              }),
+            }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await screen.findByRole('button', { name: /^Autofill/ });
+    await user.type(field('Vacancy link'), LINK);
+    pressed = true;
+
+    await user.click(autofillButton());
+
+    expect(
+      await screen.findByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('This didn’t use an autofill.'),
+    ).not.toBeInTheDocument();
   });
 });

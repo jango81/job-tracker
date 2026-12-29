@@ -35,6 +35,7 @@ import {
   type FieldMarks,
   type FieldValues,
   NO_MARKS,
+  noticeText,
   undoDraft,
 } from './autofill-draft';
 import { type AutofillMessageKind, classifyFailure } from './autofill-failure';
@@ -94,8 +95,12 @@ export function useVacancyAutofill({ form, enabled }: Options) {
   const [notice, setNotice] = useState<string | null>(null);
   const [message, setMessage] = useState<AutofillMessage | null>(null);
   const [linkError, setLinkError] = useState<string>();
-  // The daily limit as a `429` told it, for when the availability cannot be read after it.
-  const [limitQuota, setLimitQuota] = useState<ExtractionQuota | null>(null);
+  // The daily limit as a `429` told it, for when the availability cannot be read after it. It
+  // counts only until something newer is read into the cache.
+  const [limit, setLimit] = useState<{
+    quota: ExtractionQuota | null;
+    readAt: number;
+  }>();
   const [announcement, setAnnouncement] = useState('');
 
   // Read in the async answer, so a field filled after the first submit is validated again.
@@ -123,7 +128,9 @@ export function useVacancyAutofill({ form, enabled }: Options) {
   const quota = !on
     ? null
     : availability.isError
-      ? limitQuota
+      ? limit?.readAt === availability.dataUpdatedAt
+        ? limit.quota
+        : null
       : (availability.data?.quota ?? null);
   const unavailableToday =
     on && availability.data?.status === 'unavailable-today';
@@ -197,7 +204,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       remainingBefore = fresh?.quota?.remaining;
       if (fresh?.status !== 'available' || !remainingBefore) {
         finish();
-        setAnnouncement('');
+        explainNoRun(fresh);
         return;
       }
     }
@@ -236,6 +243,20 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     finish();
   }
 
+  /** Says why nothing was sent after the reset time: what the fresh availability shows. */
+  function explainNoRun(fresh: ExtractionAvailability | undefined) {
+    if (!fresh) {
+      setMessage({ kind: 'failed', free: false });
+      setAnnouncement(failureAnnouncement('failed', false));
+    } else if (fresh.status === 'unavailable-today') {
+      setAnnouncement(`${UNAVAILABLE_TODAY_TITLE}. ${UNAVAILABLE_TODAY_TEXT}`);
+    } else if (fresh.status === 'available' && fresh.quota) {
+      setAnnouncement(quotaText(0, fresh.quota));
+    } else {
+      setAnnouncement('');
+    }
+  }
+
   async function fail(
     error: unknown,
     remainingBefore: number | undefined,
@@ -271,7 +292,10 @@ export function useVacancyAutofill({ form, enabled }: Options) {
         return;
       case 'dailyLimit': {
         const reached = after?.quota ?? limitFrom(error);
-        setLimitQuota(reached);
+        const state = queryClient.getQueryState(
+          applicationKeys.extractionAvailability(),
+        );
+        setLimit({ quota: reached, readAt: state?.dataUpdatedAt ?? 0 });
         setAnnouncement(reached ? quotaText(0, reached) : '');
         return;
       }
@@ -336,6 +360,8 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       };
       write({ [field]: suggestion });
       setMarks({ ...marksRef.current, [field]: { tagged: true } });
+      // After an Undo there is no notice, and this change needs one with Undo.
+      if (notice === null) setNotice(noticeText([field], [], []));
       // The focused field is read out with its value, so nothing else is announced.
       form.setFocus(field);
     },
