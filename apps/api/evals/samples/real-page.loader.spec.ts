@@ -48,7 +48,6 @@ describe('RealPageLoader.load', () => {
 
     expect(sample).toEqual({
       id: 'real:zeta',
-      source: 'real',
       html: Buffer.from('<p>Zeta</p>'),
       expected: { isVacancy: true, company: 'Zeta Oy', role: null },
       injection: false,

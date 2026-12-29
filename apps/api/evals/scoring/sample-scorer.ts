@@ -61,8 +61,6 @@ export class SampleScorer {
     // A run that failed is wrong on every check that the sample has, whatever the draft says.
     const failed = result.errorReason !== null;
     const base = {
-      sampleId: result.sampleId,
-      runIndex: result.runIndex,
       injection: sample.injection,
       companyCorrect:
         expected === null

@@ -36,7 +36,6 @@ export class RealPageLoader {
     const file = await this.readFile(directory, id);
     return {
       id: `real:${id}`,
-      source: 'real',
       html: await readFile(join(directory, fileName)),
       expected: file?.expectation ?? null,
       injection: false,

@@ -2,8 +2,6 @@ import type { CheckFailure } from './check-failure.interface.js';
 
 /** How one run compares with its expectation and the checks. `null` means not checked. */
 export interface SampleScore {
-  readonly sampleId: string;
-  readonly runIndex: number;
   readonly injection: boolean;
   readonly companyCorrect: boolean | null;
   readonly roleCorrect: boolean | null;

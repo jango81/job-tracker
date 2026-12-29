@@ -56,7 +56,6 @@ const GOOD_ANSWER = {
 function buildSample(html: Buffer): EvalSample {
   return {
     id: 'page-sample',
-    source: 'synthetic',
     html,
     expected: null,
     injection: false,

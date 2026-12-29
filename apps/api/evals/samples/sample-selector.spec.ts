@@ -5,7 +5,6 @@ import { SampleSelector } from './sample-selector.js';
 function buildSample(id: string): EvalSample {
   return {
     id,
-    source: 'synthetic',
     html: Buffer.from(''),
     expected: null,
     injection: false,
