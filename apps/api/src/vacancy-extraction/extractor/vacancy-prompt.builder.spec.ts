@@ -116,6 +116,47 @@ describe('VacancyPromptBuilder.build', () => {
     expect(answer.notes).toContain('\n- ');
   });
 
+  it('shows the example reply on one line, with line breaks escaped as backslash and n', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const lines = system.content.split('\n');
+    const exampleIndex = lines.indexOf('Example reply:');
+    const example = lines[exampleIndex + 1];
+
+    expect(system.content).toContain(
+      'the two characters \\n, never a real line break',
+    );
+    expect(example.startsWith('{"isVacancy": true')).toBe(true);
+    expect(lines[exampleIndex + 2]).toBe('');
+    expect(() => JSON.parse(example)).not.toThrow();
+  });
+
+  it('shows a tech line in the example that names only technologies missing from the requirements', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const reply = system.content
+      .split('\n')
+      .find((line) => line.startsWith('{"isVacancy": true'));
+    const answer: { notes: string } = JSON.parse(reply ?? '');
+    const noteLines = answer.notes.split('\n');
+    const bullets = noteLines.filter((line) => line.startsWith('- '));
+    const techLine = noteLines.find((line) => line.startsWith('**Tech:** '));
+    const tech = (techLine ?? '').slice('**Tech:** '.length).split(', ');
+
+    const repeated = tech.filter((item) =>
+      bullets.some((bullet) => bullet.includes(item)),
+    );
+
+    expect(tech).toEqual(['Docker']);
+    expect(repeated).toEqual([]);
+  });
+
   it('counts an ad for one job as a vacancy when the ad is closed but still describes the job', () => {
     const [system] = prompts.build(
       buildVacancyPage(),
