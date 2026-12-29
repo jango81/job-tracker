@@ -134,6 +134,34 @@ describe('VacancyPromptBuilder.build', () => {
     expect(() => JSON.parse(example)).not.toThrow();
   });
 
+  it('shows a blank line before the list label and after the list in the example reply', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    const reply = system.content
+      .split('\n')
+      .find((line) => line.startsWith('{"isVacancy": true'));
+    const answer: { notes: string } = JSON.parse(reply ?? '');
+
+    expect(answer.notes).toContain('\n\n**Requirements**\n- ');
+    expect(answer.notes).toContain('- Three years of backend development\n\n');
+  });
+
+  it('asks for a status line first only when the page says the job is closed, filled or expired', () => {
+    const [system] = prompts.build(
+      buildVacancyPage(),
+      ExtractionLanguage.ENGLISH,
+    );
+
+    expect(system.content).toContain(
+      'when the page says the job is closed, filled or expired, the notes start with a status line, for example "**Status:** Closed, position filled".',
+    );
+    expect(system.content).toContain('order: status, location and work mode');
+    expect(system.content).toContain('Never write that a job is open.');
+  });
+
   it('shows a tech line in the example that names only technologies missing from the requirements', () => {
     const [system] = prompts.build(
       buildVacancyPage(),

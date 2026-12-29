@@ -157,6 +157,8 @@ The model writes `notes` as short labelled lines (the rules are in `vacancy-prom
 
 - **Labels** are bold, with a colon when a value follows: `**Location:** Helsinki, hybrid`. Only labels are bold, never values.
 - **A list** is a bold label on its own line, then one `- ` line per item. Lists are used for requirements and tasks only.
+- **Blank lines** surround every list: one blank line comes before its label and one after its last item.
+- **Status** is the first line when the page says the job is closed, filled or expired, for example `**Status:** Closed, position filled`; otherwise there is no status line.
 - **Line breaks** separate the lines. No other markup is part of the format: no headings, numbered lists, tables, code, links or HTML.
 
 `DraftCleaner` keeps this format and makes sure it stays valid after the cut:
