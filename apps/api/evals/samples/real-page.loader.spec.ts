@@ -102,6 +102,19 @@ describe('RealPageLoader.load', () => {
     );
   });
 
+  it('names the file, without its content, when an expectation file is not valid JSON', async () => {
+    await writeFile(join(folder, 'alpha.html'), '<p>Alpha</p>');
+    await writeFile(join(folder, 'alpha.json'), '{"company": SECRET-MARKER');
+
+    const error: unknown = await loader
+      .load(folder)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toHaveProperty('message', 'alpha.json is not valid JSON');
+    expect(error).not.toHaveProperty('cause');
+  });
+
   it('returns no samples when the folder does not exist', async () => {
     const samples = await loader.load(join(folder, 'missing'));
 

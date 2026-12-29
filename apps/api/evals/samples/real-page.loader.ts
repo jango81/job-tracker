@@ -60,13 +60,28 @@ export class RealPageLoader {
       }
       throw error;
     }
-    const file = this.parseFile(JSON.parse(text));
+    const file = this.parseFile(this.parseJson(id, text));
     if (file === null) {
       throw new Error(
         `${id}.json must hold isVacancy (boolean), company and role (string or null), and mustKeepInNotes and mustNotKeepInNotes (optional arrays of strings)`,
       );
     }
     return file;
+  }
+
+  /**
+   * @param id - Name of the page, used in the message.
+   * @param text - Content of the expectation file.
+   * @returns The parsed content.
+   * @throws Error naming the file. It has no `cause` and never quotes the content.
+   */
+  private parseJson(id: string, text: string): unknown {
+    try {
+      return JSON.parse(text);
+    } catch {
+      // No `cause`: the SyntaxError message quotes the file content, which must never reach an error.
+      throw new Error(`${id}.json is not valid JSON`);
+    }
   }
 
   /**
