@@ -1,0 +1,33 @@
+.quota {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 24px;
+  margin-left: auto;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--font-size-chip);
+  font-variant-numeric: tabular-nums;
+}
+
+.quota[data-level='few'],
+.quota[data-level='none'] {
+  padding: 2px var(--space-2);
+  font-weight: 600;
+}
+
+.quota[data-level='few'] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.quota[data-level='none'] {
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.icon {
+  flex: none;
+}

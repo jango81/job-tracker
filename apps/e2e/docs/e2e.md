@@ -1,13 +1,13 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
 - [`apps/e2e/playwright.config.ts`](../playwright.config.ts): projects, workers, web servers, rate-limit budget
-- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, contact helper (`contacts.ts`), board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`)
+- [`apps/e2e/support/`](../support): environment, database helper, fixtures, form helper, app shell helper, application helper, contact helper (`contacts.ts`), board helpers (`board.ts`), the wait for a save (`saves.ts`), the `500` answer (`problem-details.ts`), the stubs of vacancy extraction (`extraction.ts`)
 - [`apps/e2e/specs/hosting.spec.ts`](../specs/hosting.spec.ts) and [`apps/e2e/specs/csp-guard.spec.ts`](../specs/csp-guard.spec.ts): the production headers, and the proof that the CSP collector works
-- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts), [`apps/e2e/specs/contacts.spec.ts`](../specs/contacts.spec.ts): the specs
+- [`apps/e2e/specs/auth/`](../specs/auth) and [`apps/e2e/specs/app-shell.spec.ts`](../specs/app-shell.spec.ts), [`apps/e2e/specs/board.spec.ts`](../specs/board.spec.ts), [`apps/e2e/specs/board-load.spec.ts`](../specs/board-load.spec.ts), [`apps/e2e/specs/board-move.spec.ts`](../specs/board-move.spec.ts), [`apps/e2e/specs/application-form.spec.ts`](../specs/application-form.spec.ts), [`apps/e2e/specs/application-detail.spec.ts`](../specs/application-detail.spec.ts), [`apps/e2e/specs/contacts.spec.ts`](../specs/contacts.spec.ts), [`apps/e2e/specs/vacancy-autofill.spec.ts`](../specs/vacancy-autofill.spec.ts): the specs
 
 ## Commands
 
@@ -181,6 +181,10 @@ The contact test of this spec (the Recruiter contacts block) loads the page 3 ti
 - At tablet widths, on the desktop project only (`test.describe` with a skip for the mobile project): at 831px the list shows alone with a table wider than 500px, a pick shows the detail alone, and the back control returns to the list with focus on the row, with no sideways scroll at any step. At 1249px the table and the first contact's detail show together, and after a resize to 1248px only the list shows.
 
 Each test loads the page once or twice, and the moves and the navigation inside the app load nothing, so the test stays within the refresh budget.
+
+### Vacancy autofill
+
+[`vacancy-autofill.spec.ts`](../specs/vacancy-autofill.spec.ts) covers autofill of the create form, on both projects. The e2e api runs with blank `LLM_*` settings, so the first test uses the real answer: the feature is `disabled` and there is no Autofill button. The others turn it on in the browser with `page.route` stubs of the two extraction endpoints ([`extraction.ts`](../support/extraction.ts)), so no model and no vacancy site is called; every other request reaches the real api. They fill from a link and save, keep typed text and offer the found value with Use this and Undo, save by hand after a failure, and cancel a running request. The states are checked for no sideways scroll, which the `mobile` project does at 390 px. Each test loads the page once or twice.
 
 ### Content Security Policy
 

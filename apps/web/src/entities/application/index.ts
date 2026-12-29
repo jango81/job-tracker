@@ -26,6 +26,12 @@ export {
   type UpdateApplicationBody,
 } from './api/application.requests';
 export type { Application, ApplicationDetail } from './api/application.schema';
+export { extractVacancy } from './api/vacancy-extraction.requests';
+export type {
+  ExtractionAvailability,
+  ExtractionQuota,
+} from './api/vacancy-extraction.schema';
+export { useExtractionAvailability } from './api/use-extraction-availability';
 export { useBoard } from './api/use-board';
 export { useContacts } from './api/use-contacts';
 export { useApplicationHistory } from './api/use-application-history';

@@ -237,12 +237,12 @@ Agents: `devops-engineer`, then `doc-updater`.
 
 Built from the design (see the status block): button placement, the counter, conflicts and texts come from it. Agents: `frontend-developer`, then `doc-updater`.
 
-- [ ] `feat(web): add vacancy extraction requests`: requests and zod schemas in `entities/application/api`, 45 s timeout, a default MSW handler with `status: "disabled"` (otherwise the existing form tests fail)
-- [ ] `feat(web): autofill the application form from a link`: `create` mode only; move the link field into `VacancyLinkField.tsx`
-- [ ] `test(e2e): cover vacancy autofill`
-- [ ] `docs: describe vacancy autofill`: README, `apps/web/docs/mvp-plan.md`
-- [ ] Tests: hidden button, invalid link, typed text is kept, repeated autofill, link changed during a request, cancellation, limit used up, each error
-- [ ] Review: `code-reviewer`, `fsd-reviewer`
+- [x] `feat(web): add vacancy extraction requests`: requests and zod schemas in `entities/application/api`, 45 s timeout, a default MSW handler with `status: "disabled"` (otherwise the existing form tests fail)
+- [x] `feat(web): autofill the application form from a link`: `create` mode only; move the link field into `VacancyLinkField.tsx`
+- [x] `test(e2e): cover vacancy autofill`
+- [x] `docs: describe vacancy autofill`: README, `apps/web/docs/mvp-plan.md` ([17.7](../../apps/web/docs/mvp-plan.md#177-autofill-from-the-vacancy-link) lists where the code differs from the design)
+- [x] Tests: hidden button, invalid link, typed text is kept, repeated autofill, link changed during a request, cancellation, limit used up, each error
+- [x] Review: `code-reviewer`, `fsd-reviewer`
 
 Behavior:
 
@@ -256,7 +256,7 @@ Behavior:
 
 From the design (states and UI copy are in `AutofillSpec.dc.html`):
 
-- "From link" tags on filled fields; Undo restores the fields that still have the tag to their values before autofill.
+- "From link" tags on filled fields; Undo restores the fields that still have the tag, and those the last run cleared that the user has not edited, to their values before autofill.
 - Loading has a Cancel button and rotating step texts. Saving during loading cancels the request.
 - The counter warns at 5 or fewer attempts left.
 - Role becomes an auto-growing textarea.
@@ -271,7 +271,7 @@ Aligned with this plan in the design (screens, prototype and `AutofillSpec.dc.ht
 - State 8 is now "No single job ad on this page": the ad is removed or the page lists several jobs. It spends an attempt if the text already went to the model.
 - The "On the page: … Use this / Keep mine" block is drawn for Company, Role and Notes. "Not found" is drawn for Company and Role.
 - On repeated autofill, if the new page has no company or role, the untouched old value is cleared and the field is marked "Not found".
-- Undo restores only the fields that still have the "From link" tag; text typed since stays.
+- Undo restores the fields that still have the "From link" tag and the untouched fields that the last run cleared; text typed since stays.
 - Changing the link during loading cancels the request.
 
 ### Launch
@@ -293,7 +293,7 @@ Reason: an agency posting names the agency in `JobPosting`, while the user needs
 ## 9. Done when
 
 - [ ] A readable vacancy fills the empty fields; nothing is saved without the user
-- [ ] Typed text is not lost
+- [x] Typed text is not lost
 - [ ] Internal addresses are unreachable directly, through DNS and through redirects
 - [ ] Env is enough to change the model, verified on two models
 - [ ] The limit is visible and matches the actual one

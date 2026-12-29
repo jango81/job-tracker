@@ -1,4 +1,10 @@
-import { startTransition, useEffect, useRef, useState } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { FocusEvent } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate, useNavigation } from 'react-router';
@@ -8,7 +14,13 @@ import {
   STAGE_OPTIONS,
 } from '@/entities/application';
 import { useIsDesktop } from '@/shared/lib';
-import { Button, ButtonLink, FormField, Select } from '@/shared/ui';
+import {
+  Button,
+  ButtonLink,
+  FormField,
+  Select,
+  VisuallyHidden,
+} from '@/shared/ui';
 import type { ApplicationFormValues } from '../model/application-form.schema';
 import { applicationFormResolver } from '../model/application-form-resolver';
 import {
@@ -19,8 +31,12 @@ import {
 } from '../model/application-form-values';
 import { describeSaveFailure } from '../model/application-save-errors';
 import { useSaveApplication } from '../model/use-save-application';
+import { useVacancyAutofill } from '../model/use-vacancy-autofill';
 import styles from './ApplicationForm.module.css';
+import { autofillFieldProps } from './autofill-field-props';
 import { NotesField } from './NotesField';
+import { RoleTextarea } from './RoleTextarea';
+import { VacancyLinkField } from './VacancyLinkField';
 import { ValidationSummary } from './ValidationSummary';
 
 type ScheduleField = 'nextStepDate' | 'nextStepTime';
@@ -54,6 +70,8 @@ const SAVE_LABEL = { create: 'Add to board', edit: 'Save changes' } as const;
  * stage; edit saves with `PATCH`, which never does. The rules live in
  * `model/application-form.schema.ts`. A failed save puts the server's field errors on their fields
  * and shows any other failure as one alert (`model/application-save-errors.ts`).
+ * The create form can fill itself from the vacancy link (`model/use-vacancy-autofill.ts`); with
+ * that on, the link field comes first.
  * A saved form replaces itself with the detail page of the application, and stays locked until then.
  */
 export function ApplicationForm(props: ApplicationFormProps) {
@@ -85,6 +103,27 @@ export function ApplicationForm(props: ApplicationFormProps) {
         ? createDefaultValues(props.stage)
         : toFormValues(props.application),
   });
+
+  const autofill = useVacancyAutofill({
+    form,
+    enabled: props.mode === 'create',
+  });
+
+  // The availability can arrive while the user is in the link or role field. Both are then mounted
+  // anew, which drops the focus, so it is put back.
+  const focusedName = useRef('');
+  const wasOn = useRef(autofill.on);
+  useLayoutEffect(() => {
+    if (wasOn.current === autofill.on) return;
+    wasOn.current = autofill.on;
+    const name = focusedName.current;
+    if (
+      document.activeElement === document.body &&
+      (name === 'role' || name === 'vacancyUrl')
+    ) {
+      form.setFocus(name);
+    }
+  }, [autofill.on, form]);
 
   const footerRef = useRef<HTMLDivElement>(null);
   const { errors, isSubmitted } = form.formState;
@@ -135,6 +174,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
               id: props.application.id,
               body: toUpdateApplicationBody(values),
             };
+      // A late answer must not change a form that is being saved.
+      autofill.cancel();
       save.mutate(request, {
         onSuccess: (saved, sent) => {
           const id = sent.mode === 'edit' ? sent.id : saved.id;
@@ -170,6 +211,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   // through the portal).
   const onFormFocus = (event: FocusEvent<HTMLFormElement>) => {
     const target = event.target;
+    focusedName.current = target.getAttribute('name') ?? '';
     const returnedToWindow = target === activeAtWindowLoss.current;
     activeAtWindowLoss.current = null;
     if (returnedToWindow) return;
@@ -188,7 +230,40 @@ export function ApplicationForm(props: ApplicationFormProps) {
       target instanceof HTMLElement && document.activeElement === target
         ? target
         : null;
+    // The focus left the field, so it is not put back there when autofill turns on.
+    if (activeAtWindowLoss.current === null) focusedName.current = '';
   };
+
+  // With autofill off the form keeps its own placeholders.
+  const placeholders = !autofill.on
+    ? {
+        company: 'e.g. Lumo Health',
+        role: 'e.g. Software Engineer',
+        notes: undefined,
+      }
+    : autofill.loading
+      ? {
+          company: 'Looking for the company…',
+          role: 'Looking for the role…',
+          notes: 'A short summary will appear here…',
+        }
+      : {
+          company: 'e.g. Northwind Oy',
+          role: 'e.g. AI Developer',
+          notes: 'Stack, work format, location, salary, deadline',
+        };
+  const linkRow = (
+    <div className={styles.row}>
+      <VacancyLinkField
+        control={form.control}
+        register={form.register}
+        error={errors.vacancyUrl?.message}
+        autofill={autofill}
+        locked={locked}
+        footerRef={footerRef}
+      />
+    </div>
+  );
 
   return (
     <form
@@ -198,6 +273,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
       onFocus={onFormFocus}
       onBlur={onFormBlur}
     >
+      {autofill.on ? (
+        <VisuallyHidden role="status" aria-live="polite">
+          {autofill.announcement}
+        </VisuallyHidden>
+      ) : null}
       {saveAlert ? (
         <p role="alert" className={styles.alert}>
           {saveAlert}
@@ -205,50 +285,59 @@ export function ApplicationForm(props: ApplicationFormProps) {
       ) : null}
       {invalidCount > 0 ? <ValidationSummary count={invalidCount} /> : null}
 
-      <div className={styles.row}>
-        <FormField label="Company" required error={errors.company?.message}>
-          {(fieldProps) => (
-            <input
-              {...fieldProps}
-              {...form.register('company')}
-              required
-              autoComplete="organization"
-              placeholder="e.g. Lumo Health"
-            />
-          )}
-        </FormField>
-        <FormField label="Role" required error={errors.role?.message}>
-          {(fieldProps) => (
-            <input
-              {...fieldProps}
-              {...form.register('role')}
-              required
-              autoComplete="off"
-              placeholder="e.g. Software Engineer"
-            />
-          )}
-        </FormField>
-      </div>
+      {autofill.on ? linkRow : null}
 
       <div className={styles.row}>
         <FormField
-          label="Vacancy link"
-          hint="Paste the link from the job ad so you can reopen it later."
-          error={errors.vacancyUrl?.message}
+          label="Company"
+          required
+          error={errors.company?.message}
+          {...autofillFieldProps(autofill, 'company')}
         >
           {(fieldProps) => (
             <input
               {...fieldProps}
-              {...form.register('vacancyUrl')}
-              type="url"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://"
+              {...form.register('company', {
+                onChange: () => autofill.onFieldEdit('company'),
+              })}
+              required
+              autoComplete="organization"
+              placeholder={placeholders.company}
+              data-tinted={autofill.marks.company.tagged || undefined}
             />
           )}
         </FormField>
+        <FormField
+          label="Role"
+          required
+          error={errors.role?.message}
+          {...autofillFieldProps(autofill, 'role')}
+        >
+          {(fieldProps) => {
+            const registration = form.register('role', {
+              onChange: () => autofill.onFieldEdit('role'),
+            });
+            const roleProps = {
+              ...fieldProps,
+              required: true,
+              autoComplete: 'off',
+              placeholder: placeholders.role,
+              'data-tinted': autofill.marks.role.tagged || undefined,
+            };
+            return autofill.on ? (
+              <RoleTextarea
+                {...roleProps}
+                control={form.control}
+                registration={registration}
+              />
+            ) : (
+              <input {...roleProps} {...registration} />
+            );
+          }}
+        </FormField>
       </div>
+
+      {autofill.on ? null : linkRow}
 
       <div className={styles.row}>
         {props.mode === 'create' ? (
@@ -314,6 +403,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
           control={form.control}
           register={form.register}
           error={errors.notes?.message}
+          autofill={autofillFieldProps(autofill, 'notes')}
+          tinted={autofill.marks.notes.tagged === true}
+          placeholder={placeholders.notes}
+          onEdit={() => autofill.onFieldEdit('notes')}
         />
       </div>
 

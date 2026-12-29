@@ -4,4 +4,5 @@ export const applicationKeys = {
   contacts: () => ['contacts'] as const,
   detail: (id: string) => ['application', id] as const,
   history: (id: string) => ['application', id, 'history'] as const,
+  extractionAvailability: () => ['extraction-availability'] as const,
 };
