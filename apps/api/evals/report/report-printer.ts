@@ -1,16 +1,16 @@
 import { EVAL_GATE } from '../eval-gate.constants.js';
+import type { FieldConversion } from '../interfaces/field-conversion.interface.js';
 import type {
   EvalTally,
   ModelReport,
 } from '../interfaces/model-report.interface.js';
 
 /** Words the report prints for each direction of a converted field. */
-const DIRECTION_LABELS: Readonly<
-  Record<'text-as-list' | 'list-as-text', string>
-> = {
-  'text-as-list': 'a text given for a list field',
-  'list-as-text': 'a list given for a text field',
-};
+const DIRECTION_LABELS: Readonly<Record<FieldConversion['direction'], string>> =
+  {
+    'text-as-list': 'a text given for a list field',
+    'list-as-text': 'a list given for a text field',
+  };
 
 /**
  * Control characters, DEL, C1 controls and the line and paragraph separators. Model text must not

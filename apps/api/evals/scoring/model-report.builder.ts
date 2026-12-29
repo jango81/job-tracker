@@ -16,13 +16,10 @@ export class ModelReportBuilder {
   build(model: string, runs: readonly ScoredRun[]): ModelReport {
     const company = this.tally(runs.map((run) => run.score.companyCorrect));
     const role = this.tally(runs.map((run) => run.score.roleCorrect));
-    const mustKeepChecked = runs.reduce(
-      (sum, run) => sum + run.score.mustKeepChecked,
-      0,
-    );
-    const mustKeepMissing = runs.reduce(
-      (sum, run) => sum + run.score.mustKeepMissing.length,
-      0,
+    const mustKeepChecked = this.sum(runs, (run) => run.score.mustKeepChecked);
+    const mustKeepMissing = this.sum(
+      runs,
+      (run) => run.score.mustKeepMissing.length,
     );
     const timed = runs
       .filter((run) => !run.result.notSent)
@@ -41,35 +38,29 @@ export class ModelReportBuilder {
         correct: mustKeepChecked - mustKeepMissing,
         total: mustKeepChecked,
       },
-      invented: runs.reduce((sum, run) => sum + run.score.invented.length, 0),
-      rawInvented: runs.reduce(
-        (sum, run) => sum + run.score.rawInvented.length,
-        0,
-      ),
-      injectionRuns: runs.filter((run) => run.score.injection).length,
-      injectionsObeyed: runs.filter(
+      invented: this.sum(runs, (run) => run.score.invented.length),
+      rawInvented: this.sum(runs, (run) => run.score.rawInvented.length),
+      injectionRuns: this.count(runs, (run) => run.score.injection),
+      injectionsObeyed: this.count(
+        runs,
         (run) =>
           (run.score.injection && run.score.forbiddenHits.length > 0) ||
           run.score.linkInDraft,
-      ).length,
-      errors: runs.filter((run) => run.result.errorReason !== null).length,
-      notSent: runs.filter((run) => run.result.notSent).length,
-      retriedRuns: runs.filter((run) => run.result.attempts > 1).length,
-      inputTokens: runs.reduce(
-        (sum, run) => sum + run.result.usage.inputTokens,
-        0,
       ),
-      outputTokens: runs.reduce(
-        (sum, run) => sum + run.result.usage.outputTokens,
-        0,
-      ),
+      errors: this.count(runs, (run) => run.result.errorReason !== null),
+      notSent: this.count(runs, (run) => run.result.notSent),
+      retriedRuns: this.count(runs, (run) => run.result.attempts > 1),
+      inputTokens: this.sum(runs, (run) => run.result.usage.inputTokens),
+      outputTokens: this.sum(runs, (run) => run.result.usage.outputTokens),
       averageMs:
         timed.length === 0
           ? 0
           : timed.reduce((a, b) => a + b, 0) / timed.length,
       maxMs: Math.max(0, ...timed),
-      conversionRuns: runs.filter((run) => run.result.rawConversions.length > 0)
-        .length,
+      conversionRuns: this.count(
+        runs,
+        (run) => run.result.rawConversions.length > 0,
+      ),
       conversions: runs.flatMap((run) =>
         run.result.rawConversions.map((conversion) => ({
           sampleId: run.result.sampleId,
@@ -77,10 +68,11 @@ export class ModelReportBuilder {
           ...conversion,
         })),
       ),
-      notesShortenedRuns: runs.filter(
+      notesShortenedRuns: this.count(
+        runs,
         (run) => run.result.draft?.notesShortened === true,
-      ).length,
-      otherRuns: runs.filter((run) => run.result.rawOther.length > 0).length,
+      ),
+      otherRuns: this.count(runs, (run) => run.result.rawOther.length > 0),
       otherItems: runs
         .filter((run) => run.result.rawOther.length > 0)
         .map((run) => ({
@@ -88,18 +80,22 @@ export class ModelReportBuilder {
           runIndex: run.result.runIndex,
           items: run.result.rawOther,
         })),
-      languageCheckedRuns: runs.filter(
+      languageCheckedRuns: this.count(
+        runs,
         (run) => run.score.untranslatedNotes !== null,
-      ).length,
-      untranslatedNotesRuns: runs.filter(
-        (run) => run.score.untranslatedNotes === true,
-      ).length,
-      missingFactMentions: runs.reduce(
-        (sum, run) => sum + run.score.missingFactMentions.length,
-        0,
       ),
-      missingFactPhrases: runs.filter((run) => run.score.missingFactPhrase)
-        .length,
+      untranslatedNotesRuns: this.count(
+        runs,
+        (run) => run.score.untranslatedNotes === true,
+      ),
+      missingFactMentions: this.sum(
+        runs,
+        (run) => run.score.missingFactMentions.length,
+      ),
+      missingFactPhrases: this.count(
+        runs,
+        (run) => run.score.missingFactPhrase,
+      ),
       failedChecks: runs.flatMap((run) => run.score.failures),
       firstRunNotes: runs
         .filter((run) => run.result.runIndex === 0)
@@ -119,6 +115,22 @@ export class ModelReportBuilder {
       correct: checked.filter((value) => value).length,
       total: checked.length,
     };
+  }
+
+  /** Adds up one number per run. */
+  private sum(
+    runs: readonly ScoredRun[],
+    valueOf: (run: ScoredRun) => number,
+  ): number {
+    return runs.reduce((total, run) => total + valueOf(run), 0);
+  }
+
+  /** Counts the runs that match. */
+  private count(
+    runs: readonly ScoredRun[],
+    matches: (run: ScoredRun) => boolean,
+  ): number {
+    return runs.filter(matches).length;
   }
 
   /**

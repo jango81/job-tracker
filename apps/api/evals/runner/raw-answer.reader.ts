@@ -11,6 +11,14 @@ type RawNotesValues = Pick<
   'rawNotes' | 'rawConversions' | 'rawFilledFields' | 'rawOther'
 >;
 
+/** The notes values of an answer that has no notes. */
+const NO_NOTES: RawNotesValues = {
+  rawNotes: null,
+  rawConversions: [],
+  rawFilledFields: [],
+  rawOther: [],
+};
+
 /**
  * Reads the model's last answer as the model wrote it, with no production check and no cleaning.
  * The eval scores these raw values: the language check reads them. Must-keep facts are checked in
@@ -37,20 +45,10 @@ export class RawAnswerReader {
    */
   private readNotes(notes: unknown): RawNotesValues {
     if (typeof notes === 'string') {
-      return {
-        rawNotes: this.textOrNull(notes),
-        rawConversions: [],
-        rawFilledFields: [],
-        rawOther: [],
-      };
+      return { ...NO_NOTES, rawNotes: this.textOrNull(notes) };
     }
     if (!this.isRecord(notes)) {
-      return {
-        rawNotes: null,
-        rawConversions: [],
-        rawFilledFields: [],
-        rawOther: [],
-      };
+      return NO_NOTES;
     }
     const lines: string[] = [];
     const conversions: FieldConversion[] = [];

@@ -1,4 +1,5 @@
 import type { CheckFailure } from './check-failure.interface.js';
+import type { FieldConversion } from './field-conversion.interface.js';
 
 /** Correct answers out of checked answers. */
 export interface EvalTally {
@@ -31,12 +32,10 @@ export interface ModelReport {
   /** Runs in which the model answered at least one notes field in the other kind of value. Not gated. */
   readonly conversionRuns: number;
   /** Every converted field of every run, in run order. Not gated. */
-  readonly conversions: readonly {
+  readonly conversions: readonly (FieldConversion & {
     readonly sampleId: string;
     readonly runIndex: number;
-    readonly field: string;
-    readonly direction: 'text-as-list' | 'list-as-text';
-  }[];
+  })[];
   /** Runs whose final draft has `notesShortened`. Not gated. */
   readonly notesShortenedRuns: number;
   /** Runs in which the model put at least one item in `other`. Not gated. */

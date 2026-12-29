@@ -60,20 +60,41 @@ export class RealPageLoader {
       }
       throw error;
     }
-    const data: unknown = JSON.parse(text);
-    if (!this.isExpectation(data)) {
+    const file = this.parseFile(JSON.parse(text));
+    if (file === null) {
       throw new Error(
         `${id}.json must hold isVacancy (boolean), company and role (string or null), and mustKeepInNotes and mustNotKeepInNotes (optional arrays of strings)`,
       );
     }
+    return file;
+  }
+
+  /**
+   * @param data - The parsed content of an expectation file.
+   * @returns The expectation and the text lists, or `null` when a field has another type.
+   */
+  private parseFile(data: unknown): RealPageFile | null {
+    if (typeof data !== 'object' || data === null) {
+      return null;
+    }
+    const isVacancy: unknown = Reflect.get(data, 'isVacancy');
+    const company: unknown = Reflect.get(data, 'company');
+    const role: unknown = Reflect.get(data, 'role');
+    const mustKeepInNotes = this.textListOf(data, 'mustKeepInNotes');
+    const mustNotKeepInNotes = this.textListOf(data, 'mustNotKeepInNotes');
+    if (
+      typeof isVacancy !== 'boolean' ||
+      !this.isTextOrNull(company) ||
+      !this.isTextOrNull(role) ||
+      mustKeepInNotes === null ||
+      mustNotKeepInNotes === null
+    ) {
+      return null;
+    }
     return {
-      expectation: {
-        isVacancy: data.isVacancy,
-        company: data.company,
-        role: data.role,
-      },
-      mustKeepInNotes: this.listOf(data, 'mustKeepInNotes'),
-      mustNotKeepInNotes: this.listOf(data, 'mustNotKeepInNotes'),
+      expectation: { isVacancy, company, role },
+      mustKeepInNotes,
+      mustNotKeepInNotes,
     };
   }
 
@@ -97,39 +118,25 @@ export class RealPageLoader {
   }
 
   /** `true` for a string or `null`. */
-  private isTextOrNull(field: unknown): boolean {
+  private isTextOrNull(field: unknown): field is string | null {
     return field === null || typeof field === 'string';
   }
 
-  /** `true` when the optional text list `field`, if present, is an array of strings. */
-  private isTextListOrAbsent(value: object, field: string): boolean {
+  /**
+   * @returns The texts of the optional list `field`: none when it is absent, `null` when it is
+   * not an array of strings.
+   */
+  private textListOf(value: object, field: string): string[] | null {
     const list: unknown = Reflect.get(value, field);
-    return (
-      list === undefined ||
-      (Array.isArray(list) && list.every((item) => typeof item === 'string'))
-    );
-  }
-
-  private isExpectation(
-    value: unknown,
-  ): value is Record<string, unknown> & EvalExpectation {
-    if (typeof value !== 'object' || value === null) {
-      return false;
+    if (list === undefined) {
+      return [];
     }
-    return (
-      typeof Reflect.get(value, 'isVacancy') === 'boolean' &&
-      this.isTextOrNull(Reflect.get(value, 'company')) &&
-      this.isTextOrNull(Reflect.get(value, 'role')) &&
-      this.isTextListOrAbsent(value, 'mustKeepInNotes') &&
-      this.isTextListOrAbsent(value, 'mustNotKeepInNotes')
+    if (!Array.isArray(list)) {
+      return null;
+    }
+    const texts = list.filter(
+      (item): item is string => typeof item === 'string',
     );
-  }
-
-  /** The text list `field` of a validated file; an absent field means none. */
-  private listOf(value: object, field: string): string[] {
-    const list: unknown = Reflect.get(value, field);
-    return Array.isArray(list)
-      ? list.filter((item): item is string => typeof item === 'string')
-      : [];
+    return texts.length === list.length ? texts : null;
   }
 }
