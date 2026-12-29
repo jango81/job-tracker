@@ -51,8 +51,9 @@ export class PageInputBuilder {
    */
   build(page: VacancyPage, maxLength: number): string {
     const input = this.capped(page, maxLength);
+    const fixedDescription = input.jobPosting?.description === null ? null : '';
     const fixedLength = JSON.stringify(
-      this.withValues(input, input.jobPosting === null ? null : '', ''),
+      this.withValues(input, fixedDescription, ''),
     ).length;
     const available = maxLength - fixedLength;
     if (available < 0) {
