@@ -187,6 +187,61 @@ test.describe('application detail', () => {
     await expect(page.getByText('Old notes text.')).toHaveCount(0);
   });
 
+  test('shows bold labels and lists in the notes within the width, and edits the raw text', async ({
+    page,
+    user,
+  }) => {
+    const longWord = 'Donaudampfschifffahrt'.repeat(12);
+    const notes = `**Location:** Oulu\n\n**Requirements**\n\n- Java\n- ${longWord}\n\n**Offer:** training`;
+    const [id] = await createApplications(page, user, [
+      {
+        company: 'Lumo Health',
+        role: 'Software Engineer',
+        status: 'interview',
+        notes,
+      },
+    ]);
+    await page.goto(`/applications/${id}`);
+    const notesCard = region(page, 'Notes');
+
+    await expect(notesCard.getByRole('listitem')).toHaveText([
+      'Java',
+      longWord,
+    ]);
+    await expect(notesCard.getByRole('strong')).toHaveText([
+      'Location:',
+      'Requirements',
+      'Offer:',
+    ]);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // The blank lines around the list are visible: the labels are more than a line away from it.
+    const list = await boxOf(notesCard.getByRole('list'));
+    const firstItem = await boxOf(notesCard.getByRole('listitem').first());
+    const heading = await boxOf(
+      notesCard.getByText('Requirements', { exact: true }),
+    );
+    const offer = await boxOf(notesCard.getByText('Offer:', { exact: true }));
+    expect(list.y - (heading.y + heading.height)).toBeGreaterThanOrEqual(
+      firstItem.height,
+    );
+    expect(offer.y - (list.y + list.height)).toBeGreaterThanOrEqual(
+      firstItem.height,
+    );
+
+    await notesCard
+      .getByRole('button', { name: 'Edit notes', exact: true })
+      .click();
+    await expect(
+      page.getByRole('textbox', { name: 'Notes', exact: true }),
+    ).toHaveValue(notes);
+  });
+
   test('adds a recruiter contact, renames it, and each change survives a reload, then deletes it', async ({
     page,
     user,
