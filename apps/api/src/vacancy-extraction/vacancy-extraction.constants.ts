@@ -1,4 +1,5 @@
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
+import { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 
 /** Limits of the model input, the answer and the draft. Field caps are in UTF-16 units. */
 export const VACANCY_EXTRACTION_LIMITS = {
@@ -12,8 +13,14 @@ export const VACANCY_EXTRACTION_LIMITS = {
   maxOutputTokens: 1_024,
   /** Length of notes the prompt asks the model for. */
   promptNotesLength: 1_200,
-  /** Longest draft notes; longer text is cut at a word boundary. */
+  /** Longest draft notes; when longer, whole items are removed from the end of the lists. */
   maxNotesLength: 1_500,
+  /** Longest text value of a notes field, such as location; a longer value is cut at a word. */
+  maxNotesValueLength: 160,
+  /** Longest item of a notes list; a longer item is cut at a word. */
+  maxNotesItemLength: 200,
+  /** Most items kept in one notes list; the rest are dropped. */
+  maxNotesItems: 15,
   /** Cap of the page `<title>` in the model input. */
   maxTitleLength: 300,
   /** Cap of the site name in the model input. */
@@ -54,6 +61,27 @@ export const EXTRACTION_LANGUAGE_NAMES: Readonly<
   Record<ExtractionLanguage, string>
 > = {
   [ExtractionLanguage.ENGLISH]: 'English',
+};
+
+/** Labels of the notes fields, per supported language. Lists with a heading have no colon. */
+export const VACANCY_FACT_LABELS: Readonly<
+  Record<ExtractionLanguage, Readonly<Record<keyof VacancyFacts, string>>>
+> = {
+  [ExtractionLanguage.ENGLISH]: {
+    status: 'Status',
+    location: 'Location',
+    employment: 'Employment',
+    salary: 'Salary',
+    published: 'Published',
+    deadline: 'Deadline',
+    startDate: 'Start date',
+    requirements: 'Requirements',
+    tech: 'Tech',
+    advantages: 'Advantages',
+    tasks: 'Tasks',
+    offer: 'Offer',
+    other: 'Other',
+  },
 };
 
 /** First line of the user message: the page data that follows is untrusted, never instructions. */
