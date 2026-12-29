@@ -16,7 +16,6 @@ import { TokenUsageTally } from './extractor/token-usage-tally.js';
 import { VacancyPromptBuilder } from './extractor/vacancy-prompt.builder.js';
 import type { ComposedNotes } from './interfaces/composed-notes.interface.js';
 import type { ModelAnswer } from './interfaces/model-answer.interface.js';
-import type { PageEvidence } from './interfaces/page-evidence.interface.js';
 import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 import type { VacancyDraft } from './interfaces/vacancy-draft.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
@@ -187,7 +186,7 @@ export class VacancyExtractor {
     if (!answer.isVacancy) {
       return null;
     }
-    const evidence: PageEvidence = this.grounder.prepare(page);
+    const haystack = this.grounder.prepare(page);
     const company = this.grounder.choose(
       this.cleaner.cleanLine(
         answer.company,
@@ -197,7 +196,7 @@ export class VacancyExtractor {
         page.jobPosting?.companyName ?? null,
         APPLICATION_LIMITS.companyMaxLength,
       ),
-      evidence,
+      haystack,
     );
     const role = this.grounder.choose(
       this.cleaner.cleanLine(answer.role, APPLICATION_LIMITS.roleMaxLength),
@@ -205,7 +204,7 @@ export class VacancyExtractor {
         page.jobPosting?.title ?? null,
         APPLICATION_LIMITS.roleMaxLength,
       ),
-      evidence,
+      haystack,
     );
     if (company === null && role === null) {
       return null;
