@@ -1,8 +1,8 @@
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
-import { VACANCY_LIST_FACT_KEYS } from '../vacancy-fact-keys.constants.js';
-
-/** Key of one list field of the facts. */
-export type ListKey = (typeof VACANCY_LIST_FACT_KEYS)[number];
+import {
+  VACANCY_LIST_FACT_KEYS,
+  type VacancyListFactKey,
+} from '../vacancy-fact-keys.constants.js';
 
 /**
  * The list fields of one notes draft, with the rules that decide which items are shown. A
@@ -10,7 +10,7 @@ export type ListKey = (typeof VACANCY_LIST_FACT_KEYS)[number];
  * the first requirements that can be shown, so each rebuild of the notes only compares sets.
  */
 export class ListValues {
-  private readonly items: Map<ListKey, string[]>;
+  private readonly items: Map<VacancyListFactKey, string[]>;
 
   /**
    * @param items - The items of every list, already cleaned and without repeats.
@@ -18,29 +18,29 @@ export class ListValues {
    * can be shown take part; a requirement past the item limit cannot hide a technology.
    */
   constructor(
-    items: ReadonlyMap<ListKey, readonly string[]>,
+    items: ReadonlyMap<VacancyListFactKey, readonly string[]>,
     private readonly namedBy: ReadonlyMap<string, ReadonlySet<string>>,
   ) {
     this.items = new Map([...items].map(([key, values]) => [key, [...values]]));
   }
 
   /** The items of a list as they are kept, before the rules of shown items. */
-  get(key: ListKey): readonly string[] {
+  get(key: VacancyListFactKey): readonly string[] {
     return this.items.get(key) ?? [];
   }
 
   /** Replaces the items of a list. */
-  set(key: ListKey, values: readonly string[]): void {
+  set(key: VacancyListFactKey, values: readonly string[]): void {
     this.items.set(key, [...values]);
   }
 
   /** Items that the notes show: the visible items, at most the item limit. */
-  shown(key: ListKey): readonly string[] {
+  shown(key: VacancyListFactKey): readonly string[] {
     return this.visible(key).slice(0, VACANCY_EXTRACTION_LIMITS.maxNotesItems);
   }
 
   /** Items that are not left out, without the item limit. */
-  visible(key: ListKey): readonly string[] {
+  visible(key: VacancyListFactKey): readonly string[] {
     if (key !== 'tech') {
       return this.get(key);
     }
@@ -51,7 +51,7 @@ export class ListValues {
   }
 
   /** Takes the last shown item out of a list. The caller ensures that one exists. */
-  removeLastShown(key: ListKey): void {
+  removeLastShown(key: VacancyListFactKey): void {
     const shown = this.shown(key);
     const last = shown[shown.length - 1];
     this.set(

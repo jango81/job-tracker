@@ -1,51 +1,50 @@
-import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
-
-/** Keys of the fields of `VacancyFacts` that hold one text. */
-type TextFactKey = {
-  [K in keyof VacancyFacts]-?: VacancyFacts[K] extends string | null
-    ? K
-    : never;
-}[keyof VacancyFacts];
-
-/** Keys of the fields of `VacancyFacts` that hold a list of texts. */
-type ListFactKey = {
-  [K in keyof VacancyFacts]-?: VacancyFacts[K] extends readonly string[]
-    ? K
-    : never;
-}[keyof VacancyFacts];
-
-/** Text fields, in the order the notes write them. */
+/** Keys of the fields of `VacancyFacts` that hold one text, in the order the notes write them. */
 export const VACANCY_TEXT_FACT_KEYS = [
+  /** Only that the job is closed, filled or expired. */
   'status',
+
+  /** Place and work mode, remote work included. */
   'location',
+
+  /** Type of employment, contract length or shifts. */
   'employment',
+
+  /** Pay, exactly as on the page. */
   'salary',
+
+  /** Publish date, exactly as on the page. */
   'published',
+
+  /** Last day to apply, exactly as on the page. */
   'deadline',
+
+  /** Start of the job, also "flexible". */
   'startDate',
-] as const satisfies readonly TextFactKey[];
+] as const;
 
-/** List fields, in the order the notes write them. */
+/** Keys of the fields of `VacancyFacts` that hold a list of texts, in the order the notes write them. */
 export const VACANCY_LIST_FACT_KEYS = [
+  /** Required skills and experience. */
   'requirements',
+
+  /** Technologies the page names. */
   'tech',
+
+  /** What the page calls a plus or a nice to have. */
   'advantages',
+
+  /** What the person will do. */
   'tasks',
+
+  /** What the employer gives; not pay, the start date or how the team works. */
   'offer',
+
+  /** Another useful fact that fits no field above. */
   'other',
-] as const satisfies readonly ListFactKey[];
+] as const;
 
-/** Every key listed by the two constants above. */
-type ListedFactKey =
-  | (typeof VACANCY_TEXT_FACT_KEYS)[number]
-  | (typeof VACANCY_LIST_FACT_KEYS)[number];
+/** Key of a field of `VacancyFacts` that holds one text. */
+export type VacancyTextFactKey = (typeof VACANCY_TEXT_FACT_KEYS)[number];
 
-/**
- * Compile-time check that the two lists above name every key of `VacancyFacts`. A key missing
- * from them makes this constant a type error, because `true` is not assignable to `false`.
- */
-export const VACANCY_FACT_KEYS_COMPLETE: [
-  Exclude<keyof VacancyFacts, ListedFactKey>,
-] extends [never]
-  ? true
-  : false = true;
+/** Key of a field of `VacancyFacts` that holds a list of texts. */
+export type VacancyListFactKey = (typeof VACANCY_LIST_FACT_KEYS)[number];

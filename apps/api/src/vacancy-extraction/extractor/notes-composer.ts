@@ -9,24 +9,25 @@ import {
 import {
   VACANCY_LIST_FACT_KEYS,
   VACANCY_TEXT_FACT_KEYS,
+  type VacancyListFactKey,
+  type VacancyTextFactKey,
 } from '../vacancy-fact-keys.constants.js';
-import { ListValues, type ListKey } from './list-values.js';
+import { ListValues } from './list-values.js';
 import { TextLimiter } from './text-limiter.js';
 
 /** Lists written as a bold heading and `- ` bullets; the other lists are one line. */
-const BULLET_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>([
-  'requirements',
-  'tasks',
-]);
+const BULLET_LIST_KEYS: ReadonlySet<VacancyListFactKey> =
+  new Set<VacancyListFactKey>(['requirements', 'tasks']);
 
 /**
  * One-line lists whose items are short technology names, joined with `, `. Every other one-line
  * list joins its items with `; `, because its items can hold commas.
  */
-const SHORT_NAME_LIST_KEYS: ReadonlySet<ListKey> = new Set<ListKey>(['tech']);
+const SHORT_NAME_LIST_KEYS: ReadonlySet<VacancyListFactKey> =
+  new Set<VacancyListFactKey>(['tech']);
 
 /** Lists that lose items to fit the length, first to last. Each loses its last shown item. */
-const REMOVAL_ORDER: readonly ListKey[] = [
+const REMOVAL_ORDER: readonly VacancyListFactKey[] = [
   'other',
   'offer',
   'tasks',
@@ -35,8 +36,7 @@ const REMOVAL_ORDER: readonly ListKey[] = [
   'requirements',
 ];
 
-type TextKey = (typeof VACANCY_TEXT_FACT_KEYS)[number];
-type TextValues = Map<TextKey, string>;
+type TextValues = Map<VacancyTextFactKey, string>;
 type Labels = Readonly<Record<keyof VacancyFacts, string>>;
 
 /** One piece of notes: a labelled line, or a bold heading with its bullets. */
@@ -111,7 +111,7 @@ export class NotesComposer {
     values: ListValues;
     shortened: boolean;
   } {
-    const items = new Map<ListKey, string[]>();
+    const items = new Map<VacancyListFactKey, string[]>();
     let shortened = false;
     for (const key of VACANCY_LIST_FACT_KEYS) {
       const limited = facts[key]
@@ -159,7 +159,7 @@ export class NotesComposer {
    * names are left out of the map.
    */
   private namedTechnologies(
-    items: ReadonlyMap<ListKey, readonly string[]>,
+    items: ReadonlyMap<VacancyListFactKey, readonly string[]>,
   ): ReadonlyMap<string, ReadonlySet<string>> {
     const requirements = (items.get('requirements') ?? []).slice(
       0,
@@ -253,7 +253,7 @@ export class NotesComposer {
    * with `; `, except technology names, which are joined with `, `.
    */
   private listBlock(
-    key: ListKey,
+    key: VacancyListFactKey,
     items: readonly string[],
     labels: Labels,
   ): NotesBlock {
