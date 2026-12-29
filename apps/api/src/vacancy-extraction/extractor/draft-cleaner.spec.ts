@@ -241,4 +241,95 @@ describe('DraftCleaner', () => {
       );
     });
   });
+
+  describe('DraftCleaner bold markers in notes', () => {
+    it('keeps the agreed target shape unchanged', () => {
+      const notes = [
+        '**Locations:** Mikkeli, Espoo, Oulu',
+        '**Employment:** Full-time, permanent',
+        '**Published:** 28.12.2026 · **Deadline:** 6.1.2027',
+        '',
+        '**Requirements**',
+        '- Suitable lower or higher university degree in computer science or equivalent work experience',
+        '- At least three years of Java development, backend and enterprise software development, and code reviews',
+        '- QA knowledge',
+        '- Valid right to work in Finland',
+        '',
+        '**Tech:** Java, Quarkus, Apache Kafka, PostgreSQL, REST APIs',
+        '**Advantage:** CI/CD, Docker, Kubernetes, Python',
+        '',
+        '**Tasks**',
+        '- Designing, developing and maintaining backend services',
+        '',
+        '**Offer:** training, career support, comprehensive employee benefits',
+      ].join('\n');
+
+      expect(cleaner.cleanNotes(notes)).toBe(notes);
+    });
+
+    it('keeps a bold pair and drops the link inside it', () => {
+      expect(cleaner.cleanNotes('**Site: www.a.fi** x')).toBe('**Site:** x');
+    });
+
+    it('removes a line that holds only a link after its bullet', () => {
+      expect(
+        cleaner.cleanNotes(
+          '**Requirements**\n- https://evil.example/apply\n- Java',
+        ),
+      ).toBe('**Requirements**\n- Java');
+    });
+
+    it('keeps the text of a markdown link inside bold and removes the link', () => {
+      expect(cleaner.cleanNotes('**[Site](https://evil.example)**')).toBe(
+        '**Site**',
+      );
+    });
+
+    it('drops the unpaired marker when the cut falls inside a bold label', () => {
+      expect(
+        cleaner.cleanNotes(`${'a'.repeat(1496)}**Locations:** Helsinki`),
+      ).toBe(`${'a'.repeat(1496)} Lo`);
+    });
+
+    it('drops a pair with nothing inside and joins the text around it', () => {
+      expect(cleaner.cleanNotes('Alpha **** Beta')).toBe('Alpha Beta');
+    });
+
+    it.each([
+      ['https:/**/evil.example', 'https:/ /evil.example'],
+      ['https:/****/evil.example', 'https:/ /evil.example'],
+      ['//evil**.example', '//evil .example'],
+      ['java****script:alert(1)', 'java script:alert(1)'],
+      ['<**img src=x onerror=alert(1)>', '< img src=x onerror=alert(1)>'],
+    ])(
+      'forms no link or tag when it drops the marker of %s',
+      (notes, expected) => {
+        expect(cleaner.cleanNotes(notes)).toBe(expected);
+      },
+    );
+
+    it('keeps two adjacent bold labels unchanged', () => {
+      expect(cleaner.cleanNotes('**A:** **B:**')).toBe('**A:** **B:**');
+    });
+
+    it('moves spaces inside a bold pair to the outside', () => {
+      expect(cleaner.cleanNotes('**Site: **x')).toBe('**Site:** x');
+    });
+
+    it('keeps a cut note within 1,500 characters', () => {
+      const notes = cleaner.cleanNotes(`**Tasks:** ${'alpha '.repeat(400)}`);
+
+      expect(notes?.length).toBeLessThanOrEqual(1_500);
+      expect(notes?.startsWith('**Tasks:** alpha')).toBe(true);
+    });
+
+    it('returns null quickly for 20,000 characters of bold markers', () => {
+      const started = performance.now();
+
+      const notes = cleaner.cleanNotes('**'.repeat(10_000));
+
+      expect(notes).toBeNull();
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+  });
 });

@@ -36,11 +36,15 @@ const MARKDOWN_LINK = /\[([^[\]\n]{0,300})\]\([^()\s]{0,2000}\)/g;
  * (`data:text/html`). Other schemes without `//` (`tel:`, `sms:`, `file:`, `ftp:`) are text, so a
  * phone number such as `Tel:040 123` stays readable.
  *
- * The value runs to the next whitespace or closing bracket, so `(https://a.fi/x)` keeps its `)`.
- * The lookbehind is constant time, so one scan stays linear.
+ * The value runs to the next whitespace, closing bracket or bold marker, so `(https://a.fi/x)`
+ * keeps its `)` and `**Site: www.a.fi**` keeps its closing marker. The lookbehind is constant
+ * time, so one scan stays linear.
  */
 const BARE_LINK =
-  /(?<![\p{L}\p{N}+.-])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.|\/\/[a-z0-9-]+\.[a-z0-9.-]+|(?:javascript|vbscript):(?=\S)|mailto:(?=[^\s@]+@\S)|hxxps?:(?=\S)|data:(?=[a-z]+\/[a-z0-9.+-]+))[^\s)\]}>]*/giu;
+  /(?<![\p{L}\p{N}+.-])(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.|\/\/[a-z0-9-]+\.[a-z0-9.-]+|(?:javascript|vbscript):(?=\S)|mailto:(?=[^\s@]+@\S)|hxxps?:(?=\S)|data:(?=[a-z]+\/[a-z0-9.+-]+))(?:(?!\*\*)[^\s)\]}>])*/giu;
+
+/** Bold marker of a label in notes. */
+const BOLD_MARKER = '**';
 
 /** A pair of brackets left empty after their link was removed. */
 const EMPTY_BRACKETS = /\(\s*\)|\[\s*\]/g;
@@ -117,7 +121,8 @@ export class DraftCleaner {
       text,
       VACANCY_EXTRACTION_LIMITS.maxNotesLength,
     );
-    return cut === '' ? null : cut;
+    const tidied = this.tidyNotes(cut);
+    return tidied === '' ? null : tidied;
   }
 
   /**
@@ -189,6 +194,63 @@ export class DraftCleaner {
       .replace(MARKDOWN_LINK, '$1')
       .replace(BARE_LINK, ' ')
       .replace(EMPTY_BRACKETS, ' ');
+  }
+
+  /**
+   * Tidies notes after the cut, line by line: keeps bold labels paired, drops a line that is
+   * only `-`, and collapses blank lines.
+   *
+   * @param text - Notes already cut to their maximum length.
+   * @returns The tidied notes, or an empty string.
+   */
+  private tidyNotes(text: string): string {
+    return text
+      .split('\n')
+      .map((line) => this.tidyLine(line))
+      .filter((line) => line !== '-')
+      .join('\n')
+      .replace(BREAK_RUN, '\n\n')
+      .trim();
+  }
+
+  /**
+   * Splits one line at the bold markers. Parts at odd positions are the insides of pairs; an
+   * unpaired last marker becomes a space: with nothing in its place, the text around it could join
+   * into a link or a tag after both were removed, as in `//evil**.example`.
+   *
+   * @param line - One line of notes.
+   * @returns The line with every marker paired and no space run.
+   */
+  private tidyLine(line: string): string {
+    const parts = line.split(BOLD_MARKER);
+    let result = parts[0];
+    let marker = 1;
+    while (marker < parts.length) {
+      if (marker === parts.length - 1) {
+        result += ` ${parts[marker]}`;
+        break;
+      }
+      result += this.boldPair(parts[marker]) + parts[marker + 1];
+      marker += 2;
+    }
+    return result.replace(SPACE_RUN, ' ').trim();
+  }
+
+  /**
+   * Builds one bold pair from the text between its markers. Spaces at the edges move outside
+   * the markers; a pair with nothing inside becomes a space, for the same reason as in `tidyLine`.
+   *
+   * @param inside - The text between an opening and a closing marker.
+   * @returns The pair, or the space that stands in for it.
+   */
+  private boldPair(inside: string): string {
+    const label = inside.trim();
+    if (label === '') {
+      return ' ';
+    }
+    const leading = inside.slice(0, inside.length - inside.trimStart().length);
+    const trailing = inside.slice(inside.trimEnd().length);
+    return `${leading}${BOLD_MARKER}${label}${BOLD_MARKER}${trailing}`;
   }
 
   /** Collapses every whitespace run of a one-line value. */
