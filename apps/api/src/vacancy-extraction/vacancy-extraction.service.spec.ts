@@ -707,6 +707,8 @@ describe('VacancyExtractionService', () => {
           providerStatus: null,
           networkCode: null,
           attempts: 2,
+          inputTokens: 2400,
+          outputTokens: 180,
         }),
       );
     });

@@ -145,15 +145,13 @@ describe('VacancyExtractor', () => {
       );
 
       expect(result).toEqual({
-        draft: {
-          company: 'Acme Oy',
-          role: 'Backend Developer',
-          notes: '**Location:** Helsinki, hybrid work.',
-          notesShortened: false,
-        },
-        usage: USAGE,
-        attempts: 1,
+        company: 'Acme Oy',
+        role: 'Backend Developer',
+        notes: '**Location:** Helsinki, hybrid work.',
+        notesShortened: false,
       });
+      expect(progress.attempts).toBe(1);
+      expect(progress.usages).toEqual([USAGE]);
     });
 
     it('returns a null draft when the model says the page is not one vacancy', async () => {
@@ -166,8 +164,8 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toBeNull();
-      expect(result.attempts).toBe(1);
+      expect(result).toBeNull();
+      expect(progress.attempts).toBe(1);
     });
 
     it('returns a null draft when neither company nor role is found', async () => {
@@ -182,7 +180,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toBeNull();
+      expect(result).toBeNull();
     });
 
     it('keeps a null company as null and returns the role when only the role is found', async () => {
@@ -195,7 +193,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toEqual({
+      expect(result).toEqual({
         company: null,
         role: 'Backend Developer',
         notes: '**Location:** Helsinki, hybrid work.',
@@ -213,7 +211,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({ notes: null });
+      expect(result).toMatchObject({ notes: null });
     });
 
     it('produces a draft that passes the CreateApplicationDto validation', async () => {
@@ -237,9 +235,9 @@ describe('VacancyExtractor', () => {
 
       expect(
         await validator.invalidProperties(CreateApplicationDto, {
-          company: result.draft?.company,
-          role: result.draft?.role,
-          notes: result.draft?.notes,
+          company: result?.company,
+          role: result?.role,
+          notes: result?.notes,
         }),
       ).toEqual([]);
     });
@@ -259,8 +257,8 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.attempts).toBe(2);
-      expect(result.draft).toMatchObject({ company: 'Acme Oy' });
+      expect(progress.attempts).toBe(2);
+      expect(result).toMatchObject({ company: 'Acme Oy' });
     });
 
     it('retries once when the first call fails with invalid-response', async () => {
@@ -276,7 +274,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.attempts).toBe(2);
+      expect(progress.attempts).toBe(2);
     });
 
     it('gives up after the second invalid answer without a third call', async () => {
@@ -296,8 +294,8 @@ describe('VacancyExtractor', () => {
       await expect(extraction).rejects.toMatchObject({
         reason: VacancyExtractionFailureReason.INVALID_ANSWER,
         llmError: null,
-        attempts: 2,
       });
+      expect(progress.attempts).toBe(2);
       expect(llm.requests).toHaveLength(2);
     });
 
@@ -317,8 +315,8 @@ describe('VacancyExtractor', () => {
       await expect(extraction).rejects.toMatchObject({
         reason: VacancyExtractionFailureReason.MODEL_ERROR,
         llmError: { reason: LlmClientErrorReason.INVALID_RESPONSE },
-        attempts: 2,
       });
+      expect(progress.attempts).toBe(2);
       expect(llm.requests).toHaveLength(2);
     });
 
@@ -340,8 +338,8 @@ describe('VacancyExtractor', () => {
       await expect(extraction).rejects.toMatchObject({
         reason: VacancyExtractionFailureReason.MODEL_ERROR,
         llmError: { reason: failureReason },
-        attempts: 1,
       });
+      expect(progress.attempts).toBe(1);
       expect(llm.requests).toHaveLength(1);
     });
 
@@ -362,23 +360,26 @@ describe('VacancyExtractor', () => {
   });
 
   describe('VacancyExtractor.extract token usage', () => {
-    it('sums the usage of both attempts', async () => {
+    it('reports the usage of both attempts, in order', async () => {
       llm.queue(
         reply({ isVacancy: true }, { inputTokens: 10, outputTokens: 4 }),
         reply(VACANCY_ANSWER, { inputTokens: 12, outputTokens: 6 }),
       );
 
-      const result = await extractor.extract(
+      await extractor.extract(
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
         progress,
       );
 
-      expect(result.usage).toEqual({ inputTokens: 22, outputTokens: 10 });
+      expect(progress.usages).toEqual([
+        { inputTokens: 10, outputTokens: 4 },
+        { inputTokens: 12, outputTokens: 6 },
+      ]);
     });
 
-    it('keeps the usage of failed attempts on the error for the log', async () => {
+    it('reports the usage of failed attempts before the error is thrown', async () => {
       llm.queue(
         new LlmClientError(LlmClientErrorReason.INVALID_RESPONSE, {
           usage: { inputTokens: 10, outputTokens: 4 },
@@ -395,13 +396,15 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      await expect(extraction).rejects.toMatchObject({
-        usage: { inputTokens: 21, outputTokens: 9 },
-        attempts: 2,
-      });
+      await expect(extraction).rejects.toBeInstanceOf(VacancyExtractionError);
+      expect(progress.attempts).toBe(2);
+      expect(progress.usages).toEqual([
+        { inputTokens: 10, outputTokens: 4 },
+        { inputTokens: 11, outputTokens: 5 },
+      ]);
     });
 
-    it('keeps the usage of an invalid answer on the error', async () => {
+    it('reports the usage of an invalid answer before the error is thrown', async () => {
       llm.queue(
         reply({ isVacancy: true }, { inputTokens: 30, outputTokens: 7 }),
         reply({ isVacancy: true }, { inputTokens: 31, outputTokens: 8 }),
@@ -415,22 +418,23 @@ describe('VacancyExtractor', () => {
       );
 
       await expect(extraction).rejects.toBeInstanceOf(VacancyExtractionError);
-      await expect(extraction).rejects.toMatchObject({
-        usage: { inputTokens: 61, outputTokens: 15 },
-      });
+      expect(progress.usages).toEqual([
+        { inputTokens: 30, outputTokens: 7 },
+        { inputTokens: 31, outputTokens: 8 },
+      ]);
     });
 
-    it('reports zero usage when no attempt reported any', async () => {
+    it('reports no usage when no attempt reported any', async () => {
       llm.queue(reply(VACANCY_ANSWER, null));
 
-      const result = await extractor.extract(
+      await extractor.extract(
         buildVacancyPage(),
         ExtractionLanguage.ENGLISH,
         signal,
         progress,
       );
 
-      expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+      expect(progress.usages).toEqual([]);
     });
   });
 
@@ -573,7 +577,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.company).toBe('Acme Oy');
+      expect(result?.company).toBe('Acme Oy');
     });
 
     it('uses the model company when it is found in the page title', async () => {
@@ -589,7 +593,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({ company: 'Acme Oy', role: null });
+      expect(result).toMatchObject({ company: 'Acme Oy', role: null });
     });
 
     it('takes the JobPosting company when the model company is not on the page', async () => {
@@ -604,7 +608,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.company).toBe('Acme Oy');
+      expect(result?.company).toBe('Acme Oy');
     });
 
     it('does not let an agency in JobPosting replace the employer the model found', async () => {
@@ -622,7 +626,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({
+      expect(result).toMatchObject({
         company: 'Acme Oy',
         role: 'Backend Developer',
       });
@@ -638,7 +642,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({
+      expect(result).toMatchObject({
         company: null,
         role: 'Backend Developer',
       });
@@ -656,7 +660,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({ company: null });
+      expect(result).toMatchObject({ company: null });
     });
 
     it('matches a company ignoring case and punctuation, and returns the model spelling', async () => {
@@ -669,7 +673,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.company).toBe('ACME, oy!');
+      expect(result?.company).toBe('ACME, oy!');
     });
 
     it('matches letters with diacritics to their plain form on the page', async () => {
@@ -684,7 +688,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.company).toBe('Oura');
+      expect(result?.company).toBe('Oura');
     });
 
     it('takes the role from JobPosting when the model role is not on the page', async () => {
@@ -699,7 +703,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.role).toBe('Backend Developer');
+      expect(result?.role).toBe('Backend Developer');
     });
   });
 
@@ -723,7 +727,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft?.notes).toBe(
+      expect(result?.notes).toBe(
         '**Location:** Remote work. apply Visit now, see the form. Salary 4.000 EUR',
       );
     });
@@ -743,7 +747,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({
+      expect(result).toMatchObject({
         notes: `**Location:** ${'word '.repeat(31)}word`,
         notesShortened: true,
       });
@@ -767,7 +771,7 @@ describe('VacancyExtractor', () => {
         progress,
       );
 
-      expect(result.draft).toMatchObject({
+      expect(result).toMatchObject({
         notes: null,
         notesShortened: false,
       });
@@ -904,7 +908,7 @@ describe('VacancyExtractor', () => {
       );
 
       expect(performance.now() - started).toBeLessThan(TIME_LIMIT_MS);
-      expect(result.draft?.notes?.length ?? 0).toBeLessThanOrEqual(
+      expect(result?.notes?.length ?? 0).toBeLessThanOrEqual(
         VACANCY_EXTRACTION_LIMITS.maxNotesLength,
       );
     });

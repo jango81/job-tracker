@@ -72,14 +72,14 @@ export class SampleRunner {
     }
     const started = Date.now();
     try {
-      const result = await extractor.extract(
+      const draft = await extractor.extract(
         page,
         ExtractionLanguage.ENGLISH,
         AbortSignal.timeout(VACANCY_EXTRACTION_LIMITS.totalTimeoutMs),
         progress,
       );
       return this.outcome(base, progress, {
-        draft: result.draft,
+        draft,
         durationMs: Date.now() - started,
         pageSources,
         ...this.answers.read(recorder.lastAnswer()),

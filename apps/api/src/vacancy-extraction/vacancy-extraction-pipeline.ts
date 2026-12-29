@@ -87,16 +87,11 @@ export class VacancyExtractionPipeline {
       record.setRefunded(await this.quota.refund(charged.receipt));
       signal.throwIfAborted();
     }
-    const extraction = await this.extractor.extract(
-      page,
-      language,
-      signal,
-      record,
-    );
-    if (extraction.draft === null) {
+    const draft = await this.extractor.extract(page, language, signal, record);
+    if (draft === null) {
       throw new VacancyNotRecognizedException();
     }
-    return { draft: extraction.draft, quota: charged.quota };
+    return { draft, quota: charged.quota };
   }
 
   /**
