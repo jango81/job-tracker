@@ -22,6 +22,7 @@ A job search gets messy fast: vacancies sit in browser tabs, recruiter names in 
 - 👆 **Move cards** by dragging, or with the `Move` button from a keyboard or a phone.
 - ⏰ **See what needs attention:** next steps that are overdue or due within two days are highlighted, and each group has a filter.
 - 🔍 **Search** the board by company or role.
+- 🪄 **Autofill from a link:** paste a vacancy link and a new application gets its company, role and notes to review before you save. This is optional and off until the server has an AI model key; the page text is sent to an external AI service.
 - 📝 **Keep the details together:** notes, vacancy link, recruiters and the history of stage changes on one page, plus a searchable list of all contacts.
 - 📱 **Use it on desktop or mobile**, in a light or dark theme that can follow the system setting.
 
@@ -60,7 +61,7 @@ You need Node.js 24, pnpm 12, Docker with Docker Compose, and GNU `make`. On Win
    | `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | `openssl rand -base64 24` |
    | `JWT_ACCESS_SECRET`                   | `openssl rand -base64 48` |
 
-   `ORIGIN_SECRET` is also empty; leave it that way for local runs.
+   `ORIGIN_SECRET` is also empty; leave it that way for local runs. The `LLM_*` variables are optional: autofill stays off without `LLM_API_KEY`, and needs `LLM_BASE_URL` and `LLM_MODEL` with it.
 
 3. Create the tables and start the apps:
 

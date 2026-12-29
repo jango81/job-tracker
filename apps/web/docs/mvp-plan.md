@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–12 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). The API is the source of truth for data, limits and validation: where the design differs from it, the items below follow the API. The phase rules (one branch per phase, tracking progress) are the same as in the backend plan.
 
@@ -31,7 +31,7 @@ The design is implemented in `apps/web`; phase 11 replaces the default Vite + Re
 | Board               | Sidebar (Board, Contacts, disabled "Soon" items), search, next-step filter chips, stage columns with counts, cards with a next-step chip and contact count, error toast with Retry |
 | Empty board         | "Start your search" empty state with an `Add application` button                                                                                                                   |
 | Application detail  | Header with stage selector, Edit and More actions; Next step card (Reschedule, Mark done); Vacancy; Notes (inline edit); Status history; Recruiter contacts (inline add); AI slot  |
-| Create / edit form  | Company, role, vacancy link, stage (create only), next step and date, notes; inline errors with an error summary                                                                   |
+| Create / edit form  | Company, role, vacancy link, stage (create only), next step and date, notes; inline errors with an error summary; autofill from the link (create only, 17.7)                       |
 | Contacts            | Searchable list of contacts with a detail panel                                                                                                                                    |
 | Components & states | Status badge, date chip, card and column states, contact item, timeline, form field, buttons, toast                                                                                |
 
@@ -42,7 +42,7 @@ On mobile the board shows one stage at a time (stage tabs), each card is moved w
 Contracts shared by the frontend phases. General frontend rules (architecture, accessibility, security, tests, layout, copy) live in [`.claude/agents/frontend-developer.md`](../../../.claude/agents/frontend-developer.md). Every frontend phase runs `fsd-reviewer` in parallel with `code-reviewer` (workflow 1a in `CLAUDE.md`).
 
 - **Routes:** `/login`, `/` (board), `/applications/new`, `/applications/:id`, `/applications/:id/edit`, `/contacts`. Every route except `/login` requires a session.
-- **Data:** TanStack Query only, no global store. Query keys: `['board']`, `['application', id]`, `['application', id, 'history']`, `['contacts']`, `['me']`.
+- **Data:** TanStack Query only, no global store. Query keys: `['board']`, `['application', id]`, `['application', id, 'history']`, `['contacts']`, `['extraction-availability']` (17.7), `['me']`.
 - **Tasks:** a phase is split into tasks (`N.k`). A task is one checkpoint: tick its items and commit them on their own, with their tests.
 
 ## 11. Web skeleton and CI
@@ -453,6 +453,22 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
   - Known limit (inferred, not tested in Safari): Safari does not focus a button on click, so the re-check still runs there and the click can still be lost. The e2e suite runs Chromium only.
   - Not measured: Cancel on mobile. It is in the header, above the summary.
   - Tests: `apps/e2e/specs/application-form.spec.ts`; `pages/application-form/ui/ApplicationForm.test.tsx` (the summary stays while the mouse is held on the submit button or on Cancel, and the click lands).
+
+### 17.7 Autofill from the vacancy link
+
+Added after the MVP, on `feature/web-vacancy-autofill`. The behavior and the link to its design are in the [autofill plan](../../../docs/plans/vacancy-autofill.md), the API in [vacancy-extraction.md](../../api/docs/vacancy-extraction.md).
+
+- [x] Create form only. `useExtractionAvailability` reads `['extraction-availability']` on every visit. When autofill is on, the link field comes first, with the Autofill button and the attempts left. When it is `disabled` or the availability cannot be read, the form is the one of 17.2. The edit form never asks.
+- [x] Autofill fills Company, Role and Notes, never replaces typed text and saves nothing. The logic is in `pages/application-form/model/use-vacancy-autofill.ts` and `autofill-draft.ts`; the link field is `ui/VacancyLinkField.tsx`.
+  - Note (differs from the design):
+    - The counter has no skeleton: nothing is shown until the availability is known.
+    - Role is a growing textarea only when autofill is on. Enter does nothing there, and a pasted line break becomes a space.
+    - "Use this" and "Keep mine" move the focus to the field, and Undo moves it to the Autofill button, because the pressed button disappears. In the design the focus does not move.
+    - Undo also restores the fields that the last run cleared, unless the user has edited them since.
+    - Empty Notes get no "Not found" tag.
+  - Note (submit while loading): a valid submit cancels the request. An invalid one does not, so the answer can still fill the fields.
+  - Note (failed run after a successful one): the error block is shown together with the earlier "Filled in" notice, so Undo stays available.
+  - Tests: `pages/application-form/ui/ApplicationForm.autofill.test.tsx`, `model/autofill-draft.test.ts`, `model/autofill-failure.test.ts`, `model/reset-time.test.ts`, `entities/application/api/vacancy-extraction.requests.test.ts`, `apps/e2e/specs/vacancy-autofill.spec.ts`.
 
 ## 18. Application detail
 

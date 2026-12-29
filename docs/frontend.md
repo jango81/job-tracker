@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 How the web app (`apps/web`) works: its layers, routes and cache keys, what happens when a card moves, and how the session stays alive. The look of the app and the shared components are in [the UI kit doc](./web-ui-kit.md).
 
@@ -102,6 +102,7 @@ Keys come from two factories: `applicationKeys` (`apps/web/src/entities/applicat
 | `['application', id]`            | One application with its contacts, `GET /applications/:id`              | `useApplication`, through `useApplicationLoad`: detail page, edit form                           | **Written** by a move, a next-step save, a notes save and a contact delete (at once), and by a contact add or edit and the edit form (after the answer). **Invalidated** by all of them. **Removed** when the application is deleted |
 | `['application', id, 'history']` | Status changes, `GET /applications/:id/history`                         | `useApplicationHistory`: detail page                                                             | Never written. Reloads together with `['application', id]`, whose key is its prefix                                                                                                                                                  |
 | `['contacts']`                   | Contacts of all applications, `GET /contacts`                           | `useContacts`: contacts page, mobile search                                                      | Never written. **Invalidated** by a move, a contact add, edit or delete, an application delete and the edit form, because the list shows the stage, company and role too                                                             |
+| `['extraction-availability']`    | Autofill status and quota, `GET /applications/extract/availability`     | `useExtractionAvailability`: create form                                                         | **Written** (the quota) by a successful autofill. **Read again** after a failed or cancelled one                                                                                                                                     |
 | `['me']`                         | The account, or `null` when anonymous, `GET /auth/me`                   | `useMe`: guards, `RootLayout`, app shell                                                         | **Written** by `startSession` and `endSession`. **Reset** when another tab changes the session while this one is loading                                                                                                             |
 | `['session', 'signed-out']`      | A flag with no endpoint: the session ended by a sign-out, not an expiry | `useMe`                                                                                          | **Written** by `endSession`, removed by the next sign-in                                                                                                                                                                             |
 
@@ -118,6 +119,8 @@ Set in `createQueryClient`:
 - **Logging:** a query that fails with a network error or a `5xx` is logged once, after the last retry: as a warning if cached data is still on screen, otherwise as an error. A `4xx` and an ended session are not logged, and a `ContractError` was already logged by the response parser.
 
 `['me']` overrides these: it never goes stale and is not retried automatically. The session changes only through events that write the cache themselves.
+
+`['extraction-availability']` is read on every visit to the create form and is not retried: without an answer the form has no autofill.
 
 ### When the session ends
 
@@ -199,7 +202,7 @@ This is handled in `apps/web/src/shared/api/auth-refresh.ts`, so requests and ho
 
 **Across tabs.** Tabs share the cookie but not the token, so the same race exists between them. Each refresh runs inside a Web Lock (`job-tracker:auth-refresh`), and a tab that waited sends the cookie the previous tab received. Sign-in, sign-up and sign-out take the same lock because they also replace or clear the cookie. In a browser without Web Locks the request runs without one, and the race remains possible.
 
-**Timeouts.** Every request fails after 15 seconds, like an unreachable server. This also limits how long one tab can hold the lock.
+**Timeouts.** A request fails after 15 seconds, like an unreachable server. The best-effort sign-out (3 seconds) and the vacancy extraction (45 seconds) set their own limit. The timeout also limits how long one tab can hold the lock.
 
 ### What ends the session
 

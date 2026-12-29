@@ -1,6 +1,6 @@
 # Web UI kit and theming
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [mvp-plan.md](../apps/web/docs/mvp-plan.md).
 
@@ -82,7 +82,7 @@ All components are exported from `apps/web/src/shared/ui/index.ts`; each lives i
 | Component                                                                        | Purpose                                       | Props at a glance                                                                                                                                                                               | Built on                 |
 | -------------------------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | `Button`                                                                         | Action button                                 | `variant` (`primary`, `secondary`, `ghost`, `danger`), `loading`, native button props, `ref`; `type` defaults to `button`                                                                       | native, Lucide `Loader2` |
-| `FormField`                                                                      | Label, hint and error around one control      | `label` (a node, so part of it can be styled), `hint`, `error`, `required`, `children: (controlProps) => ReactNode` (render prop)                                                               | native                   |
+| `FormField`                                                                      | Label, hint and error around one control      | `label` (a node, so part of it can be styled), `hint`, `error`, `required`, `labelAside`, `describedBy`, `footer`, `children: (controlProps) => ReactNode` (render prop)                        | native                   |
 | `StatusBadge`                                                                    | Text with a colored dot                       | `label`, `tone` (`neutral`, `teal`, `blue`, `violet`, `green`, `muted`)                                                                                                                         | native                   |
 | `DateChip`                                                                       | Next step chip                                | `tone: NextStepTone`, `label`                                                                                                                                                                   | Lucide                   |
 | `Dialog`                                                                         | Modal, center or bottom sheet                 | `title` (required), `description`, `icon`, `children`, `footer`, `open`, `onOpenChange`, `trigger`, `placement` (`center`, `bottom-sheet`), `closeLabel`, `initialFocusRef`, `onCloseAutoFocus` | Radix Dialog             |
@@ -98,7 +98,7 @@ All components are exported from `apps/web/src/shared/ui/index.ts`; each lives i
 
 Behavior notes:
 
-- `FormField` calls its child with `{ id, 'aria-invalid', 'aria-describedby' }`; spread them on the control. It works with react-hook-form, for example `(props) => <input {...props} {...register('company')} />`. `label` takes a node, so a part of it can be styled (the reschedule dialog mutes "(optional)"). The `required` prop only adds a visual asterisk; set `required` on the control itself. `Select` accepts the same props, so the label points at its trigger.
+- `FormField` calls its child with `{ id, 'aria-invalid', 'aria-describedby' }`; spread them on the control. It works with react-hook-form, for example `(props) => <input {...props} {...register('company')} />`. `label` takes a node, so a part of it can be styled (the reschedule dialog mutes "(optional)"). The `required` prop only adds a visual asterisk; set `required` on the control itself. `labelAside` is shown in the label's line but outside the `<label>`, so it is not part of the control's name; pass `null` to keep that line while there is nothing to show. `footer` is shown below the hint and the error. `Select` accepts the same props, so the label points at its trigger.
 - `StatusBadge` is domain-free: it knows tones, not application statuses. `entities/application` maps a status to a tone with `APPLICATION_STATUS_TONES`. `DateChip` likewise receives the tone and label computed by `shared/lib/next-step`.
 - `Select` option values must not be empty strings (Radix reserves them).
 - `Select` `prefix` is decorative and hidden from assistive technology, so the trigger is named with `aria-label` and its value is read once (the detail page shows the word "Stage" this way).
@@ -110,7 +110,7 @@ Behavior notes:
 ### Accessibility
 
 - Touch targets: `--control-height` is 44px and is used for buttons, form controls, the select trigger and options, menu items, the dialog close button, toast actions and dismiss, and `ThemeToggle`. The segmented tabs trigger is the exception at `min-height: 40px`. The `pills` tabs are 40 px high, and a pseudo-element extends each target to 44 px.
-- `FormField`: the label is tied to the control with `htmlFor`; hint and error ids go into `aria-describedby`; the error is `role="alert"` and sets `aria-invalid` on the control.
+- `FormField`: the label is tied to the control with `htmlFor`; hint and error ids go into `aria-describedby`, after the ids passed in `describedBy` (for texts inside `labelAside` or `footer`, which are not linked on their own); the error is `role="alert"` and sets `aria-invalid` on the control.
 - `Button` with `loading`: shows a spinner, sets `aria-busy` and `aria-disabled` but not native `disabled`, so keyboard focus stays; the click handler calls `preventDefault`, which also blocks form submission (including Enter in a field).
 - `StatusBadge` and `DateChip`: the text carries the meaning. The dot is `aria-hidden`; `DateChip` uses a different icon per tone, so tone is not conveyed by color alone.
 - `Dialog`: `title` is the accessible name; `description` is the accessible description (without one, `aria-describedby` is explicitly cleared); the close button is named by `closeLabel`. Focus trapping and Escape come from Radix.
