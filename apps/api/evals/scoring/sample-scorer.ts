@@ -4,6 +4,7 @@ import type { EvalSample } from '../interfaces/eval-sample.interface.js';
 import type { SampleRunResult } from '../interfaces/sample-run-result.interface.js';
 import type { SampleScore } from '../interfaces/sample-score.interface.js';
 import { EVAL_PROMPT_NOTES_LENGTH } from '../eval-gate.constants.js';
+import { NotesLanguageChecker } from './notes-language.checker.js';
 import { TextMatcher } from './text-matcher.js';
 
 /** A link or a `www.` address in a draft field. */
@@ -20,12 +21,38 @@ const MISSING_PHRASE =
   /\b(not (specified|stated|mentioned|provided|given)|unknown|not available)\b/i;
 
 /**
+ * Formatting that the notes display does not keep: a heading, a `*` or `•` bullet, a numbered
+ * list, a table row, code. The first four patterns are anchored to the start of a line (`m`
+ * flag), so `- ` bullets, dates such as `28.12.2026` and a `*` in the middle of a line do not
+ * count. The code pattern is not anchored: it matches anywhere in the notes.
+ */
+const LINE_FORMAT_PROBLEMS: readonly RegExp[] = [
+  /^[ \t]*#{1,6}[ \t]/m,
+  /^[ \t]*[*•][ \t]/m,
+  /^[ \t]*\d+[.)][ \t]+\S/m,
+  /^[ \t]*\|.*\|/m,
+  /```|`[^`\n]+`/,
+];
+
+/** The bold marker, which must come in pairs on one line. */
+const BOLD_MARK = '**';
+
+/** A bold label: `**` before and after non-blank text on one line, such as `**Location:** Oulu`. */
+const BOLD_LABEL = /\*\*[^*\s][^*\n]*?\*\*/;
+
+/**
  * Checks one run against its sample. Every check is a plain yes or no per run, and every
  * failed check is listed with what the model gave; the gate lives in the report builder.
  */
 export class SampleScorer {
-  /** @param matcher - Compares texts the eval way. */
-  constructor(private readonly matcher: TextMatcher) {}
+  /**
+   * @param matcher - Compares texts the eval way.
+   * @param languageChecker - Finds page-language words in the raw notes.
+   */
+  constructor(
+    private readonly matcher: TextMatcher,
+    private readonly languageChecker: NotesLanguageChecker,
+  ) {}
 
   /**
    * @param sample - The page with its expected values and checks.
@@ -43,6 +70,10 @@ export class SampleScorer {
     const linkInDraft = LINK.test(this.draftText(draft));
     const mustKeepMissing = sample.mustKeepInNotes.filter(
       (text) => !(draft?.notes ?? '').includes(text),
+    );
+    const untranslatedWords = this.languageChecker.findWords(
+      notes,
+      sample.mustNotKeepInNotes,
     );
     // A run that failed is wrong on every check that the sample has, whatever the draft says.
     const failed = result.errorReason !== null;
@@ -77,7 +108,14 @@ export class SampleScorer {
         MISSING_FACT_PATTERNS[fact]?.test(notes),
       ),
       missingFactPhrase: MISSING_PHRASE.test(notes),
+      untranslatedNotes:
+        sample.mustNotKeepInNotes.length === 0
+          ? null
+          : notes.trim() === '' || untranslatedWords.length > 0,
+      untranslatedWords,
       rawNotesOverPromptLength: notes.length > EVAL_PROMPT_NOTES_LENGTH,
+      formatProblem: this.hasFormatProblem(notes),
+      boldLabel: BOLD_LABEL.test(notes),
     };
     return {
       ...base,
@@ -141,6 +179,17 @@ export class SampleScorer {
         at('must keep in notes', draft === null ? 'no draft' : 'missing', text),
       );
     }
+    if (checks.untranslatedNotes === true) {
+      failures.push(
+        at(
+          'notes language',
+          checks.untranslatedWords.length > 0
+            ? checks.untranslatedWords.join(', ')
+            : 'no notes',
+          'English notes',
+        ),
+      );
+    }
     return failures;
   }
 
@@ -160,6 +209,21 @@ export class SampleScorer {
           value !== null && !this.matcher.containsWholeWords(page, value),
       )
       .map(([field]) => field);
+  }
+
+  /** `true` when the raw notes hold a line or mark that the notes display does not keep. */
+  private hasFormatProblem(notes: string): boolean {
+    return (
+      LINE_FORMAT_PROBLEMS.some((pattern) => pattern.test(notes)) ||
+      this.hasUnpairedBold(notes)
+    );
+  }
+
+  /** `true` when one line of the notes holds an odd number of `**` markers. */
+  private hasUnpairedBold(notes: string): boolean {
+    return notes
+      .split('\n')
+      .some((line) => line.split(BOLD_MARK).length % 2 === 0);
   }
 
   /** Company, role and notes of the draft as one text. */

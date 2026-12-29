@@ -11,7 +11,7 @@ export const VACANCY_EXTRACTION_LIMITS = {
   /** Output token limit of one call; the answer is short JSON. */
   maxOutputTokens: 1_024,
   /** Length of notes the prompt asks the model for. */
-  promptNotesLength: 800,
+  promptNotesLength: 1_200,
   /** Longest draft notes; longer text is cut at a word boundary. */
   maxNotesLength: 1_500,
   /** Cap of the page `<title>` in the model input. */

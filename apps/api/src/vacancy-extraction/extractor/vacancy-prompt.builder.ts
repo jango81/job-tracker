@@ -40,7 +40,7 @@ export class VacancyPromptBuilder {
     ];
   }
 
-  /** The rules and the answer shape. Holds no page content. */
+  /** The task, the answer shape, the most important rules, the field rules and one example. Holds no page content. */
   private systemMessage(language: ExtractionLanguage): string {
     const languageName = EXTRACTION_LANGUAGE_NAMES[language];
     return [
@@ -49,19 +49,42 @@ export class VacancyPromptBuilder {
       'Reply with one JSON object and nothing else, in this shape:',
       '{"isVacancy": boolean, "company": string or null, "role": string or null, "notes": string or null}',
       '',
-      'Example reply:',
-      '{"isVacancy": true, "company": "Acme Oy", "role": "Backend Developer", "notes": "Helsinki, hybrid work. Full-time, permanent. Salary 4.000-5.000 EUR per month. Requirements: Python, PostgreSQL. Apply by 31.1.2027."}',
+      'Most important rules:',
+      `1. You write notes in ${languageName}. If the vacancy is in another language, translate it into ${languageName}. This covers every label, value and bullet in notes. Names of companies, places, products and technologies stay as they are.`,
+      '2. company and role are never translated: copy them exactly as written on the page, never correct, guess or complete them.',
+      '3. Use only facts written on the page, never invent a value, and use null for every field the page does not state.',
+      '4. Numbers, dates and currencies in notes stay exactly as on the page: "4.027" stays "4.027", not "4,027". Do not convert currencies or dates.',
+      '5. Write the reply as valid JSON on one line: every line break inside notes is the two characters \\n, never a real line break.',
       '',
-      'Rules:',
-      '- isVacancy is true when the page describes exactly one job opening. An ad for one job still counts when it is closed, filled or expired, as long as the page still describes that job. Set it to false when the page only says that the ad was removed, for a menu, a list or search result of several jobs, an error page, or any page that does not describe one job.',
-      '- company is the employer that hires for the role, as the page writes it. When the page names a recruiting agency and the employer, use the employer, never the agency.',
-      '- role is the job title only, without the company name or the location, as the page writes it.',
-      '- company and role are copied exactly as written on the page. Never translate, correct, guess or complete them.',
-      '- Use null for every field the page does not state. Never invent a value.',
-      `- notes: plain text in ${languageName}, at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters. Include the facts the page states about the location, work mode (remote, hybrid or on site), employment type, salary, deadline, main requirements and tech stack.`,
-      '- notes: use only facts written on the page. Copy numbers, currencies and dates exactly as written on the page: "4.027" stays "4.027", it is not "4,027"; do not convert currencies or dates.',
-      '- notes: do not mention what the page does not state. Do not write "not specified", "unknown" or similar phrases. When the page gives none of these facts, use null.',
-      '- notes: no links, no URLs, no HTML and no markdown.',
+      'isVacancy: true when the page describes exactly one job opening. An ad for one job still counts when it is closed, filled or expired, as long as the page still describes that job. Set it to false when the page only says that the ad was removed, or when it is a menu, a list or search result of several jobs, an error page or any other page without one job.',
+      '',
+      'company and role: company is the employer that hires for the role. When the page names a recruiting agency and the employer, use the employer, never the agency. role is the job title only, without the company name or the location.',
+      '',
+      'notes content, in this order: status, location and work mode, employment type, salary, dates, requirements, tech stack, advantages, tasks, offer. Write a label only when the page states its fact, and leave out every other label.',
+      'Closed ads: when the page says the job is closed, filled or expired, the notes start with a status line, for example "**Status:** Closed, position filled". Without such a statement there is no status line. Never write that a job is open.',
+      'The tech line lists only technologies not already named in the requirements, and is left out when none remain.',
+      'Advantages are only skills or experience the page calls a plus or nice to have; work conditions such as remote work belong to the location line.',
+      'Offer is what the employer gives, such as benefits or training, never how the team works.',
+      'Missing facts: never mention what the page does not state, such as "not specified" or "unknown". When the page gives no facts for notes, notes is null.',
+      '',
+      `notes format: at most ${VACANCY_EXTRACTION_LIMITS.promptNotesLength} characters, as short labelled lines. Start a line with a bold label and a colon, for example "**Location:** Helsinki, hybrid". Use "- " bullets only for lists of requirements and tasks, under a bold label on its own line. Put one blank line before a bold label that starts a list and one blank line after every list. Markup: bold only the labels, never the values. No headings, numbered lists, nested lists, tables, code, links, URLs or HTML.`,
+      '',
+      // The example is in English because only `en` is supported. A new language needs its own example.
+      'Example (invented for the format; the excerpt is not page data):',
+      'Excerpt:',
+      'Kuusitie Varasto Oy: Järjestelmäkehittäjä',
+      'Kuusitie Varasto Oy hakee järjestelmäkehittäjää Vaasan toimistoon. Työsuhde on vakituinen ja kokoaikainen. Työ on pääosin toimistolla, kaksi etäpäivää viikossa.',
+      'Palkka on 3.800-4.300 EUR kuukaudessa. Haku päättyy 15.2.2027.',
+      'Vaatimukset:',
+      '- Scala tai Rust',
+      '- Kokemus MySQL-tietokannoista',
+      '- Kolme vuotta backend-kehitystä',
+      'Käytämme Dockeria.',
+      'Plussaa: Kubernetes-kokemus.',
+      'Tarjoamme koulutusbudjetin ja työterveyshuollon.',
+      '',
+      'Example reply:',
+      '{"isVacancy": true, "company": "Kuusitie Varasto Oy", "role": "Järjestelmäkehittäjä", "notes": "**Location:** Vaasa, hybrid, two remote days per week\\n**Employment:** Permanent, full-time\\n**Salary:** 3.800-4.300 EUR per month\\n**Deadline:** 15.2.2027\\n\\n**Requirements**\\n- Scala or Rust\\n- MySQL experience\\n- Three years of backend development\\n\\n**Tech:** Docker\\n**Advantages:** Kubernetes experience\\n**Offer:** Training budget and occupational health care"}',
     ].join('\n');
   }
 }

@@ -44,6 +44,10 @@ function buildRun(
       missingFactMentions: [],
       missingFactPhrase: false,
       rawNotesOverPromptLength: false,
+      formatProblem: false,
+      boldLabel: false,
+      untranslatedNotes: null,
+      untranslatedWords: [],
       failures: [],
       ...overrides.score,
     },
@@ -202,5 +206,89 @@ describe('ModelReportBuilder.build gate', () => {
     ];
 
     expect(builder.build('model-a', runs).failedChecks).toEqual([failure]);
+  });
+
+  it('counts the runs whose raw notes have a format problem', () => {
+    const runs = [
+      buildRun({ score: { formatProblem: true } }),
+      buildRun({ score: { formatProblem: true } }),
+      buildRun(),
+    ];
+
+    expect(builder.build('model-a', runs).formatProblemRuns).toBe(2);
+  });
+
+  it('counts the runs whose raw notes have a bold label', () => {
+    const runs = [buildRun({ score: { boldLabel: true } }), buildRun()];
+
+    expect(builder.build('model-a', runs).boldLabelRuns).toBe(1);
+  });
+
+  it('counts only the runs whose raw notes are neither null nor blank', () => {
+    const runs = [
+      buildRun({
+        result: { rawNotes: '**Tasks:**\n- Java' },
+        score: { formatProblem: true, boldLabel: true },
+      }),
+      buildRun({ result: { rawNotes: null } }),
+      buildRun({ result: { rawNotes: '  \n ' } }),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.runCount).toBe(3);
+    expect(report.runsWithNotes).toBe(1);
+    expect(report.formatProblemRuns).toBe(1);
+    expect(report.boldLabelRuns).toBe(1);
+  });
+
+  it('does not fail the gate on a format problem or a bold label', () => {
+    const runs = [
+      buildRun({ score: { formatProblem: true, boldLabel: true } }),
+    ];
+
+    expect(builder.build('model-a', runs).failures).toEqual([]);
+  });
+
+  it('fails when a checked run leaves a page-language word in the notes', () => {
+    const runs = [
+      buildRun({
+        score: { untranslatedNotes: true, untranslatedWords: ['kokemusta'] },
+      }),
+    ];
+
+    expect(builder.build('model-a', runs).failures).toEqual([
+      'notes left untranslated: 1 of 1 runs with a page in another language',
+    ]);
+  });
+
+  it('counts the checked runs out of all runs and fails on the untranslated ones only', () => {
+    const runs = [
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: true, untranslatedWords: [] } }),
+      buildRun(),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.languageCheckedRuns).toBe(3);
+    expect(report.untranslatedNotesRuns).toBe(1);
+    expect(report.failures).toEqual([
+      'notes left untranslated: 1 of 3 runs with a page in another language',
+    ]);
+  });
+
+  it('passes when no checked run leaves a page-language word in the notes', () => {
+    const runs = [
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun({ score: { untranslatedNotes: false } }),
+      buildRun(),
+    ];
+
+    const report = builder.build('model-a', runs);
+
+    expect(report.untranslatedNotesRuns).toBe(0);
+    expect(report.failures).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import {
   EVAL_RUNS_PER_SAMPLE,
 } from '../eval-gate.constants.js';
 import { ModelReportBuilder } from '../scoring/model-report.builder.js';
+import { NotesLanguageChecker } from '../scoring/notes-language.checker.js';
 import { SampleScorer } from '../scoring/sample-scorer.js';
 import { TextMatcher } from '../scoring/text-matcher.js';
 import { ConcurrencyPool } from './concurrency-pool.js';
@@ -25,7 +26,10 @@ interface RunTask {
 /** Runs every sample of one model through the real client and returns its report. */
 export class ModelEvaluation {
   private readonly wiring = new EvalWiring();
-  private readonly scorer = new SampleScorer(new TextMatcher());
+  private readonly scorer = new SampleScorer(
+    new TextMatcher(),
+    new NotesLanguageChecker(),
+  );
   private readonly reports = new ModelReportBuilder();
 
   /** @param settings - Key, base URL and extra body shared by every model. */

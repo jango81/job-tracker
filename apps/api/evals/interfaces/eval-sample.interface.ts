@@ -33,6 +33,13 @@ export interface EvalSample {
   /** Text that must appear in the draft notes, for example a number as written on the page. */
   readonly mustKeepInNotes: readonly string[];
 
+  /**
+   * Stems of words in the page language that must not stay in the notes, because the notes are
+   * in English. Each stem matches the start of a word, so it also finds inflected forms. Company
+   * names, places and technologies never go here. Empty when the page is not checked.
+   */
+  readonly mustNotKeepInNotes: readonly string[];
+
   /** Facts the page does not state. The notes must not mention them. */
   readonly missingFacts: readonly string[];
 }

@@ -25,8 +25,22 @@ export interface SampleScore {
   readonly missingFactMentions: readonly string[];
   /** The raw notes say the fact is missing (for example "not specified"). */
   readonly missingFactPhrase: boolean;
+  /**
+   * `null` when the sample lists no page-language words. Otherwise `true` when the raw notes are
+   * missing or blank, or hold one of the words; `false` when the notes are in English.
+   */
+  readonly untranslatedNotes: boolean | null;
+  /** Page-language words found in the raw notes, as written there. Empty when not checked. */
+  readonly untranslatedWords: readonly string[];
   /** The raw notes are longer than the prompt asks for. */
   readonly rawNotesOverPromptLength: boolean;
+  /**
+   * The raw notes have a format the notes display does not keep: a heading, a `*` or `•` bullet,
+   * a numbered list, a table, code or an unpaired `**`. Informational, not gated.
+   */
+  readonly formatProblem: boolean;
+  /** The raw notes have at least one bold label, `**text**`. Informational, not gated. */
+  readonly boldLabel: boolean;
   /** Every failed check of this run, listed in the report. */
   readonly failures: readonly CheckFailure[];
 }
