@@ -21,6 +21,8 @@ import {
 @Injectable()
 export class LogoImageNormalizer {
   private readonly acceptedFormats = new Set<string>(LOGO_INPUT_FORMATS);
+  /** Start-of-scan marker (FF DA) of a JPEG. */
+  private readonly jpegScanMarker = Buffer.from([0xff, 0xda]);
 
   constructor() {
     this.configureSharp();
@@ -34,7 +36,9 @@ export class LogoImageNormalizer {
    *
    * Returns `null` for any input that is not an acceptable image: an unsupported or
    * unknown format, a truncated or corrupt file, an image above the input pixel limit,
-   * an image that takes too long, or an output larger than 32 KB at the single quality.
+   * a JPEG with more scans than `maxJpegScans`, an image whose conversion runs past the
+   * time limit, or an output larger than 32 KB at the single quality. The time limit and
+   * the scan cap cover different things; see `encode` and `hasTooManyJpegScans`.
    * Decoder errors are never thrown and their text is not logged, because it can
    * contain parts of the untrusted input.
    *
@@ -61,14 +65,50 @@ export class LogoImageNormalizer {
   }
 
   /**
-   * Reads only the header to learn what the decoder found in the input.
+   * Reads only the header to learn what the decoder found in the input. A JPEG is then
+   * checked for its number of scans, before any pixel is decoded.
    *
    * @param input - Image bytes.
-   * @returns True when the decoder reports one of the accepted formats.
+   * @returns True when the decoder reports one of the accepted formats and a JPEG has
+   * no more scans than the cap.
    */
   private async isAcceptedImage(input: Buffer): Promise<boolean> {
-    const metadata = await this.decoder(input).metadata();
-    return this.acceptedFormats.has(metadata.format ?? '');
+    const format = (await this.decoder(input).metadata()).format ?? '';
+    if (!this.acceptedFormats.has(format)) {
+      return false;
+    }
+    return format !== 'jpeg' || !this.hasTooManyJpegScans(input);
+  }
+
+  /**
+   * Counts the start-of-scan markers of a JPEG and stops once the cap is passed. A normal
+   * progressive JPEG has about 10 scans, and each one is a separate pass of the decoder.
+   *
+   * The time limit cannot stop the decoder while it reads these scans: libvips checks
+   * the limit between processing steps, and the scans of one progressive JPEG are read
+   * inside a single step. A file with tens of thousands of tiny scans can block the thread
+   * pool for many seconds, so the count is checked before any pixel is decoded.
+   *
+   * In entropy-coded data a 0xFF byte is always followed by 0x00 or a restart marker, so
+   * FF DA cannot occur there. Metadata segments can add a few false hits; the cap absorbs them.
+   *
+   * @param input - JPEG bytes, not yet decoded.
+   * @returns True when the file has more scans than `maxJpegScans`.
+   */
+  private hasTooManyJpegScans(input: Buffer): boolean {
+    let scans = 0;
+    let index = input.indexOf(this.jpegScanMarker);
+    while (index !== -1) {
+      scans += 1;
+      if (scans > LOGO_IMAGE_LIMITS.maxJpegScans) {
+        return true;
+      }
+      index = input.indexOf(
+        this.jpegScanMarker,
+        index + this.jpegScanMarker.length,
+      );
+    }
+    return false;
   }
 
   /**
@@ -86,6 +126,12 @@ export class LogoImageNormalizer {
   /**
    * Runs the whole conversion once. The EXIF orientation is applied before scaling,
    * and the metadata is not copied to the output.
+   *
+   * The time limit is set on this pipeline. libvips checks it between processing steps,
+   * so it bounds the steps that run one after another (orientation, scaling, colour
+   * conversion, WebP encoding). It does not stop a single step that is still running,
+   * such as the JPEG decoder reading the scans of a progressive file. The scan cap in
+   * `isAcceptedImage` covers that case.
    *
    * @param input - Accepted image bytes.
    * @returns The WebP bytes.

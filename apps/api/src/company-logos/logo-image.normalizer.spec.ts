@@ -11,6 +11,17 @@ const PNG_SIGNATURE = Buffer.from([
 ]);
 const ICO_HEADER = Buffer.from([0x00, 0x00, 0x01, 0x00, 0x01, 0x00]);
 const PIXEL_LIMIT_EXCEEDING_SIZE = { width: 2500, height: 2000 };
+const SOS_MARKER = Buffer.from([0xff, 0xda]);
+const EOI_MARKER = Buffer.from([0xff, 0xd9]);
+/** Offsets from the FF DA marker of a start-of-scan segment. */
+const SOS_OFFSET = {
+  componentCount: 4,
+  spectralStart: 7,
+  spectralEnd: 8,
+  successiveApproximation: 9,
+} as const;
+/** Scans in the repeated fixture: far above the cap, so the test proves the cap, not the decoder. */
+const REPEATED_SCAN_COUNT = 1_000;
 
 /** Solid-colour canvas, not yet encoded. */
 const solidCanvas = (width: number, height: number, color = RED) =>
@@ -67,6 +78,45 @@ const buildIco = async (): Promise<Buffer> => {
 const decodePixels = (image: Buffer) =>
   sharp(image).raw().toBuffer({ resolveWithObject: true });
 
+/** Byte offsets of every start-of-scan marker (FF DA) in a JPEG. */
+const findScanStarts = (jpeg: Buffer): number[] => {
+  const starts: number[] = [];
+  let index = jpeg.indexOf(SOS_MARKER);
+  while (index !== -1) {
+    starts.push(index);
+    index = jpeg.indexOf(SOS_MARKER, index + SOS_MARKER.length);
+  }
+  return starts;
+};
+
+/**
+ * Builds a JPEG that has the scans of a progressive JPEG up to the second one, then
+ * `repeatCount` copies of the second scan, then EOI. The copies keep the single component
+ * of the second scan and get the spectral selection Ss=1, Se=63, AhAl=0, so each copy is
+ * a small AC scan that the decoder must still read one by one.
+ *
+ * @param progressive - A progressive JPEG whose second scan has one component.
+ * @param repeatCount - Number of copies of the second scan.
+ * @returns The JPEG bytes.
+ */
+const buildRepeatedScanJpeg = (
+  progressive: Buffer,
+  repeatCount: number,
+): Buffer => {
+  const [, secondScan, thirdScan] = findScanStarts(progressive);
+  const scan = Buffer.from(progressive.subarray(secondScan, thirdScan));
+  expect(scan[SOS_OFFSET.componentCount]).toBe(1);
+  scan[SOS_OFFSET.spectralStart] = 1;
+  scan[SOS_OFFSET.spectralEnd] = 63;
+  scan[SOS_OFFSET.successiveApproximation] = 0;
+  const copies = Array.from({ length: repeatCount }, () => scan);
+  return Buffer.concat([
+    progressive.subarray(0, secondScan),
+    ...copies,
+    EOI_MARKER,
+  ]);
+};
+
 describe('LogoImageNormalizer.normalize', () => {
   let normalizer: LogoImageNormalizer;
 
@@ -94,6 +144,20 @@ describe('LogoImageNormalizer.normalize', () => {
 
     it('returns a WebP for a JPEG input', async () => {
       const input = await solidCanvas(40, 20).jpeg().toBuffer();
+
+      const output = await normalizeAccepted(input);
+
+      expect((await sharp(output).metadata()).format).toBe('webp');
+    });
+
+    it('returns a WebP for a progressive JPEG within the scan cap', async () => {
+      const input = await solidCanvas(40, 20)
+        .jpeg({ progressive: true })
+        .toBuffer();
+      expect((await sharp(input).metadata()).isProgressive).toBe(true);
+      expect(findScanStarts(input).length).toBeLessThanOrEqual(
+        LOGO_IMAGE_LIMITS.maxJpegScans,
+      );
 
       const output = await normalizeAccepted(input);
 
@@ -241,6 +305,14 @@ describe('LogoImageNormalizer.normalize', () => {
         items: { max: 0 },
       });
     });
+
+    it('makes sharp refuse to load SVG once the normalizer exists', async () => {
+      const svg = Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>',
+      );
+
+      await expect(sharp(svg).metadata()).rejects.toThrow();
+    });
   });
 
   describe('refused inputs', () => {
@@ -302,6 +374,18 @@ describe('LogoImageNormalizer.normalize', () => {
     it('returns null for a truncated JPEG', async () => {
       const complete = await solidCanvas(400, 200).jpeg().toBuffer();
       const input = complete.subarray(0, Math.floor(complete.length / 2));
+
+      expect(await normalizer.normalize(input)).toBeNull();
+    });
+
+    it('returns null for a progressive JPEG with more scans than the scan cap', async () => {
+      const progressive = await solidCanvas(40, 20)
+        .jpeg({ progressive: true })
+        .toBuffer();
+      const input = buildRepeatedScanJpeg(progressive, REPEATED_SCAN_COUNT);
+      expect(findScanStarts(input).length).toBeGreaterThan(
+        LOGO_IMAGE_LIMITS.maxJpegScans,
+      );
 
       expect(await normalizer.normalize(input)).toBeNull();
     });

@@ -8,6 +8,8 @@ export const LOGO_IMAGE_LIMITS = {
   maxOutputBytes: 32 * 1024,
   /** Time limit for decoding and encoding one image, in seconds. */
   processingTimeoutSeconds: 3,
+  /** Largest number of JPEG scans (start-of-scan markers) accepted. A normal progressive JPEG has about 10. */
+  maxJpegScans: 100,
   /** WebP quality of the single encoding attempt, from 1 to 100. */
   webpQuality: 80,
 } as const;
