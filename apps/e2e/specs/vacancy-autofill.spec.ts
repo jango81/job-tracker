@@ -260,6 +260,11 @@ test('sends the logo draft id with the save, which works without a saved logo', 
   expect((await posted).postDataJSON()).toMatchObject({
     logoDraftId: LOGO_DRAFT_ID,
   });
+  // Wait for the detail page's own content first, so the image check runs on the rendered page.
+  await expect(
+    page.getByRole('heading', { level: 1, name: DRAFT.role }),
+  ).toBeVisible();
+  await expect(page.getByText('NO', { exact: true })).toBeVisible();
   // Logos are off in the e2e api, so the application is saved and has no logo.
   await expect(page.locator('img')).toHaveCount(0);
 });
