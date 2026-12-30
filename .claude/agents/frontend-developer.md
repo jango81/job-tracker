@@ -115,4 +115,4 @@ How to implement the rules above (API layer, queries, optimistic mutations, form
 
 ## Final report
 
-Keep it short: what changed (files, grouped by layer and slice), what checks were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message, and any open questions or required API changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in CLAUDE.md).
+Keep it short: what changed (files, grouped by layer and slice), what checks were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message, and any open questions or required API changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in docs/git-workflow.md).

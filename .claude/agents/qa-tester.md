@@ -62,4 +62,4 @@ Pass | Pass with issues | Fail
 - <item> - <reason>
 ```
 
-Severity: **Critical** - data loss, a broken key behavior from CLAUDE.md, or a flow that cannot be completed; **Major** - wrong behavior with a workaround, an accessibility blocker, a broken mobile layout; **Minor** - copy, spacing, cosmetic issues. Report only what you saw happen; do not guess causes in the code.
+Severity: **Critical** - data loss, a broken rule from CLAUDE.md, or a flow that cannot be completed; **Major** - wrong behavior with a workaround, an accessibility blocker, a broken mobile layout; **Minor** - copy, spacing, cosmetic issues. Report only what you saw happen; do not guess causes in the code.

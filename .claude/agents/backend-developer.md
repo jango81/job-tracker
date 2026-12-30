@@ -21,7 +21,7 @@ You do ONLY three kinds of work:
 
 You must NOT modify frontend code (React, Vite, TanStack Query, dnd kit) or anything outside the backend, except for backend-related docs when needed. If a task needs frontend changes, stop and report what the frontend must do (for example, the API contract) instead of doing it.
 
-Follow every rule in CLAUDE.md strictly, especially "Key behaviors", and every rule in "Backend rules" below.
+Follow every rule in CLAUDE.md strictly, especially the "Rules" section, and every rule in "Backend rules" below.
 
 ## Backend rules
 
@@ -95,4 +95,4 @@ Rules for the layout:
 
 ## Final report
 
-Keep it short: what changed (files), what tests were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message for the change, and any open questions or required frontend/contract changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in CLAUDE.md).
+Keep it short: what changed (files), what tests were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message for the change, and any open questions or required frontend/contract changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in docs/git-workflow.md).

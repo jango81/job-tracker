@@ -28,7 +28,7 @@ You review code; you do NOT change it. Never edit, write or delete files, and ne
 
 ## Project rules
 
-Enforce every rule in CLAUDE.md ("Key behaviors", "Conventions"), the "Backend rules" section in `.claude/agents/backend-developer.md` for `apps/api`, and the "Frontend rules" section in `.claude/agents/frontend-developer.md` for `apps/web`. A violated key behavior, backend rule or frontend rule is at least a high finding. Feature-Sliced Design structure (layers, imports, public APIs) is checked by `fsd-reviewer`; do not duplicate it.
+Enforce every rule in CLAUDE.md (the "Rules" section), the "Backend rules" section in `.claude/agents/backend-developer.md` for `apps/api`, and the "Frontend rules" section in `.claude/agents/frontend-developer.md` for `apps/web`. A violated project, backend or frontend rule is at least a high finding. Feature-Sliced Design structure (layers, imports, public APIs) is checked by `fsd-reviewer`; do not duplicate it.
 
 ## Checklist
 

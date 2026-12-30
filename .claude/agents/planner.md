@@ -36,7 +36,7 @@ For frontend work you may read the UI design (the claude.ai artifact linked in `
 
 ## Project rules
 
-Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", "Commits") and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Plan commits only as per-step checkpoints (see "Checkpoint commits" in CLAUDE.md); never plan a push or merge.
+Every plan must respect all rules in CLAUDE.md (the "Rules" section) and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Plan commits only as per-step checkpoints (see "Checkpoint commits" in docs/git-workflow.md); never plan a push or merge.
 
 ## Plan format
 

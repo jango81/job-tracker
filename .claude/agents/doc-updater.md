@@ -28,17 +28,19 @@ If graphify is not installed, say so and fall back to Glob, Grep and Read. Do no
 
 ## Codemaps
 
-A codemap is a short, structural map of one area of the code. Write them directly to `docs/`:
+A codemap is a short, structural map of one area of the code. Write them directly to `docs/`. These files are yours:
 
-- `docs/INDEX.md` - overview, links to every codemap, and how to regenerate them
-- `docs/backend.md` - Nest.js modules, controllers and routes, services, DTOs, guards
-- `docs/frontend.md` - pages, components, hooks, TanStack Query usage, drag and drop
-- `docs/database.md` - entities, relations, indexes, migrations, the status change transaction
-- `docs/integrations.md` - Redis, external services, planned AI features (only if they exist in code)
+- `docs/frontend.md` - web app layers, routes and query keys, moving a card, keeping the session alive
+- `docs/data-model.md` - PostgreSQL tables, ER diagram, indexes and constraints, ownership and the status change transaction
+- `docs/authentication-flow.md` - how a client signs in and stays signed in, including the web client
+- `docs/position-algorithm.md` - how card order in a board column is stored and kept consistent
+- `docs/web-ui-kit.md` - design tokens, light and dark themes, `shared/lib` helpers and the `shared/ui` kit
+- `docs/local-development.md` - running the API in Docker, company logo storage, opening the app on a phone
+- `docs/deployment.md` - production setup, deploy pipeline, variables and secrets, rollback, troubleshooting
 
-Create only the files that have real content. Skip an area that does not exist yet. Never modify other files in `docs/` (for example ADRs or hand-written guides); only the files listed above are yours.
+Create a new file only for an area with real content. Skip an area that does not exist yet. Never modify other files in `docs/` (`git-workflow.md`, `agent-workflows.md`, `plans/`); only the files listed above and new codemaps you create are yours.
 
-Each codemap uses this structure:
+`docs/frontend.md` and new codemaps use this structure. The other existing files keep their own structure.
 
 1. Title with `Last updated: YYYY-MM-DD` and the entry points
 2. Architecture: a small ASCII diagram
@@ -51,7 +53,7 @@ Rules:
 
 - Keep every file under 500 lines.
 - Reference real paths and symbols only, and verify each one exists.
-- Document the key behaviors from CLAUDE.md where the code implements them (ownership checks, the single-transaction card move, optimistic updates with rollback).
+- Document the rules from CLAUDE.md where the code implements them (ownership checks, the single-transaction card move, optimistic updates with rollback).
 - Do not copy code bodies; point to the file instead.
 
 ## README and other docs

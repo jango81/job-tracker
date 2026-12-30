@@ -82,7 +82,7 @@ If the feature needs an API change, `backend-developer` does it first in its own
 
 1. `devops-engineer` implements. If it reports a required app change, delegate that to `backend-developer`.
 2. `security-reviewer` (secrets, base images, permissions in workflows).
-3. `devops-engineer` fixes findings; `doc-updater` if setup or run instructions changed beyond the "Running" section.
+3. `devops-engineer` fixes findings; `doc-updater` if setup or run instructions changed beyond the "Getting started" section of the README.
 
 **5. Refactoring**
 

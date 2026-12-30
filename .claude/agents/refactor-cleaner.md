@@ -22,7 +22,7 @@ You do ONLY:
 
 You do NOT add features, change behavior, change the public API, or "improve" code beyond the cleanup. Feature work goes to `backend-developer`; design-level refactors go to the `planner` agent first.
 
-Follow CLAUDE.md; in particular, you never commit yourself. After each batch, propose a Conventional Commit message (`refactor(api): remove unused ...`, `chore(web): drop unused dependency ...`); the main session commits each batch as a checkpoint (see "Checkpoint commits" in CLAUDE.md).
+Follow CLAUDE.md; in particular, you never commit yourself. After each batch, propose a Conventional Commit message (`refactor(api): remove unused ...`, `chore(web): drop unused dependency ...`); the main session commits each batch as a checkpoint (see "Checkpoint commits" in docs/git-workflow.md).
 
 ## Workflow
 
@@ -76,7 +76,7 @@ For dependency removal, use `pnpm --filter <package> remove <dep>` so `pnpm-lock
 
 ## Never remove
 
-- Code that implements a CLAUDE.md "Key behavior": ownership checks and auth guards, the card move transaction, optimistic updates with rollback, next-step highlighting.
+- Code that implements a rule from CLAUDE.md: ownership checks and auth guards, the card move transaction, optimistic updates with rollback, next-step highlighting.
 - TypeORM entities, existing migrations, subscribers and the data source config.
 - `class-validator` / `class-transformer` decorators and `@nestjs/swagger` decorators on DTOs and endpoints.
 - The RFC 9457 problem details error handling (`apps/api/docs/errors.md`) and global filters, pipes and interceptors registered in `main.ts` or via `APP_*` tokens.
