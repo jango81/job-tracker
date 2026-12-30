@@ -33,7 +33,7 @@ $(ENV_FILE):
 	@echo "Missing $(ENV_FILE). Run: cp apps/api/.env.example $(ENV_FILE) and fill in the empty secrets." >&2
 	@exit 1
 
-up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis) in the background
+up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis, storage) in the background
 	$(COMPOSE) up --build -d --wait
 
 down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
@@ -42,10 +42,10 @@ down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
 logs: $(ENV_FILE) ## Follow the stack logs (limit to one service: make logs s=api)
 	$(COMPOSE) logs -f $(s)
 
-infra: $(ENV_FILE) ## Start only postgres and redis (the api runs on the host)
-	$(COMPOSE) up -d --wait postgres redis
+infra: $(ENV_FILE) ## Start only postgres, redis and storage (the api runs on the host)
+	$(COMPOSE) up -d --wait postgres redis storage
 
-dev: infra ## Start postgres and redis, then run the api and the web app on the host with hot reload
+dev: infra ## Start postgres, redis and storage, then run the api and the web app on the host with hot reload
 	pnpm dev
 
 build: ## Build all workspaces
@@ -63,7 +63,7 @@ format: ## Format the code with Prettier
 test: ## Run the unit tests of all workspaces
 	pnpm test
 
-test-e2e: infra ## Start postgres and redis, then run the api e2e tests
+test-e2e: infra ## Start the local infrastructure, then run the api e2e tests
 	$(API) test:e2e
 
 # Turbo builds the api and the web app first (see "@job-tracker/e2e#test:e2e" in turbo.json).

@@ -1,12 +1,31 @@
 # Local development
 
-Last updated: 2026-12-28
+Last updated: 2026-12-31
 
-Two less common ways to run the project. Do the setup in the [README](../README.md#-getting-started) first: both need a filled-in `apps/api/.env`.
+The local logo storage, and two less common ways to run the project. Do the setup in the [README](../README.md#-getting-started) first: both need a filled-in `apps/api/.env`.
+
+## Logo storage
+
+`make infra` (so also `make dev` and `make migrate`) and `make up` start a `storage` service: SeaweedFS, an S3-compatible store for company logos, defined in [`docker-compose.yml`](../docker-compose.yml). The first start pulls about 300 MB, and a start can take up to about 40 s. Saving logos in the app is not built yet.
+
+| Setting    | Value                      |
+| ---------- | -------------------------- |
+| Address    | `http://127.0.0.1:8333`    |
+| Region     | `us-east-1`                |
+| Bucket     | `company-logos`            |
+| Access key | `job-tracker-local`        |
+| Secret key | `job-tracker-local-secret` |
+
+- The bucket is created automatically. The key and secret are throwaway values for local use only, kept in [`docker/seaweedfs/s3.json`](../docker/seaweedfs/s3.json).
+- The port is fixed and published on `127.0.0.1` only.
+- Anyone who can reach the port can read an object by its key, but cannot list, write or delete. The access key can only read and write objects in this bucket.
+- The files are in the Docker volume `job-tracker_storage-data`. They survive restarts and `make down`, and `make db-reset` does not touch them.
+- The API reads its settings from `apps/api/.env`.
+- The API in Docker (`make up`) keeps logos off: `localhost` there is the container itself, and the API refuses plain HTTP to other hosts. Use `make dev` for logos.
 
 ## Run the API in Docker
 
-`make up` builds the production image of the API and starts it with PostgreSQL and Redis. The web app is not included, so run it on the host:
+`make up` builds the production image of the API and starts it with PostgreSQL, Redis and the logo storage. The web app is not included, so run it on the host:
 
 ```sh
 make up
@@ -26,7 +45,7 @@ pnpm dev:web   # http://localhost:5173
 `make dev` serves the web app on localhost only. To reach it from another device:
 
 1. Stop `make dev`, because it uses the same port.
-2. Run `make infra` to start PostgreSQL and Redis.
+2. Run `make infra` to start PostgreSQL, Redis and the logo storage.
 3. Start each app in its own terminal:
 
    ```sh
