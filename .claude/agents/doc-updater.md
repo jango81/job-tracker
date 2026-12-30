@@ -37,8 +37,37 @@ New docs and rewrites use this skeleton. Small edits keep the file's existing st
 2. Diagram: small ASCII, only if it replaces text
 3. Key parts: a table (in codemaps: module, purpose, main exports, depends on; plus external dependencies)
 4. Flow or procedure: numbered steps
-5. Decisions and limits: only what the code cannot tell
-6. Related docs
+5. Parallel sessions: only in docs with phases, stages or steps still to be done (plans, `docs/plans/*`, `apps/*/docs/mvp-plan.md`)
+6. Decisions and limits: only what the code cannot tell
+7. Related docs
+
+### Parallel sessions
+
+Use this template:
+
+```markdown
+## Parallel sessions
+
+| Group | Steps | Branches                         | Starts after     | Shared files or resources |
+| ----- | ----- | -------------------------------- | ---------------- | ------------------------- |
+| A     | 2, 3  | `feature/x-api`, `feature/x-web` | step 1 is merged | none                      |
+
+Sequential: <steps> - <reason>
+```
+
+Steps in one group can run at the same time, each in its own session. Every unfinished step appears either in a group or in a "Sequential" line. If nothing can run in parallel, write "Parallel sessions: none - <reason>" instead of the table.
+
+Steps share a group only when all of these hold. When unsure, mark the step sequential.
+
+- Neither needs the other's result (code, migration, API contract).
+- They do not edit the same files, including the lockfile, shared config and `index.ts` public APIs.
+- At most one of them adds a migration.
+- Each ends in its own branch and PR.
+- Each is big enough to be a plan step, not a small edit.
+
+Take the groups from the planner's plan when there is one. Otherwise derive them from the steps' dependencies and file paths, and say so in the final report. Update the table when steps change or finish.
+
+### Length and finished plans
 
 **Length limit:** 150 lines for `README.md`, `docs/**` and `apps/*/docs/**`, except `docs/plans/`. To go over it, do not write the longer file: report the file, the expected line count and the reason, and the main session asks the user. Files already over the limit stay as they are: small edits are fine, growth of more than about 15 lines needs the same request, and no mass rewrites unless requested.
 
@@ -76,6 +105,7 @@ Rules:
 - Commands in the docs are the ones defined in `package.json`.
 - Code snippets compile or are copied from the real source.
 - The `Last updated` date is today's date.
+- In docs with unfinished steps, every such step is in a "Parallel sessions" group or a "Sequential" line, or the doc says "Parallel sessions: none" with the reason.
 
 ## Final report
 

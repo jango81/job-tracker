@@ -32,7 +32,7 @@ For frontend work you may read the UI design (the claude.ai artifact linked in `
    - Check version, license and last publish date with `pnpm view <package>`. You have no web access, so mark anything you did not check (adoption, vulnerabilities) as "not verified"; never state it from memory as fact.
    - Name every new dependency in the plan for the user's approval and plan a `security-reviewer` pass for it.
 4. **Break down into steps.** Each step is small, independently verifiable and maps to one focused Conventional Commit. These are the checkpoint commits the main session makes after each step passes its checks, so write the exact commit message for every step. A step belongs to one agent and fits one agent run. Each step is one PR: split steps to the PR size in the "Pull requests" section of `docs/git-workflow.md`, and give every step its estimated size. When the feature is split into part branches (see "Branches" there), name the branch of every step. Name the agent for every step, and suggest a model for every developer step: `sonnet` unless all the `haiku` conditions in "Model choice" in `docs/agent-workflows.md` hold.
-5. **Order the work.** Database first, then backend service and API, then frontend, then docs. Each phase should leave the app buildable and the tests green.
+5. **Order the work.** Database first, then backend service and API, then frontend, then docs. Each phase should leave the app buildable and the tests green. Group the steps that can run in parallel sessions, by the criteria in ["Parallel sessions" in `.claude/agents/doc-updater.md`](doc-updater.md#parallel-sessions).
 
 ## Project rules
 
@@ -81,6 +81,16 @@ Every plan must respect all rules in CLAUDE.md (the "Rules" section) and the "Ba
    - Commit: `feat(api): ...`
 
 ### Phase 2: ...
+
+## Parallel sessions
+
+| Group | Steps  | Branches              | Starts after | Shared files or resources |
+| ----- | ------ | --------------------- | ------------ | ------------------------- |
+| A     | <N, M> | <one branch per step> | <condition>  | <none or list>            |
+
+Sequential: <steps> - <reason>
+
+<If nothing can run in parallel, only: "Parallel sessions: none - <reason>">
 
 ## Testing
 
