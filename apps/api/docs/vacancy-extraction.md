@@ -231,6 +231,20 @@ All are optional and are read at startup (`apps/api/src/config/env.validation.ts
 - A key without a base URL or a model, or an invalid value, fails startup. The message never quotes the value.
 - **In production** these settings come from GitHub: see [Vacancy autofill in deployment.md](../../../docs/deployment.md#vacancy-autofill).
 
+### Logo storage
+
+Company logos go to S3-compatible storage. The settings are validated at startup, but autofill does not store logos yet. All are optional and blank by default, so logos are off.
+
+| Variable               | Meaning                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `S3_ACCESS_KEY_ID`     | Access key id. Empty means logo storage is off; when set, the other four are required |
+| `S3_SECRET_ACCESS_KEY` | Secret access key                                                                     |
+| `S3_ENDPOINT`          | Storage URL. `https` only, except for `localhost` and `127.0.0.1`                     |
+| `S3_REGION`            | Region the requests are signed for                                                    |
+| `S3_BUCKET`            | Bucket name. The key of a logo is the SHA-256 of its bytes, at the bucket root        |
+
+An invalid or incomplete set fails startup; the message names the variables and never quotes a value.
+
 ## Manual eval
 
 `apps/api/evals/` runs the production parser, prompt and checks against real models, on synthetic pages and on your own saved pages.
