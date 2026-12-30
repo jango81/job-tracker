@@ -7,7 +7,8 @@ import { RecruiterContact } from '@/applications/entities/recruiter-contact.enti
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { BOARD_ROUTE } from '@/board/board.constants.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
-import { APPLICATION_ROLE } from './builders/application.builder.js';
+import { LogoClaims } from '@/logos/logo-claims.js';
+import { APPLICATION_ROLE, LOGO_KEY } from './builders/application.builder.js';
 import {
   buildRecruiterContact,
   RECRUITER_CONTACT_NAME,
@@ -48,6 +49,7 @@ const CARD_KEYS = [
   'company',
   'contactCount',
   'id',
+  'logoKey',
   'nextStepAt',
   'nextStepLabel',
   'role',
@@ -225,10 +227,22 @@ describe('GET /board (e2e)', () => {
           role: APPLICATION_ROLE,
           nextStepAt: NEXT_STEP_AT,
           nextStepLabel: NEXT_STEP_LABEL,
+          logoKey: null,
           contactCount: 0,
         },
       ],
     });
+  });
+
+  it('returns the logo key of a card', async () => {
+    await app.get(LogoClaims).add(owner.userId, LOGO_KEY);
+    await createCard(owner, 'Acme', ApplicationStatus.WISHLIST, {
+      logoKey: LOGO_KEY,
+    });
+
+    const response = await getBoard(owner);
+
+    expect(response.body.columns[0].cards[0].logoKey).toBe(LOGO_KEY);
   });
 
   it('counts the contacts of every card', async () => {

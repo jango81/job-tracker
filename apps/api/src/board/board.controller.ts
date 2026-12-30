@@ -27,9 +27,8 @@ export class BoardController {
       'Returns all cards of the caller in one response: exactly one column per status, in board ' +
       'order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`). An empty ' +
       'column has an empty `cards` list. Cards are sorted by position, so the position of a ' +
-      'card is its index in the list. A card is a summary (`id`, `company`, `role`, `nextStepAt`, ' +
-      '`nextStepLabel`); read `GET /applications/:id` for the notes and the vacancy link. The ' +
-      'board is not paginated.',
+      'card is its index in the list. A card is a summary; read `GET /applications/:id` for the ' +
+      'notes and the vacancy link. The board is not paginated.',
   })
   @ApiOkResponse({ type: BoardResponseDto })
   @ApiProblemResponses(401, 429, 503)

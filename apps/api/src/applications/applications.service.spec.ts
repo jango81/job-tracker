@@ -3,12 +3,14 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
+import { LogoClaims } from '@/logos/logo-claims.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import {
   APPLICATION_COMPANY,
   APPLICATION_ID,
   APPLICATION_ROLE,
   buildApplication,
+  LOGO_KEY,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
 import {
@@ -88,7 +90,11 @@ describe('ApplicationsService', () => {
     typeof vi.fn<RecruiterContactsService['listForApplication']>
   >;
 
+  let transaction: ReturnType<typeof vi.fn>;
+  let hasClaim: ReturnType<typeof vi.fn<LogoClaims['has']>>;
+
   beforeEach(async () => {
+    hasClaim = vi.fn<LogoClaims['has']>().mockResolvedValue(true);
     findOneBy = vi
       .fn<Repository<Application>['findOneBy']>()
       .mockResolvedValue(buildApplication());
@@ -116,7 +122,7 @@ describe('ApplicationsService', () => {
     nextPosition = vi
       .fn<BoardPositionService['nextPosition']>()
       .mockResolvedValue(NEXT_POSITION);
-    const transaction = vi.fn(
+    transaction = vi.fn(
       async (work: (transactionManager: typeof manager) => Promise<unknown>) =>
         work(manager),
     );
@@ -128,6 +134,7 @@ describe('ApplicationsService', () => {
         StatusHistoryMapper,
         { provide: DataSource, useValue: { transaction } },
         { provide: BoardLockService, useValue: { lock } },
+        { provide: LogoClaims, useValue: { has: hasClaim } },
         {
           provide: RecruiterContactsService,
           useValue: { listForApplication: listContacts },
@@ -191,8 +198,66 @@ describe('ApplicationsService', () => {
           nextStepAt: null,
           nextStepLabel: null,
           notes: null,
+          logoKey: null,
         }),
       );
+    });
+
+    it('stores a logo key the authenticated user has claimed', async () => {
+      hasClaim.mockImplementation(async (userId, key) => {
+        return userId === USER_ID && key === LOGO_KEY;
+      });
+
+      await service.create(USER_ID, { ...MINIMAL_DTO, logoKey: LOGO_KEY });
+
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({ logoKey: LOGO_KEY }),
+      );
+    });
+
+    it('saves the application without a logo when the key is not claimed', async () => {
+      hasClaim.mockResolvedValue(false);
+
+      const created = await service.create(USER_ID, {
+        ...MINIMAL_DTO,
+        logoKey: LOGO_KEY,
+      });
+
+      expect(created).toMatchObject({ id: APPLICATION_ID });
+      expect(manager.insert).toHaveBeenCalledWith(
+        Application,
+        expect.objectContaining({ logoKey: null }),
+      );
+    });
+
+    it.each([undefined, null])(
+      'checks no claim when logoKey is %s',
+      async (logoKey) => {
+        await service.create(USER_ID, { ...MINIMAL_DTO, logoKey });
+
+        expect(hasClaim).not.toHaveBeenCalled();
+      },
+    );
+
+    it('finishes the claim check before the transaction starts', async () => {
+      let answerClaim: (claimed: boolean) => void = () => {};
+      const claim = new Promise<boolean>((resolve) => {
+        answerClaim = resolve;
+      });
+      hasClaim.mockReturnValue(claim);
+
+      const create = service.create(USER_ID, {
+        ...MINIMAL_DTO,
+        logoKey: LOGO_KEY,
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      const startedWhilePending = transaction.mock.calls.length;
+      answerClaim(true);
+      await create;
+
+      expect(startedWhilePending).toBe(0);
+      expect(transaction).toHaveBeenCalledOnce();
     });
 
     it('converts nextStepAt to the same moment as a Date', async () => {
@@ -413,6 +478,15 @@ describe('ApplicationsService', () => {
       expect(update).toHaveBeenCalledWith(
         { id: APPLICATION_ID, userId: USER_ID },
         { nextStepAt: new Date('2026-11-20T13:00:00.000Z') },
+      );
+    });
+
+    it('passes a null logoKey through to remove the logo', async () => {
+      await service.update(USER_ID, APPLICATION_ID, { logoKey: null });
+
+      expect(update).toHaveBeenCalledWith(
+        { id: APPLICATION_ID, userId: USER_ID },
+        { logoKey: null },
       );
     });
 

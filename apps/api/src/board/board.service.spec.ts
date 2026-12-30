@@ -140,6 +140,7 @@ describe('BoardService.getBoard', () => {
       'company',
       'contactCount',
       'id',
+      'logoKey',
       'nextStepAt',
       'nextStepLabel',
       'role',
@@ -223,6 +224,7 @@ describe('BoardService.getBoard', () => {
       role: true,
       nextStepAt: true,
       nextStepLabel: true,
+      logoKey: true,
       status: true,
       position: true,
     });

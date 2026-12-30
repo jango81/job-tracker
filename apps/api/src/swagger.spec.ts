@@ -5,6 +5,7 @@ import request from 'supertest';
 import { SWAGGER_PATH } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import { CreateApplicationDto } from './applications/dto/create-application.dto.js';
+import { UpdateApplicationDto } from './applications/dto/update-application.dto.js';
 import { authorizeFromTokenResponse, setupSwagger } from './swagger.js';
 
 const DOCS_PATH = `/${SWAGGER_PATH}`;
@@ -25,6 +26,12 @@ class SchemaProbeController {
   @Get()
   @ApiOkResponse({ type: CreateApplicationDto })
   probe(): string {
+    return 'probe';
+  }
+
+  @Get('update')
+  @ApiOkResponse({ type: UpdateApplicationDto })
+  probeUpdate(): string {
     return 'probe';
   }
 }
@@ -101,6 +108,30 @@ describe('setupSwagger', () => {
         maxLength: 200,
       });
       expect(properties.notes).toMatchObject({ maxLength: 10000 });
+    });
+
+    it('publishes logoKey as a nullable 64 hex string in the create schema', async () => {
+      const response = await request(app.getHttpServer()).get(DOCS_JSON_PATH);
+
+      expect(
+        response.body.components.schemas.CreateApplicationDto.properties
+          .logoKey,
+      ).toMatchObject({
+        type: 'string',
+        pattern: '^[0-9a-f]{64}$',
+        minLength: 64,
+        maxLength: 64,
+        nullable: true,
+      });
+    });
+
+    it('publishes logoKey as null-only in the update schema', async () => {
+      const response = await request(app.getHttpServer()).get(DOCS_JSON_PATH);
+
+      expect(
+        response.body.components.schemas.UpdateApplicationDto.properties
+          .logoKey,
+      ).toMatchObject({ type: 'string', nullable: true, enum: [null] });
     });
   });
 

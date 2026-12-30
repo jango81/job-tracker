@@ -1,6 +1,6 @@
 # Data model
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 The PostgreSQL schema of Job Tracker: five tables and one enum, managed only by TypeORM migrations (`synchronize` and `migrationsRun` are off). This page shows the relations; the column-by-column reference, constraints and validation rules are in [apps/api/docs/applications.md, "Data model"](../apps/api/docs/applications.md#data-model) and [apps/api/docs/authentication.md, "Sessions"](../apps/api/docs/authentication.md#sessions).
 
@@ -89,7 +89,7 @@ erDiagram
 
 All migrations are in `apps/api/src/database/migrations/`.
 
-`applications.logo_key` (`Application.logoKey`) is the SHA-256 of the company logo, which is its object key in storage. The API does not read or return it yet. `AddApplicationLogo` also accepts a database with a leftover `logo_key` column from a reverted implementation: it keeps the values, replaces the old check and removes the orphan `AddApplicationLogoKey1798585272160` row from `migrations`. Its `down()` refuses to run while any `logo_key` is set.
+`applications.logo_key` (`Application.logoKey`) is the SHA-256 of the company logo, which is its object key in storage. The API returns it as `logoKey` on applications and board cards, attaches it on create only when the user's own autofill claimed it, and an update can only clear it (see [applications.md](../apps/api/docs/applications.md)). `AddApplicationLogo` also accepts a database with a leftover `logo_key` column from a reverted implementation: it keeps the values, replaces the old check and removes the orphan `AddApplicationLogoKey1798585272160` row from `migrations`. Its `down()` refuses to run while any `logo_key` is set.
 
 ## Indexes and constraints that matter
 

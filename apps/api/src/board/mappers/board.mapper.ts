@@ -22,6 +22,7 @@ export class BoardMapper {
     card.role = application.role;
     card.nextStepAt = application.nextStepAt;
     card.nextStepLabel = application.nextStepLabel;
+    card.logoKey = application.logoKey;
     card.contactCount = contactCount;
     return card;
   }

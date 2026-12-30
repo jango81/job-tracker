@@ -1,6 +1,6 @@
 # Board
 
-Last updated: 2026-12-27
+Last updated: 2026-12-31
 
 How the Job Tracker API returns the kanban board: one endpoint that lists all cards of the user grouped by column. Moving cards and the status history are described in [applications.md](./applications.md); the error responses are in [errors.md](./errors.md).
 
@@ -35,7 +35,8 @@ Entry points:
           "role": "Backend Developer",
           "nextStepAt": "2026-11-20T13:00:00.000Z",
           "nextStepLabel": "Technical interview",
-          "contactCount": 2
+          "contactCount": 2,
+          "logoKey": null
         }
       ]
     },
@@ -48,7 +49,7 @@ Entry points:
 }
 ```
 
-- **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`, `contactCount`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`; `contactCount` is the number of recruiter contacts of the application, an integer, `0` when it has none.
+- **Shape:** `BoardResponseDto` (`dto/board-response.dto.ts`) with `columns: BoardColumnDto[]` (`dto/board-column.dto.ts`: `status`, `cards`), each card a `BoardCardDto` (`dto/board-card.dto.ts`: `id`, `company`, `role`, `nextStepAt`, `nextStepLabel`, `contactCount`, `logoKey`). `nextStepAt` is an ISO 8601 UTC string or `null`; `nextStepLabel` is a string or `null`; `contactCount` is the number of recruiter contacts of the application, an integer, `0` when it has none; `logoKey` is a `string | null`, the key of the company logo and not a URL (see [applications.md](./applications.md#endpoints)).
 - **A card is a summary.** It has no `notes`, `vacancyUrl`, owner id or `position`. The position of a card is its index in `cards`. The full application is `GET /api/v1/applications/:id`. `BoardMapper` copies only the listed fields, so a new column never leaks by accident. The card carries only the number of contacts; the contacts themselves are in `GET /api/v1/applications/:id`.
 - **Always six columns.** There is exactly one column per `ApplicationStatus` value, in column order (`wishlist`, `applied`, `screening`, `interview`, `offer`, `rejected`), and a column without cards has `cards: []`. `BoardService` builds the columns by iterating the enum, so the order never depends on the database enum order or collation.
 - **Errors:** `401 unauthenticated`, `429 rate-limited` and `503 service-unavailable`, as for every protected route (see [errors.md](./errors.md#authentication-errors)). The board of a user without applications, or of a deleted account whose token is still valid, is six empty columns, not an error.
@@ -57,7 +58,7 @@ Entry points:
 
 `BoardService.getBoard` runs two queries, whatever the number of cards and contacts:
 
-1. One `find` on the `applications` table: `WHERE user_id = ?`, only the card columns plus `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`.
+1. One `find` on the `applications` table: `WHERE user_id = ?`, only the card columns (`logoKey` included) plus `status` and `position` selected (so the large `notes` text is never read), ordered by `status`, then `position`.
 2. One grouped count of the contacts (`BoardService.countContacts`): `SELECT contact.application_id, COUNT(*)::int FROM recruiter_contacts contact JOIN applications application ON application.id = contact.application_id WHERE application.user_id = ? GROUP BY contact.application_id`, built with the query builder through the read-only `RecruiterContact.application` relation. The join scopes the count by the owner, so another user's contacts are never counted. The rows (`ContactCountRow`) become a `Map` of application id to count; a card without a row gets `0`. `::int` makes PostgreSQL return a number instead of the `bigint` string of `COUNT(*)`. The `(application_id, created_at)` index of `recruiter_contacts` serves the join.
 
 The query count does not grow with the number of cards or contacts (no query per card or per column). Two tests guard this: the unit tests in `board.service.spec.ts` check that the repository and the count query each run once, and the e2e test in `test/board.e2e-spec.ts` counts the SQL statements `GET /board` sends to the real database (with `SqlQueryCounter` from `test/utils/sql-query-counter.ts`) for a board of 2 cards and a board of 20 cards, both with contacts, and expects equal counts, so an N+1 through relations would fail it. The unique constraint `UQ_applications_user_status_position` leads with `user_id`, and its btree index serves this query.
@@ -77,8 +78,8 @@ The board returns every application of the user in a single response. `GET /api/
 
 ## Tests
 
-- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, card order (`position`) after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `position` or `userId`), isolation between two users, `contactCount` after creating and deleting contacts and without another user's contacts, and the query count for 2 versus 20 cards with contacts.
-- Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one repository call regardless of the number of cards, the query scoped by user id and without `notes`, `contactCount` per card and `0` without contacts, the count query scoped by user id and run once) and `mappers/board.mapper.spec.ts` (only the public fields, the contact count per card and its `0` default).
+- `apps/api/test/board.e2e-spec.ts`: `GET /board` end to end: `401` without a token, six empty columns in order, created cards in the right column, card order (`position`) after creates, a move inside a column and a move to another column, the exact card keys (no `notes`, `vacancyUrl`, `position` or `userId`), isolation between two users, `contactCount` after creating and deleting contacts and without another user's contacts, a card returning its `logoKey`, and the query count for 2 versus 20 cards with contacts.
+- Unit tests next to the code: `board.service.spec.ts` (six columns in enum order including empty ones, query order kept, one repository call regardless of the number of cards, the query scoped by user id and without `notes`, `contactCount` per card and `0` without contacts, the count query scoped by user id and run once) and `mappers/board.mapper.spec.ts` (only the public fields, `logoKey` included, the contact count per card and its `0` default).
 
 ## Related docs
 

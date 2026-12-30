@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
+import { LogoClaims } from '@/logos/logo-claims.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationDetailResponseDto } from './dto/application-detail-response.dto.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
@@ -43,12 +44,15 @@ export class ApplicationsService {
     private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
     private readonly historyMapper: StatusHistoryMapper,
     private readonly recruiterContacts: RecruiterContactsService,
+    private readonly logoClaims: LogoClaims,
   ) {}
 
   /**
    * Creates an application at the end of its column (`wishlist` when no status is
    * given) and writes its first status history entry (`null` to the status), in one
-   * transaction.
+   * transaction. A `logoKey` is stored only when the user holds a claim on it; otherwise,
+   * also when Redis is down, the application is saved without a logo. The claim is checked
+   * before the transaction, so a slow Redis never holds the board lock.
    *
    * @param userId - The authenticated user, owner of the new application.
    * @param dto - Validated request body.
@@ -61,6 +65,7 @@ export class ApplicationsService {
     dto: CreateApplicationDto,
   ): Promise<ApplicationResponseDto> {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
+    const logoKey = await this.claimedLogoKey(userId, dto.logoKey);
     const application = await this.dataSource.transaction(async (manager) => {
       await this.boardLock.lock(manager, userId);
       const position = await this.boardPosition.nextPosition(
@@ -72,6 +77,7 @@ export class ApplicationsService {
         manager,
         userId,
         dto,
+        logoKey,
         status,
         position,
       );
@@ -269,11 +275,23 @@ export class ApplicationsService {
     return application;
   }
 
+  /** The key to store: the requested one when the user holds a claim on it, else `null`. */
+  private async claimedLogoKey(
+    userId: string,
+    key: string | null | undefined,
+  ): Promise<string | null> {
+    if (key === undefined || key === null) {
+      return null;
+    }
+    return (await this.logoClaims.has(userId, key)) ? key : null;
+  }
+
   /** Inserts a new application row and returns its id; unset fields become `null`. */
   private async insertApplication(
     manager: EntityManager,
     userId: string,
     dto: CreateApplicationDto,
+    logoKey: string | null,
     status: ApplicationStatus,
     position: number,
   ): Promise<string> {
@@ -281,7 +299,7 @@ export class ApplicationsService {
     await manager.insert(Application, {
       id,
       userId,
-      ...this.mapper.toNewApplication(dto),
+      ...this.mapper.toNewApplication(dto, logoKey),
       status,
       position,
     });
