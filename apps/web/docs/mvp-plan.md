@@ -456,7 +456,7 @@ End-to-end tests run the real app in a browser: web, api, PostgreSQL and Redis, 
 
 ### 17.7 Autofill from the vacancy link
 
-Added after the MVP, on `feature/web-vacancy-autofill`. The behavior and the link to its design are in the [autofill plan](../../../docs/plans/vacancy-autofill.md), the API in [vacancy-extraction.md](../../api/docs/vacancy-extraction.md).
+Added after the MVP, on `feature/web-vacancy-autofill`. The API, its decisions and limits are in [vacancy-extraction.md](../../api/docs/vacancy-extraction.md), the design in the ["Job Tracker" artifact](https://claude.ai/artifact/WbmNCAtntjzMo5S6YBD6XH) (`project/Autofill.dc.html` and `project/AutofillSpec.dc.html`).
 
 - [x] Create form only. `useExtractionAvailability` reads `['extraction-availability']` on every visit. When autofill is on, the link field comes first, with the Autofill button and the attempts left. When it is `disabled` or the availability cannot be read, the form is the one of 17.2. The edit form never asks.
 - [x] Autofill fills Company, Role and Notes, never replaces typed text and saves nothing. The logic is in `pages/application-form/model/use-vacancy-autofill.ts` and `autofill-draft.ts`; the link field is `ui/VacancyLinkField.tsx`.

@@ -1,6 +1,6 @@
 # Vacancy extraction
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 How the Job Tracker API reads a vacancy from a link: it loads the public page, asks an AI model for the company, the role and short notes, and returns them as a draft for the create form. **Nothing is saved.** The user checks the draft and creates the application with `POST /api/v1/applications` (see [applications.md](./applications.md)). The page text is sent to an external AI service.
 
@@ -50,7 +50,7 @@ The error types, and how to tell apart the cases of `429` and `503`, are in [err
 }
 ```
 
-`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items to show, or because a value did not settle while it was cleaned; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
+`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items to show, or because a value did not settle while it was cleaned; repeated items do not count, and it is `false` when `notes` is `null`. The user sees the flag as a message in the form, but it is deliberately not saved with the application or written into the notes, because the user would have to delete that text by hand. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
 
 ### Availability
 
@@ -231,12 +231,22 @@ pnpm --filter @job-tracker/api eval:vacancies
 - The language check applies to a sample that lists words of its page language in `mustNotKeepInNotes` (the Finnish samples do). A run fails it when the raw notes are missing or blank, or when one of the listed stems starts a word in the notes (case-insensitive, so `kokemu` finds `kokemusta`). The report prints `Notes left untranslated: X of N runs with a page in another language`, and any X above 0 fails the gate.
 - Real pages go to `apps/api/evals/pages/` as `<name>.html`, with an optional `<name>.json` of expected values (format in [its README](../evals/pages/README.md)). **Never commit them.** Git ignores everything in that folder except the README and `.gitkeep`.
 
+## Design decisions
+
+- **A link is the only input.** Pasting the vacancy text and a bookmarklet were rejected. The API loads the page itself and does not use the DeepSeek Fetch API.
+- **The first market is Finland.** Notes are written in English only; other languages and translating saved notes are out of scope.
+- **Notes stay one string** in the API and the database. The fields the model fills are not exposed or stored separately.
+- **The model is asked for JSON without a schema** (`json_object`), because not every OpenAI-compatible provider supports a JSON schema. A number as a value is refused, because `4.027` would lose its format.
+- **The web app renders notes with its own small parser** (`apps/web/src/pages/application-detail/model/notes-format.ts`), not a markdown library: a library would change text that must stay literal. There is no toolbar or preview, so the create form and the notes editor show the raw markers.
+
 ## Known limits
 
 - **Pages that need JavaScript.** The loader does not run scripts. A page that is empty without them works only when its HTML declares a `JobPosting`.
 - **Hidden text.** Text hidden by an attribute or an inline style is dropped even when a script would show it later. Text hidden by a stylesheet is not detected and reaches the model.
-- **Sites that forbid robots** in `robots.txt`, need a login or block the server cannot be read. The user fills the form by hand.
+- **Sites that forbid robots** in `robots.txt`, need a login or block the server cannot be read. The user fills the form by hand. Duunitori and LinkedIn are such sites because of `robots.txt`. This is accepted: no proxies, third-party cookies or other ways around a block.
 - **A wrong draft is possible.** `notes` are not checked against the page, so the user must read the draft before saving.
+- **Small model check.** The model was checked only on small sets of about 20 pages, with five simple injections. A run that compares two models is not recorded.
+- **Not verified in production:** a deploy without `LLM_API_KEY` (deploys with the key pass), whether the Vercel and Render timeouts allow a 35 s extraction, and [whether a client disconnect reaches the API](../../../docs/deployment.md#turning-it-on).
 
 ## Tests
 
