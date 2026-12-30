@@ -23,7 +23,7 @@ export function buildVacancyPage(
 }
 
 /**
- * Builds a `JobPosting` with the default test values and no description.
+ * Builds a `JobPosting` with the default test values, no description and no logo link.
  *
  * @param overrides - Fields that matter to the test.
  */
@@ -34,6 +34,7 @@ export function buildJobPosting(
     title: 'Backend Developer',
     companyName: 'Acme Oy',
     description: null,
+    logoLink: null,
     ...overrides,
   };
 }

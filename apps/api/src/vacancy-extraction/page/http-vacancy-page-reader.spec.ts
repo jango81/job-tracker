@@ -24,9 +24,16 @@ import { RobotsTxtReducer } from './robots-txt.reducer.js';
 import { VacancyPageParser } from './vacancy-page-parser.js';
 
 const PAGE_HTML = '<title>Tester</title><p>Secret page text</p>';
+/** A posting whose employer logo is a relative link. */
+const POSTING_HTML =
+  '<script type="application/ld+json">{"@type":"JobPosting","title":"Tester","hiringOrganization":{"name":"Acme Oy","logo":"img/logo.png"}}</script>';
 
 const servePage: RequestListener = (_request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE_HTML);
+};
+
+const servePosting: RequestListener = (_request, response) => {
+  response.writeHead(200, { 'Content-Type': 'text/html' }).end(POSTING_HTML);
 };
 
 const serveNotFound: RequestListener = (_request, response) => {
@@ -152,6 +159,34 @@ describe('HttpVacancyPageReader.read', () => {
       );
 
       expect(paths).toEqual(['/robots.txt', '/old', '/ad']);
+    });
+
+    it('resolves a relative logo link against the address after a redirect', async () => {
+      const port = await serveSite({
+        '/old/ad': redirectTo('/jobs/ad'),
+        '/jobs/ad': servePosting,
+      });
+
+      const page = await createReader([port]).read(
+        `http://jobs.test:${port}/old/ad`,
+        caller.signal,
+      );
+
+      expect(page.jobPosting?.logoLink).toBe(
+        `http://jobs.test:${port}/jobs/img/logo.png`,
+      );
+    });
+
+    it('does not log the logo link of a readable page', async () => {
+      const port = await serveSite({ '/ad': servePosting });
+
+      await createReader([port]).read(
+        `http://jobs.test:${port}/ad`,
+        caller.signal,
+      );
+
+      expect(info).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

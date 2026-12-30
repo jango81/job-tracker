@@ -12,9 +12,21 @@ import { VacancyPageParser } from './vacancy-page-parser.js';
 const HTML = 'text/html; charset=utf-8';
 /** Size limit of the page loader. */
 const TWO_MEGABYTES = 2 * 1024 * 1024;
+/** Final address of the page, used to resolve the links of the page. */
+const PAGE_URL = new URL('https://jobs.acme.test/vacancies/backend');
 
 function readFixture(name: string): Buffer {
   return readFileSync(join(import.meta.dirname, '__fixtures__', name));
+}
+
+/** A page whose posting names an employer with the given `logo` value. */
+function pageWithLogo(logo: string): string {
+  const posting = {
+    '@type': 'JobPosting',
+    title: 'Tester',
+    hiringOrganization: { name: 'Acme Oy', logo },
+  };
+  return `<script type="application/ld+json">${JSON.stringify(posting)}</script>`;
 }
 
 describe('VacancyPageParser.parse', () => {
@@ -26,12 +38,14 @@ describe('VacancyPageParser.parse', () => {
   );
 
   function parse(source: string): VacancyPage {
-    return parser.parse(Buffer.from(source), HTML);
+    return parser.parse(Buffer.from(source), HTML, PAGE_URL);
   }
 
   describe('fixtures', () => {
     it('reads a page that has its vacancy only in JSON-LD', () => {
-      expect(parser.parse(readFixture('json-ld-only.html'), HTML)).toEqual({
+      expect(
+        parser.parse(readFixture('json-ld-only.html'), HTML, PAGE_URL),
+      ).toEqual({
         title: 'Backend Developer | Northwind Jobs',
         siteName: 'Northwind Jobs',
         text: '',
@@ -39,12 +53,15 @@ describe('VacancyPageParser.parse', () => {
           title: 'Backend Developer',
           companyName: 'Lumikki Systems Oy',
           description: 'Build APIs in TypeScript.\nPostgreSQL\nTests & reviews',
+          logoLink: null,
         },
       });
     });
 
     it('reads a page that has its vacancy only in the text', () => {
-      expect(parser.parse(readFixture('text-only.html'), HTML)).toEqual({
+      expect(
+        parser.parse(readFixture('text-only.html'), HTML, PAGE_URL),
+      ).toEqual({
         title: 'Ohjelmistokehittäjä - Kuukivi Oy',
         siteName: null,
         text: 'Ohjelmistokehittäjä\nKuukivi Oy hakee kehittäjää Tampereelle.\nNode.js\nPostgreSQL',
@@ -53,7 +70,9 @@ describe('VacancyPageParser.parse', () => {
     });
 
     it('reads a page that has only a menu', () => {
-      expect(parser.parse(readFixture('menu-only.html'), HTML)).toEqual({
+      expect(
+        parser.parse(readFixture('menu-only.html'), HTML, PAGE_URL),
+      ).toEqual({
         title: 'Fabrikam Careers',
         siteName: null,
         text: 'Home\nJobs\nLog in',
@@ -62,14 +81,14 @@ describe('VacancyPageParser.parse', () => {
     });
 
     it('returns a placeholder title as it is', () => {
-      expect(parser.parse(readFixture('placeholder-title.html'), HTML)).toEqual(
-        {
-          title: 'page_title',
-          siteName: null,
-          text: 'Data Engineer\nContoso Analytics is hiring in Oulu.',
-          jobPosting: null,
-        },
-      );
+      expect(
+        parser.parse(readFixture('placeholder-title.html'), HTML, PAGE_URL),
+      ).toEqual({
+        title: 'page_title',
+        siteName: null,
+        text: 'Data Engineer\nContoso Analytics is hiring in Oulu.',
+        jobPosting: null,
+      });
     });
   });
 
@@ -232,6 +251,42 @@ describe('VacancyPageParser.parse', () => {
     });
   });
 
+  describe('logo', () => {
+    it('resolves a relative logo against the final address of the page', () => {
+      const finalUrl = new URL('https://careers.acme.test/jobs/42');
+
+      const page = parser.parse(
+        Buffer.from(pageWithLogo('img/logo.png')),
+        HTML,
+        finalUrl,
+      );
+
+      expect(page.jobPosting?.logoLink).toBe(
+        'https://careers.acme.test/jobs/img/logo.png',
+      );
+    });
+
+    it('ignores og:image, link icons and images of the page', () => {
+      const posting = {
+        '@type': 'JobPosting',
+        title: 'Tester',
+        hiringOrganization: { name: 'Acme Oy' },
+      };
+      const source =
+        '<meta property="og:image" content="https://cdn.acme.test/og.png">' +
+        '<link rel="icon" href="/favicon.ico">' +
+        '<img alt="Acme Oy" src="/images/header.png">' +
+        `<script type="application/ld+json">${JSON.stringify(posting)}</script>`;
+
+      expect(parse(source).jobPosting).toEqual({
+        title: 'Tester',
+        companyName: 'Acme Oy',
+        description: null,
+        logoLink: null,
+      });
+    });
+  });
+
   describe('hostile pages', () => {
     it.each([
       { label: 'elements', source: '<div>'.repeat(TWO_MEGABYTES / 5) },
@@ -257,6 +312,7 @@ describe('VacancyPageParser.parse', () => {
         title: 'Tester',
         companyName: null,
         description: null,
+        logoLink: null,
       });
     });
 
