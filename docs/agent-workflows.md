@@ -15,7 +15,7 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 | `security-reviewer`  | Security review of the diff                                       | No                           |
 | `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                           |
 | `qa-tester`          | Manual testing in a real browser (Playwright MCP), user-triggered | No                           |
-| `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)              |
+| `doc-updater`        | README, `docs/`, API docs; instruction files named in the brief   | Yes (no app code)            |
 | `test-runner`        | Runs the full suite and reports the results                       | No                           |
 | `neon`               | Production PostgreSQL checks (Neon)                               | No                           |
 | `render`             | Production API checks (Render)                                    | No                           |
@@ -37,12 +37,13 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 
 ## Model choice
 
-- Developers (`backend-developer`, `frontend-developer`) run on `sonnet` by default, one plan step per agent run.
+- Developers (`backend-developer`, `frontend-developer`) and `doc-updater` run on `sonnet` by default, one plan step per agent run.
 - The main session passes the `haiku` override at launch only when ALL of these hold:
   - at most 2 files and about 50 changed lines;
   - no migration, auth, ownership check or API contract change;
   - no new logic (only texts, styles, renames, small review fixes).
 - When in doubt, use `sonnet`. If a `haiku` run fails the checks on its first try, the next run uses `sonnet`.
+- For `doc-updater`, `haiku` also needs the brief to give the exact text or facts. Condensing a doc or deciding what to keep always uses `sonnet`.
 - The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
 - `test-runner`, `neon` and `render` run on `haiku`. `neon` and `render` are read-only. When a task needs a change, SQL, query-performance analysis or more than one diagnostic pass, they return `ESCALATE: <reason + proposed steps>` and stop. The main session asks the user, and only after an OK relaunches the agent with the `sonnet` override, stating in the brief that the user approved the diagnosis, or quoting the exact approved commands.
 
@@ -54,7 +55,6 @@ The project has a knowledge graph at `graphify-out/` with god nodes, community s
 - If `graphify-out/wiki/index.md` exists, use it for broad navigation instead of raw source browsing.
 - Read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
-- A committed `graphify-out/graph.json` is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
 
 ## Security review triggers
 
@@ -117,6 +117,7 @@ If the feature needs an API change, `backend-developer` does it first in its own
 **7. Documentation only**
 
 1. `doc-updater`. Use the `readme` skill rules for `README.md`.
+2. It edits instruction files (`CLAUDE.md`, workflow docs, agents, skills) only when the brief names them, and a doc over 150 lines needs the user's OK.
 
 **8. Pre-commit check** (user asks "review before commit")
 
