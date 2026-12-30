@@ -1,9 +1,6 @@
 # Plan: company logo on vacancy autofill
 
-> - **Status:** in progress. Logos are off in production.
->   - **Merged:** Phase A ([#80](https://github.com/jango81/job-tracker/pull/80)) and Phase B ([#81](https://github.com/jango81/job-tracker/pull/81)).
->   - **Ready on its branch:** Phase S, `chore/logo-storage-deploy`. It waits for the pull request, the merge and the smoke check after the deploy. Logos turn on with that deploy.
->   - **Not started:** Phase 0 (measurement) and Phase C.
+> - **Status:** planned. Nothing is implemented. The decisions below were made by the user; the open questions are still open.
 > - **Size:** 4 pull requests, 16 steps (one commit each), plus one manual production setup. Two new API dependencies, one migration, six environment variables. Phase D is optional.
 > - **Base:** `main` at `393e111`. Context: [vacancy-autofill.md](./vacancy-autofill.md), [vacancy-extraction.md](../../apps/api/docs/vacancy-extraction.md), [applications.md](../../apps/api/docs/applications.md), [deployment.md](../deployment.md).
 
@@ -23,26 +20,27 @@ When autofill reads a vacancy, the API also takes the employer's logo from the p
 
 ## Decisions of the user
 
-| Topic      | Decision                                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| Storage    | Neon Object Storage in production, SeaweedFS in Docker locally and in CI. Same client code; only env differs   |
-| Database   | One nullable column, `applications.logo_key`. No logo table and no image endpoint                              |
-| Key        | SHA-256 hex of the stored WebP. The object is `<hash>.webp`                                                    |
-| Access     | Bucket `company-logos` is public for reading. Browsers load it directly, without auth                          |
-| Traffic    | The bucket has its own Neon project, separate from the database. The CSP allows its address; no Vercel rewrite |
-| Hand-off   | The logo waits in Redis for 24 h; create sends `logoDraftId`                                                   |
-| Images     | `sharp` re-encodes to WebP. SVG is refused in v1                                                               |
-| Name edits | The logo stays while the new company name matches the current one, otherwise it is dropped                     |
-| Form       | 48 px tile next to Company with a "Remove logo" button. No mockup: built from the existing UI kit              |
-| Sources    | `JobPosting` logo first. Phase 0 decides whether Phase D is needed                                             |
+| Topic      | Decision                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| Storage    | Neon Object Storage in production, SeaweedFS in Docker locally and in CI. Same client code; only env differs |
+| Database   | One nullable column, `applications.logo_key`. No logo table and no image endpoint                            |
+| Key        | SHA-256 hex of the stored WebP. The object is `<hash>.webp`                                                  |
+| Access     | Bucket `company-logos` is public for reading. Browsers load it directly, without auth                        |
+| Hand-off   | The logo waits in Redis for 24 h; create sends `logoDraftId`                                                 |
+| Images     | `sharp` re-encodes to WebP. SVG is refused in v1                                                             |
+| Name edits | The logo stays while one company name is the leading words of the other, otherwise it is dropped             |
+| Form       | 48 px tile next to Company with a "Remove logo" button                                                       |
+| Sources    | `JobPosting` logo first. Phase 0 decides whether Phase D is needed                                           |
 
 **Why the key is a hash:** the same image always gets the same name, so ten applications at one company share one file, and repeating an upload is harmless. The database stores no URL, so a new storage address needs no data change.
 
-**Why a separate project:** on the Free plan the 5 GB of monthly traffic is [per project](https://neon.com/docs/introduction/plans#public-network-transfer), shared by its PostgreSQL, Object Storage and Functions. When it runs out, Neon suspends the project's compute and answers HTTP requests with `402` until the next billing period or an upgrade. Other projects are not affected. Anyone who knows a logo URL can download it in a loop, and at 5 KB per logo about a million requests use up the month. In a separate project that costs only the logos, never the database.
+## Open questions
 
-## Open question
-
-- **About 20 real vacancy links for Phase 0** are still needed from the user.
+1. **Is direct loading acceptable with a shared traffic limit?** On the Free plan the 5 GB of monthly egress is shared with PostgreSQL, and there is no CDN. Anyone who knows one logo URL can download it in a loop. At 5 KB per logo, about a million requests use up the month. Requests over the cap return `402`; whether that also stops the database is **not verified**.
+   - The plan follows the decision to load directly. **The traffic question must be answered before Phase S, not only before Phase C**, because the answer decides whether the CSP commit in Phase S is needed at all. _Recommended:_ check the effect of the cap on PostgreSQL first.
+   - If it can stop the database, use a Vercel rewrite instead, such as `/logos/*` to the bucket, with caching on. It hides the storage address and needs no CSP change. It does need a small extension of the preview server, and Vercel caching must be tested.
+2. **About 20 real vacancy links for Phase 0** are still needed from the user.
+3. **Design:** the form tile is described in words only. _Recommended:_ build it from the existing UI kit unless a mockup appears.
 
 ## Requirements
 
@@ -58,7 +56,7 @@ When autofill reads a vacancy, the API also takes the employer's logo from the p
 
 - `JobPostingReader` also reads `hiringOrganization.logo`: a string, an `ImageObject` (`contentUrl`, then `url`), or the first array item. A posting that has only a logo still counts as empty, otherwise an attempt would be charged for it.
 - Relative links are resolved against the final page URL. `GuardedResponse.url` has it; `VacancyPage` must expose it.
-- **Match rule (`CompanyNameMatcher`):** normalise like `DraftGrounder.normalize` (moved to a shared class) and drop legal forms (Oy, Oyj, Ab, Ltd, GmbH, Inc and similar) at the end of the name, and at the start only Oy and AB. The last remaining word is never dropped, so SAS matches SAS. Names match when they are equal or one is the leading words of the other. An empty name, or one longer than 200 characters, never matches.
+- **Match rule (`CompanyNameMatcher`):** normalise like `DraftGrounder.normalize` (moved to a shared class) and drop legal forms (Oy, Oyj, Ab, Ltd, GmbH, Inc and similar). Names match when they are equal or one is the leading words of the other. An empty name never matches.
 - The name is compared with the final `draft.company`, because a posting may name a recruiting agency.
 - Never use `og:image`, or the icon of a job board or hiring platform.
 
@@ -72,9 +70,6 @@ Accepted edge case: if the draft arrives in the last seconds of the 35 s limit w
 
 - Download at most 512 KB. Accept PNG, JPEG, WebP and GIF (first frame). The decoder decides the type, not the header; unused `sharp` loaders are blocked.
 - At most about 4 million input pixels, one thread, cache off. Output fits in 128x128, is not enlarged, has no metadata, and is at most 32 KB. The largest avatar today is 56 px.
-- Images are processed one at a time.
-- A JPEG with more than 100 scans is refused, because the time limit cannot stop the decoder while it reads them.
-- PNG chunks that the picture does not need are removed before decoding, because compressed text could take up to 2 GB of memory.
 - SVG and ICO are refused. Phase 0 counts how often they appear.
 
 ### 4. Saving
@@ -102,7 +97,7 @@ The "saves nothing" contract becomes: "Saves nothing in the database or in stora
 
 - **`logoUrl`, not `logoKey`:** the web app then needs no storage setting, and the address has one owner. `logoUrl` is `null` when storage is off, even if a key is stored.
 - `PATCH` with `null` follows the existing rule that `null` clears a nullable field.
-- On `PATCH` the server also clears the logo when the new company name no longer matches. This needs one extra owned read, only when `company` is in the body. The comparison is only with the current name, so Acme Bank -> Acme -> Acme Foods keeps the old logo. The user accepted this.
+- On `PATCH` the server also clears the logo when the new company name no longer matches. This needs one extra owned read, only when `company` is in the body.
 
 ### 7. Object storage client
 
@@ -125,16 +120,16 @@ The "saves nothing" contract becomes: "Saves nothing in the database or in stora
 | `S3_SECRET_ACCESS_KEY` | own local value                       | GitHub secret       |
 
 - **On or off:** no credentials means logos are off. If either credential is set, all six are required, otherwise startup fails. The four literals without credentials are allowed, the same as `LLM_BASE_URL` without a key, so `ci.yml` can always send them.
-- **URL rules:** both must be `https`. `S3_PUBLIC_URL` may use `http` only for `localhost` and `127.0.0.1`. `S3_ENDPOINT` may also use `http` for a host name without a dot, because inside Compose the API calls `http://seaweedfs:8333` in production mode. `S3_ENDPOINT` accepts no path. The shared `HttpsOrLoopbackUrlRule` stays unchanged.
+- **URL rules:** both must be `https`. `S3_PUBLIC_URL` may use `http` only for `localhost` and `127.0.0.1`. `S3_ENDPOINT` may also use `http` for a host name without a dot, because inside Compose the API calls `http://seaweedfs:8333` in production mode. The shared `HttpsOrLoopbackUrlRule` stays unchanged.
 - `S3_PUBLIC_URL` includes the bucket. The API appends `/<hash>.webp`; trailing slashes are removed.
 - Real hosts are not written in this document. The production address becomes public anyway through the CSP.
 
 ### 9. Local and CI storage
 
 - MinIO was archived in February 2026, so it is not used. SeaweedFS runs fully locally: files stay in a Docker volume, and in memory for the e2e stack.
-- `docker-compose.yml`: a `seaweedfs` service with a named volume, pinned by digest and hardened like the others. `docker-compose.override.yml` publishes port 8333 on `127.0.0.1`; `S3_PORT` changes it. `docker-compose.e2e.yml` uses port 18333 and `tmpfs`.
+- `docker-compose.yml`: a `seaweedfs` service with a named volume, pinned by digest and hardened like the others. `docker-compose.override.yml` publishes port 8333 on `127.0.0.1`. `docker-compose.e2e.yml` uses port 18333 and `tmpfs`.
 - Compose gives the service local default credentials, so an older `.env` without `S3_*` still starts. The API then has logos off.
-- `weed mini` creates the key and the bucket on start from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET`, and `docker/seaweedfs/s3.json` lets anyone read files in `company-logos` without credentials.
+- **Not tested:** `weed mini` reportedly creates credentials and a bucket from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET`. Reading without credentials then needs explicit configuration. Step A1 proves this first.
 
 ### 10. Frontend
 
@@ -145,7 +140,7 @@ The "saves nothing" contract becomes: "Saves nothing in the database or in stora
 
 ### 11. Content Security Policy
 
-- `img-src` in `apps/web/vercel.json` is `'self' data: https://<storage-host>/company-logos/`, limited to the bucket path. The autofill preview works with `'self' data:`; saved logos need the storage address.
+- `img-src` in `apps/web/vercel.json` is `'self' data:`. The autofill preview already works. Saved logos need the storage address, limited to the bucket path: `https://<storage-host>/company-logos/`.
 - The file is static, so the address is a literal. A test compares it with `S3_PUBLIC_URL` in `ci.yml`, so the two cannot drift apart.
 - The change ships in Phase S, before the web code of Phase C.
 - `vite dev` has no CSP, so local SeaweedFS works there. `vite preview` uses the production CSP and blocks local logos; Playwright therefore serves a stubbed image at the production address.
@@ -160,7 +155,7 @@ A throwaway script outside the repository, run on the user's links. Count how ma
 
 **Gate:** if fewer than about half give a usable logo, show the numbers to the user and decide on Phase D or SVG before Phase C.
 
-### Phase A. Storage: `feature/api-logo-storage` (merged)
+### Phase A. Storage: `feature/api-logo-storage`
 
 1. **Local storage** (`devops-engineer`)
    - First a spike without a commit. It must show: credentials work, the bucket exists after a clean start, upload without credentials fails, download without credentials works, and `Content-Type` and `Cache-Control` come back. If `weed mini` cannot do this, use `weed server` with an S3 config file.
@@ -188,7 +183,7 @@ A throwaway script outside the repository, run on the user's links. Count how ma
 
 Review: `code-reviewer`, `security-reviewer` (including both dependencies).
 
-### Phase B. Autofill and saving: `feature/api-autofill-logo` (merged)
+### Phase B. Autofill and saving: `feature/api-autofill-logo`
 
 1. **Read the logo link**
    - Files in `vacancy-extraction/`: `page/job-posting.reader.ts`, `page/vacancy-page-parser.ts`, `page/http-vacancy-page-reader.ts`, `interfaces/job-posting.interface.ts`, `interfaces/vacancy-page.interface.ts`; `apps/api/test/builders/vacancy-page.builder.ts`, eval samples if the types require it.
@@ -210,22 +205,19 @@ Review: `code-reviewer`, `security-reviewer` (including both dependencies).
 
 Review: `code-reviewer`, `security-reviewer`.
 
-### Phase S. Production setup: `chore/logo-storage-deploy` (ready, not merged)
+### Phase S. Production setup: `chore/logo-storage-deploy`
 
-**Manual part, done by the user. All steps are done:**
+**Manual part, only with the user's explicit approval. It must finish before the pull request is merged:**
 
-1. **Done.** Create a new Free project, only for logos, in `aws-eu-central-1` (Frankfurt, the same city as the API on Render).
-2. **Done.** Create the bucket `company-logos` on its default branch with public read. **The access level cannot be changed later.**
-3. **Done.** Create a credential for that branch with only `storage:write` and no expiry date, because an expired one silently stops new logos.
-4. **Done.** The user runs the storage client's check against the real bucket with one small test file. The e2e guard forbids non-local storage, so this is a separate manual command. It must show the upload, a download without credentials, and both headers. This is where checksum problems would appear.
-   - Access without credentials was checked on 2026-12-30: listing objects, listing buckets and an upload answer `403`, a missing file `404`. So `public_read` does not open listing.
-   - The check with the real credential passed on 2026-12-30. The API's own `S3LogoStorage` uploaded a WebP, and a download without credentials gave `200`, `image/webp`, `public, max-age=31536000, immutable` and the same bytes. The test file was deleted.
-5. **Done.** The user sets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` with `gh secret set <NAME> --env production`. Values never go into chat.
+1. Create the bucket `company-logos` on the production branch with public read. **The access level cannot be changed later.**
+2. Create a credential for that branch with only `storage:write`. _Recommended:_ no expiry date, because an expired one silently stops new logos.
+3. The user runs the storage client's check against the real bucket with one small test file. The e2e guard forbids non-local storage, so this is a separate manual command. It must show the upload, a download without credentials, and both headers. This is where checksum problems would appear. It must also show whether listing the bucket without credentials is refused: whether Neon `public_read` allows anonymous listing is **not verified**. If listing is open, stop and let the user decide before going on.
+4. The user sets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` with `gh secret set <NAME> --env production`. Values never go into chat.
 
 **Commits:**
 
 1. **Deploy settings** (`devops-engineer`)
-   - Files: `.github/workflows/ci.yml` (preflight and deploy), `.github/scripts/deploy-preflight.sh` (both credentials or neither), `.github/scripts/render-env-vars.sh` (all six are required once a credential is set, otherwise optional; one "Company logos: on/off" line), `docs/deployment.md`.
+   - Files: `.github/workflows/ci.yml` (preflight and deploy), `.github/scripts/deploy-preflight.sh` (both credentials or neither), `.github/scripts/render-env-vars.sh` (all six in the optional list, one "Company logos: on/off" line), `docs/deployment.md`.
    - `render-env-vars.sh` replaces the whole list, so a missing name is deleted on Render.
    - Risk: Medium. Commit: `chore: pass the logo storage settings to the api`
 2. **CSP** (`frontend-developer`)
@@ -233,7 +225,7 @@ Review: `code-reviewer`, `security-reviewer`.
    - The exact `img-src` assertion changes on purpose. `hosting.spec.ts` reads the file, so it needs no change.
    - Risk: Medium. Commit: `chore(web): allow company logos in the CSP`
 
-`docs/deployment.md` gets a "Company logos" section: turning it on and off, replacing the credential, the traffic limit of the logo project, and what a new Neon project or branch changes (`S3_ENDPOINT`, `S3_PUBLIC_URL`, CSP, files not moved).
+`docs/deployment.md` gets a "Company logos" section: turning it on and off, replacing the credential, the shared traffic limit, and what a new Neon branch changes (`S3_ENDPOINT`, `S3_PUBLIC_URL`, CSP, files not moved).
 
 **Smoke check after the deploy**, added to the same document:
 
@@ -245,7 +237,7 @@ Review: `security-reviewer`, `code-reviewer`, `fsd-reviewer`.
 
 ### Phase C. Web: `feature/web-company-logos`
 
-Start after the Phase 0 gate. Merge only after Phase S is live.
+Start after the Phase 0 gate. Merge only after Phase S is live and question 1 is answered.
 
 1. **Show saved logos**
    - Files in `apps/web/src`: `entities/application/ui/CompanyAvatar.tsx` and CSS (new), `ApplicationCard.tsx`, `api/application.schema.ts`, `api/board.schema.ts`, `index.ts`, `pages/application-detail/ui/ApplicationHeader.tsx`, `widgets/app-shell/ui/mobile-search/ApplicationMatch.tsx`.
@@ -290,10 +282,10 @@ Used only when the posting has no usable logo. Plan it in detail after the gate.
 
 ## Risks and mitigations
 
-- **The logo project runs out of traffic.** New logos are not saved and uncached ones show initials until the next billing period; the database is not affected. Mitigation: a separate project, small files, year-long browser cache, usage watched in Neon.
+- **Traffic limit shared with PostgreSQL.** Mitigation: small files, year-long browser cache, question 1, usage watched in Neon.
 - **Neon supports only part of the S3 API.** Mitigation: one simple operation, path-style addresses, checksums only when required, the check in Phase S.
 - **SeaweedFS behaves differently from Neon.** Mitigation: CI proves our code, the Phase S check proves production.
-- **The Neon project or branch of the bucket changes.** The address changes and files stay behind. Mitigation: documented steps; the test keeps CSP and settings together.
+- **The production Neon branch changes.** The address changes and files stay behind. Mitigation: documented steps; the test keeps CSP and settings together.
 - **A database restore does not restore files.** A missing file shows initials.
 - **`sharp`: a decoder vulnerability, a memory peak, or a failed start on Alpine.** Mitigation: limits, allowed formats only, the check in step A5, the image scan. Memory on Render is not measured.
 - **A wrong or offensive logo on a hostile page.** It reaches only the user who autofilled that page, who sees it before saving and can remove it. Files are never looked up by company name, so one user cannot change another's logo.
@@ -311,6 +303,6 @@ A logo table, an image endpoint, a lookup cache by link or company, cleanup of u
 - [ ] Without `S3_*` credentials the API starts and the initials show.
 - [ ] The same image in two applications gives one stored file.
 - [ ] No logo appears when the posting names another organization than the draft.
-- [x] `sharp` runs in the production image, and the storage client is proven against Neon.
+- [ ] `sharp` runs in the production image, and the storage client is proven against Neon.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, the API e2e tests and Playwright pass.
 - [ ] `vacancy-extraction.md`, `applications.md`, `board.md`, `testing.md`, `data-model.md`, `frontend.md`, `local-development.md`, `deployment.md`, `README.md` and `.env.example` are up to date.

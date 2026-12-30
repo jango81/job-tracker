@@ -1,6 +1,6 @@
 # Deployment
 
-Last updated: 2026-12-30
+Last updated: 2026-12-29
 
 How the production setup works, how to operate it and how to recover it. `https://<project>.vercel.app` and `https://<service>.onrender.com` stand for the real addresses.
 
@@ -27,12 +27,9 @@ Dashboard settings of Render, Vercel, Neon, Upstash and GitHub are not in the re
     | TLS                  | TLS
     v                      v
  Neon: PostgreSQL 17    Upstash: Redis (rate limits)
-
- Neon, a separate project: public bucket with the company logos
-    ^ the API uploads over TLS, the browser loads the files directly
 ```
 
-- The browser talks to one origin only, except for the [company logos](#company-logos). The Vercel proxy sends `/api/*` to Render.
+- The browser talks to one origin only. The Vercel proxy sends `/api/*` to Render.
 - The Render address is public, so the API answers `403` to any request without the right `X-Origin-Secret`. Only `GET` and `HEAD` on `/api/v1/health/live` are open. With the secret, the API trusts `X-Forwarded-For` for the client IP. Details: [Trusted proxy and origin secret](../apps/api/docs/authentication.md#trusted-proxy-and-origin-secret).
 - Vercel answers `404` for `/api/v1/health`, because that report names the dependencies and touches both on every call.
 
@@ -50,14 +47,14 @@ A push to `main` runs CI and then deploys the API. Each job starts only when the
                                                  3. dependency check
 ```
 
-| Step             | Guarantees                                                                                                                             | Fails when                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| CI checks        | Format, lint, types, unit and e2e tests, build and Docker image build pass                                                             | Any of these jobs fails                                                                                                           |
-| Preflight        | All 14 required secrets are present and well formed, the optional ones are well formed if set, and the Render key can read the service | A required secret is missing or any secret is malformed (all are listed by name, never by value), or Render does not answer `200` |
-| Migrate          | The schema is up to date before the new code starts                                                                                    | A migration or the database connection fails; the running API is not touched                                                      |
-| Render variables | Render holds exactly the list that CI sends; an empty optional variable is left out                                                    | A required value is empty or Render does not answer `200`                                                                         |
-| Deploy           | Render reports the deploy of this commit as `live`                                                                                     | The build or start fails, the deploy is canceled, or it is not live within 30 minutes                                             |
-| Dependency check | The live API reaches PostgreSQL and Redis: three good answers in a row from `GET /api/v1/health`                                       | A dependency stays down, or `ORIGIN_SECRET` is rejected, for about two minutes. **The new version is live and stays so**          |
+| Step             | Guarantees                                                                                                                        | Fails when                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| CI checks        | Format, lint, types, unit and e2e tests, build and Docker image build pass                                                        | Any of these jobs fails                                                                                                           |
+| Preflight        | All 14 required secrets are present and well formed, `LLM_API_KEY` is well formed if set, and the Render key can read the service | A required secret is missing or any secret is malformed (all are listed by name, never by value), or Render does not answer `200` |
+| Migrate          | The schema is up to date before the new code starts                                                                               | A migration or the database connection fails; the running API is not touched                                                      |
+| Render variables | Render holds exactly the list that CI sends; an empty optional variable is left out                                               | A required value is empty or Render does not answer `200`                                                                         |
+| Deploy           | Render reports the deploy of this commit as `live`                                                                                | The build or start fails, the deploy is canceled, or it is not live within 30 minutes                                             |
+| Dependency check | The live API reaches PostgreSQL and Redis: three good answers in a row from `GET /api/v1/health`                                  | A dependency stays down, or `ORIGIN_SECRET` is rejected, for about two minutes. **The new version is live and stays so**          |
 
 Good to know:
 
@@ -89,48 +86,42 @@ This uses the `POSTGRES_*` values in `apps/api/.env`; variables set in the shell
 
 ### GitHub secrets, environment `production`
 
-Every secret not marked optional is required, and none may contain whitespace. Preflight checks this and the rules below.
+Every secret except `LLM_API_KEY` is required, and none may contain whitespace. Preflight checks this and the rules below.
 
-| Secret                            | Purpose                                                                                            | Rule                                                                    | Sent to Render |
-| --------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------- |
-| `POSTGRES_HOST`                   | Neon host for the API                                                                              | Bare host name: no scheme, port or path                                 | yes            |
-| `POSTGRES_DB`                     | Database name, for the API and the migrations                                                      | none                                                                    | yes            |
-| `POSTGRES_USER`                   | Role of the API                                                                                    | Must differ from `MIGRATION_POSTGRES_USER`                              | yes            |
-| `POSTGRES_PASSWORD`               | Password of that role                                                                              | 16+ characters                                                          | yes            |
-| `MIGRATION_POSTGRES_HOST`         | Neon host for the migrations                                                                       | Bare host name                                                          | no             |
-| `MIGRATION_POSTGRES_USER`         | Owner role                                                                                         | Must differ from `POSTGRES_USER`                                        | no             |
-| `MIGRATION_POSTGRES_PASSWORD`     | Password of the owner role                                                                         | 16+ characters                                                          | no             |
-| `REDIS_HOST`                      | Upstash host                                                                                       | Bare host name                                                          | yes            |
-| `REDIS_PASSWORD`                  | Upstash password                                                                                   | 16+ characters                                                          | yes            |
-| `JWT_ACCESS_SECRET`               | Signs the access tokens                                                                            | 32+ characters                                                          | yes            |
-| `ORIGIN_SECRET`                   | Shared with Vercel, proves the request's origin                                                    | 32+ characters                                                          | yes            |
-| `CORS_ORIGIN`                     | Address of the web app                                                                             | One lowercase `https://` origin, without a port, path or trailing slash | yes            |
-| `LLM_API_KEY` (optional)          | Key of the AI provider; empty turns [vacancy autofill](#vacancy-autofill) off                      | Printable ASCII only                                                    | yes, if set    |
-| `S3_ACCESS_KEY_ID` (optional)     | Access key of the logo bucket; without both `S3_*` secrets [company logos](#company-logos) are off | Printable ASCII only; set both `S3_*` secrets or neither                | yes, if set    |
-| `S3_SECRET_ACCESS_KEY` (optional) | Secret key of the logo bucket                                                                      | Same as `S3_ACCESS_KEY_ID`                                              | yes, if set    |
-| `RENDER_API_KEY`                  | Lets CI set the variables and deploy                                                               | none                                                                    | no             |
-| `RENDER_SERVICE_ID`               | The Render service                                                                                 | Looks like `srv-...`                                                    | no             |
+| Secret                        | Purpose                                                                       | Rule                                                                    | Sent to Render |
+| ----------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------- |
+| `POSTGRES_HOST`               | Neon host for the API                                                         | Bare host name: no scheme, port or path                                 | yes            |
+| `POSTGRES_DB`                 | Database name, for the API and the migrations                                 | none                                                                    | yes            |
+| `POSTGRES_USER`               | Role of the API                                                               | Must differ from `MIGRATION_POSTGRES_USER`                              | yes            |
+| `POSTGRES_PASSWORD`           | Password of that role                                                         | 16+ characters                                                          | yes            |
+| `MIGRATION_POSTGRES_HOST`     | Neon host for the migrations                                                  | Bare host name                                                          | no             |
+| `MIGRATION_POSTGRES_USER`     | Owner role                                                                    | Must differ from `POSTGRES_USER`                                        | no             |
+| `MIGRATION_POSTGRES_PASSWORD` | Password of the owner role                                                    | 16+ characters                                                          | no             |
+| `REDIS_HOST`                  | Upstash host                                                                  | Bare host name                                                          | yes            |
+| `REDIS_PASSWORD`              | Upstash password                                                              | 16+ characters                                                          | yes            |
+| `JWT_ACCESS_SECRET`           | Signs the access tokens                                                       | 32+ characters                                                          | yes            |
+| `ORIGIN_SECRET`               | Shared with Vercel, proves the request's origin                               | 32+ characters                                                          | yes            |
+| `CORS_ORIGIN`                 | Address of the web app                                                        | One lowercase `https://` origin, without a port, path or trailing slash | yes            |
+| `LLM_API_KEY` (optional)      | Key of the AI provider; empty turns [vacancy autofill](#vacancy-autofill) off | Printable ASCII only                                                    | yes, if set    |
+| `RENDER_API_KEY`              | Lets CI set the variables and deploy                                          | none                                                                    | no             |
+| `RENDER_SERVICE_ID`           | The Render service                                                            | Looks like `srv-...`                                                    | no             |
 
 ### Literals in `ci.yml`
 
-| Variable                 | Value                                                       | Used by                                    |
-| ------------------------ | ----------------------------------------------------------- | ------------------------------------------ |
-| `NODE_ENV`               | `production`                                                | API                                        |
-| `POSTGRES_PORT`          | `5432`                                                      | API, migrations                            |
-| `POSTGRES_TLS`           | `true`                                                      | API, migrations                            |
-| `REDIS_PORT`             | `6379`                                                      | API                                        |
-| `REDIS_TLS`              | `true`                                                      | API                                        |
-| `REDIS_DB`               | `0`                                                         | API                                        |
-| `JWT_ACCESS_TTL_SECONDS` | `900`                                                       | API                                        |
-| `REQUIRE_ORIGIN_SECRET`  | `true`                                                      | API: no start without the secret           |
-| `LLM_BASE_URL`           | `https://api.deepseek.com`                                  | API: [vacancy autofill](#vacancy-autofill) |
-| `LLM_MODEL`              | `deepseek-flash`                                            | API: vacancy autofill                      |
-| `LLM_EXTRA_BODY`         | `{"thinking":{"type":"disabled"}}`                          | API: vacancy autofill                      |
-| `S3_ENDPOINT`            | The storage endpoint of the logo project, without a path    | API: [company logos](#company-logos)       |
-| `S3_REGION`              | `eu-central-1`                                              | API: company logos                         |
-| `S3_BUCKET`              | `company-logos`                                             | API: company logos                         |
-| `S3_PUBLIC_URL`          | The public address of the bucket, including the bucket name | API: company logos                         |
-| `API_URL`                | `https://<service>.onrender.com`                            | Dependency check only, not on Render       |
+| Variable                 | Value                              | Used by                                    |
+| ------------------------ | ---------------------------------- | ------------------------------------------ |
+| `NODE_ENV`               | `production`                       | API                                        |
+| `POSTGRES_PORT`          | `5432`                             | API, migrations                            |
+| `POSTGRES_TLS`           | `true`                             | API, migrations                            |
+| `REDIS_PORT`             | `6379`                             | API                                        |
+| `REDIS_TLS`              | `true`                             | API                                        |
+| `REDIS_DB`               | `0`                                | API                                        |
+| `JWT_ACCESS_TTL_SECONDS` | `900`                              | API                                        |
+| `REQUIRE_ORIGIN_SECRET`  | `true`                             | API: no start without the secret           |
+| `LLM_BASE_URL`           | `https://api.deepseek.com`         | API: [vacancy autofill](#vacancy-autofill) |
+| `LLM_MODEL`              | `deepseek-flash`                   | API: vacancy autofill                      |
+| `LLM_EXTRA_BODY`         | `{"thinking":{"type":"disabled"}}` | API: vacancy autofill                      |
+| `API_URL`                | `https://<service>.onrender.com`   | Dependency check only, not on Render       |
 
 Keep `JWT_ACCESS_TTL_SECONDS` at 900 or less. The API accepts more, but then a request held by a waking host could still run after the user saw it fail; see [Token lifetime limit](./authentication-flow.md#waiting-for-a-sleeping-api).
 
@@ -161,7 +152,6 @@ A changed variable needs a redeploy.
 
 - Use the direct host, not the one with `-pooler` in its name.
 - There are two roles: the owner `neondb_owner` runs the migrations, and `job_tracker_app` runs the API. The API role must not be a member of `neon_superuser`.
-- The company logos are in a [separate project](#company-logos). The settings here are for the database project.
 - The migrations create the tables as the owner, so the API role needs default privileges to use new ones.
 
 Check, as the owner:
@@ -226,7 +216,7 @@ No merge is needed. GitHub never shows a stored secret again, so keep your own c
 
 Notes:
 
-- Step 3 is what "re-run the deploy job" means on this page. It skips preflight, so check the format rules above yourself: with a malformed value the API may not start, and the deploy fails.
+- This skips preflight, so check the format rules above yourself.
 - GitHub allows a re-run for 30 days after the first run. After that, push a change to `main`.
 - `MIGRATION_*` secrets are used only by migrate and need no deploy.
 - A new `JWT_ACCESS_SECRET` (`openssl rand -base64 48`) makes all access tokens invalid. The web app then refreshes them with the cookie, so users stay signed in.
@@ -250,6 +240,8 @@ Meanwhile every API request through Vercel gets `403`. Users see "We could not l
 
 Autofill sends the text of a vacancy page to an AI model, currently at DeepSeek ([how it works](../apps/api/docs/vacancy-extraction.md)). In production it is on only when the secret `LLM_API_KEY` is set. The deploy log says `Vacancy autofill: on.` or `off`.
 
+"Re-run the deploy job" below means step 3 of [Changing a secret](#changing-a-secret). It skips preflight, so check the key yourself: printable ASCII only, no spaces or line breaks. With a malformed key the API does not start and the deploy fails.
+
 ### Turning it on
 
 1. Set a spending limit at the provider first, or keep a small prepaid balance, whichever it offers.
@@ -259,7 +251,7 @@ Autofill sends the text of a vacancy page to an AI model, currently at DeepSeek 
    gh secret set LLM_API_KEY --env production
    ```
 
-3. [Re-run the deploy job](#changing-a-secret).
+3. Re-run the deploy job.
 4. Try a few real links by hand and compare each draft with its page.
 5. Check that a cancelled request reaches the API (see below).
 
@@ -292,80 +284,6 @@ A new provider also needs a new key. Keep this order, so that no key is sent to 
 
 The API allows 300 attempts per UTC day for all users together. This caps requests, not money: one attempt can call the model twice, and the price depends on the model. The limit at the provider is the backstop.
 
-## Company logos
-
-Autofill can save the company's logo with an application ([how it works](../apps/api/docs/applications.md#logo)). The files are in the public bucket `company-logos` in Neon Object Storage, and browsers load them directly from there. In production logos are on only with the two `S3_*` [secrets](#github-secrets-environment-production). The deploy log says `Company logos: on.` or `off`.
-
-**The bucket has its own Neon project, separate from the database.** On the Free plan everything in a project [shares 5 GB of public traffic a month](https://neon.com/docs/introduction/plans#public-network-transfer). When it runs out, that project stops until the next billing period or an upgrade, and its files answer `402`. Here that costs only the logos, never the database. Watch the traffic in the Neon console, in the usage of the logo project.
-
-### Turning logos on
-
-1. In the logo project, create the bucket `company-logos` with public read. **The access level cannot be changed later.**
-2. Check that `S3_ENDPOINT`, `S3_REGION` and `S3_PUBLIC_URL` in [`ci.yml`](#literals-in-ciyml) and `img-src` in `apps/web/vercel.json` match this bucket. With a credential set, the deploy stops before it changes Render if any `S3_*` value is missing.
-3. Create a credential with only the `storage:write` permission. Prefer no expiry date: after it, applications are saved without a logo, and only the warning `logo not attached` in the Render logs says so.
-4. Set both secrets. Each command asks for the value:
-
-   ```bash
-   gh secret set S3_ACCESS_KEY_ID --env production
-   gh secret set S3_SECRET_ACCESS_KEY --env production
-   ```
-
-5. [Re-run the deploy job](#changing-a-secret) and do the [logo smoke check](#logo-smoke-check).
-
-### Turning logos off
-
-```bash
-gh secret delete S3_ACCESS_KEY_ID --env production
-gh secret delete S3_SECRET_ACCESS_KEY --env production
-```
-
-Then re-run the deploy job. Every `logoUrl` becomes `null`, so no logo is shown. The files and the stored keys stay, so saved logos return when logos are turned on again.
-
-### Replacing the credential
-
-- **Planned:** create a new credential, set both secrets, re-run the deploy job and do the smoke check. Then revoke the old one.
-- **Leaked:** revoke it first, then set a new one and re-run the deploy job. Until that deploy is live, applications are saved without a logo. Saved logos still load, because reading needs no credential. Check the bucket for files that should not be there: every valid name is the file's SHA-256 plus `.webp`.
-
-### Moving to another Neon project or branch
-
-The storage address changes, and the files are not moved. Create the bucket and a credential there, then:
-
-1. [Turn logos off](#turning-logos-off), so that no credential is sent to the wrong address.
-2. Copy the files to the new bucket under the same names. No logo is shown for a file that is missing there.
-3. Change `S3_ENDPOINT` and `S3_PUBLIC_URL` (and `S3_REGION`, if it differs) in `ci.yml` and `img-src` in `apps/web/vercel.json` in one pull request. Merge it and wait for the deploy.
-4. Set the new credential, re-run the deploy job and do the smoke check.
-5. Revoke the old credential.
-
-### Logo smoke check
-
-It goes through the API and needs Bash, `jq`, an account, and a vacancy link whose page has a logo. `S3_ENDPOINT` is the value in `ci.yml`.
-
-```bash
-WEB=https://<project>.vercel.app
-S3_ENDPOINT=<S3_ENDPOINT>
-code() { curl -s -o /dev/null -w '%{http_code}\n' "$@"; }
-post() { curl -s "$WEB/api/v1/$1" -H 'Content-Type: application/json' \
-  -H @<(printf 'Authorization: Bearer %s\n' "$token") -d @-; }
-
-read -rp 'email: ' email; read -rsp 'password: ' password; echo
-token=$(email="$email" password="$password" jq -n '{email: env.email, password: env.password}' \
-  | post auth/login | jq -r .accessToken)
-# 1. Extract finds a logo and create saves it: a UUID, then an address (null: see the Render logs)
-draft=$(echo '{"url":"<vacancy link>"}' | post applications/extract)
-jq -r .logo.draftId <<<"$draft"
-LOGO=$(jq '{company: (.company // "Smoke check"), role: (.role // "Smoke check"), logoDraftId: .logo.draftId}' <<<"$draft" \
-  | post applications | jq -r .logoUrl); echo "$LOGO"
-# 2. The logo is public: 200, image/webp, max-age=31536000
-curl -s -D - -o /dev/null "$LOGO" | grep -iE '^(HTTP|content-type|cache-control)'
-# 3. An upload without credentials is refused: 401 or 403, never 200
-code -X PUT --data-binary test "$S3_ENDPOINT/company-logos/smoke-check.txt"
-# 4. Listing without credentials is refused: never 200
-code "$S3_ENDPOINT/company-logos?list-type=2"
-unset email password token
-```
-
-If check 3 or 4 answers `200`, the bucket is open: stop and [turn logos off](#turning-logos-off). Delete the test application afterwards.
-
 ## Rollback
 
 A rollback lasts until the next push to `main`, so also revert the bad commit there.
@@ -376,8 +294,6 @@ A rollback lasts until the next push to `main`, so also revert the bad commit th
 - GitHub: re-run an old `main` run (up to 30 days old). It deploys the old commit and also sends the non-secret variables from that commit's `ci.yml`, with today's secrets. Two effects on [vacancy autofill](#vacancy-autofill):
   - A run from before the LLM settings were added does not have them in its list, so it deletes them from Render. Autofill is then off, or missing if the old code does not have it.
   - A run from before a change of provider would send today's key to the old provider. Turn autofill off first.
-
-  [Company logos](#company-logos) follow the same rules: an older run can turn them off, or send today's credential to an old storage address.
 
 **Web**: roll back to an earlier deployment in Vercel. Vercel then stops moving the production domain to new builds until you undo the rollback or promote a deployment. An old deployment also keeps its old variables: one from before an `ORIGIN_SECRET` change gets `403` on every API call.
 
