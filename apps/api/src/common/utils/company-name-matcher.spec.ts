@@ -1,8 +1,15 @@
-import { CompanyNameMatcher } from './company-name-matcher.js';
+import {
+  CompanyNameMatcher,
+  MAX_COMPARED_NAME_LENGTH,
+} from './company-name-matcher.js';
 import { TextNormalizer } from './text-normalizer.js';
 
 describe('CompanyNameMatcher.matches', () => {
   const matcher = new CompanyNameMatcher(new TextNormalizer());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('matches a name with a legal form to the same name without it', () => {
     const matched = matcher.matches('Acme Oy', 'Acme');
@@ -60,10 +67,51 @@ describe('CompanyNameMatcher.matches', () => {
     expect(matched).toBe(false);
   });
 
-  it('does not match a name that consists only of a legal form', () => {
+  it('matches a name that consists only of a legal form to itself', () => {
     const matched = matcher.matches('Oy', 'Oy');
 
-    expect(matched).toBe(false);
+    expect(matched).toBe(true);
+  });
+
+  it('matches SAS to SAS, a company whose whole name is a legal form', () => {
+    const matched = matcher.matches('SAS', 'SAS');
+
+    expect(matched).toBe(true);
+  });
+
+  it('matches SAS Institute to SAS by their leading words', () => {
+    const matched = matcher.matches('SAS Institute', 'SAS');
+
+    expect(matched).toBe(true);
+  });
+
+  it('matches a name of exactly the longest compared length', () => {
+    const name = 'a'.repeat(MAX_COMPARED_NAME_LENGTH);
+
+    const matched = matcher.matches(name, name);
+
+    expect(matched).toBe(true);
+  });
+
+  it.each([
+    ['the page name', 'a'.repeat(MAX_COMPARED_NAME_LENGTH + 1), 'Acme'],
+    ['the draft name', 'Acme', 'a'.repeat(MAX_COMPARED_NAME_LENGTH + 1)],
+  ])(
+    'never matches when %s is longer than the limit',
+    (_case, pageName, draftName) => {
+      const matched = matcher.matches(pageName, draftName);
+
+      expect(matched).toBe(false);
+    },
+  );
+
+  it('does not normalise any name when one of them is over the limit', () => {
+    const normalize = vi.spyOn(TextNormalizer.prototype, 'normalize');
+    const longName = 'Acme '.repeat(MAX_COMPARED_NAME_LENGTH);
+
+    matcher.matches(longName, 'Acme');
+
+    expect(normalize).not.toHaveBeenCalled();
   });
 
   it('ignores case', () => {
