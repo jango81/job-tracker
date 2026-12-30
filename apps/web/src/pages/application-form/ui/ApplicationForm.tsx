@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react';
 import type { FocusEvent } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useNavigate, useNavigation } from 'react-router';
 import {
   type Application,
@@ -29,11 +29,13 @@ import {
   toFormValues,
   toUpdateApplicationBody,
 } from '../model/application-form-values';
+import { companyMatches } from '../model/company-match';
 import { describeSaveFailure } from '../model/application-save-errors';
 import { useSaveApplication } from '../model/use-save-application';
 import { useVacancyAutofill } from '../model/use-vacancy-autofill';
 import styles from './ApplicationForm.module.css';
 import { autofillFieldProps } from './autofill-field-props';
+import { CompanyLogoPreview } from './CompanyLogoPreview';
 import { NotesField } from './NotesField';
 import { RoleTextarea } from './RoleTextarea';
 import { VacancyLinkField } from './VacancyLinkField';
@@ -109,6 +111,35 @@ export function ApplicationForm(props: ApplicationFormProps) {
     enabled: props.mode === 'create',
   });
 
+  // A logo applies only while the Company field names its company: a draft logo is the one the API
+  // matched to the page's company, and a saved logo is the one of the saved company. The save then
+  // keeps or clears it by the same rule, so no field for it is needed.
+  const companyNow = useWatch({ control: form.control, name: 'company' });
+  const [savedLogoRemoved, setSavedLogoRemoved] = useState(false);
+  const draftLogo =
+    props.mode === 'create' &&
+    autofill.logo !== null &&
+    companyMatches(companyNow, autofill.logo.company)
+      ? autofill.logo
+      : null;
+  const savedLogoUrl =
+    props.mode === 'edit' &&
+    props.application.logoUrl !== null &&
+    !savedLogoRemoved &&
+    companyMatches(companyNow, props.application.company)
+      ? props.application.logoUrl
+      : null;
+  const logoUrl = draftLogo?.dataUrl ?? savedLogoUrl;
+  // The button goes with the tile, so the focus moves to the field the logo belonged to.
+  const removeLogo = () => {
+    if (props.mode === 'create') {
+      autofill.removeLogo();
+    } else {
+      setSavedLogoRemoved(true);
+    }
+    form.setFocus('company');
+  };
+
   // The availability can arrive while the user is in the link or role field. Both are then mounted
   // anew, which drops the focus, so it is put back.
   const focusedName = useRef('');
@@ -168,11 +199,17 @@ export function ApplicationForm(props: ApplicationFormProps) {
     (values) => {
       const request =
         props.mode === 'create'
-          ? { mode: 'create' as const, body: toCreateApplicationBody(values) }
+          ? {
+              mode: 'create' as const,
+              body: toCreateApplicationBody(values, draftLogo?.draftId ?? null),
+            }
           : {
               mode: 'edit' as const,
               id: props.application.id,
-              body: toUpdateApplicationBody(values),
+              body: toUpdateApplicationBody(
+                values,
+                props.application.logoUrl !== null && savedLogoRemoved,
+              ),
             };
       // A late answer must not change a form that is being saved.
       autofill.cancel();
@@ -288,25 +325,34 @@ export function ApplicationForm(props: ApplicationFormProps) {
       {autofill.on ? linkRow : null}
 
       <div className={styles.row}>
-        <FormField
-          label="Company"
-          required
-          error={errors.company?.message}
-          {...autofillFieldProps(autofill, 'company')}
-        >
-          {(fieldProps) => (
-            <input
-              {...fieldProps}
-              {...form.register('company', {
-                onChange: () => autofill.onFieldEdit('company'),
-              })}
-              required
-              autoComplete="organization"
-              placeholder={placeholders.company}
-              data-tinted={autofill.marks.company.tagged || undefined}
+        <div className={styles.companyField}>
+          <FormField
+            label="Company"
+            required
+            error={errors.company?.message}
+            {...autofillFieldProps(autofill, 'company')}
+          >
+            {(fieldProps) => (
+              <input
+                {...fieldProps}
+                {...form.register('company', {
+                  onChange: () => autofill.onFieldEdit('company'),
+                })}
+                required
+                autoComplete="organization"
+                placeholder={placeholders.company}
+                data-tinted={autofill.marks.company.tagged || undefined}
+              />
+            )}
+          </FormField>
+          {logoUrl !== null ? (
+            <CompanyLogoPreview
+              company={companyNow}
+              logoUrl={logoUrl}
+              onRemove={removeLogo}
             />
-          )}
-        </FormField>
+          ) : null}
+        </div>
         <FormField
           label="Role"
           required

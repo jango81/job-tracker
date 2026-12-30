@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applicationKeys,
   type Application,
+  type Board,
   type UpdateApplicationBody,
 } from '@/entities/application';
 import {
@@ -12,6 +13,10 @@ import {
   createSucceeds,
   updateSucceeds,
 } from '../../../../test/msw/handlers/application';
+import {
+  buildBoard,
+  buildBoardCard,
+} from '../../../../test/msw/handlers/board';
 import { buildContactList } from '../../../../test/msw/handlers/contacts';
 import { server } from '../../../../test/msw/server';
 import { useSaveApplication } from './use-save-application';
@@ -92,6 +97,42 @@ describe('useSaveApplication cache after an edit', () => {
 
     expect(
       queryClient.getQueryState(applicationKeys.contacts())?.isInvalidated,
+    ).toBe(true);
+  });
+
+  it('writes a removed logo into the cached detail and sends the board to a refetch, which shows it on the cards and in the search', async () => {
+    const { queryClient, save } = renderSave();
+    const logoUrl = 'https://storage.example.com/company-logos/5f0c.webp';
+    queryClient.setQueryData<Application>(
+      applicationKeys.detail(APPLICATION_ID),
+      buildApplication({ id: APPLICATION_ID, logoUrl }),
+    );
+    queryClient.setQueryData<Board>(
+      applicationKeys.board(),
+      buildBoard({
+        applied: [buildBoardCard({ id: APPLICATION_ID, logoUrl })],
+      }),
+    );
+    server.use(
+      updateSucceeds(buildApplication({ id: APPLICATION_ID, logoUrl: null })),
+    );
+
+    await act(async () => {
+      await save.current.mutateAsync({
+        mode: 'edit',
+        id: APPLICATION_ID,
+        body: { ...BODY, logoUrl: null },
+      });
+    });
+
+    expect(
+      queryClient.getQueryData<Application>(
+        applicationKeys.detail(APPLICATION_ID),
+      )?.logoUrl,
+    ).toBeNull();
+    // The board, which the cards and the mobile search read, is refetched after the save.
+    expect(
+      queryClient.getQueryState(applicationKeys.board())?.isInvalidated,
     ).toBe(true);
   });
 

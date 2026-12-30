@@ -22,6 +22,18 @@ export function buildQuota(
   };
 }
 
+/** A small WebP as the API sends it: a base64 data URL. */
+export const LOGO_DATA_URL =
+  'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=';
+export const LOGO_DRAFT_ID = '7d0c2a64-3b1e-4f8a-9c57-2e4b6a1d8f90';
+
+/** The logo a draft of the page carries, for the company the draft names. */
+export function buildDraftLogo(
+  overrides: Partial<NonNullable<VacancyDraft['logo']>> = {},
+): NonNullable<VacancyDraft['logo']> {
+  return { draftId: LOGO_DRAFT_ID, dataUrl: LOGO_DATA_URL, ...overrides };
+}
+
 export function buildDraft(
   overrides: Partial<VacancyDraft> = {},
 ): VacancyDraft {
@@ -31,6 +43,7 @@ export function buildDraft(
     notes: 'Python, Azure. Hybrid, Vantaa.',
     notesShortened: false,
     quota: buildQuota({ remaining: 26 }),
+    logo: null,
     ...overrides,
   };
 }

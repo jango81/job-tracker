@@ -183,6 +183,8 @@ Moves, next-step and notes saves, contact writes and application deletes share o
 
 Next-step and notes saves follow the same pattern for their own fields (`useSaveApplicationFields`). Contact deletes are optimistic too. Adding or editing a contact, deleting an application and the application form wait for the server. The form is outside the shared scope.
 
+**Company logo in the form.** The form derives the logo, it does not track it. A draft logo (create) or the saved one (edit) is shown and sent only while the Company field names its company, using the same rule as the API's `CompanyNameMatcher` (`pages/application-form/model/company-match.ts`, which mirrors it; the two tests are kept in step). A draft logo belongs to the page's company, so a typed company that differs keeps it hidden until "Use this". Create sends `logoDraftId` only while the logo shows; edit sends `logoUrl: null` only after "Remove logo" on a saved logo. The API clears a saved logo itself on a non-matching company, so edit sends nothing for that.
+
 ## Keeping the session alive
 
 This section covers the browser side. Token formats, cookie flags, the server's rotation rules and the full edge cases are in [the authentication flow](./authentication-flow.md).

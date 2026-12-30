@@ -25,16 +25,23 @@ export interface ApplicationFields {
   notes: string | null;
 }
 
-/** `POST` body. The API defaults `status` to `wishlist`, so the client always sends it. */
+/**
+ * `POST` body. The API defaults `status` to `wishlist`, so the client always sends it. `logoDraftId`
+ * is sent only while the form shows the draft's logo: an omitted key means no logo.
+ */
 export interface CreateApplicationBody extends ApplicationFields {
   status: ApplicationStatus;
+  logoDraftId?: string;
 }
 
 /**
  * `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). Every
  * field is optional: an omitted field stays as it is, and `null` clears an optional one.
  */
-export type UpdateApplicationBody = Partial<ApplicationFields>;
+export type UpdateApplicationBody = Partial<ApplicationFields> & {
+  /** Only `null`, which removes the saved logo. A string is refused by the API. */
+  logoUrl?: null;
+};
 
 /** The whole board of the signed-in user, or a `ContractError` / `ProblemDetailsError`. */
 export async function fetchBoard(signal?: AbortSignal): Promise<Board> {

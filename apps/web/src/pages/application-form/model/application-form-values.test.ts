@@ -44,6 +44,21 @@ describe('createDefaultValues', () => {
 });
 
 describe('toCreateApplicationBody', () => {
+  it('sends the draft id of a shown logo as logoDraftId', () => {
+    const DRAFT_ID = '7d0c2a64-3b1e-4f8a-9c57-2e4b6a1d8f90';
+
+    expect(toCreateApplicationBody(FILLED, DRAFT_ID)).toMatchObject({
+      logoDraftId: DRAFT_ID,
+    });
+  });
+
+  it('leaves the logo key out entirely when no logo is shown', () => {
+    expect(toCreateApplicationBody(FILLED)).not.toHaveProperty('logoDraftId');
+    expect(toCreateApplicationBody(FILLED, null)).not.toHaveProperty(
+      'logoDraftId',
+    );
+  });
+
   it('trims the text, converts the date and time to an instant and sends the stage', () => {
     expect(toCreateApplicationBody(FILLED)).toEqual({
       company: 'Lumo Health',
@@ -112,6 +127,19 @@ describe('toCreateApplicationBody', () => {
 });
 
 describe('toUpdateApplicationBody', () => {
+  it('sends logoUrl null only when the saved logo was removed', () => {
+    expect(toUpdateApplicationBody(FILLED, true)).toMatchObject({
+      logoUrl: null,
+    });
+  });
+
+  it('leaves the logo key out entirely when the saved logo stays', () => {
+    expect(toUpdateApplicationBody(FILLED)).not.toHaveProperty('logoUrl');
+    expect(toUpdateApplicationBody(FILLED, false)).not.toHaveProperty(
+      'logoUrl',
+    );
+  });
+
   it('sends the same fields without a status, because the stage never changes on update', () => {
     const body = toUpdateApplicationBody(FILLED);
 

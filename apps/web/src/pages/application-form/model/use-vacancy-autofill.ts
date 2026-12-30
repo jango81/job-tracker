@@ -4,6 +4,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import {
   applicationKeys,
   type ExtractionAvailability,
+  type VacancyDraft,
   type ExtractionQuota,
   extractVacancy,
   useExtractionAvailability,
@@ -41,6 +42,30 @@ import {
 } from './autofill-draft';
 import { type AutofillMessageKind, classifyFailure } from './autofill-failure';
 import { quotaText } from './quota-text';
+
+/**
+ * The page's logo waiting for the save. `company` is the company the API matched the logo to (the
+ * draft's company, not the one the user typed), so the form shows it only while the Company field
+ * names that company.
+ */
+export interface DraftLogo {
+  draftId: string;
+  dataUrl: string;
+  company: string;
+}
+
+/** A logo of a draft, or `null` when the draft has none or none to match a company. */
+function draftLogo(draft: VacancyDraft): DraftLogo | null {
+  if (draft.logo === null || draft.company === null) return null;
+  return {
+    draftId: draft.logo.draftId,
+    dataUrl: draft.logo.dataUrl,
+    company: draft.company,
+  };
+}
+
+/** The fields before a result arrived, and the logo that was there, for Undo. */
+type Snapshot = AutofillSnapshot & { logo: DraftLogo | null };
 
 export interface AutofillMessage {
   kind: AutofillMessageKind;
@@ -89,9 +114,11 @@ export function useVacancyAutofill({ form, enabled }: Options) {
   const current = useRef<{ url: string; controller: AbortController } | null>(
     null,
   );
-  const snapshot = useRef<AutofillSnapshot | null>(null);
+  const snapshot = useRef<Snapshot | null>(null);
   const marksRef = useRef<FieldMarks>(NO_MARKS);
   const [marks, setMarkState] = useState<FieldMarks>(NO_MARKS);
+  const logoRef = useRef<DraftLogo | null>(null);
+  const [logo, setLogoState] = useState<DraftLogo | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [message, setMessage] = useState<AutofillMessage | null>(null);
@@ -140,6 +167,11 @@ export function useVacancyAutofill({ form, enabled }: Options) {
   function setMarks(next: FieldMarks) {
     marksRef.current = next;
     setMarkState(next);
+  }
+
+  function setLogo(next: DraftLogo | null) {
+    logoRef.current = next;
+    setLogoState(next);
   }
 
   function write(changes: Partial<FieldValues>) {
@@ -236,9 +268,15 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       notes: form.getValues('notes'),
     };
     const applied = applyDraft(values, marksRef.current, draft);
-    snapshot.current = { values, marks: marksRef.current };
+    snapshot.current = {
+      values,
+      marks: marksRef.current,
+      logo: logoRef.current,
+    };
     write(applied.changes);
     setMarks(applied.marks);
+    // A new result replaces the logo, and a result without one leaves none.
+    setLogo(draftLogo(draft));
     setNotice(applied.notice);
     setAnnouncement(`Autofill finished. ${applied.notice}`);
     finish();
@@ -324,6 +362,12 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     notice,
     message,
     marks: on ? marks : NO_MARKS,
+    /** The draft's logo, whatever the Company field says: the form decides whether to show it. */
+    logo,
+    /** Removes the draft's logo; the save then does not send it. */
+    removeLogo() {
+      setLogo(null);
+    },
     linkError,
     announcement,
     quota,
@@ -359,6 +403,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       // Undo must bring back the text as it is now, not as it was when the result arrived.
       const { values, marks: before } = snapshot.current;
       snapshot.current = {
+        ...snapshot.current,
         values: { ...values, [field]: form.getValues(field) },
         marks: {
           ...before,
@@ -383,6 +428,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       const undone = undoDraft(marksRef.current, snapshot.current);
       write(undone.changes);
       setMarks(undone.marks);
+      setLogo(snapshot.current.logo);
       setNotice(null);
       setAnnouncement(UNDONE_ANNOUNCEMENT);
     },

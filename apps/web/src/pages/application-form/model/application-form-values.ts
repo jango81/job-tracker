@@ -68,16 +68,32 @@ function toApplicationFields(values: ApplicationFormValues): ApplicationFields {
   };
 }
 
-/** The `POST` body. It always has the stage, because the API would default to `wishlist`. */
+/**
+ * The `POST` body. It always has the stage, because the API would default to `wishlist`. The logo key
+ * is left out unless a draft logo is shown: the API refuses unknown fields, and an older API does not
+ * know the key.
+ */
 export function toCreateApplicationBody(
   values: ApplicationFormValues,
+  logoDraftId: string | null = null,
 ): CreateApplicationBody {
-  return { ...toApplicationFields(values), status: values.stage };
+  return {
+    ...toApplicationFields(values),
+    status: values.stage,
+    ...(logoDraftId !== null && { logoDraftId }),
+  };
 }
 
-/** The `PATCH` body. It has no stage: the stage changes only through a move. */
+/**
+ * The `PATCH` body. It has no stage: the stage changes only through a move. `logoUrl` is sent as
+ * `null` only when the user removed a saved logo; it is never a string.
+ */
 export function toUpdateApplicationBody(
   values: ApplicationFormValues,
+  removeLogo = false,
 ): UpdateApplicationBody {
-  return toApplicationFields(values);
+  return {
+    ...toApplicationFields(values),
+    ...(removeLogo && { logoUrl: null }),
+  };
 }
