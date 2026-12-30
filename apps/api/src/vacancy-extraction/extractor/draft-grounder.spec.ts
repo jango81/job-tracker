@@ -1,8 +1,9 @@
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { buildVacancyPage } from '../../../test/builders/vacancy-page.builder.js';
 import { DraftGrounder } from './draft-grounder.js';
 
 describe('DraftGrounder.choose', () => {
-  const grounder = new DraftGrounder();
+  const grounder = new DraftGrounder(new TextNormalizer());
 
   it('returns the model value when it is found in the page text', () => {
     const page = buildVacancyPage({ text: 'Acme Oy is hiring.' });

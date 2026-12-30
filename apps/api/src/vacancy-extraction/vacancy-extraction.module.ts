@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { LlmModule } from '@/llm/llm.module.js';
 import { VacancyPageModule } from './page/vacancy-page.module.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
@@ -48,6 +49,7 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     PageReadLimiter,
     DraftCleaner,
     DraftGrounder,
+    TextNormalizer,
     ExtractionAnswerReader,
     NotesComposer,
     PageInputBuilder,
