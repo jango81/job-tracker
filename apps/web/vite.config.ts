@@ -5,6 +5,16 @@ import { hostingHeaders } from './vite-hosting-headers.ts';
 
 const apiProxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:3000';
 
+// Company logos come from the app origin, as through the `/logos` route of vercel.json, so the
+// CSP stays `img-src 'self'`. `changeOrigin` gives a remote storage its own `Host`. The default
+// is the local storage.
+const logoProxy: ProxyOptions = {
+  target:
+    process.env.LOGO_PROXY_TARGET ?? 'http://127.0.0.1:8333/company-logos',
+  changeOrigin: true,
+  rewrite: (path) => path.replace(/^\/logos/, ''),
+};
+
 // The API sets the refresh cookie with `Secure`. Browsers do not store `Secure`
 // cookies on plain http, so a phone opening the dev server by LAN IP
 // (http://192.168.x.x:5173) would lose the session on reload. In LAN dev mode only,
@@ -56,6 +66,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // is not proxied in dev or preview either (a key starting with `^` is a regex in Vite).
       proxy: {
         '^/api/': isLanDev ? lanApiProxy : apiProxyTarget,
+        // Vite tests a `^` key against the URL with its query string, so the key allows one.
+        '^/logos/[0-9a-f]{64}(\\?.*)?$': logoProxy,
       },
     },
     test: {
