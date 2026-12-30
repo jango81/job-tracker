@@ -171,7 +171,63 @@
       "PowerShell(render* blueprints plan*)",
       "PowerShell(render* ea *)",
       "PowerShell(render* *--confirm*)",
-      "PowerShell(render* *--include-sensitive-connection-info*)"
+      "PowerShell(render* *--include-sensitive-connection-info*)",
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(git -C * push*)",
+      "Bash(git -c * push*)",
+      "Bash(git merge)",
+      "Bash(git merge *)",
+      "Bash(git -C * merge *)",
+      "Bash(git pull)",
+      "Bash(git pull *)",
+      "Bash(git rebase)",
+      "Bash(git rebase *)",
+      "Bash(git -C * rebase*)",
+      "Bash(git tag -a *)",
+      "Bash(git tag -s *)",
+      "Bash(git tag -m *)",
+      "Bash(git tag -f *)",
+      "Bash(git tag -d *)",
+      "Bash(git tag v*)",
+      "Bash(gh pr merge)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release create)",
+      "Bash(gh release create *)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n)",
+      "Bash(git commit -n *)",
+      "Bash(git commit *--amend*)",
+      "Bash(git reset --hard)",
+      "Bash(git reset --hard *)",
+      "PowerShell(git push)",
+      "PowerShell(git push *)",
+      "PowerShell(git -C * push*)",
+      "PowerShell(git -c * push*)",
+      "PowerShell(git merge)",
+      "PowerShell(git merge *)",
+      "PowerShell(git -C * merge *)",
+      "PowerShell(git pull)",
+      "PowerShell(git pull *)",
+      "PowerShell(git rebase)",
+      "PowerShell(git rebase *)",
+      "PowerShell(git -C * rebase*)",
+      "PowerShell(git tag -a *)",
+      "PowerShell(git tag -s *)",
+      "PowerShell(git tag -m *)",
+      "PowerShell(git tag -f *)",
+      "PowerShell(git tag -d *)",
+      "PowerShell(git tag v*)",
+      "PowerShell(gh pr merge)",
+      "PowerShell(gh pr merge *)",
+      "PowerShell(gh release create)",
+      "PowerShell(gh release create *)",
+      "PowerShell(git commit *--no-verify*)",
+      "PowerShell(git commit -n)",
+      "PowerShell(git commit -n *)",
+      "PowerShell(git commit *--amend*)",
+      "PowerShell(git reset --hard)",
+      "PowerShell(git reset --hard *)"
     ]
   },
   "hooks": {
@@ -193,6 +249,17 @@
             "type": "command",
             "command": "graphify hook-guard read",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.mjs\"",
+            "timeout": 180
           }
         ]
       }
