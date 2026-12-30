@@ -33,7 +33,7 @@ Follow CLAUDE.md; in particular, you never commit yourself. After each batch, pr
 - Run detection tools (installed as root devDependencies, versions pinned in `pnpm-lock.yaml`):
   - `pnpm knip` - unused files, exports, dependencies (workspace-aware).
   - `pnpm lint` - oxlint, including unused variables and imports.
-- Take the baseline (lint, type check, tests) from your brief. If it is not there, run only the tests of the affected package (`pnpm --filter <package> test`). If the baseline is red, stop and report; do not clean on a red baseline.
+- Take the baseline (lint, type check, tests) from your brief. If it is not there, run lint, type check and the tests of the affected package (`pnpm --filter <package> lint`, `typecheck`, `test`). If the baseline is red, stop and report; do not clean on a red baseline.
 
 ### 2. Classify every finding
 
@@ -100,7 +100,7 @@ For dependency removal, use `pnpm --filter <package> remove <dep>` so `pnpm-lock
 
 ## Baseline
 
-- <results from the brief, or the tests of the affected package run before cleanup>
+- <results from the brief, or lint, type check and the tests of the affected package run before cleanup>
 
 ## Removed
 

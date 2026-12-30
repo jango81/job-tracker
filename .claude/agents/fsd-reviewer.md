@@ -1,6 +1,6 @@
 ---
 name: fsd-reviewer
-description: Read-only architecture reviewer for the Job Tracker frontend. Use once per PR, at its end, in parallel with code-reviewer, and only when the diff changes slices, public APIs (index.ts) or imports in apps/web. Checks that the diff follows the project's light Feature-Sliced Design rules - layer import direction, no cross-imports between slices, public APIs, segment layout, a domain-free shared layer and no premature slicing. Does not modify files.
+description: Read-only architecture reviewer for the Job Tracker frontend. Use once per PR, at its end, in parallel with code-reviewer, and only when the diff changes slices, public APIs (index.ts) or imports in apps/web. Checks that the diff follows the project's light Feature-Sliced Design rules - layer import direction, no cross-imports between slices, public APIs, segment layout, a domain-free shared layer and no premature slicing. Also used to re-check critical findings and when the user asks for a review. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
 model: sonnet
 skills:

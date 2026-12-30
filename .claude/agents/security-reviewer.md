@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Read-only security reviewer for the Job Tracker project. Use at the end of a PR, and right after the step for migrations and auth changes. Covers adding or changing a migration, an endpoint, DTO, guard, authentication, config or env variables, a database query, user-supplied links or free text, CORS or HTTP headers, Docker/CI setup, or dependencies. Finds vulnerabilities and reports remediation steps. Does not modify files.
+description: Read-only security reviewer for the Job Tracker project. Use at the end of a PR, and right after the step for migrations and auth changes. Covers adding or changing a migration, an endpoint, DTO, guard, authentication, config or env variables, a database query, user-supplied links or free text, CORS or HTTP headers, Docker/CI setup, or dependencies. Finds vulnerabilities and reports remediation steps. Also used to re-check critical findings and when the user asks for a review. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
 model: opus
 skills:

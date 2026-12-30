@@ -48,7 +48,7 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 ## Pull requests
 
 - One PR per plan step.
-- As a guide, a PR has up to 15 files or 400 changed lines, tests not counted. A step that would be larger is split.
+- Split a step that is likely to exceed either about 15 files or about 400 changed lines, tests not counted.
 
 ## Versions and releases
 
