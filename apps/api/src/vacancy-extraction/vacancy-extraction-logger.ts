@@ -5,8 +5,9 @@ import type { VacancyExtractionRecord } from './vacancy-extraction-record.js';
 /**
  * Writes the one log line of a vacancy extraction request: `info`, or `warn` for a model
  * failure. The fields are the user id, the host of the link, the result, the counts and the
- * machine-readable model failure fields. It never holds page text, the draft, the
- * prompt, the full link or the key. Logging never changes the outcome of a request.
+ * machine-readable model failure fields, and what happened to the logo. It never holds page
+ * text, the draft, the prompt, the full link, the API key, or the logo's address or key.
+ * Logging never changes the outcome of a request.
  */
 @Injectable()
 export class VacancyExtractionLogger {

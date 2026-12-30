@@ -2,8 +2,9 @@ import { ApiProperty } from '@nestjs/swagger';
 import { ExtractionQuotaDto } from './extraction-quota.dto.js';
 
 /**
- * Draft read from a vacancy page. Nothing is saved: the client fills the form and the user
- * saves it. At least one of `company` and `role` is set.
+ * Draft read from a vacancy page. No application is saved: the client fills the form and the
+ * user saves it. A found company logo is already stored. At least one of `company` and `role`
+ * is set.
  */
 export class VacancyExtractionResponseDto {
   /** Hiring employer as written on the page, or `null`. */
@@ -39,6 +40,20 @@ export class VacancyExtractionResponseDto {
     example: false,
   })
   notesShortened: boolean;
+
+  /**
+   * Key of the stored company logo, or `null`. Send it on `POST /applications` to attach the
+   * logo; it is valid for the caller for 24 hours.
+   */
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    pattern: '^[0-9a-f]{64}$',
+    description:
+      'Key of the stored company logo. Send it back on `POST /applications` to attach the logo. It is valid for the caller for 24 hours. Null when no logo was found or stored.',
+    example: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  })
+  logoKey: string | null;
 
   /** The user's quota after this attempt. */
   @ApiProperty({ type: () => ExtractionQuotaDto })

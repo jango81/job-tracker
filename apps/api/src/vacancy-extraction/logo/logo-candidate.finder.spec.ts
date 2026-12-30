@@ -239,6 +239,128 @@ describe('LogoCandidateFinder.find', () => {
     });
   });
 
+  describe('the work of one call', () => {
+    // U+FDFA is one character that normalisation turns into eighteen.
+    const hostile: Partial<PageImage> = {
+      dataSrc: `/a/${'\uFDFA'.repeat(200)}`,
+      src: `/b/${'\uFDFA'.repeat(200)}`,
+      alt: '\uFDFA'.repeat(300),
+      title: '\uFDFA'.repeat(300),
+    };
+    const hostileImages = Array.from({ length: 300 }, () => hostile);
+
+    it('normalises a limited number of characters on a hostile page', () => {
+      const normalize = vi.spyOn(normalizer, 'normalize');
+
+      finder.find(pageWith(hostileImages), COMPANY);
+
+      const read = normalize.mock.calls.reduce(
+        (sum, [value]) => sum + value.length,
+        0,
+      );
+      const written = normalize.mock.results.reduce(
+        (sum, result) => sum + String(result.value).length,
+        0,
+      );
+      // The budget of 200,000 and the image that used it up.
+      expect(read + written).toBeLessThan(230_000);
+    });
+
+    it('returns the images found before the budget ran out, and no later ones', () => {
+      const page = pageWith([
+        { src: '/early/acme.png' },
+        { src: '/early/acme-logo.png' },
+        ...hostileImages,
+        { src: '/late/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([
+        'https://jobs.test/early/acme-logo.png',
+        'https://jobs.test/early/acme.png',
+      ]);
+    });
+
+    it('returns the declared logo of a hostile page', () => {
+      const page = pageWithPosting(COMPANY, hostileImages);
+
+      expect(finder.find(page, COMPANY)).toEqual([DECLARED_LOGO]);
+    });
+
+    it('stops reading images after many long sources', () => {
+      // A host like this is slow to parse, and no text of such an image is ever read.
+      const unusable = { src: `//${'\u00e9.'.repeat(1_000)}/` };
+      const page = pageWith([
+        ...Array.from({ length: 299 }, () => unusable),
+        { src: '/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([]);
+    });
+
+    // Every character differs, which makes the host quadratically slow to parse.
+    const distinctHost = `//${Array.from({ length: 2_040 }, (_, index) =>
+      String.fromCodePoint(0x4e00 + index),
+    ).join('')}/`;
+
+    it('charges a host of different non-ASCII characters far above its length', () => {
+      const page = pageWith([
+        { src: distinctHost },
+        { src: '/early/acme-logo.png' },
+        { src: distinctHost },
+        { src: '/late/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([
+        'https://jobs.test/early/acme-logo.png',
+      ]);
+    });
+
+    it('reads no src after data-src used up the source budget', () => {
+      const page = pageWith([
+        { src: distinctHost },
+        { dataSrc: distinctHost, src: '/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([]);
+    });
+
+    it('reads all of 300 images with long Cyrillic paths', () => {
+      const path =
+        '/фотографии/наши-сотрудники-за-работой-в-офисе/команда-разработчиков-и-дизайнеров-вместе.jpg';
+      const page = pageWith([
+        ...Array.from({ length: 299 }, () => ({ dataSrc: path, src: path })),
+        { src: '/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([
+        'https://jobs.test/acme-logo.png',
+      ]);
+    });
+
+    it('reads all of 300 ordinary images', () => {
+      const photo = {
+        src: `https://cdn.test/${'gallery/'.repeat(15)}office-photo.jpg`,
+        alt: 'Our colleagues at work in the office in Helsinki',
+      };
+      const page = pageWith([
+        ...Array.from({ length: 299 }, () => photo),
+        { src: '/acme-logo.png' },
+      ]);
+
+      expect(finder.find(page, COMPANY)).toEqual([
+        'https://jobs.test/acme-logo.png',
+      ]);
+    });
+
+    it('starts each call with a full budget', () => {
+      finder.find(pageWith(hostileImages), COMPANY);
+
+      const found = finder.find(pageWith([{ src: '/acme-logo.png' }]), COMPANY);
+
+      expect(found).toEqual(['https://jobs.test/acme-logo.png']);
+    });
+  });
+
   describe('the candidate URL', () => {
     it.each([
       '#icon',

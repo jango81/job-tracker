@@ -32,6 +32,10 @@ export class PageUrlValidator {
    * @throws PageLoadError when a rule is broken.
    */
   validate(input: string, base?: URL): URL {
+    // Parsing a long host can take long, so the raw input is limited first.
+    if (input.length > this.options.maxUrlLength) {
+      throw new PageLoadError(PageFailureReason.URL_TOO_LONG);
+    }
     const url = URL.parse(input, base?.href);
     const defaultPort = DEFAULT_PORTS.get(url?.protocol ?? '');
     if (
@@ -42,7 +46,7 @@ export class PageUrlValidator {
     ) {
       throw new PageLoadError(PageFailureReason.INVALID_URL);
     }
-    // Checked after parsing, which can triple the length. The path of a redirect target is
+    // Checked again after parsing, which can triple the length. The path of a redirect target is
     // chosen by the server, and the work of matching robots.txt rules grows with it.
     if (url.href.length > this.options.maxUrlLength) {
       throw new PageLoadError(PageFailureReason.URL_TOO_LONG);
