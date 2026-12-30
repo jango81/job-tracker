@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
+import { CompanyLogoLoader } from './company-logo-loader.js';
 import { GuardedHttpClient } from './guarded-http-client.js';
 import { GuardedLookup } from './guarded-lookup.js';
 import { HiddenElementDetector } from './hidden-element.detector.js';
@@ -24,11 +25,15 @@ import { RobotsTxtReducer } from './robots-txt.reducer.js';
 import { VacancyPageParser } from './vacancy-page-parser.js';
 import { VacancyPageReader } from './vacancy-page-reader.js';
 
-/** Provides `VacancyPageReader`, the only safe way to fetch a link given by a user. */
+/**
+ * Provides `VacancyPageReader`, the only safe way to fetch a page given by a user, and
+ * `CompanyLogoLoader`, the safe way to fetch the logo link of a posting.
+ */
 @Module({
   providers: [
     { provide: PAGE_LOADER_OPTIONS, useValue: DEFAULT_PAGE_LOADER_OPTIONS },
     { provide: VacancyPageReader, useClass: HttpVacancyPageReader },
+    CompanyLogoLoader,
     GuardedHttpClient,
     GuardedLookup,
     HiddenElementDetector,
@@ -44,6 +49,6 @@ import { VacancyPageReader } from './vacancy-page-reader.js';
     RobotsTxtReducer,
     VacancyPageParser,
   ],
-  exports: [VacancyPageReader],
+  exports: [VacancyPageReader, CompanyLogoLoader],
 })
 export class VacancyPageModule {}
