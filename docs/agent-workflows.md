@@ -37,12 +37,13 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 
 ## Model choice
 
-- Developers (`backend-developer`, `frontend-developer`) run on `sonnet` by default, one plan step per agent run.
+- Developers (`backend-developer`, `frontend-developer`) and `doc-updater` run on `sonnet` by default, one plan step per agent run.
 - The main session passes the `haiku` override at launch only when ALL of these hold:
   - at most 2 files and about 50 changed lines;
   - no migration, auth, ownership check or API contract change;
   - no new logic (only texts, styles, renames, small review fixes).
 - When in doubt, use `sonnet`. If a `haiku` run fails the checks on its first try, the next run uses `sonnet`.
+- For `doc-updater`, `haiku` also needs the brief to give the exact text or facts. Condensing a doc or deciding what to keep always uses `sonnet`.
 - The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
 - `test-runner`, `neon` and `render` run on `haiku`. `neon` and `render` are read-only. When a task needs a change, SQL, query-performance analysis or more than one diagnostic pass, they return `ESCALATE: <reason + proposed steps>` and stop. The main session asks the user, and only after an OK relaunches the agent with the `sonnet` override, stating in the brief that the user approved the diagnosis, or quoting the exact approved commands.
 
