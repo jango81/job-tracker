@@ -24,7 +24,10 @@ import { RobotsTxtReducer } from './robots-txt.reducer.js';
 import { VacancyPageParser } from './vacancy-page-parser.js';
 import { VacancyPageReader } from './vacancy-page-reader.js';
 
-/** Provides `VacancyPageReader`, the only safe way to fetch a link given by a user. */
+/**
+ * Provides the only safe ways to fetch a link given by a user: `VacancyPageReader` for a
+ * vacancy page, and `GuardedHttpClient` with `RobotsPolicy` for other files of a site.
+ */
 @Module({
   providers: [
     { provide: PAGE_LOADER_OPTIONS, useValue: DEFAULT_PAGE_LOADER_OPTIONS },
@@ -44,6 +47,6 @@ import { VacancyPageReader } from './vacancy-page-reader.js';
     RobotsTxtReducer,
     VacancyPageParser,
   ],
-  exports: [VacancyPageReader],
+  exports: [VacancyPageReader, GuardedHttpClient, RobotsPolicy],
 })
 export class VacancyPageModule {}

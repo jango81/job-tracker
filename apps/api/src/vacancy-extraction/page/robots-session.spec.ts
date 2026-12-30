@@ -53,4 +53,19 @@ describe('RobotsSession.assertAllowed', () => {
       session.assertAllowed(new URL('https://jobs.test/private/1')),
     ).rejects.toThrow(PageLoadError);
   });
+
+  it('refuses a fifth origin without loading it, and still answers known ones', async () => {
+    const session = new RobotsSession(loadRules);
+    for (const host of ['a', 'b', 'c', 'd']) {
+      await session.assertAllowed(new URL(`https://${host}.test/`));
+    }
+
+    await expect(
+      session.assertAllowed(new URL('https://e.test/')),
+    ).rejects.toEqual(new PageLoadError(PageFailureReason.ROBOTS_UNAVAILABLE));
+    await expect(
+      session.assertAllowed(new URL('https://a.test/again')),
+    ).resolves.toBeUndefined();
+    expect(loadRules).toHaveBeenCalledTimes(4);
+  });
 });
