@@ -44,10 +44,11 @@ export class VacancyLogoFinder {
 
   /**
    * Downloads and converts the logo of a posting, within the logo time limit. The caller aborts
-   * `signal` when the logo is no longer needed.
+   * `signal` when the logo is no longer needed: that stops the download, and a conversion that
+   * has not started is skipped.
    *
    * @param posting - The posting of the page, or `null` when it declares none.
-   * @param signal - Stops the download and the conversion.
+   * @param signal - Stops the download; a conversion that has not started is skipped.
    * @returns The WebP bytes, or the reason why there are none. Never rejects.
    */
   async load(
@@ -56,11 +57,11 @@ export class VacancyLogoFinder {
   ): Promise<LogoLoad> {
     try {
       if (!this.storage.isConfigured) {
-        return { image: null, failure: LogoResult.OFF };
+        return LogoResult.OFF;
       }
       const link = posting?.logoLink ?? null;
       if (link === null) {
-        return { image: null, failure: LogoResult.NONE };
+        return LogoResult.NONE;
       }
       return await this.deadline.run(
         signal,
@@ -69,7 +70,7 @@ export class VacancyLogoFinder {
         (loadSignal) => this.fetchImage(link, loadSignal),
       );
     } catch {
-      return { image: null, failure: LogoResult.NOT_LOADED };
+      return LogoResult.NOT_LOADED;
     }
   }
 
@@ -88,20 +89,20 @@ export class VacancyLogoFinder {
     company: string | null,
     load: LogoLoad,
   ): Promise<StagedLogo> {
-    if (load.image === null) {
-      return { result: load.failure, logo: null };
+    if (typeof load === 'string') {
+      return { result: load, logo: null };
     }
     if (!this.matcher.matches(posting?.companyName ?? '', company ?? '')) {
       return { result: LogoResult.NAME_MISMATCH, logo: null };
     }
     try {
       const draftId = await this.timeouts.run(
-        this.drafts.stage(userId, load.image),
+        this.drafts.stage(userId, load),
         VACANCY_EXTRACTION_LIMITS.logoStageTimeoutMs,
       );
       return {
         result: LogoResult.READY,
-        logo: { draftId, dataUrl: this.toDataUrl(load.image) },
+        logo: { draftId, dataUrl: this.toDataUrl(load) },
       };
     } catch {
       return { result: LogoResult.NOT_STAGED, logo: null };
@@ -112,7 +113,7 @@ export class VacancyLogoFinder {
    * Downloads one logo link and converts it.
    *
    * @param link - Absolute logo link of the posting; it is untrusted.
-   * @param signal - Stops the download.
+   * @param signal - Stops the download and skips the conversion when it has not started.
    * @returns The WebP bytes, or the failure of the step that refused the file.
    */
   private async fetchImage(
@@ -121,12 +122,10 @@ export class VacancyLogoFinder {
   ): Promise<LogoLoad> {
     const bytes = await this.loader.load(link, signal);
     if (bytes === null) {
-      return { image: null, failure: LogoResult.NOT_LOADED };
+      return LogoResult.NOT_LOADED;
     }
-    const image = await this.normalizer.normalize(bytes);
-    return image === null
-      ? { image: null, failure: LogoResult.BAD_IMAGE }
-      : { image };
+    const image = await this.normalizer.normalize(bytes, signal);
+    return image ?? LogoResult.BAD_IMAGE;
   }
 
   /** @returns The image as a `data:image/webp;base64,` URL. */

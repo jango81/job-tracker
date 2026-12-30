@@ -11,6 +11,4 @@ export type LogoLoadFailure =
  * The result of loading the logo of a posting: the WebP bytes, or the reason there are none.
  * It is never a rejection; every problem ends as a failure here.
  */
-export type LogoLoad =
-  | { readonly image: Buffer }
-  | { readonly image: null; readonly failure: LogoLoadFailure };
+export type LogoLoad = Buffer | LogoLoadFailure;

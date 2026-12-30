@@ -394,7 +394,7 @@ describe('VacancyExtractionService', () => {
     let png: Buffer;
     let logo: LogoDoubles;
 
-    /** Builds a service whose page declares a posting with the given logo link and company. */
+    /** Makes the page declare a posting; the fields given override the default ones. */
     function serviceWithLogoPage(
       posting: Parameters<typeof buildJobPosting>[0] = {},
     ): void {
@@ -418,11 +418,13 @@ describe('VacancyExtractionService', () => {
       service = buildService(llm, reader, quota, logo.finder);
     });
 
-    it('returns the logo draft with the outcome and logs the ready result', async () => {
+    it('returns the logo draft and logs the ready result without the logo link', async () => {
       const log = vi
         .spyOn(Logger.prototype, 'log')
         .mockImplementation(() => undefined);
-      serviceWithLogoPage();
+      serviceWithLogoPage({
+        logoLink: 'https://cdn.example.com/private-token-logo.png',
+      });
       vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
       vi.spyOn(logo.drafts, 'stage').mockResolvedValue(LOGO_DRAFT_ID);
       llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
@@ -434,6 +436,7 @@ describe('VacancyExtractionService', () => {
       expect(log).toHaveBeenCalledWith(
         expect.objectContaining({ logoResult: LogoResult.READY }),
       );
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-token');
     });
 
     it('returns the draft and the unchanged quota when the logo cannot be loaded, and refunds nothing', async () => {
@@ -474,7 +477,7 @@ describe('VacancyExtractionService', () => {
       expect(outcome.quota).toEqual(QUOTA_AFTER_CHARGE);
     });
 
-    it('aborts the logo load and stores nothing when the model call fails', async () => {
+    it('aborts the logo load when the model call fails, and stores nothing', async () => {
       serviceWithLogoPage();
       const load = vi
         .spyOn(logo.loader, 'load')
@@ -493,39 +496,42 @@ describe('VacancyExtractionService', () => {
       expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
     });
 
-    it('does not store the logo of a recruiting agency and logs name-mismatch', async () => {
-      const log = vi
-        .spyOn(Logger.prototype, 'log')
-        .mockImplementation(() => undefined);
-      serviceWithLogoPage({ companyName: 'Recruit Agency Oy' });
-      vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
+    it('aborts the logo load at once and stores nothing when the client leaves while the logo still loads', async () => {
+      serviceWithLogoPage();
+      const load = vi
+        .spyOn(logo.loader, 'load')
+        .mockReturnValue(new Promise<never>(() => undefined));
       const stage = vi.spyOn(logo.drafts, 'stage');
+      const controller = new AbortController();
       llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
 
-      const outcome = await extract();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+      expect(load).toHaveBeenCalledTimes(1);
+      controller.abort(new ClientDisconnectedError());
 
-      expect(outcome.logo).toBeNull();
+      expect(load.mock.calls[0]?.[1].aborted).toBe(true);
+      await expect(pending).rejects.toBeInstanceOf(ClientDisconnectedError);
       expect(stage).not.toHaveBeenCalled();
-      expect(log).toHaveBeenCalledWith(
-        expect.objectContaining({ logoResult: LogoResult.NAME_MISMATCH }),
-      );
     });
 
-    it('writes the logo result to the log line without the logo link', async () => {
-      const log = vi
-        .spyOn(Logger.prototype, 'log')
-        .mockImplementation(() => undefined);
-      serviceWithLogoPage({
-        logoLink: 'https://cdn.example.com/private-token-logo.png',
+    it('does not store a logo that is ready after the client has left', async () => {
+      serviceWithLogoPage();
+      const controller = new AbortController();
+      vi.spyOn(logo.finder, 'load').mockImplementation(async () => {
+        controller.abort(new ClientDisconnectedError());
+        return png;
       });
-      vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
-      vi.spyOn(logo.drafts, 'stage').mockResolvedValue(LOGO_DRAFT_ID);
+      const stage = vi
+        .spyOn(logo.drafts, 'stage')
+        .mockResolvedValue(LOGO_DRAFT_ID);
       llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
 
-      await extract();
+      const pending = extract({ url: LINK }, controller.signal);
+      await expect(pending).rejects.toBeInstanceOf(ClientDisconnectedError);
+      await flush();
 
-      expect(JSON.stringify(log.mock.calls)).toContain('"logoResult":"ready"');
-      expect(JSON.stringify(log.mock.calls)).not.toContain('private-token');
+      expect(stage).not.toHaveBeenCalled();
     });
   });
 

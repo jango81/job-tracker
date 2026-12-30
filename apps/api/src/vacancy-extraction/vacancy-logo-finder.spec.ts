@@ -79,7 +79,7 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load).toEqual({ image: null, failure: LogoResult.OFF });
+      expect(load).toEqual(LogoResult.OFF);
       expect(loadBytes).not.toHaveBeenCalled();
     });
 
@@ -91,7 +91,7 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load).toEqual({ image: null, failure: LogoResult.NONE });
+      expect(load).toEqual(LogoResult.NONE);
       expect(loadBytes).not.toHaveBeenCalled();
     });
 
@@ -100,7 +100,7 @@ describe('VacancyLogoFinder', () => {
 
       const load = await finder.load(null, new AbortController().signal);
 
-      expect(load).toEqual({ image: null, failure: LogoResult.NONE });
+      expect(load).toEqual(LogoResult.NONE);
     });
 
     it('requests the logo link of the posting', async () => {
@@ -125,8 +125,10 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load.image).not.toBeNull();
-      expect((await sharp(load.image ?? png).metadata()).format).toBe('webp');
+      if (!Buffer.isBuffer(load)) {
+        throw new Error(`expected an image, got ${load}`);
+      }
+      expect((await sharp(load).metadata()).format).toBe('webp');
     });
 
     it('returns not-loaded when the loader gives no image', async () => {
@@ -138,7 +140,7 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load).toEqual({ image: null, failure: LogoResult.NOT_LOADED });
+      expect(load).toEqual(LogoResult.NOT_LOADED);
     });
 
     it('returns not-loaded when the loader throws an unexpected error', async () => {
@@ -150,7 +152,7 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load).toEqual({ image: null, failure: LogoResult.NOT_LOADED });
+      expect(load).toEqual(LogoResult.NOT_LOADED);
     });
 
     it('returns bad-image when the downloaded bytes are not an accepted image', async () => {
@@ -162,7 +164,7 @@ describe('VacancyLogoFinder', () => {
         new AbortController().signal,
       );
 
-      expect(load).toEqual({ image: null, failure: LogoResult.BAD_IMAGE });
+      expect(load).toEqual(LogoResult.BAD_IMAGE);
     });
 
     it('returns not-loaded when the loader hangs, exactly at the logo time limit', async () => {
@@ -188,10 +190,7 @@ describe('VacancyLogoFinder', () => {
 
       await vi.advanceTimersByTimeAsync(1);
 
-      expect(await pending).toEqual({
-        image: null,
-        failure: LogoResult.NOT_LOADED,
-      });
+      expect(await pending).toEqual(LogoResult.NOT_LOADED);
     });
 
     it('returns not-loaded when the caller aborts while the logo is loading', async () => {
@@ -205,10 +204,7 @@ describe('VacancyLogoFinder', () => {
 
       caller.abort(new Error('caller left'));
 
-      expect(await pending).toEqual({
-        image: null,
-        failure: LogoResult.NOT_LOADED,
-      });
+      expect(await pending).toEqual(LogoResult.NOT_LOADED);
     });
   });
 
@@ -217,7 +213,7 @@ describe('VacancyLogoFinder', () => {
     let loaded: LogoLoad;
 
     beforeEach(() => {
-      loaded = { image: webp };
+      loaded = webp;
     });
 
     it('returns ready with the draft id and the WebP as a data URL when the company matches', async () => {
@@ -289,7 +285,7 @@ describe('VacancyLogoFinder', () => {
         USER_ID,
         buildJobPosting({ companyName: COMPANY }),
         COMPANY,
-        { image: null, failure: LogoResult.NOT_LOADED },
+        LogoResult.NOT_LOADED,
       );
 
       expect(staged).toEqual({ result: LogoResult.NOT_LOADED, logo: null });
