@@ -132,7 +132,7 @@ If the feature needs an API change, `backend-developer` does it first in its own
 
 The `ask` rules in `.claude/settings.json` prompt before the commands that change something or print secrets. They match command text and file paths, so both the `ask` and `deny` rules are a safety net, not a security boundary. The `deny` rules also block reading the CLI login files in `~/.config/neon` and `~/.render`.
 
-The `ask` rules also prompt before `git push`, `merge`, `pull`, `rebase`, creating or deleting a tag, `gh pr merge`, `gh release create`, `git commit --no-verify`, `-n` or `--amend`, and `git reset --hard`. Aliases, scripts, other flag orders and most `git -C` forms slip past them.
+The `ask` rules also prompt before `git push`, `merge`, `pull`, `rebase`, creating or deleting a tag, `gh pr merge`, `gh release create`, `git commit --no-verify`, `-n` or `--amend`, and `git reset --hard`. The `git -C <dir>` forms of these git commands are covered; aliases, scripts and other flag orders still slip past.
 
 ## Stop hook
 
