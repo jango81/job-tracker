@@ -24,6 +24,12 @@ export const LOGO_DRAFT = {
   lifetimeSeconds: 24 * 60 * 60,
 } as const;
 
+/** Limit of attaching a waiting logo on save: the Redis read and the upload together. */
+export const LOGO_ATTACH = {
+  /** Total time limit in milliseconds. Passing it gives no logo, and the save goes on. */
+  timeoutMilliseconds: 3_000,
+} as const;
+
 /** Formats the decoder may report for an input. Every other format is refused. */
 export const LOGO_INPUT_FORMATS = ['png', 'jpeg', 'webp', 'gif'] as const;
 

@@ -6,9 +6,11 @@ How the Job Tracker API stores and changes job applications, the cards of the ka
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the three controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the three controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions and `CompanyLogosModule` for the logo attach
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
+- `apps/api/src/company-logos/logo-attacher.ts` (`LogoAttacher.attach`): saves the logo that waits for a `logoDraftId`, under the 3 s limit, and never rejects; see [Logo](#logo)
+- `apps/api/src/common/utils/company-name-matcher.ts` (`CompanyNameMatcher`): decides whether a company name change keeps the logo
 - `apps/api/src/applications/recruiter-contacts.controller.ts` (`RecruiterContactsController`): the `/api/v1/applications/:id/contacts/...` endpoints
 - `apps/api/src/applications/recruiter-contacts.service.ts` (`RecruiterContactsService`): create, update and delete of recruiter contacts, and the reads of the contacts of one application and of all applications
 - `apps/api/src/applications/contacts.controller.ts` (`ContactsController`): `GET /api/v1/contacts`, the contacts of all applications of the user
@@ -152,6 +154,7 @@ An application has at most 20 contacts (`RECRUITER_CONTACT_LIMITS.maxPerApplicat
 | `nextStepAt`    | no       | String or `null`: an RFC 3339 date-time with an explicit offset (`Z` or `+hh:mm`/`-hh:mm`), for example `2026-11-20T14:00:00+01:00`. Seconds and a fraction are optional; impossible dates (month 13, February 30) are rejected. Precision is kept to milliseconds |
 | `nextStepLabel` | no       | String or `null`, trimmed, 1 to 200 characters, no control or bidirectional formatting characters                                                                                                                                                                  |
 | `notes`         | no       | String or `null`, at most 10000 characters, kept as sent (not trimmed). Tab, line feed and carriage return are allowed; other control characters and bidirectional formatting characters are not. An empty or whitespace-only value is stored as `null`            |
+| `logoDraftId`   | no       | String or `null`, a UUID: the logo that the vacancy extraction kept for the draft (`logo.draftId`), valid 24 hours. Create only; a logo that cannot be saved never fails the request, see [Logo](#logo)                                                            |
 
 Notes on the rules:
 
@@ -193,7 +196,7 @@ All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact 
 | `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
 | `GET /api/v1/contacts`                                | `200`, `ContactListResponseDto`       | 401, 429, 503                |
 
-`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `logoUrl`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id or the logo key. `logoUrl` is the public address of the stored logo (`<S3_PUBLIC_URL>/<logo_key>.webp`, built by `LogoUrlBuilder`), and it is `null` when the application has no logo or logo storage is off. Logos cannot be saved yet, so every application currently gets `null`. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `logoUrl`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id or the logo key. `logoUrl` is the public address of the stored logo (`<S3_PUBLIC_URL>/<logo_key>.webp`, built by `LogoUrlBuilder`), and it is `null` when the application has no logo or logo storage is off. A logo is attached on create (`logoDraftId`) and removed by `PATCH` with `logoUrl: null`, or when the company changes to another company; see [Logo](#logo). `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
 Error cases:
 
@@ -215,6 +218,8 @@ Error cases:
 
 The history is read through [the history endpoint](#history).
 
+When the body has `logoDraftId`, `ApplicationsService.create` attaches the waiting logo before the transaction, so no board lock is held during the upload; the key is written with the new row. A logo that cannot be attached saves the application without one. See [Logo](#logo).
+
 ### Read
 
 `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto`: the application fields plus `contacts`, its recruiter contacts as `RecruiterContactResponseDto[]`, oldest first (`created_at`, then `id`), and `[]` when there are none. `ApplicationsService.findOne`:
@@ -232,10 +237,11 @@ Both services live in `ApplicationsModule`, so `ApplicationsService` injects `Re
 - An **omitted** field stays unchanged.
 - **`null` clears** a nullable field: `vacancyUrl`, `nextStepAt`, `nextStepLabel`, `notes`. A blank `notes` also clears it. An empty string for `vacancyUrl` or `nextStepLabel` is rejected; send `null` instead.
 - `company` and `role` **cannot be `null`**.
+- `logoUrl` accepts only **`null`**, which removes the logo. A string gives `400 validation-error`, and `logoDraftId` is an unknown field here. See [Logo](#logo).
 - `status` and `position` **cannot be changed** here and are rejected as unknown fields; the card moves only through [the move endpoint](#move).
 - An **empty body** is allowed: nothing is written and the current application is returned.
 
-`ApplicationsService.update` builds the changes with `ApplicationMapper.toChanges` (only the fields present in the body) and runs one column-level `UPDATE ... WHERE id = ? AND user_id = ?`. No affected row gives `404 application-not-found`. The update never touches `status` or `position`, so it needs no board lock and cannot overwrite a concurrent move. `updated_at` moves forward.
+`ApplicationsService.update` builds the changes with `ApplicationMapper.toChanges` (only the fields present in the body) and runs one column-level `UPDATE ... WHERE id = ? AND user_id = ?`. No affected row gives `404 application-not-found`. The update never touches `status` or `position`, so it needs no board lock and cannot overwrite a concurrent move. `updated_at` moves forward. When the body has `company`, the stored company is read first and the logo is cleared when the names do not match (see [Logo](#logo)); that read is the only extra query.
 
 ### Move
 
@@ -295,6 +301,31 @@ The request states the target, not a delta, so repeating it gives the same resul
 2. Loads the application by `id` and `user_id`; none gives `404 application-not-found` (also when it was already deleted).
 3. Deletes it; its status history goes with it (`ON DELETE CASCADE`).
 4. Closes the gap in its column (`BoardPositionService.closeGap`).
+
+### Logo
+
+The logo of an application is a WebP file in object storage, named by the SHA-256 of its bytes (`applications.logo_key`, see [Data model](#data-model)). The key never leaves the API: `logoUrl` is its public address, `<S3_PUBLIC_URL>/<key>.webp`, or `null`. The logo waits in Redis after the vacancy extraction (`LogoDraftStore`, `logo-draft:v1:{userId}:{draftId}`, 24 hours); the extraction is described in [vacancy-extraction.md](./vacancy-extraction.md).
+
+**Attach on create.** `POST /api/v1/applications` with `logoDraftId`. `LogoAttacher.attach(userId, draftId)` runs before the transaction:
+
+1. `LogoDraftStore.find` reads the draft under the caller's id. The user id is part of the key, so another user's draft is not found, and neither is an unknown or an expired one.
+2. `LogoStorage.save` uploads the file under its key. The key is the SHA-256 of the bytes, so the same image always gives the same key, and a repeated upload is harmless.
+3. The draft is not deleted, so a save that is retried attaches the same logo again.
+
+**3 second limit.** The Redis read and the upload share one limit of 3 seconds (`LOGO_ATTACH.timeoutMilliseconds`), enforced with `DeadlineRunner`: the upload is aborted when the limit passes, and nothing waits for a call that ignores its signal. `attach` never rejects.
+
+**A logo never fails the save.** `attach` returns `null` and the application is saved without a logo when the draft is not found, the Redis read or the upload fails, or the limit passes. Each such case logs one warning, `logo not attached`, with `userId` and `reason`: `draft-not-found`, `timeout`, `attach-failed`, or the storage reason (`not-configured`, `http-status`, `network`, `unexpected`), with `status` or `code` when the storage gives one. The warning never holds image bytes, addresses or credentials. With logo storage off (no `S3_*` credentials), nothing is read or uploaded and nothing is logged.
+
+**Remove on update.** `PATCH` with `logoUrl: null` clears `logo_key`. A string is refused, because a logo is attached only on create.
+
+**Clear on a company change.** When the body has `company`, `ApplicationsService.update` reads the stored application, scoped by owner: a missing or another user's application gives `404 application-not-found` and changes nothing. The logo is cleared, in the same `UPDATE`, when the new name does not match the stored one. A body without `company` makes no extra read. `CompanyNameMatcher` lower-cases both names, removes diacritics and punctuation, drops legal forms (such as `Oy`, `Ab`, `Ltd`, `GmbH`, `Inc`) and compares the rest: two names match when they are equal or one is the leading words of the other. `Acme Oy` to `Acme` keeps the logo; `Acme Corp` to `Globex` clears it; `Acme Bank` to `Acme Foods` clears it.
+
+**Known limits.**
+
+- The comparison is with the company stored at that moment, not with the first one (a decision of the user). `Acme Bank` to `Acme` keeps the logo, and so does `Acme` to `Acme Foods`, although the logo then belongs to another company. The user removes it with `logoUrl: null`.
+- The stored company is read first and written by a separate statement. A company change that races another change is compared with the name that it replaced.
+- No cleanup. A file stays in storage after its logo is removed, after its application is deleted and after a save that failed. Files are at most 32 KB.
+- With logo storage off, `logoUrl` is `null` even when a key is stored, so no link points at an unreachable bucket.
 
 ### Recruiter contacts
 
@@ -370,6 +401,8 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 
 `ApplicationsService` logs `application created`, `application updated` (with the changed field names), `application moved` (`applicationId`, `userId`, `fromStatus`, `toStatus`, `position`) and `application deleted` with ids and statuses only, never company names, links or notes.
 
+`LogoAttacher` logs one warning, `logo not attached`, for each attach that failed (see [Logo](#logo)), with `userId` and `reason`, and `status` or `code` for storage failures. It never logs image bytes, addresses or credentials.
+
 `RecruiterContactsService` logs `recruiter contact created`, `recruiter contact updated` (with the changed field names in `fields`) and `recruiter contact deleted`, each with `contactId`, `applicationId` and `userId` only. Names, emails, phone numbers, profile links and notes are never logged. Rejected requests (limit reached, not found) are not logged.
 
 ## Tests
@@ -377,6 +410,7 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 - `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, the `contacts` of `GET /applications/:id` (empty for a new application, creation order, no contacts of other applications or users), and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
 - `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end, the HTTP contract: the response shape, one happy-path move inside a column and one to another column (response and resulting board state), status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases. The positioning matrix (clamping, empty columns, dense positions, other users' cards) is not repeated here; it is owned by `board-position.e2e-spec.ts`.
 - `apps/api/test/application-history.e2e-spec.ts`: `GET /applications/:id/history` end to end: the strict response shape, the single `fromStatus: null` entry of a new application, chronological entries after cross-column moves, no entry for a same-column move, no entries of other applications or users, ownership (`404` identical to a missing id) and the `400`/`401` cases.
+- `apps/api/test/application-logo.e2e-spec.ts`: the logos end to end, against PostgreSQL, Redis and the local SeaweedFS: `POST` with a draft saves the logo, detail and board return the same `logoUrl`, the file downloads without credentials as `image/webp`, two applications with one image share one key, another user's, an unknown or an unreachable-storage draft saves without a logo, a malformed `logoDraftId` gives `400`. `PATCH`: `logoUrl: null` removes the logo, a string gives `400`, a different company clears it, `Acme Oy` to `Acme` keeps it, and another user's application gives `404` and keeps its logo. It also checks `GET /health` with unreachable storage. The suite deletes the object it uploads. The attach outcomes, with fake timers for the hanging Redis and storage, are unit-tested in `apps/api/src/company-logos/logo-attacher.spec.ts`.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
 - `apps/api/test/database/board-position.e2e-spec.ts`: `BoardPositionService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`). It owns the positioning matrix: moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.
 - `apps/api/test/database/move-transaction.e2e-spec.ts`: the move as one transaction (rollback when a step fails) and concurrent moves. One test makes the request that started first take the board lock last and checks that the history of the card is a consistent chain, which fails if `changed_at` is the transaction start (`now()`).

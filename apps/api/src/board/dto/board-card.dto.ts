@@ -30,7 +30,7 @@ export class BoardCardDto {
 
   /**
    * Public address of the company logo; `null` when the application has no logo or logo
-   * storage is off. Logos cannot be saved yet, so it is `null` for now.
+   * storage is off. The same address as `logoUrl` of the application.
    */
   @ApiProperty({
     type: String,
