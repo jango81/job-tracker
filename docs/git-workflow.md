@@ -29,6 +29,16 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 - Add a body when the reason for the change is not obvious from the subject.
 - Code, tests and related docs for a change go in the same commit.
 
+### Guard against commits to `main`
+
+`.husky/pre-commit` refuses a commit while `main` is checked out. It is a local safety net only:
+
+- `--no-verify` and `HUSKY=0` skip it.
+- Fast-forward merge, cherry-pick, rebase and reset move `main` without running `pre-commit`.
+- A direct push and `gh pr merge` are not covered.
+- A worktree whose `core.hooksPath` points to the main checkout's `.husky/_` runs that checkout's hook, so the guard applies there only after the main checkout is updated.
+- A worktree with the relative `.husky/_` path needs `pnpm install` before any hook runs.
+
 ## Branches
 
 - `main` holds only merged, working code. Never commit directly to `main`.

@@ -131,3 +131,11 @@ If the feature needs an API change, `backend-developer` does it first in its own
 3. File changes go to the usual agents (`devops-engineer` for `render.yaml` and CI, `backend-developer` for migrations); migrations and deploys run only through CI.
 
 The `ask` rules in `.claude/settings.json` prompt before the commands that change something or print secrets. They match command text and file paths, so both the `ask` and `deny` rules are a safety net, not a security boundary. The `deny` rules also block reading the CLI login files in `~/.config/neon` and `~/.render`.
+
+The `ask` rules also prompt before `git push`, `merge`, `pull`, `rebase`, creating or deleting a tag, `gh pr merge`, `gh release create`, `git commit --no-verify`, `-n` or `--amend`, and `git reset --hard`. Aliases, scripts, other flag orders and most `git -C` forms slip past them.
+
+## Stop hook
+
+`.claude/hooks/stop-check.mjs` runs when the session is about to stop. It runs lint and type check, but no tests or format check, for the apps with uncommitted code or config changes; committed code is not checked. A lint or type error sends the output back to the session, once per state of the changes. A timeout or a tooling failure (turbo or pnpm missing, broken config) is reported without blocking. It never installs dependencies.
+
+It stays silent when there is nothing to check, `node_modules` is missing, agent, monitor or workflow work is running (background shells such as a dev server do not count), the session is in plan mode, or the same state was already checked.
