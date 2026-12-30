@@ -26,6 +26,7 @@ function card(company: string, nextStepAt: Date | null): BoardCard {
     nextStepAt: nextStepAt?.toISOString() ?? null,
     nextStepLabel: null,
     contactCount: 0,
+    logoKey: null,
   };
 }
 

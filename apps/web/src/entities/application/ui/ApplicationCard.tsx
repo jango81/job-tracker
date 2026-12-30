@@ -1,11 +1,11 @@
 import { ArrowLeftRight, UserRound } from 'lucide-react';
 import { memo, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
-import { getInitials } from '@/shared/lib';
 import { DateChip } from '@/shared/ui';
 import type { BoardCard } from '../api/board.schema';
 import type { ApplicationStatus } from '../config/application-status';
 import { getCardNextStep } from '../model/application-next-step';
+import { CompanyAvatar } from './CompanyAvatar';
 import styles from './ApplicationCard.module.css';
 
 /** What the last move of a card left to show: its save is running, or it failed and was undone. */
@@ -64,9 +64,11 @@ export const ApplicationCard = memo(function ApplicationCard({
       <Link to={`/applications/${card.id}`} className={styles.link}>
         <div className={styles.card}>
           <div className={styles.top}>
-            <span className={styles.avatar} aria-hidden="true">
-              {getInitials(card.company)}
-            </span>
+            <CompanyAvatar
+              company={card.company}
+              logoKey={card.logoKey}
+              className={styles.avatar}
+            />
             <div className={styles.text}>
               <div className={styles.company}>{card.company}</div>
               <div className={styles.role}>{card.role}</div>

@@ -93,6 +93,8 @@
   --shadow-sheet: -18px 0 48px rgba(0, 0, 0, 0.22);
   /* Modal scrim; the same in both themes. */
   --overlay: rgba(10, 12, 16, 0.45);
+  /* The ground of a company logo; the same in both themes. */
+  --logo-bg: #ffffff;
 
   --focus-ring: 2px solid var(--accent);
   --focus-ring-offset: 2px;

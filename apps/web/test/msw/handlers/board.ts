@@ -22,6 +22,7 @@ export interface BoardCardFixture {
   nextStepAt: string | null;
   nextStepLabel: string | null;
   contactCount: number;
+  logoKey: string | null;
 }
 
 export interface BoardFixture {
@@ -43,6 +44,7 @@ export function buildBoardCard(
     nextStepAt: null,
     nextStepLabel: null,
     contactCount: 0,
+    logoKey: null,
     ...overrides,
   };
 }
