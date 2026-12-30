@@ -150,9 +150,22 @@ The link is untrusted, so every fetch goes through `GuardedHttpClient`. Any new 
 - **No DNS rebinding.** The socket connects to the addresses that were checked, with no second lookup.
 - **DNS cannot block the API.** `HostResolver` sends its own DNS queries with a short time limit and cancels them with the request. The system lookup would hold a worker thread that password hashing at login also needs.
 - **Redirects are followed by hand**, and each target passes the same checks as the first link.
-- **Narrow requests.** Only `http` and `https`, only ports 80 and 443, no credentials, TLS certificates always verified, and only uncompressed HTML (`text/html` or `application/xhtml+xml`).
-- **`robots.txt` is respected** on every hop, for the agent `JobTracker`. A 4xx other than `429` means there are no rules. If `robots.txt` cannot be read for another reason, the page is not read.
+- **Narrow requests.** Only `http` and `https`, only ports 80 and 443, no credentials, TLS certificates always verified, and only uncompressed responses. A page must be HTML (`text/html` or `application/xhtml+xml`).
+- **`robots.txt` is respected** on every hop, for the agent `JobTracker`. A 4xx other than `429` means there are no rules. If `robots.txt` cannot be read for another reason, the page is not read. One read keeps the rules of at most 4 origins; a further one is refused.
 - **One answer for every failure.** An internal address, a dead link and a `robots.txt` refusal all return the same `422 vacancy-page-unavailable`, so the response does not tell which internal hosts exist. The reason is only in the log.
+
+## Loading a logo image safely
+
+The code in `apps/api/src/vacancy-extraction/logo/` is **not connected to the extract endpoint yet** (step 8 of [the logo plan](../../../docs/plans/vacancy-logo.md)).
+
+- **Same guards as a page.** `LogoImageLoader.loadFirst` tries at most 3 URLs, one at a time, through `GuardedHttpClient`, with `robots.txt` checked on every hop. The first image that passes wins.
+- **Small files only.** At most 256 KiB each and unencoded only. The declared type must be PNG, JPEG (also `image/jpg`) or WebP.
+- **No deadline of its own.** The caller must bound it with an `AbortSignal`.
+- **Nothing is decoded or inflated.** `ImageInspector` only reads the structure of the file. The signature, not the declared type, decides the format (PNG, JPEG or WebP).
+- **Nothing after the image is kept.** Bytes behind the end marker are cut off, so a file cannot carry a hidden second image or other data there.
+- **Size limits.** Each side 32 to 2048 px, at most 2,000,000 pixels, side ratio at most 8:1 (`LOGO_IMAGE_LIMITS`).
+- **No animation**, and at most 20 scans in a JPEG.
+- **A passed check does not prove the file is intact.** The viewer's browser still decodes it.
 
 ## Prompt injection
 
