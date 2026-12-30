@@ -25,6 +25,8 @@ describe('CompanyAvatar', () => {
     expect(image).toHaveAttribute('src', LOGO_URL);
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('draggable', 'false');
+    // The bucket is public and needs no referrer; the page address is not sent to it.
+    expect(image).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(screen.queryByText('LH')).not.toBeInTheDocument();
   });
 

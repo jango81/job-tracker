@@ -1,5 +1,5 @@
 export { ApplicationCard, type CardMoveState } from './ui/ApplicationCard';
-export { CompanyAvatar, type CompanyAvatarProps } from './ui/CompanyAvatar';
+export { CompanyAvatar } from './ui/CompanyAvatar';
 export { StageDot } from './ui/StageDot';
 export { STAGE_OPTIONS } from './ui/stage-options';
 export { ApplicationLoadError } from './ui/ApplicationLoadError';
@@ -32,7 +32,6 @@ export type {
   ExtractionAvailability,
   ExtractionQuota,
   VacancyDraft,
-  VacancyLogo,
 } from './api/vacancy-extraction.schema';
 export { useExtractionAvailability } from './api/use-extraction-availability';
 export { useBoard } from './api/use-board';

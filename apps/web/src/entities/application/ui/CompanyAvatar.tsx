@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { getInitials } from '@/shared/lib';
 import styles from './CompanyAvatar.module.css';
 
-export interface CompanyAvatarProps {
+interface CompanyAvatarProps {
   /** The company name. The initials are made from it when there is no logo to show. */
   company: string;
   /** The logo's public address from the API, or `null` when the application has no logo. */
@@ -34,6 +34,8 @@ export function CompanyAvatar({
           src={logoUrl}
           alt=""
           loading="lazy"
+          // The bucket is public and needs no referrer, so the page address is not sent to it.
+          referrerPolicy="no-referrer"
           // A native image drag would take the pointer from dnd kit, so the logo is never a drag source.
           draggable={false}
           className={styles.logo}

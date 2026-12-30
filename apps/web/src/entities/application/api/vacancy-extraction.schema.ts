@@ -49,4 +49,3 @@ export type ExtractionAvailability = z.infer<
   typeof extractionAvailabilitySchema
 >;
 export type VacancyDraft = z.infer<typeof vacancyDraftSchema>;
-export type VacancyLogo = z.infer<typeof vacancyLogoSchema>;

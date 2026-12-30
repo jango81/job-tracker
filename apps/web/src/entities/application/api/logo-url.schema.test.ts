@@ -9,6 +9,19 @@ describe('logoUrlSchema', () => {
     expect(logoUrlSchema.parse(value)).toBe(value);
   });
 
+  it.each([
+    ['https:api/v1/x', 'https://api/v1/x'],
+    [
+      'https://Storage.Example.com/company-logos/5f0c.webp',
+      'https://storage.example.com/company-logos/5f0c.webp',
+    ],
+  ])(
+    'returns the normalised address of %j, so the browser never resolves it against the page',
+    (value, normalised) => {
+      expect(logoUrlSchema.parse(value)).toBe(normalised);
+    },
+  );
+
   it('keeps null as no logo', () => {
     expect(logoUrlSchema.parse(null)).toBeNull();
   });

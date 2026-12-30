@@ -9,6 +9,11 @@ import { parseWebLink } from '@/shared/lib';
  */
 export const logoUrlSchema = z
   .string()
-  .refine((value) => parseWebLink(value) !== null)
   .nullable()
-  .catch(null);
+  .catch(null)
+  .transform((value) => {
+    if (value === null) return null;
+    // The normalised address: the raw text could mean something else in a browser (`https:api/x` is
+    // a path of the page's own host), so the checked URL is returned, not the string.
+    return parseWebLink(value)?.href ?? null;
+  });
