@@ -72,6 +72,27 @@ describe('planResponse with the routes of the real vercel.json', () => {
     });
   });
 
+  const logoKey = '0123456789abcdef'.repeat(4);
+
+  it('gives a logo path to the proxy, without page headers', () => {
+    expect(planResponse(realRoutes, `/logos/${logoKey}`, false)).toEqual({
+      kind: 'proxy',
+    });
+  });
+
+  it.each([
+    `/logos/${logoKey.slice(1)}`,
+    `/logos/${logoKey}a`,
+    `/logos/${logoKey.toUpperCase()}`,
+    `/logos/a/${logoKey}`,
+    `/logos/${logoKey}/x`,
+    `/logos/${logoKey}/`,
+    '/logos',
+    '/logos/',
+  ])('treats %s as an app path, not as a logo', (path) => {
+    expect(planResponse(realRoutes, path, false).kind).toBe('rewrite');
+  });
+
   it('answers /api/v1/health with 404, the way the Vercel route does', () => {
     expect(planResponse(realRoutes, '/api/v1/health', false)).toEqual({
       kind: 'status',

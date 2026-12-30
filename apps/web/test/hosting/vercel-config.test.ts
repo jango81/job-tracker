@@ -14,11 +14,13 @@ import { describe, expect, it } from 'vitest';
 // The routes run in this order, and the order is what keeps the cache rule off a 404:
 //   0. health: /api/v1/health answers 404; /api/v1/health/live is not matched here.
 //   1. API proxy: /api/* goes to $API_ORIGIN with the origin secret header. Nothing after it runs.
-//   2. security headers for every path (`continue`, so the next steps still run).
-//   3. filesystem: an existing file is served.
-//   4. SPA fallback to /index.html for app paths only (not /api, not /assets/).
-//   5. hit: the steps after it only run when step 3 served a file.
-//   6. cache header for /assets/* (`continue`). Only for files that exist, so a missing asset is a
+//   2. logo proxy: /logos/<sha-256> goes to $LOGO_BASE_URL with its own locked-down headers.
+//      Nothing after it runs; any other /logos path goes on like an app path.
+//   3. security headers for every path (`continue`, so the next steps still run).
+//   4. filesystem: an existing file is served.
+//   5. SPA fallback to /index.html for app paths only (not /api, not /assets/).
+//   6. hit: the steps after it only run when step 4 served a file.
+//   7. cache header for /assets/* (`continue`). Only for files that exist, so a missing asset is a
 //      404 with the security headers and without the year-long cache.
 
 interface VercelRoute {
@@ -60,6 +62,7 @@ const indexHtml = readFileSync(
 const [
   healthRoute,
   proxyRoute,
+  ,
   pageHeadersRoute,
   ,
   fallbackRoute,
@@ -121,6 +124,18 @@ describe('vercel.json routes', () => {
             env: ['ORIGIN_SECRET'],
           },
         ],
+      },
+      {
+        src: '^/logos/([0-9a-f]{64})$',
+        caseSensitive: true,
+        methods: ['GET', 'HEAD'],
+        dest: '$LOGO_BASE_URL/$1',
+        env: ['LOGO_BASE_URL'],
+        headers: {
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+          'x-vercel-enable-rewrite-caching': '1',
+        },
       },
       {
         src: '^/(.*)$',
@@ -189,6 +204,44 @@ describe('vercel.json routes', () => {
 
   it('keeps the VITE_ prefix out of the file', () => {
     expect(configText).not.toContain('VITE_');
+  });
+});
+
+describe('vercel.json logo route', () => {
+  const key = '0123456789abcdef'.repeat(4);
+  const logoSrc = '^/logos/([0-9a-f]{64})$';
+  const logoRoute = config.routes.find((route) => route.src === logoSrc);
+  // Vercel appears to ignore case when `caseSensitive` is missing, so only `true` counts.
+  const pattern = new RegExp(
+    logoRoute?.src ?? '',
+    logoRoute?.caseSensitive === true ? '' : 'i',
+  );
+
+  it('matches a SHA-256 key in lower case', () => {
+    expect(pattern.test(`/logos/${key}`)).toBe(true);
+  });
+
+  it.each([
+    `/logos/${key.slice(1)}`,
+    `/logos/${key}a`,
+    `/logos/${key.toUpperCase()}`,
+    `/LOGOS/${key}`,
+    `/logos/a/${key}`,
+    `/logos/${key}/x`,
+    `/logos/${key}/`,
+    '/logos',
+    '/logos/',
+  ])('does not match %s', (path) => {
+    expect(pattern.test(path)).toBe(false);
+  });
+
+  it('comes before the page headers, so a logo gets only its own', () => {
+    const logoIndex = config.routes.findIndex((route) => route.src === logoSrc);
+    const pageHeadersIndex = config.routes.findIndex(
+      (route) => route.src === '^/(.*)$',
+    );
+    expect(logoIndex).toBeGreaterThan(-1);
+    expect(logoIndex).toBeLessThan(pageHeadersIndex);
   });
 });
 
