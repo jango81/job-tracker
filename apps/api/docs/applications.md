@@ -323,7 +323,7 @@ The logo of an application is a WebP file in object storage, named by the SHA-25
 **Known limits.**
 
 - The comparison is with the company stored at that moment, not with the first one (a decision of the user). `Acme Bank` to `Acme` keeps the logo, and so does `Acme` to `Acme Foods`, although the logo then belongs to another company. The user removes it with `logoUrl: null`.
-- The stored company is read first and written by a separate statement. A company change that races another change is compared with the name that it replaced.
+- The stored company is read first and written by a separate statement. A company change that races another change is compared with the name that was read, which may no longer be the one it replaces.
 - No cleanup. A file stays in storage after its logo is removed, after its application is deleted and after a save that failed. Files are at most 32 KB.
 - With logo storage off, `logoUrl` is `null` even when a key is stored, so no link points at an unreachable bucket.
 

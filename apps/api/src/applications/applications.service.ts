@@ -283,10 +283,8 @@ export class ApplicationsService {
    * clears the logo. The stored company is read only when the body has `company`, and the
    * read is scoped by owner, so another user's application is still a `404`.
    *
-   * Known limit: the comparison is with the company stored now, not with the first one. A
-   * chain of small changes can keep the logo for a different company: "Acme Bank" to "Acme"
-   * keeps it, and so does "Acme" to "Acme Foods". The user can remove the logo with
-   * `logoUrl: null`.
+   * Known limit: the comparison is with the company stored now, so a chain of small changes can
+   * keep the logo for another company; `logoUrl: null` removes it.
    *
    * @param userId - The authenticated user.
    * @param id - Application id.

@@ -109,7 +109,7 @@ export class ApplicationsController {
       'Changes only the fields present in the body; `null` clears an optional field. ' +
       'The status and the board position change only by moving the card (`PATCH /applications/:id/move`), ' +
       'so `status` and `position` are rejected. `logoUrl: null` removes the company logo; any string is rejected. ' +
-      'A new `company` that differs from the stored one also removes the logo. An empty body changes nothing ' +
+      'A new `company` that names another company removes the logo; a changed legal form, or added or dropped trailing words, keeps it. An empty body changes nothing ' +
       'and returns the application.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
