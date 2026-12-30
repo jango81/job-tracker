@@ -3,7 +3,8 @@
 > - **Status:** in progress. Logos are on in production.
 >   - **Merged:** Phase A ([#80](https://github.com/jango81/job-tracker/pull/80)), Phase B ([#81](https://github.com/jango81/job-tracker/pull/81)) and Phase S ([#82](https://github.com/jango81/job-tracker/pull/82)). The smoke check after the deploy passed.
 >   - **Measured:** Phase 0 (see "Result" in Phase 0).
->   - **Not started:** Phase C and Phase D.
+>   - **Ready, not merged:** Phase C, on its branch `feature/web-company-logos`. It waits for the pull request and merge.
+>   - **Not started:** Phase D.
 > - **Size:** 4 pull requests, 16 steps (one commit each), plus one manual production setup. Two new API dependencies, one migration, six environment variables. Phase D is not counted: its steps are not planned yet.
 > - **Base:** `main` at `393e111`. Context: [vacancy-autofill.md](./vacancy-autofill.md), [vacancy-extraction.md](../../apps/api/docs/vacancy-extraction.md), [applications.md](../../apps/api/docs/applications.md), [deployment.md](../deployment.md).
 
@@ -33,7 +34,7 @@ When autofill reads a vacancy, the API also takes the employer's logo from the p
 | Hand-off   | The logo waits in Redis for 24 h; create sends `logoDraftId`                                                     |
 | Images     | `sharp` re-encodes to WebP. SVG is refused in v1                                                                 |
 | Name edits | The logo stays while the new company name matches the current one, otherwise it is dropped                       |
-| Form       | 48 px tile next to Company with a "Remove logo" button. No mockup: built from the existing UI kit                |
+| Form       | 48 px tile under the Company field with a "Remove logo" button. No mockup: built from the existing UI kit        |
 | Sources    | `JobPosting` logo first, then an `<img>` of the page that names the company (Phase D). No rules for single sites |
 
 **Why the key is a hash:** the same image always gets the same name, so ten applications at one company share one file, and repeating an upload is harmless. The database stores no URL, so a new storage address needs no data change.
@@ -135,7 +136,7 @@ The "saves nothing" contract becomes: "Saves nothing in the database or in stora
 ### 10. Frontend
 
 - `CompanyAvatar` in `entities/application/ui`: the image when there is a `logoUrl`, initials otherwise and on `onError`. Decorative, `loading="lazy"`, white tile behind the image. Used in `ApplicationCard`, `ApplicationHeader` and `ApplicationMatch`; contact avatars do not change.
-- **The form derives, it does not track.** It keeps the draft's `{ draftId, dataUrl, company }` and shows and sends the logo only while the Company field matches. Typing, "Use this" and "Keep mine" then need no extra logic. Undo restores the previous logo from the existing snapshot, and the existing `isStale()` checks cover late answers.
+- **The form derives, it does not track.** It keeps the draft's `{ draftId, dataUrl, company }` and shows and sends the logo only while the Company field matches (`model/company-match.ts`, the same rule as the API). `model/use-company-logo.ts` decides which logo applies, and `CompanyLogoPreview` shows it with `CompanyAvatar`. Typing, "Use this" and "Keep mine" then need no extra logic. Undo restores the previous logo from the existing snapshot, and the existing `isStale()` checks cover late answers.
 - "Remove logo" clears it in the create form and sends `logoUrl: null` in the edit form.
 - **Compatibility:** `logoUrl` is parsed as an `http(s)` URL or `null`, and a missing or bad value becomes `null`, so a decorative field cannot break the whole board. The API rejects unknown fields, so the web sends `logoDraftId` or `logoUrl` only after the API supplied a logo.
 
@@ -241,18 +242,18 @@ Review: `code-reviewer`, `security-reviewer`.
 
 Review: `security-reviewer`, `code-reviewer`, `fsd-reviewer`.
 
-### Phase C. Web: `feature/web-company-logos`
+### Phase C. Web: `feature/web-company-logos` (ready, not merged)
 
-Start after the Phase 0 gate. Merge only after Phase S is live.
+Needs Phase S, which is already live.
 
 1. **Show saved logos**
-   - Files in `apps/web/src`: `entities/application/ui/CompanyAvatar.tsx` and CSS (new), `ApplicationCard.tsx`, `api/application.schema.ts`, `api/board.schema.ts`, `index.ts`, `pages/application-detail/ui/ApplicationHeader.tsx`, `widgets/app-shell/ui/mobile-search/ApplicationMatch.tsx`.
+   - Files in `apps/web/src`: `entities/application/ui/CompanyAvatar.tsx` and CSS (new), `ApplicationCard.tsx`, `api/logo-url.schema.ts` (new), `api/application.schema.ts`, `api/board.schema.ts`, `index.ts`, `pages/application-detail/ui/ApplicationHeader.tsx`, `widgets/app-shell/ui/mobile-search/ApplicationMatch.tsx`.
    - Risk: Low. Commit: `feat(web): show company logos on cards and details`
 2. **Preview and save from autofill, remove when editing**
-   - Files: `entities/application/api/vacancy-extraction.schema.ts`; in `pages/application-form`: `model/use-vacancy-autofill.ts`, `model/autofill-draft.ts`, `model/application-form-values.ts`, `model/company-match.ts` (new), `ui/CompanyLogoPreview.tsx` (new), `ui/ApplicationForm.tsx`; `docs/frontend.md`.
+   - Files: `entities/application/api/vacancy-extraction.schema.ts`; in `pages/application-form`: `model/use-vacancy-autofill.ts`, `model/application-form-values.ts`, `model/company-match.ts` (new), `model/use-company-logo.ts` (new), `ui/CompanyLogoPreview.tsx` (new), `ui/ApplicationForm.tsx`; `docs/frontend.md`.
    - Risk: Medium. Commit: `feat(web): preview, save and remove company logos`
 3. **E2E**
-   - Files: `apps/e2e/specs/vacancy-autofill.spec.ts`, `apps/e2e/support/extraction.ts`, `apps/e2e/docs/e2e.md`.
+   - Files: `apps/e2e/specs/company-logo.spec.ts` (new), `apps/e2e/support/company-logos.ts` (new), `apps/e2e/specs/vacancy-autofill.spec.ts`, `apps/e2e/support/extraction.ts`, `apps/e2e/docs/e2e.md`.
    - Risk: Low. Commit: `test(e2e): cover company logos under the production CSP`
 
 Review: `code-reviewer`, `fsd-reviewer`, `security-reviewer`.
