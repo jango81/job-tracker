@@ -11,15 +11,15 @@ const MAX_LINES = 30;
 const MAX_CHARS = 2000;
 const CHECKED_FILE =
   /^apps\/(api|web|e2e)\/(.*\/)?([^/]+\.([cm]?ts|tsx|[cm]?js)|tsconfig[^/]*\.json|package\.json|\.oxlintrc\.json)$/;
-const FINISHED = new Set(['completed', 'failed', 'killed', 'stopped']);
 
 function shouldSkip(input) {
+  // background_tasks lists only in-flight work. Shells are ignored: a dev server never ends.
   return (
     input.stop_hook_active ||
     input.hook_event_name !== 'Stop' ||
     input.agent_id ||
     input.permission_mode === 'plan' ||
-    (input.background_tasks ?? []).some((task) => !FINISHED.has(task.status))
+    (input.background_tasks ?? []).some((task) => task.type !== 'shell')
   );
 }
 
@@ -72,16 +72,28 @@ function killTree(child) {
 }
 
 function runChecks(root, apps) {
-  const filters = apps.map((app) => `--filter=@job-tracker/${app}`).join(' ');
-  const command = `pnpm exec turbo run lint typecheck ${filters} --output-logs=errors-only --continue`;
+  // Turbo's JS entry point is run with node: no shell, and no `pnpm exec`.
+  const args = [
+    join(root, 'node_modules', 'turbo', 'bin', 'turbo'),
+    'run',
+    'lint',
+    'typecheck',
+    ...apps.map((app) => `--filter=@job-tracker/${app}`),
+    '--output-logs=errors-only',
+    '--continue',
+  ];
 
   return new Promise((done, fail) => {
-    // A shell is required to start pnpm.cmd on Windows; the command has no user input.
-    const child = spawn(command, {
+    const child = spawn(process.execPath, args, {
       cwd: root,
-      shell: true,
       detached: process.platform !== 'win32',
-      env: { ...process.env, FORCE_COLOR: '0' },
+      env: {
+        ...process.env,
+        FORCE_COLOR: '0',
+        // Turbo runs tasks with `pnpm run`, which would otherwise install
+        // out-of-sync dependencies and rewrite the lockfile.
+        pnpm_config_verify_deps_before_run: 'false',
+      },
     });
     let output = '';
     const collect = (chunk) => {
@@ -105,11 +117,13 @@ function runChecks(root, apps) {
   });
 }
 
-function report(apps, output) {
-  // Turbo lists the failed tasks in its summary; fall back to every checked app.
-  const summary = output.match(/^\s*Failed:.*$/m)?.[0] ?? '';
-  const failed = apps.filter((app) => summary.includes(`@job-tracker/${app}#`));
-  const names = (failed.length ? failed : apps).join(', ');
+function skipMessage(reason) {
+  process.stdout.write(
+    JSON.stringify({ systemMessage: `Stop check: ${reason}` }),
+  );
+}
+
+function report(failed, output) {
   const tail = output
     .trimEnd()
     .split(/\r?\n/)
@@ -117,7 +131,7 @@ function report(apps, output) {
     .join('\n')
     .slice(-MAX_CHARS);
   process.stderr.write(
-    `lint/typecheck failed in ${names}; send this to the developer subagent\n${tail}\n`,
+    `lint/typecheck failed in ${failed.join(', ')}; send this to the developer subagent\n${tail}\n`,
   );
 }
 
@@ -141,16 +155,27 @@ async function main() {
   const { timedOut, code, output } = await runChecks(root, apps);
 
   if (timedOut) {
-    const systemMessage = `Stop check: lint/typecheck of ${apps.join(', ')} timed out and was skipped.`;
-    process.stdout.write(JSON.stringify({ systemMessage }));
+    // Cached, so that the next stop does not wait for the same timeout again.
+    writeFileSync(stateFile, state);
+    skipMessage(`lint/typecheck of ${apps.join(', ')} timed out.`);
     return;
   }
   // No exit code means the checks were interrupted, so there is no result to keep.
   if (code === null) return;
 
+  // Only a task named in Turbo's summary is a lint or type error; any other
+  // failure comes from the tooling and is not cached.
+  const summary =
+    code === 0 ? '' : (output.match(/^\s*Failed:.*$/m)?.[0] ?? '');
+  const failed = apps.filter((app) => summary.includes(`@job-tracker/${app}#`));
+  if (code !== 0 && !failed.length) {
+    skipMessage('lint/typecheck could not run, check turbo and pnpm.');
+    return;
+  }
+
   writeFileSync(stateFile, state);
-  if (code !== 0) {
-    report(apps, output);
+  if (failed.length) {
+    report(failed, output);
     process.exitCode = 2;
   }
 }
