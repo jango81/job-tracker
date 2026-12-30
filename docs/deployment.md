@@ -1,6 +1,6 @@
 # Deployment
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 How the production setup works, how to operate it and how to recover it. `https://<project>.vercel.app` and `https://<service>.onrender.com` stand for the real addresses.
 
@@ -255,7 +255,7 @@ Autofill sends the text of a vacancy page to an AI model, currently at DeepSeek 
 4. Try a few real links by hand and compare each draft with its page.
 5. Check that a cancelled request reaches the API (see below).
 
-**Not verified:** whether a client disconnect reaches the API through Vercel and Render. If it does not, a cancelled extraction keeps running, and a retry by the same user gets `429` for up to 35 s. To check, cancel a request through the Vercel address while it runs: the `vacancy extraction` line in the Render logs must have the result `cancelled`. This needs the key, so do it before the web app offers autofill to users.
+**Not verified:** whether a client disconnect reaches the API through Vercel and Render. Autofill is already live in production, so this check is still open. On 2026-12-30 the Render logs (available since 2026-12-27) held 5 `vacancy extraction` lines, none with the result `cancelled`, which proves nothing because nobody may have cancelled. If a disconnect does not reach the API, a cancelled extraction keeps running, and a retry by the same user gets `429` for up to 35 s. To check, in the production web app start an autofill and click Cancel autofill (or leave the page, or reload it) while it runs, then look for a `vacancy extraction` line with the result `cancelled` in the Render logs.
 
 ### Turning it off
 
