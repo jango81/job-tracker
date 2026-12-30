@@ -74,19 +74,6 @@ export class ApplicationResponseDto {
   })
   notes: string | null;
 
-  /**
-   * Public address of the company logo; `null` when the application has no logo or logo
-   * storage is off. Logos cannot be saved yet, so it is `null` for now.
-   */
-  @ApiProperty({
-    type: String,
-    format: 'uri',
-    nullable: true,
-    example:
-      'https://storage.example.com/company-logos/bd25bde9fc4427cd6f3babcb8f888fe6174ca48881c103e243d4c6f83f30aab6.webp',
-  })
-  logoUrl: string | null;
-
   /** When the application was created (ISO 8601, UTC). */
   @ApiProperty({ format: 'date-time', example: '2026-11-07T10:15:30.000Z' })
   createdAt: Date;

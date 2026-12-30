@@ -10,7 +10,6 @@ import {
   APPLICATION_COMPANY,
   APPLICATION_ROLE,
 } from './builders/application.builder.js';
-import { LOGO_KEY } from './builders/logo.builder.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
 import { TestInfrastructure } from './utils/test-infrastructure.js';
@@ -35,8 +34,6 @@ const MALFORMED_ID = 'not-a-uuid';
 const LONG_AGO = new Date('2020-01-01T00:00:00.000Z');
 /** A user id smuggled into the body; it must neither be accepted nor echoed. */
 const SMUGGLED_USER_ID = '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c';
-/** Public address of `LOGO_KEY` in this suite: storage is on and `S3_PUBLIC_URL` is set (vitest.config.e2e.ts). */
-const LOGO_URL = `${String(process.env.S3_PUBLIC_URL)}/${LOGO_KEY}.webp`;
 
 /** The smallest valid create body. */
 const MINIMAL_BODY = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
@@ -167,26 +164,10 @@ describe('PATCH /applications/:id/move (e2e)', () => {
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
-        logoUrl: null,
         createdAt: expect.stringMatching(ISO_DATE_PATTERN),
         updatedAt: expect.stringMatching(ISO_DATE_PATTERN),
       });
       expect(String(response.body.id)).toMatch(UUID_PATTERN);
-    });
-
-    it('returns the public logo address of a stored logo key after the move', async () => {
-      const [id] = await createColumn(owner, 1);
-      await app
-        .get(DataSource)
-        .getRepository(Application)
-        .update({ id }, { logoKey: LOGO_KEY });
-
-      const response = await move(owner, id, {
-        status: ApplicationStatus.APPLIED,
-        position: 0,
-      });
-
-      expect(response.body.logoUrl).toBe(LOGO_URL);
     });
   });
 

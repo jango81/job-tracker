@@ -46,7 +46,6 @@ export class BoardService {
         id: true,
         company: true,
         role: true,
-        logoKey: true,
         nextStepAt: true,
         nextStepLabel: true,
         status: true,

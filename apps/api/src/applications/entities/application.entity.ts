@@ -16,7 +16,6 @@ import { ApplicationStatus } from '../enums/application-status.enum.js';
 import {
   APPLICATION_STATUS_ENUM_NAME,
   APPLICATIONS_COMPANY_CHECK,
-  APPLICATIONS_LOGO_KEY_CHECK,
   APPLICATIONS_POSITION_CHECK,
   APPLICATIONS_POSITION_UNIQUE_CONSTRAINT,
   APPLICATIONS_ROLE_CHECK,
@@ -42,7 +41,6 @@ import {
 @Check(APPLICATIONS_COMPANY_CHECK, `btrim("company") <> ''`)
 @Check(APPLICATIONS_ROLE_CHECK, `btrim("role") <> ''`)
 @Check(APPLICATIONS_VACANCY_URL_CHECK, `"vacancy_url" ~* '^https?://'`)
-@Check(APPLICATIONS_LOGO_KEY_CHECK, `"logo_key" ~ '^[0-9a-f]{64}$'`)
 export class Application {
   /**
    * Assigned by the app so the id is known before the insert; the database default
@@ -115,14 +113,6 @@ export class Application {
     nullable: true,
   })
   nextStepLabel: string | null;
-
-  /**
-   * SHA-256 hex of the stored company logo, 64 lowercase characters; `null` when the
-   * application has no logo. The key is internal: responses carry the public address
-   * `logoUrl` instead (see `LogoUrlBuilder`).
-   */
-  @Column({ name: 'logo_key', type: 'char', length: 64, nullable: true })
-  logoKey: string | null;
 
   /** When the application was created. */
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })

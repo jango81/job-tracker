@@ -1,6 +1,6 @@
 # Web e2e tests (Playwright)
 
-Last updated: 2026-12-30
+Last updated: 2026-12-29
 
 The e2e suite runs the real app in a browser: the built web app, the built api, PostgreSQL and Redis, with no mocks. It is a workspace package of its own (`@job-tracker/e2e`), because it tests both apps together: it may read files of `apps/api` and `apps/web`, while the web app never reads files of the api. Entry points:
 
@@ -13,13 +13,13 @@ The e2e suite runs the real app in a browser: the built web app, the built api, 
 
 Run them from the repository root, in Git Bash or WSL (see the Makefile header).
 
-| Command                                   | What it does                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `make e2e`                                | Starts the e2e containers (`make e2e-up`), builds the api and the web app with turbo, runs the suite |
-| `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                |
-| `make e2e-up`                             | Starts the test-only PostgreSQL, Redis and SeaweedFS (`docker-compose.e2e.yml`)                      |
-| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                       |
-| `pnpm --filter @job-tracker/e2e test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                |
+| Command                                   | What it does                                                                                                   |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `make e2e`                                | Starts the e2e PostgreSQL and Redis (`make e2e-up`), builds the api and the web app with turbo, runs the suite |
+| `make e2e-ui`                             | Same infra and builds, then opens the suite in the Playwright UI mode                                          |
+| `make e2e-up`                             | Starts the test-only PostgreSQL and Redis of the suite (`docker-compose.e2e.yml`)                              |
+| `make e2e-down`                           | Stops and removes them; their data lives in memory and is gone                                                 |
+| `pnpm --filter @job-tracker/e2e test:e2e` | Runs the suite only; PostgreSQL and Redis must be running and both apps must be built                          |
 
 `make test-e2e` is a different suite: the api e2e tests (Vitest), described in [`apps/api/docs/testing.md`](../../api/docs/testing.md).
 
@@ -34,8 +34,6 @@ pnpm --filter @job-tracker/e2e exec playwright install chromium
 ```
 
 The suite needs no env file: `apps/api/.env` is not required and never read. It runs against its own PostgreSQL and Redis containers from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml), which `make e2e` starts (`make e2e-up`). They are separate from the `make dev` containers and can run at the same time.
-
-The same file also starts SeaweedFS, the S3 storage for company logos. Only the api e2e tests use it: `e2e-env.ts` leaves the `S3_*` settings empty, so logos are off in this suite.
 
 ## Architecture
 
@@ -262,7 +260,7 @@ A failing `desktop` or `mobile` test stops `rate-limit` from running. Playwright
 
 ### CI
 
-The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) starts the containers of [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml) (the same stack as `make e2e`, with no env passed to the tests), restores the Playwright browsers from a cache keyed by the Playwright version, installs Chromium and its system dependencies, and runs `pnpm exec turbo run test:e2e --filter=@job-tracker/e2e`. Every run that is not cancelled uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact (kept 7 days). Download it from the run page and open it with `playwright show-report <folder>`.
+The `web-e2e` job in [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) starts PostgreSQL and Redis from [`docker-compose.e2e.yml`](../../../docker-compose.e2e.yml) (the same stack as `make e2e`, with no env passed to the tests), restores the Playwright browsers from a cache keyed by the Playwright version, installs Chromium and its system dependencies, and runs `pnpm exec turbo run test:e2e --filter=@job-tracker/e2e`. Every run that is not cancelled uploads `playwright-report/` and `test-results/` as the `playwright-report` artifact (kept 7 days). Download it from the run page and open it with `playwright show-report <folder>`.
 
 ## Related docs
 

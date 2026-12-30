@@ -3,13 +3,11 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
-import { Application } from '@/applications/entities/application.entity.js';
 import { RecruiterContact } from '@/applications/entities/recruiter-contact.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { BOARD_ROUTE } from '@/board/board.constants.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
 import { APPLICATION_ROLE } from './builders/application.builder.js';
-import { LOGO_KEY } from './builders/logo.builder.js';
 import {
   buildRecruiterContact,
   RECRUITER_CONTACT_NAME,
@@ -34,8 +32,6 @@ const NEXT_STEP_AT = '2026-12-01T09:30:00.000Z';
 const NEXT_STEP_LABEL = 'Technical interview';
 const PRIVATE_NOTES = 'Private notes of the owner';
 const VACANCY_URL = 'https://jobs.example.com/backend-developer';
-/** Public address of `LOGO_KEY` in this suite: storage is on and `S3_PUBLIC_URL` is set (vitest.config.e2e.ts). */
-const LOGO_URL = `${String(process.env.S3_PUBLIC_URL)}/${LOGO_KEY}.webp`;
 
 /** Statuses in column order, written out so the test does not reuse the code under test. */
 const COLUMN_ORDER = [
@@ -52,7 +48,6 @@ const CARD_KEYS = [
   'company',
   'contactCount',
   'id',
-  'logoUrl',
   'nextStepAt',
   'nextStepLabel',
   'role',
@@ -228,7 +223,6 @@ describe('GET /board (e2e)', () => {
           id,
           company: 'Acme',
           role: APPLICATION_ROLE,
-          logoUrl: null,
           nextStepAt: NEXT_STEP_AT,
           nextStepLabel: NEXT_STEP_LABEL,
           contactCount: 0,
@@ -367,24 +361,6 @@ describe('GET /board (e2e)', () => {
     ]);
     expect(JSON.stringify(ownerBoard.body)).not.toContain('Other card');
     expect(JSON.stringify(otherBoard.body)).not.toContain('Owner card');
-  });
-
-  it('returns the public logo address of a card with a stored logo key and null for the others', async () => {
-    const withLogo = await createCard(owner, 'Acme Corp');
-    const withoutLogo = await createCard(owner, 'Globex');
-    await dataSource
-      .getRepository(Application)
-      .update({ id: withLogo }, { logoKey: LOGO_KEY });
-
-    const response = await getBoard(owner);
-
-    const cards: { id: string; logoUrl: string | null }[] =
-      response.body.columns.flatMap(
-        (column: { cards: { id: string; logoUrl: string | null }[] }) =>
-          column.cards,
-      );
-    expect(cards.find(({ id }) => id === withLogo)?.logoUrl).toBe(LOGO_URL);
-    expect(cards.find(({ id }) => id === withoutLogo)?.logoUrl).toBeNull();
   });
 
   it('sends the same number of SQL queries for a board of 20 cards with contacts as for a board of 2', async () => {
