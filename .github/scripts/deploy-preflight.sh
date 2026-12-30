@@ -3,8 +3,9 @@
 # bad secret by name and never prints a value. The rules follow
 # apps/api/src/config/env.validation.ts, and some are stricter on purpose (no whitespace
 # anywhere, bare host names, one origin without a port). LLM_API_KEY is optional: empty
-# turns vacancy autofill off. Then checks, read-only, that the Render key can access the
-# service.
+# turns vacancy autofill off. The two S3 keys are optional together: both empty turns
+# company logos off, only one is an error. Then checks, read-only, that the Render key can
+# access the service.
 set -euo pipefail
 
 api_url="${RENDER_API_URL:-https://api.render.com/v1}"
@@ -47,6 +48,20 @@ if [[ -z "${LLM_API_KEY:-}" ]]; then
 else
   # The C locale makes the range plain ASCII.
   LC_ALL=C check LLM_API_KEY '^[!-~]+$' 'must contain only printable ASCII characters'
+fi
+
+if [[ -z "${S3_ACCESS_KEY_ID:-}" && -z "${S3_SECRET_ACCESS_KEY:-}" ]]; then
+  echo 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are empty: company logos will be off.'
+else
+  # The API accepts a secret without a key and silently keeps logos off, so catch it here.
+  for name in S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+    if [[ -z "${!name:-}" ]]; then
+      echo "::error::$name is not set: set both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, or neither"
+      errors=$((errors + 1))
+    else
+      LC_ALL=C check "$name" '^[!-~]+$' 'must contain only printable ASCII characters'
+    fi
+  done
 fi
 
 if [[ -n "${POSTGRES_USER:-}" && "$POSTGRES_USER" == "${MIGRATION_POSTGRES_USER:-}" ]]; then
