@@ -32,7 +32,7 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 ## Branches
 
 - `main` holds only merged, working code. Never commit directly to `main`.
-- Do each feature, fix or other change in its own branch created from an up-to-date `main`, except the part branches of a large feature (below). One branch per logical change.
+- Do each feature, fix or other change in its own branch created from an up-to-date `main`, except the part branches of a large feature (below) and a branch for a blocked step (see "Pull requests"). One branch per logical change.
 - Name branches `type/short-kebab-description`, matching the commit types (`feature/` stands for `feat`):
   - `feature/authentication`, `feature/kanban-board`
   - `fix/position-recalculation`
@@ -40,14 +40,16 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
   - `refactor/...`, `test/...`, `chore/...`
 - When a large feature is split between agents on separate branches:
   - the main feature branch is `feature/<name>`, created from an up-to-date `main`;
-  - the part branches are `feature/<name>-api`, `feature/<name>-web` and so on, created from `feature/<name>`. Not `feature/<name>/api`: git cannot hold both refs;
-  - each part is a PR into `feature/<name>`. The user reviews and merges the parts; then `feature/<name>` goes into `main` by the user's decision.
+  - the part branches are `feature/<name>-api`, `feature/<name>-web` and so on, created from an up-to-date `feature/<name>`. Not `feature/<name>/api`: git cannot hold both refs;
+  - a part with several plan steps uses one branch per step, with a descriptive suffix: `feature/<name>-api-<step>`;
+  - every part PR goes into `feature/<name>`. The user reviews and merges them; then `feature/<name>` goes into `main` by the user's decision.
 - If work starts while on `main`, create the branch first, before any changes.
 - Never merge, rebase onto `main`, or delete a branch on your own initiative. Merging happens only when the user explicitly decides and asks for it.
 
 ## Pull requests
 
-- One PR per plan step.
+- One PR per plan step, so a feature part with several steps gets several PRs.
+- A step that depends on an earlier one waits until the earlier PR is merged. Branch from the earlier step's branch only when waiting really blocks the work.
 - Split a step that is likely to exceed either about 15 files or about 400 changed lines, tests not counted.
 
 ## Versions and releases
