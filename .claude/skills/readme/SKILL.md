@@ -54,4 +54,4 @@ When unsure whether something belongs, ask: does it help someone understand or r
 - Every command exists in `package.json` or the Docker files, and safe ones were actually run.
 - Every file path and link resolves.
 - Every section is in the required list, and no section is on the "must not" list.
-- The README fits on a few screens; if it keeps growing, move detail into `docs/` and link it.
+- The README fits on a few screens, at most 150 lines; if it keeps growing, move detail into `docs/` and link it.

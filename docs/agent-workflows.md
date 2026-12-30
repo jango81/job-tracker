@@ -15,7 +15,7 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 | `security-reviewer`  | Security review of the diff                                       | No                           |
 | `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                           |
 | `qa-tester`          | Manual testing in a real browser (Playwright MCP), user-triggered | No                           |
-| `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)              |
+| `doc-updater`        | README, `docs/`, API docs; instruction files named in the brief   | Yes (no app code)            |
 | `test-runner`        | Runs the full suite and reports the results                       | No                           |
 | `neon`               | Production PostgreSQL checks (Neon)                               | No                           |
 | `render`             | Production API checks (Render)                                    | No                           |
@@ -116,6 +116,7 @@ If the feature needs an API change, `backend-developer` does it first in its own
 **7. Documentation only**
 
 1. `doc-updater`. Use the `readme` skill rules for `README.md`.
+2. It edits instruction files (`CLAUDE.md`, workflow docs, agents, skills) only when the brief names them, and a doc over 150 lines needs the user's OK.
 
 **8. Pre-commit check** (user asks "review before commit")
 
