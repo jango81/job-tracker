@@ -52,9 +52,8 @@ export class ApplicationsController {
     summary: 'Create an application',
     description:
       'Creates an application at the end of the chosen board column (`wishlist` when `status` is omitted) ' +
-      'and records its first status history entry. A `logoDraftId` from the vacancy autofill attaches its ' +
-      'waiting logo; a logo that cannot be attached saves the application without one. Returns 404 ' +
-      'resource-not-found when the account was deleted after the access token was issued.',
+      'and records its first status history entry. Returns 404 resource-not-found when the account ' +
+      'was deleted after the access token was issued.',
   })
   @ApiCreatedResponse({ type: ApplicationResponseDto })
   @ApiProblemResponses(400, 401, 404, 429, 503)
@@ -108,9 +107,7 @@ export class ApplicationsController {
     description:
       'Changes only the fields present in the body; `null` clears an optional field. ' +
       'The status and the board position change only by moving the card (`PATCH /applications/:id/move`), ' +
-      'so `status` and `position` are rejected. `logoUrl: null` removes the company logo; any string is rejected. ' +
-      'A new `company` that names another company removes the logo; a changed legal form, or added or dropped trailing words, keeps it. An empty body changes nothing ' +
-      'and returns the application.',
+      'so `status` and `position` are rejected. An empty body changes nothing and returns the application.',
   })
   @ApiParam(APPLICATION_ID_PARAM)
   @ApiOkResponse({ type: ApplicationResponseDto })

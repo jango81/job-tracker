@@ -76,8 +76,7 @@ export class ApplicationResponseDto {
 
   /**
    * Public address of the company logo; `null` when the application has no logo or logo
-   * storage is off. A logo is attached on create (`logoDraftId`) and removed with
-   * `logoUrl: null` on update, or when the company changes to another company.
+   * storage is off. Logos cannot be saved yet, so it is `null` for now.
    */
   @ApiProperty({
     type: String,

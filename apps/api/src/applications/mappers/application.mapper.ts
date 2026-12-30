@@ -106,8 +106,7 @@ export class ApplicationMapper {
    * Turns an update body into column values. Only properties present in the body are
    * included; `null` is kept (it clears the field) and `nextStepAt` becomes a `Date`.
    * Only the listed editable fields are copied, so nothing outside the editable set
-   * can get in. A `null` `logoUrl` clears the logo key; a string never reaches here, the
-   * DTO refuses it.
+   * can get in.
    *
    * @param dto - Validated update body.
    * @returns The values to write; empty when the body changes nothing.
@@ -124,9 +123,6 @@ export class ApplicationMapper {
     if (dto.nextStepAt !== undefined) {
       changes.nextStepAt =
         dto.nextStepAt === null ? null : this.toNextStepAt(dto.nextStepAt);
-    }
-    if (dto.logoUrl === null) {
-      changes.logoKey = null;
     }
     return changes;
   }

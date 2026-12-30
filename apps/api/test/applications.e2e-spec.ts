@@ -46,7 +46,7 @@ const SMUGGLED_USER_ID = '7a2e4c6b-1d3f-4e5a-8b9c-0d1e2f3a4b5c';
 const SCRIPT_URL = 'javascript:alert(document.cookie)';
 /** Public address of `LOGO_KEY` in this suite: storage is on and `S3_PUBLIC_URL` is set (vitest.config.e2e.ts). */
 const LOGO_URL = `${String(process.env.S3_PUBLIC_URL)}/${LOGO_KEY}.webp`;
-/** A logo draft id smuggled into a PATCH body; only create accepts a logo draft, so it must be rejected. */
+/** A logo draft id smuggled into a body; it must be rejected until the logo phase accepts it. */
 const LOGO_DRAFT_ID = '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f';
 /** A logo address smuggled into a body; it must be rejected, the server computes `logoUrl`. */
 const SMUGGLED_LOGO_URL = 'https://storage.example.test/company-logos/x.webp';
@@ -253,6 +253,7 @@ describe('applications endpoints (e2e)', () => {
     it.each([
       ['logoUrl', { logoUrl: SMUGGLED_LOGO_URL }],
       ['logoKey', { logoKey: LOGO_KEY }],
+      ['logoDraftId', { logoDraftId: LOGO_DRAFT_ID }],
     ])(
       'rejects %s in the body with 400 and creates nothing',
       async (field, body) => {
@@ -573,6 +574,7 @@ describe('applications endpoints (e2e)', () => {
 
     it.each([
       ['logoUrl', { logoUrl: SMUGGLED_LOGO_URL }],
+      ['logoUrl null', { logoUrl: null }],
       ['logoKey', { logoKey: LOGO_KEY }],
       ['logoDraftId', { logoDraftId: LOGO_DRAFT_ID }],
     ])(

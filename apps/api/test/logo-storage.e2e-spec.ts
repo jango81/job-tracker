@@ -5,7 +5,6 @@ import { validateEnv } from '@/config/env.validation.js';
 import { CompanyLogosModule } from '@/company-logos/company-logos.module.js';
 import { LogoStorageErrorReason } from '@/company-logos/enums/logo-storage-error-reason.enum.js';
 import type { LogoStorageSettings } from '@/company-logos/interfaces/logo-storage-settings.interface.js';
-import { LogoDraftStore } from '@/company-logos/logo-draft.store.js';
 import { LogoStorageError } from '@/company-logos/logo-storage.error.js';
 import { LogoStorage } from '@/company-logos/logo-storage.js';
 import { LogoStorageSettingsReader } from '@/company-logos/logo-storage-settings.reader.js';
@@ -43,7 +42,6 @@ describe('LogoStorage against the local object storage', () => {
   const extraStorages: S3LogoStorage[] = [];
 
   beforeAll(async () => {
-    // The drafts store needs the global Redis client, which this storage test does not use.
     moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -53,10 +51,7 @@ describe('LogoStorage against the local object storage', () => {
         }),
         CompanyLogosModule,
       ],
-    })
-      .overrideProvider(LogoDraftStore)
-      .useValue({})
-      .compile();
+    }).compile();
     const configured = moduleRef.get(LogoStorageSettingsReader).read();
     if (configured === undefined) {
       throw new Error(

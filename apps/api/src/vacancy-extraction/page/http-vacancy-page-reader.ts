@@ -39,17 +39,13 @@ export class HttpVacancyPageReader extends VacancyPageReader {
   /** {@inheritDoc VacancyPageReader.read} */
   async read(url: string, signal: AbortSignal): Promise<VacancyPage> {
     try {
-      const response = await this.deadline.run(
+      const { body, contentType } = await this.deadline.run(
         signal,
         this.options.deadlineMs,
         () => new PageLoadError(PageFailureReason.TIMEOUT),
         (readSignal) => this.load(url, readSignal),
       );
-      const page = this.parser.parse(
-        response.body,
-        response.contentType,
-        response.url,
-      );
+      const page = this.parser.parse(body, contentType);
       signal.throwIfAborted();
       return page;
     } catch (error) {

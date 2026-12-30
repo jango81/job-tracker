@@ -50,7 +50,6 @@ describe('VacancyExtractionLogger.write', () => {
       networkCode: null,
       refunded: null,
       notesShortened: false,
-      logoResult: null,
       durationMs: 1234,
     });
   });

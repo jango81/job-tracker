@@ -1,10 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
-import { CompanyNameMatcher } from '@/common/utils/company-name-matcher.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
 import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
-import { TextNormalizer } from '@/common/utils/text-normalizer.js';
-import { CompanyLogosModule } from '@/company-logos/company-logos.module.js';
 import { LlmModule } from '@/llm/llm.module.js';
 import { VacancyPageModule } from './page/vacancy-page.module.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
@@ -29,16 +26,14 @@ import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
 import { VacancyExtractionPipeline } from './vacancy-extraction-pipeline.js';
 import { VacancyExtractionResponseMapper } from './vacancy-extraction-response.mapper.js';
 import { VacancyExtractionService } from './vacancy-extraction.service.js';
-import { VacancyLogoFinder } from './vacancy-logo-finder.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
 
 /**
- * Vacancy extraction endpoints: reads a vacancy from a link with the LLM client, the page
- * loader and the company logo, within the daily quota. The global Redis client is used for the
- * counters and for the waiting logo drafts.
+ * Vacancy extraction endpoints: reads a vacancy from a link with the LLM client and the page
+ * loader, within the daily quota. The global Redis client is used for the counters.
  */
 @Module({
-  imports: [LlmModule, VacancyPageModule, CompanyLogosModule],
+  imports: [LlmModule, VacancyPageModule],
   controllers: [VacancyExtractionController],
   providers: [
     ErrorCodeReader,
@@ -53,7 +48,6 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     PageReadLimiter,
     DraftCleaner,
     DraftGrounder,
-    TextNormalizer,
     ExtractionAnswerReader,
     NotesComposer,
     PageInputBuilder,
@@ -64,8 +58,6 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     VacancyExtractionPipeline,
     VacancyExtractionFailurePolicy,
     VacancyExtractionLogger,
-    VacancyLogoFinder,
-    CompanyNameMatcher,
     VacancyExtractionResponseMapper,
     VacancyExtractionService,
     UserExtractionSlots,

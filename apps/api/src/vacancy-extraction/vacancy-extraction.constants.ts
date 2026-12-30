@@ -46,10 +46,6 @@ export const VACANCY_EXTRACTION_LIMITS = {
   maxMarkupPasses: 5,
   /** Time limit of one whole extraction, queue and retry included; the frontend waits 45 s. */
   totalTimeoutMs: 35_000,
-  /** Time limit of the company logo step: download and conversion together. It runs next to the model call. */
-  logoLoadTimeoutMs: 4_000,
-  /** Time limit of storing the logo draft in Redis. When Redis is slower, the draft is returned without a logo. */
-  logoStageTimeoutMs: 1_000,
   /** Page reads (including parsing) that run at the same time in this process. */
   pageReadConcurrency: 4,
   /** Page reads that may wait for a slot; a full queue answers 503 at once. */

@@ -246,12 +246,6 @@ describe('ApplicationMapper.toChanges', () => {
     expect(toChanges).toThrow('not a parseable date-time');
   });
 
-  it('clears the logo key for a null logoUrl', () => {
-    const dto = Object.assign(new UpdateApplicationDto(), { logoUrl: null });
-
-    expect(mapper.toChanges(dto)).toStrictEqual({ logoKey: null });
-  });
-
   it.each([
     ['company', 'Globex'],
     ['role', 'Staff Engineer'],

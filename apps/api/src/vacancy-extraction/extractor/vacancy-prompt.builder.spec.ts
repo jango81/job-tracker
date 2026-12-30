@@ -3,10 +3,7 @@ import {
   UNTRUSTED_PAGE_DATA_LABEL,
   VACANCY_EXTRACTION_LIMITS,
 } from '../vacancy-extraction.constants.js';
-import {
-  buildJobPosting,
-  buildVacancyPage,
-} from '../../../test/builders/vacancy-page.builder.js';
+import { buildVacancyPage } from '../../../test/builders/vacancy-page.builder.js';
 import { ExtractionAnswerReader } from './extraction-answer.reader.js';
 import { PageInputBuilder } from './page-input.builder.js';
 import { TextLimiter } from './text-limiter.js';
@@ -195,19 +192,6 @@ describe('VacancyPromptBuilder.build', () => {
     expect(system.content).not.toContain('PAGE-TEXT-MARKER');
     expect(user.content).toContain('PAGE-TITLE-MARKER');
     expect(user.content).toContain('PAGE-TEXT-MARKER');
-  });
-
-  it('keeps the logo link out of both messages', () => {
-    const page = buildVacancyPage({
-      jobPosting: buildJobPosting({
-        logoLink: 'https://cdn.acme.test/LOGO-LINK-MARKER.png',
-      }),
-    });
-
-    const [system, user] = prompts.build(page, ExtractionLanguage.ENGLISH);
-
-    expect(system.content).not.toContain('LOGO-LINK-MARKER');
-    expect(user.content).not.toContain('LOGO-LINK-MARKER');
   });
 
   it('keeps the whole input within the model input limit', () => {

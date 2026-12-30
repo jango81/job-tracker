@@ -4,12 +4,6 @@ import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 export const LOGO_KEY =
   'bd25bde9fc4427cd6f3babcb8f888fe6174ca48881c103e243d4c6f83f30aab6';
 
-/** A valid 1x1 WebP image of 44 bytes. Its SHA-256 is `LOGO_KEY`. */
-export const LOGO_IMAGE = Buffer.from(
-  'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=',
-  'base64',
-);
-
 /** Public address of the bucket in the unit tests. */
 export const LOGO_PUBLIC_URL = 'https://storage.example.test/company-logos';
 

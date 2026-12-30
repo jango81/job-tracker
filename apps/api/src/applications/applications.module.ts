@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BoardModule } from '@/board/board.module.js';
-import { CompanyNameMatcher } from '@/common/utils/company-name-matcher.js';
-import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { CompanyLogosModule } from '@/company-logos/company-logos.module.js';
 import { ApplicationsController } from './applications.controller.js';
 import { ApplicationsService } from './applications.service.js';
@@ -45,8 +43,6 @@ import { RecruiterContactsService } from './recruiter-contacts.service.js';
     StatusHistoryMapper,
     RecruiterContactsService,
     RecruiterContactMapper,
-    CompanyNameMatcher,
-    TextNormalizer,
   ],
 })
 export class ApplicationsModule {}
