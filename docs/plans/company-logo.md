@@ -1,10 +1,10 @@
 # Plan: company logo on vacancy autofill
 
-> - **Status:** in progress. Logos are off in production.
->   - **Merged:** Phase A ([#80](https://github.com/jango81/job-tracker/pull/80)) and Phase B ([#81](https://github.com/jango81/job-tracker/pull/81)).
->   - **Ready on its branch:** Phase S, `chore/logo-storage-deploy`. It waits for the pull request, the merge and the smoke check after the deploy. Logos turn on with that deploy.
->   - **Not started:** Phase 0 (measurement) and Phase C.
-> - **Size:** 4 pull requests, 16 steps (one commit each), plus one manual production setup. Two new API dependencies, one migration, six environment variables. Phase D is optional.
+> - **Status:** in progress. Logos are on in production.
+>   - **Merged:** Phase A ([#80](https://github.com/jango81/job-tracker/pull/80)), Phase B ([#81](https://github.com/jango81/job-tracker/pull/81)) and Phase S ([#82](https://github.com/jango81/job-tracker/pull/82)). The smoke check after the deploy passed.
+>   - **Measured:** Phase 0 (see "Result" in Phase 0).
+>   - **Not started:** Phase C and Phase D.
+> - **Size:** 4 pull requests, 16 steps (one commit each), plus one manual production setup. Two new API dependencies, one migration, six environment variables. Phase D is not counted: its steps are not planned yet.
 > - **Base:** `main` at `393e111`. Context: [vacancy-autofill.md](./vacancy-autofill.md), [vacancy-extraction.md](../../apps/api/docs/vacancy-extraction.md), [applications.md](../../apps/api/docs/applications.md), [deployment.md](../deployment.md).
 
 The plan comes from reading the code; no tests were run. New files are marked "(new)".
@@ -23,26 +23,22 @@ When autofill reads a vacancy, the API also takes the employer's logo from the p
 
 ## Decisions of the user
 
-| Topic      | Decision                                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| Storage    | Neon Object Storage in production, SeaweedFS in Docker locally and in CI. Same client code; only env differs   |
-| Database   | One nullable column, `applications.logo_key`. No logo table and no image endpoint                              |
-| Key        | SHA-256 hex of the stored WebP. The object is `<hash>.webp`                                                    |
-| Access     | Bucket `company-logos` is public for reading. Browsers load it directly, without auth                          |
-| Traffic    | The bucket has its own Neon project, separate from the database. The CSP allows its address; no Vercel rewrite |
-| Hand-off   | The logo waits in Redis for 24 h; create sends `logoDraftId`                                                   |
-| Images     | `sharp` re-encodes to WebP. SVG is refused in v1                                                               |
-| Name edits | The logo stays while the new company name matches the current one, otherwise it is dropped                     |
-| Form       | 48 px tile next to Company with a "Remove logo" button. No mockup: built from the existing UI kit              |
-| Sources    | `JobPosting` logo first. Phase 0 decides whether Phase D is needed                                             |
+| Topic      | Decision                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| Storage    | Neon Object Storage in production, SeaweedFS in Docker locally and in CI. Same client code; only env differs     |
+| Database   | One nullable column, `applications.logo_key`. No logo table and no image endpoint                                |
+| Key        | SHA-256 hex of the stored WebP. The object is `<hash>.webp`                                                      |
+| Access     | Bucket `company-logos` is public for reading. Browsers load it directly, without auth                            |
+| Traffic    | The bucket has its own Neon project, separate from the database. The CSP allows its address; no Vercel rewrite   |
+| Hand-off   | The logo waits in Redis for 24 h; create sends `logoDraftId`                                                     |
+| Images     | `sharp` re-encodes to WebP. SVG is refused in v1                                                                 |
+| Name edits | The logo stays while the new company name matches the current one, otherwise it is dropped                       |
+| Form       | 48 px tile next to Company with a "Remove logo" button. No mockup: built from the existing UI kit                |
+| Sources    | `JobPosting` logo first, then an `<img>` of the page that names the company (Phase D). No rules for single sites |
 
 **Why the key is a hash:** the same image always gets the same name, so ten applications at one company share one file, and repeating an upload is harmless. The database stores no URL, so a new storage address needs no data change.
 
 **Why a separate project:** on the Free plan the 5 GB of monthly traffic is [per project](https://neon.com/docs/introduction/plans#public-network-transfer), shared by its PostgreSQL, Object Storage and Functions. When it runs out, Neon suspends the project's compute and answers HTTP requests with `402` until the next billing period or an upgrade. Other projects are not affected. Anyone who knows a logo URL can download it in a loop, and at 5 KB per logo about a million requests use up the month. In a separate project that costs only the logos, never the database.
-
-## Open question
-
-- **About 20 real vacancy links for Phase 0** are still needed from the user.
 
 ## Requirements
 
@@ -160,6 +156,8 @@ A throwaway script outside the repository, run on the user's links. Count how ma
 
 **Gate:** if fewer than about half give a usable logo, show the numbers to the user and decide on Phase D or SVG before Phase C.
 
+**Result (2026-12-30):** 13 links, 7 readable pages, 3 usable logos (PNG and JPEG, no SVG). This is below the gate. The other 6 pages refuse robots or answer `403`, so more logo sources would not help them.
+
 ### Phase A. Storage: `feature/api-logo-storage` (merged)
 
 1. **Local storage** (`devops-engineer`)
@@ -210,7 +208,7 @@ Review: `code-reviewer`, `security-reviewer` (including both dependencies).
 
 Review: `code-reviewer`, `security-reviewer`.
 
-### Phase S. Production setup: `chore/logo-storage-deploy` (ready, not merged)
+### Phase S. Production setup: `chore/logo-storage-deploy` (merged in [#82](https://github.com/jango81/job-tracker/pull/82); logos on in production)
 
 **Manual part, done by the user. All steps are done:**
 
@@ -259,12 +257,15 @@ Start after the Phase 0 gate. Merge only after Phase S is live.
 
 Review: `code-reviewer`, `fsd-reviewer`, `security-reviewer`.
 
-### Phase D. More sources (only if the gate asks)
+### Phase D. Logo from the page's images
 
-Used only when the posting has no usable logo. Plan it in detail after the gate. Two options:
+Used only when the posting has no usable logo. Plan the steps in detail before starting.
 
-- **The employer's own site:** `apple-touch-icon` or `Organization.logo`, only from a host whose registrable domain equals the company name. This accepts `careers.acme.fi` and refuses `acme.teamtailor.com`. Needs a public-suffix library such as `tldts` (7.6.10, MIT). Costs several extra requests per autofill.
-- **logo.dev:** its terms allow storing logos fetched through its API on every plan, but not copies from its CDN. Free-plan attribution applies only to commercial projects. It adds a key, sends company names to another service, and can return the wrong company for a common name.
+- **Rule:** take an `<img>` when `data-src`, `src`, `alt` or `title` contains the company name of the draft as whole words. For links, only the decoded path counts, without the host and the query. The same rule applies to every site.
+- **Loading:** the image goes through `GuardedHttpClient`, `robots.txt` and the image normaliser, like the posting's logo.
+- **Measured on the Phase 0 pages:** one correct image on 4 of the 7 readable pages, one of them without a `JobPosting` logo, and no wrong image. The sample is small.
+- **To decide in the detailed plan:** which image wins when several match, and how to refuse photos and banners whose text names the company.
+- **Rejected:** the employer's own site (several extra requests) and logo.dev (a key, and company names sent to another service).
 
 ## Testing
 
