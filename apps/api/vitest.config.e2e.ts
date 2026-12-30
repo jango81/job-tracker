@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { defineConfig } from 'vitest/config';
 import { E2E_POSTGRES_DB, E2E_REDIS_DB } from './test/setup/e2e.constants.js';
+import { LoopbackEndpointCheck } from './test/setup/loopback-endpoint.check.js';
 
 /** Local env file with the connection settings of `make infra`; absent in CI. */
 const LOCAL_ENV_FILE = join(import.meta.dirname, '.env');
@@ -31,6 +32,34 @@ const connectionEnv = Object.fromEntries(
   ]),
 );
 
+/**
+ * Storage fallbacks: the dev compose defaults of the `seaweedfs` service in `docker-compose.yml`.
+ * They are not the isolated e2e stack (`docker-compose.e2e.yml`, key `job_tracker_e2e`): a run
+ * against that stack passes its values in the environment, as the CI "API e2e tests" step does.
+ */
+const STORAGE_FALLBACKS = {
+  S3_ENDPOINT: 'http://localhost:8333',
+  S3_ACCESS_KEY_ID: 'job_tracker_local',
+  S3_SECRET_ACCESS_KEY: 'job-tracker-local-only',
+} as const;
+
+// A blank value counts as not set and falls through to the next source, because
+// .env.example leaves the credentials empty.
+const storageEnv = Object.fromEntries(
+  Object.entries(STORAGE_FALLBACKS).map(([name, fallback]) => [
+    name,
+    [process.env[name], localEnv[name]].find(
+      (value) => value !== undefined && value.trim() !== '',
+    ) ?? fallback,
+  ]),
+);
+
+// Checked when the config loads, before any test: the suite writes real files, so it may
+// only use a local endpoint. Throws, without the value, for any other host.
+const storageEndpoint = new LoopbackEndpointCheck().requireLoopback(
+  storageEnv.S3_ENDPOINT,
+);
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
@@ -57,6 +86,13 @@ export default defineConfig({
       LLM_BASE_URL: '',
       LLM_MODEL: '',
       LLM_EXTRA_BODY: '',
+      // Logo storage is on, against the local S3 service only (checked above). The bucket and region are fixed.
+      S3_ENDPOINT: storageEndpoint,
+      S3_REGION: 'us-east-1',
+      S3_BUCKET: 'company-logos',
+      S3_PUBLIC_URL: `${storageEndpoint}/company-logos`,
+      S3_ACCESS_KEY_ID: storageEnv.S3_ACCESS_KEY_ID,
+      S3_SECRET_ACCESS_KEY: storageEnv.S3_SECRET_ACCESS_KEY,
     },
   },
 });

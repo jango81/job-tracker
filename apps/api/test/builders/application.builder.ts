@@ -23,7 +23,7 @@ export const APPLICATION_CREATED_AT = new Date('2026-02-01T08:00:00.000Z');
 
 /**
  * Builds a stored application of the default test user with sensible defaults: an
- * `applied` card at the top of its column, with no next step and no notes.
+ * `applied` card at the top of its column, with no next step, no notes and no logo.
  *
  * @param overrides - Fields that matter to the test.
  */
@@ -41,6 +41,7 @@ export function buildApplication(
     nextStepAt: null,
     nextStepLabel: null,
     notes: null,
+    logoKey: null,
     createdAt: APPLICATION_CREATED_AT,
     updatedAt: APPLICATION_CREATED_AT,
     ...overrides,

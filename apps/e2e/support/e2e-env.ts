@@ -97,6 +97,14 @@ export function apiEnv(): Record<string, string> {
     LLM_BASE_URL: '',
     LLM_MODEL: '',
     LLM_EXTRA_BODY: '',
+    // Blank values keep company logos off. Pinning them stops real storage credentials in the
+    // developer's shell from reaching the run, so e2e never writes to a real bucket.
+    S3_ENDPOINT: '',
+    S3_REGION: '',
+    S3_BUCKET: '',
+    S3_PUBLIC_URL: '',
+    S3_ACCESS_KEY_ID: '',
+    S3_SECRET_ACCESS_KEY: '',
   };
 }
 

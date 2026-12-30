@@ -40,7 +40,7 @@ A job search gets messy fast: vacancies sit in browser tabs, recruiter names in 
 - 🐘 **Backend:** Nest.js 12, TypeScript, PostgreSQL 17, TypeORM, Redis 7, OpenAPI
 - 🎨 **Frontend:** React 19, TypeScript, Vite, TanStack Query, dnd kit, React Router, React Hook Form, Zod, Radix UI, CSS Modules, light Feature-Sliced Design
 - 🔬 **Testing:** Vitest, Testing Library, MSW, Playwright
-- 📦 **Tooling:** pnpm workspaces, Turborepo, Docker Compose, oxlint, GitHub Actions
+- 📦 **Tooling:** pnpm workspaces, Turborepo, Docker Compose, SeaweedFS (local S3 storage), oxlint, GitHub Actions
 - 🌍 **Hosting:** Vercel (web), Render (API), Neon (PostgreSQL) and Upstash (Redis). CI migrates the database and deploys the API once the tests and builds pass.
 
 ## 🚀 Getting started
@@ -61,12 +61,12 @@ You need Node.js 24, pnpm 12, Docker with Docker Compose, and GNU `make`. On Win
    | `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | `openssl rand -base64 24` |
    | `JWT_ACCESS_SECRET`                   | `openssl rand -base64 48` |
 
-   `ORIGIN_SECRET` is also empty; leave it that way for local runs. The `LLM_*` variables are optional: autofill stays off without `LLM_API_KEY`, and needs `LLM_BASE_URL` and `LLM_MODEL` with it.
+   `ORIGIN_SECRET` is also empty; leave it that way for local runs. The `LLM_*` variables are optional: autofill stays off without `LLM_API_KEY`, and needs `LLM_BASE_URL` and `LLM_MODEL` with it. The two empty `S3_*` credentials are optional too; see [Company logo storage](docs/local-development.md#company-logo-storage).
 
 3. Create the tables and start the apps:
 
    ```sh
-   make migrate   # starts PostgreSQL and Redis in Docker, then applies the migrations
+   make migrate   # starts the Docker containers, then applies the migrations
    make dev       # runs the API and the web app with hot reload
    ```
 
@@ -80,7 +80,7 @@ To run the API as a Docker container or open the app on a phone, see [Local deve
 
 | Command                       | What it does                                     |
 | ----------------------------- | ------------------------------------------------ |
-| `make dev`                    | Start PostgreSQL, Redis, the API and the web app |
+| `make dev`                    | Start the Docker containers, the API and web app |
 | `make down`                   | Stop the containers                              |
 | `make migrate`                | Apply pending database migrations                |
 | `pnpm build`                  | Build all workspaces                             |
@@ -121,6 +121,6 @@ docs/       Project documentation
 - [Authentication flow](docs/authentication-flow.md): tokens, sessions and refresh
 - [Frontend architecture](docs/frontend.md): layers, routes, caching and the optimistic move
 - [UI kit and theming](docs/web-ui-kit.md): design tokens, themes and shared components
-- [Local development](docs/local-development.md): the API in Docker, the app on a phone
+- [Local development](docs/local-development.md): the API in Docker, the logo storage, the app on a phone
 - [Deployment](docs/deployment.md): production setup, deploy pipeline and rollback
 - API reference: [applications](apps/api/docs/applications.md), [board](apps/api/docs/board.md), [vacancy extraction](apps/api/docs/vacancy-extraction.md), [authentication](apps/api/docs/authentication.md) and [error format](apps/api/docs/errors.md)

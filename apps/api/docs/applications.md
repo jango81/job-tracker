@@ -1,6 +1,6 @@
 # Applications
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the list of all contacts, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
@@ -56,20 +56,21 @@ Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`
 
 The column and the response field were named `board_order` / `boardOrder` before migration `RenameBoardOrderToPosition1794160257480`.
 
-| Column            | Type                                               | Notes                                                                    |
-| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
-| `id`              | `uuid`, primary key                                | Assigned by the app before the insert; `gen_random_uuid()` is a fallback |
-| `user_id`         | `uuid`, not null                                   | Foreign key to `users.id`, `ON DELETE CASCADE`                           |
-| `company`         | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
-| `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
-| `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)              |
-| `status`          | `application_status`, not null, default `wishlist` | The board column                                                         |
-| `position`        | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                |
-| `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                     |
-| `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                               |
-| `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                 |
-| `created_at`      | `timestamptz`, not null, default `now()`           |                                                                          |
-| `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)     |
+| Column            | Type                                               | Notes                                                                                                                        |
+| ----------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | `uuid`, primary key                                | Assigned by the app before the insert; `gen_random_uuid()` is a fallback                                                     |
+| `user_id`         | `uuid`, not null                                   | Foreign key to `users.id`, `ON DELETE CASCADE`                                                                               |
+| `company`         | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                                                                          |
+| `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                                                                          |
+| `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)                                                                  |
+| `status`          | `application_status`, not null, default `wishlist` | The board column                                                                                                             |
+| `position`        | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                                                                    |
+| `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                                                                         |
+| `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                                                                                   |
+| `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                                                                     |
+| `created_at`      | `timestamptz`, not null, default `now()`           |                                                                                                                              |
+| `logo_key`        | `char(64)`, nullable                               | SHA-256 hex of the stored company logo, 64 lowercase characters; `null` when there is no logo. Never returned, see `logoUrl` |
+| `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)                                                         |
 
 Constraints (names in `entities/application.constraints.ts`):
 
@@ -80,6 +81,7 @@ Constraints (names in `entities/application.constraints.ts`):
 | `CHK_applications_company_not_blank`     | `btrim(company) <> ''`                                                                                                                                                                               |
 | `CHK_applications_role_not_blank`        | `btrim(role) <> ''`                                                                                                                                                                                  |
 | `CHK_applications_vacancy_url_http`      | `vacancy_url ~* '^https?://'` (a `NULL` link passes)                                                                                                                                                 |
+| `CHK_applications_logo_key_sha256`       | `logo_key ~ '^[0-9a-f]{64}$'` (a `NULL` key passes)                                                                                                                                                  |
 | `FK_applications_user_id`                | `user_id` references `users(id)` `ON DELETE CASCADE`                                                                                                                                                 |
 
 There is no separate index on `user_id`: the unique constraint leads with it.
@@ -191,7 +193,7 @@ All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact 
 | `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
 | `GET /api/v1/contacts`                                | `200`, `ContactListResponseDto`       | 401, 429, 503                |
 
-`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `logoUrl`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id or the logo key. `logoUrl` is the public address of the stored logo (`<S3_PUBLIC_URL>/<logo_key>.webp`, built by `LogoUrlBuilder`), and it is `null` when the application has no logo or logo storage is off. Logos cannot be saved yet, so every application currently gets `null`. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
 Error cases:
 

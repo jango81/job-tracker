@@ -12,6 +12,7 @@ import {
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
 } from '../builders/application.builder.js';
+import { LOGO_KEY } from '../builders/logo.builder.js';
 import {
   RECRUITER_CONTACT_EMAIL,
   RECRUITER_CONTACT_NAME,
@@ -277,6 +278,24 @@ describe('database schema (e2e)', () => {
       await expect(insert).rejects.toMatchObject({
         code: CHECK_VIOLATION,
         constraint: 'CHK_applications_vacancy_url_http',
+      });
+    });
+
+    it('accepts a lowercase SHA-256 hex logo key', async () => {
+      await insertApplication({ logoKey: LOGO_KEY });
+
+      expect(await applications.countBy({ userId, logoKey: LOGO_KEY })).toBe(1);
+    });
+
+    it.each([
+      ['upper case', LOGO_KEY.toUpperCase()],
+      ['63 characters', LOGO_KEY.slice(0, 63)],
+    ])('rejects a logo key of %s', async (_name, logoKey) => {
+      const insert = insertApplication({ logoKey });
+
+      await expect(insert).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'CHK_applications_logo_key_sha256',
       });
     });
 

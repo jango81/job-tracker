@@ -762,4 +762,301 @@ describe('validateEnv', () => {
       );
     });
   });
+
+  describe('S3 logo storage settings', () => {
+    const S3_ACCESS_KEY = 'access-key-for-tests';
+    const S3_SECRET_KEY = 'secret-key-for-tests';
+    /** The four values that do not count as credentials. */
+    const S3_LITERALS = {
+      S3_ENDPOINT: 'http://localhost:8333',
+      S3_REGION: 'us-east-1',
+      S3_BUCKET: 'company-logos',
+      S3_PUBLIC_URL: 'http://localhost:8333/company-logos',
+    } as const;
+    /** A complete storage configuration with https addresses. */
+    const S3_FULL = {
+      S3_ENDPOINT: 'https://s3.example.test',
+      S3_REGION: 'eu-north-1',
+      S3_BUCKET: 'company-logos',
+      S3_PUBLIC_URL: 'https://s3.example.test/company-logos',
+      S3_ACCESS_KEY_ID: S3_ACCESS_KEY,
+      S3_SECRET_ACCESS_KEY: S3_SECRET_KEY,
+    } as const;
+    /** Every S3 variable, which must be undefined when the feature is off. */
+    const S3_VARIABLES = [
+      'S3_ENDPOINT',
+      'S3_REGION',
+      'S3_BUCKET',
+      'S3_PUBLIC_URL',
+      'S3_ACCESS_KEY_ID',
+      'S3_SECRET_ACCESS_KEY',
+    ] as const;
+    /** The four values that are required once a credential is set. */
+    const S3_REQUIRED_WITH_CREDENTIALS = [
+      'S3_ENDPOINT',
+      'S3_REGION',
+      'S3_BUCKET',
+      'S3_PUBLIC_URL',
+    ] as const;
+
+    it('leaves every S3 variable undefined when none is set', () => {
+      const env = validateEnv(buildRawEnv());
+
+      for (const name of S3_VARIABLES) {
+        expect(env[name]).toBeUndefined();
+      }
+    });
+
+    it('treats all six blank values as not set', () => {
+      const blank = Object.fromEntries(
+        S3_VARIABLES.map((name) => [name, '  ']),
+      );
+
+      const env = validateEnv(buildRawEnv(blank));
+
+      for (const name of S3_VARIABLES) {
+        expect(env[name]).toBeUndefined();
+      }
+    });
+
+    it('accepts the four non-credential values alone, which keeps logos off', () => {
+      const env = validateEnv(buildRawEnv(S3_LITERALS));
+
+      expect(env).toMatchObject(S3_LITERALS);
+      expect(env.S3_ACCESS_KEY_ID).toBeUndefined();
+      expect(env.S3_SECRET_ACCESS_KEY).toBeUndefined();
+    });
+
+    it('accepts a complete configuration with credentials', () => {
+      const env = validateEnv(buildRawEnv({ ...S3_FULL }));
+
+      expect(env).toMatchObject(S3_FULL);
+    });
+
+    it.each(['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)(
+      'refuses %s alone and names the other credential and the missing values',
+      (credential) => {
+        const raw = buildRawEnv({ [credential]: 'value-for-tests' });
+
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.stringMatching(
+              /S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_PUBLIC_URL/,
+            ),
+          }),
+        );
+        const otherCredential =
+          credential === 'S3_ACCESS_KEY_ID'
+            ? 'S3_SECRET_ACCESS_KEY'
+            : 'S3_ACCESS_KEY_ID';
+        expect(() => validateEnv(raw)).toThrow(new RegExp(otherCredential));
+      },
+    );
+
+    it.each(S3_REQUIRED_WITH_CREDENTIALS)(
+      'refuses a credential set without %s and names it',
+      (missing) => {
+        const settings = { ...S3_FULL, [missing]: undefined };
+
+        expect(() => validateEnv(buildRawEnv(settings))).toThrow(
+          new RegExp(missing),
+        );
+      },
+    );
+
+    it.each(S3_REQUIRED_WITH_CREDENTIALS)(
+      'treats a blank %s as missing when a credential is set',
+      (missing) => {
+        const raw = buildRawEnv({ ...S3_FULL, [missing]: '   ' });
+
+        expect(() => validateEnv(raw)).toThrow(new RegExp(missing));
+      },
+    );
+
+    it('trims the values and removes trailing slashes from the URLs', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          S3_ENDPOINT: '  https://s3.example.test//  ',
+          S3_REGION: '  us-east-1 ',
+          S3_BUCKET: ' company-logos ',
+          S3_PUBLIC_URL: ' https://cdn.example.test/company-logos/ ',
+        }),
+      );
+
+      expect(env.S3_ENDPOINT).toBe('https://s3.example.test');
+      expect(env.S3_REGION).toBe('us-east-1');
+      expect(env.S3_BUCKET).toBe('company-logos');
+      expect(env.S3_PUBLIC_URL).toBe('https://cdn.example.test/company-logos');
+    });
+
+    it('keeps a credential with punctuation unchanged', () => {
+      const key = 'AKIA-Abc_123!@#$%^&*()';
+
+      const env = validateEnv(
+        buildRawEnv({ ...S3_FULL, S3_ACCESS_KEY_ID: key }),
+      );
+
+      expect(env.S3_ACCESS_KEY_ID).toBe(key);
+    });
+
+    it.each([
+      ['whitespace inside', 'key with spaces'],
+      ['a trailing space', 'key-value '],
+      ['a tab', 'key\tvalue'],
+      ['non-ASCII characters', 'ключ-key'],
+    ])(
+      'rejects S3_ACCESS_KEY_ID with %s, and the message does not include it',
+      (_case, key) => {
+        const raw = buildRawEnv({ ...S3_FULL, S3_ACCESS_KEY_ID: key });
+
+        expect(() => validateEnv(raw)).toThrow(/S3_ACCESS_KEY_ID/);
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.not.stringContaining(key),
+          }),
+        );
+      },
+    );
+
+    it.each([
+      ['whitespace inside', 'secret with spaces'],
+      ['a newline', 'secret\nS3_BUCKET=other'],
+    ])(
+      'rejects S3_SECRET_ACCESS_KEY with %s, and the message does not include it',
+      (_case, secret) => {
+        const raw = buildRawEnv({ ...S3_FULL, S3_SECRET_ACCESS_KEY: secret });
+
+        expect(() => validateEnv(raw)).toThrow(/S3_SECRET_ACCESS_KEY/);
+        expect(() => validateEnv(raw)).toThrow(
+          expect.objectContaining({
+            message: expect.not.stringContaining(secret),
+          }),
+        );
+      },
+    );
+
+    it.each([
+      'https://cdn.example.test/company-logos',
+      'http://localhost:8333/company-logos',
+      'http://127.0.0.1:8333/company-logos',
+    ])('accepts S3_PUBLIC_URL "%s"', (url) => {
+      const env = validateEnv(buildRawEnv({ S3_PUBLIC_URL: url }));
+
+      expect(env.S3_PUBLIC_URL).toBe(url);
+    });
+
+    it.each([
+      ['public http', 'http://cdn.example.test/company-logos'],
+      [
+        'a Compose service name over http',
+        'http://seaweedfs:8333/company-logos',
+      ],
+      ['a lookalike of localhost', 'http://localhost.evil.com/company-logos'],
+      ['an IPv6 loopback literal', 'http://[::1]:8333/company-logos'],
+      ['ftp', 'ftp://cdn.example.test/company-logos'],
+      ['text that is not a URL', 'not a url'],
+      ['a user name and password', 'https://user:pw-in-url@cdn.example.test/x'],
+      ['a query', 'https://cdn.example.test/company-logos?x=1'],
+      ['a fragment', 'https://cdn.example.test/company-logos#frag'],
+      ['a space inside the path', 'https://cdn.example.test/company logos'],
+    ])('refuses S3_PUBLIC_URL with %s', (_case, url) => {
+      const raw = buildRawEnv({ S3_PUBLIC_URL: url });
+
+      expect(() => validateEnv(raw)).toThrow(/S3_PUBLIC_URL/);
+    });
+
+    it.each([
+      'https://s3.example.test',
+      'http://localhost:8333',
+      'http://127.0.0.1:8333',
+      'http://seaweedfs:8333',
+    ])('accepts S3_ENDPOINT "%s"', (url) => {
+      const env = validateEnv(buildRawEnv({ S3_ENDPOINT: url }));
+
+      expect(env.S3_ENDPOINT).toBe(url);
+    });
+
+    it.each([
+      ['public http', 'http://s3.example.test'],
+      ['a lookalike of localhost', 'http://localhost.evil.com'],
+      ['an IPv6 loopback literal', 'http://[::1]:8333'],
+      ['a dotted private IP written as a number', 'http://3232235777'],
+      ['ftp', 'ftp://s3.example.test'],
+      ['a user name and password', 'https://user:pw-in-url@s3.example.test'],
+      ['a query', 'https://s3.example.test?x=1'],
+      ['a fragment', 'https://s3.example.test#frag'],
+      ['a bucket path', 'https://s3.example.test/company-logos'],
+      [
+        'a bucket path with a trailing slash',
+        'https://s3.example.test/company-logos/',
+      ],
+      [
+        'a bucket path on a Compose service name',
+        'http://seaweedfs:8333/company-logos',
+      ],
+      ['a bucket path on localhost', 'http://localhost:8333/company-logos'],
+    ])('refuses S3_ENDPOINT with %s', (_case, url) => {
+      const raw = buildRawEnv({ S3_ENDPOINT: url });
+
+      expect(() => validateEnv(raw)).toThrow(/S3_ENDPOINT/);
+    });
+
+    it('accepts the root URL with a trailing slash and stores it without the slash', () => {
+      const env = validateEnv(
+        buildRawEnv({ S3_ENDPOINT: 'https://s3.example.test/' }),
+      );
+
+      expect(env.S3_ENDPOINT).toBe('https://s3.example.test');
+    });
+
+    it('keeps the bucket path of S3_PUBLIC_URL, which the endpoint may not have', () => {
+      const env = validateEnv(
+        buildRawEnv({
+          S3_ENDPOINT: 'https://s3.example.test',
+          S3_PUBLIC_URL: 'https://s3.example.test/company-logos',
+        }),
+      );
+
+      expect(env.S3_PUBLIC_URL).toBe('https://s3.example.test/company-logos');
+    });
+
+    it('never includes a credential or URL value in the error messages', () => {
+      const keyValue = 'AKIA-key value-secret-xyz';
+      const urlValue = 'https://user:url-password-xyz@s3.example.test';
+
+      expect(() =>
+        validateEnv(buildRawEnv({ S3_ACCESS_KEY_ID: keyValue })),
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(keyValue),
+        }),
+      );
+      expect(() =>
+        validateEnv(
+          buildRawEnv({
+            ...S3_FULL,
+            S3_ACCESS_KEY_ID: keyValue,
+            S3_ENDPOINT: urlValue,
+          }),
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining(urlValue),
+        }),
+      );
+      expect(() =>
+        validateEnv(
+          buildRawEnv({
+            ...S3_FULL,
+            S3_ACCESS_KEY_ID: keyValue,
+            S3_ENDPOINT: urlValue,
+          }),
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.not.stringContaining('url-password-xyz'),
+        }),
+      );
+    });
+  });
 });

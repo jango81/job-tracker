@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
 import type { CreateApplicationDto } from '../dto/create-application.dto.js';
@@ -27,6 +28,9 @@ const EDITABLE_FIELDS = [
 /** Maps between the internal `Application` entity and its DTOs. */
 @Injectable()
 export class ApplicationMapper {
+  /** @param logoUrls - Builds the public address of a stored logo from its key. */
+  constructor(private readonly logoUrls: LogoUrlBuilder) {}
+
   /**
    * Copies only the public fields, so a new entity column never leaks by accident.
    *
@@ -70,6 +74,7 @@ export class ApplicationMapper {
     dto.nextStepAt = application.nextStepAt;
     dto.nextStepLabel = application.nextStepLabel;
     dto.notes = application.notes;
+    dto.logoUrl = this.logoUrls.build(application.logoKey);
     dto.createdAt = application.createdAt;
     dto.updatedAt = application.updatedAt;
     return dto;
