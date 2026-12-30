@@ -5,9 +5,9 @@ import {
   APPLICATION_STATUS_TONES,
   type ApplicationStatus,
   type BoardCard,
+  CompanyAvatar,
   getCardNextStep,
 } from '@/entities/application';
-import { getInitials } from '@/shared/lib';
 import { DateChip, StatusBadge } from '@/shared/ui';
 import { highlightApplication } from '../../model/mobile-search/highlight-match';
 import { HighlightedText } from './HighlightedText';
@@ -34,9 +34,11 @@ export function ApplicationMatch({
 
   return (
     <Link to={`/applications/${card.id}`} className={styles.link}>
-      <span className={styles.avatar} aria-hidden="true">
-        {getInitials(card.company)}
-      </span>
+      <CompanyAvatar
+        company={card.company}
+        logoUrl={card.logoUrl}
+        className={styles.avatar}
+      />
       <span className={styles.text}>
         <span className={styles.company}>
           <HighlightedText segments={text.company} />

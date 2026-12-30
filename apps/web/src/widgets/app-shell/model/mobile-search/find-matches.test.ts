@@ -19,6 +19,7 @@ function card(id: number, company: string, role: string): BoardCard {
     nextStepAt: null,
     nextStepLabel: null,
     contactCount: 0,
+    logoUrl: null,
   };
 }
 

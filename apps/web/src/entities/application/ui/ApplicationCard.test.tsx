@@ -38,6 +38,7 @@ function buildCard(overrides: Partial<BoardCard> = {}): BoardCard {
     nextStepAt: localDay(1).toISOString(),
     nextStepLabel: null,
     contactCount: 3,
+    logoUrl: null,
     ...overrides,
   };
 }
@@ -56,6 +57,15 @@ function renderCard(card: BoardCard, status: ApplicationStatus = 'applied') {
 }
 
 describe('ApplicationCard', () => {
+  it('shows the saved logo in place of the initials', () => {
+    const logoUrl = 'https://storage.example.com/company-logos/5f0c.webp';
+    renderCard(buildCard({ company: 'Lumo Health', logoUrl }));
+
+    const link = screen.getByRole('link');
+    expect(within(link).queryByText('LH')).not.toBeInTheDocument();
+    expect(within(link).getByAltText('')).toHaveAttribute('src', logoUrl);
+  });
+
   it('links the whole card to the application', () => {
     const card = buildCard();
     renderCard(card);

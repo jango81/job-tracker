@@ -63,6 +63,9 @@
 
 /* Theme-independent tokens. */
 :root {
+  /* Behind a company logo: third-party logos are often dark on a transparent background. */
+  --logo-tile: #ffffff;
+
   --font-sans:
     'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 

@@ -44,6 +44,28 @@ describe('useApplication', () => {
     expect(result.current.data).toEqual({ ...application, contacts: [] });
   });
 
+  it('keeps the logo address, and reads an unsafe one as none', async () => {
+    const logoUrl = 'https://storage.example.com/company-logos/5f0c.webp';
+    server.use(applicationReturns(buildApplication({ logoUrl })));
+
+    const { result } = renderUseApplication();
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(result.current.data?.logoUrl).toBe(logoUrl);
+
+    server.use(
+      applicationReturns(buildApplication({ logoUrl: 'javascript:alert(1)' })),
+    );
+    const { result: unsafe } = renderUseApplication();
+
+    await waitFor(() => {
+      expect(unsafe.current.isSuccess).toBe(true);
+    });
+    expect(unsafe.current.data?.logoUrl).toBeNull();
+  });
+
   it('fails with a ContractError when the status is one the client does not know', async () => {
     server.use(
       http.get(APPLICATION_URL, () =>

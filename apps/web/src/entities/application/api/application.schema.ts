@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APPLICATION_STATUSES } from '../config/application-status';
+import { logoUrlSchema } from './logo-url.schema';
 import { recruiterContactSchema } from './recruiter-contact.schema';
 
 /**
@@ -16,6 +17,7 @@ export const applicationSchema = z.object({
   nextStepAt: z.iso.datetime({ offset: true }).nullable(),
   nextStepLabel: z.string().nullable(),
   notes: z.string().nullable(),
+  logoUrl: logoUrlSchema,
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });

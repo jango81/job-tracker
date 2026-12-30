@@ -4,9 +4,10 @@ import {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_TONES,
   boardPathForStage,
+  CompanyAvatar,
   type Application,
 } from '@/entities/application';
-import { getInitials, useIsDesktop } from '@/shared/lib';
+import { useIsDesktop } from '@/shared/lib';
 import { ButtonLink, StatusBadge } from '@/shared/ui';
 import type { AppliedDate } from '../model/applied-date';
 import { useStageChange } from '../model/use-stage-change';
@@ -66,9 +67,11 @@ export function ApplicationHeader({
         )}
       </div>
       <div className={styles.summary}>
-        <div aria-hidden="true" className={styles.avatar}>
-          {getInitials(company)}
-        </div>
+        <CompanyAvatar
+          company={company}
+          logoUrl={application.logoUrl}
+          className={styles.avatar}
+        />
         <div className={styles.titles}>
           <div className={styles.titleRow}>
             <h1 ref={headingRef} tabIndex={-1} className={styles.title}>

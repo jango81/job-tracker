@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { APPLICATION_STATUSES } from '../config/application-status';
+import { logoUrlSchema } from './logo-url.schema';
 
 /**
  * Mirrors `apps/api/src/board/dto/board-card.dto.ts`. Unknown keys are stripped. `nextStepAt`
@@ -12,6 +13,7 @@ export const boardCardSchema = z.object({
   nextStepAt: z.iso.datetime({ offset: true }).nullable(),
   nextStepLabel: z.string().nullable(),
   contactCount: z.number().int(),
+  logoUrl: logoUrlSchema,
 });
 
 /** Mirrors `apps/api/src/board/dto/board-column.dto.ts`. */

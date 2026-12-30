@@ -50,6 +50,36 @@ describe('useBoard', () => {
     expect(result.current.data).toEqual(board);
   });
 
+  it('keeps the logo of a card, and reads a missing or unsafe logo as none', async () => {
+    const logoUrl = 'https://storage.example.com/company-logos/5f0c.webp';
+    // An older API version does not send `logoUrl` at all.
+    const { logoUrl: _notSent, ...legacyCard } = buildBoardCard();
+    const cards = [
+      buildBoardCard({ logoUrl }),
+      legacyCard,
+      buildBoardCard({ logoUrl: 'javascript:alert(1)' }),
+    ];
+    server.use(
+      http.get(BOARD_URL, () =>
+        HttpResponse.json({ columns: [{ status: 'applied', cards }] }),
+      ),
+    );
+
+    const { result } = renderUseBoard();
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    const applied = result.current.data?.columns.find(
+      (column) => column.status === 'applied',
+    );
+    expect(applied?.cards.map((card) => card.logoUrl)).toEqual([
+      logoUrl,
+      null,
+      null,
+    ]);
+  });
+
   it('fails with a ContractError when a column has a status the client does not know', async () => {
     server.use(
       http.get(BOARD_URL, () =>

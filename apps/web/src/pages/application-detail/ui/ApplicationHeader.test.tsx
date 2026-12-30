@@ -17,15 +17,18 @@ const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
 function renderHeader({
   status = 'interview',
   applied = { kind: 'date', label: 'Nov 7' },
+  logoUrl = null,
 }: {
   status?: ApplicationStatus;
   applied?: Parameters<typeof ApplicationHeader>[0]['applied'];
+  logoUrl?: string | null;
 } = {}) {
   const application = buildApplication({
     id: APPLICATION_ID,
     company: 'Lumo Health',
     role: 'Software Engineer',
     status,
+    logoUrl,
   });
   const headingRef = createRef<HTMLHeadingElement>();
   renderRoutes([
@@ -79,6 +82,14 @@ describe('ApplicationHeader', () => {
     renderHeader();
 
     expect(screen.getByText('LH')).toBeInTheDocument();
+  });
+
+  it('shows the saved logo in the avatar instead of the initials', () => {
+    const logoUrl = 'https://storage.example.com/company-logos/5f0c.webp';
+    renderHeader({ logoUrl });
+
+    expect(screen.getByAltText('')).toHaveAttribute('src', logoUrl);
+    expect(screen.queryByText('LH')).not.toBeInTheDocument();
   });
 
   it('links Edit to the edit page of the application', () => {

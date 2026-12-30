@@ -43,6 +43,7 @@ export function buildApplication(
     nextStepAt: null,
     nextStepLabel: null,
     notes: null,
+    logoUrl: null,
     createdAt: '2026-11-07T10:15:30.000Z',
     updatedAt: '2026-11-07T10:15:30.000Z',
     ...overrides,
