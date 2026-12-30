@@ -253,9 +253,7 @@ Autofill sends the text of a vacancy page to an AI model, currently at DeepSeek 
 
 3. Re-run the deploy job.
 4. Try a few real links by hand and compare each draft with its page.
-5. Check that a cancelled request reaches the API (see below).
-
-**Not verified:** whether a client disconnect reaches the API through Vercel and Render. Autofill is already live in production, so this check is still open. On 2026-12-30 the Render logs (available since 2026-12-27) held 5 `vacancy extraction` lines, none with the result `cancelled`, which proves nothing because nobody may have cancelled. If a disconnect does not reach the API, a cancelled extraction keeps running, and a retry by the same user gets `429` for up to 35 s. To check, in the production web app start an autofill and click Cancel autofill (or leave the page, or reload it) while it runs, then look for a `vacancy extraction` line with the result `cancelled` in the Render logs.
+5. Check that a cancelled request reaches the API.
 
 ### Turning it off
 
