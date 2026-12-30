@@ -152,4 +152,26 @@ export class CreateApplicationDto {
   @MaxLength(APPLICATION_LIMITS.notesMaxLength)
   @Matches(MULTI_LINE_TEXT_PATTERN, { message: MULTI_LINE_TEXT_MESSAGE })
   notes?: string | null;
+
+  /**
+   * Object key of the company logo found by autofill. The service stores it only when
+   * the user holds a claim on it (see `ApplicationsService.create`).
+   */
+  @ApiPropertyOptional({
+    type: String,
+    pattern: APPLICATION_FORMATS.logoKeyPattern.source,
+    minLength: APPLICATION_LIMITS.logoKeyLength,
+    maxLength: APPLICATION_LIMITS.logoKeyLength,
+    nullable: true,
+    description:
+      "Logo key returned by autofill. Attached only when the user's own autofill " +
+      'found this logo in the last 24 h, otherwise the application is saved ' +
+      'without a logo.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(APPLICATION_FORMATS.logoKeyPattern, {
+    message: APPLICATION_FORMATS.logoKeyMessage,
+  })
+  logoKey?: string | null;
 }

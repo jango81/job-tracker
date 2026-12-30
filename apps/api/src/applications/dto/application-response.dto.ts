@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { APPLICATION_LIMITS } from '../applications.constants.js';
+import {
+  APPLICATION_FORMATS,
+  APPLICATION_LIMITS,
+} from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 
 /** Public view of a job application. Never contains the owner id. */
@@ -73,6 +76,17 @@ export class ApplicationResponseDto {
     example: 'Referred by a former colleague.',
   })
   notes: string | null;
+
+  /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
+  @ApiProperty({
+    type: String,
+    pattern: APPLICATION_FORMATS.logoKeyPattern.source,
+    minLength: APPLICATION_LIMITS.logoKeyLength,
+    maxLength: APPLICATION_LIMITS.logoKeyLength,
+    nullable: true,
+    example: null,
+  })
+  logoKey: string | null;
 
   /** When the application was created (ISO 8601, UTC). */
   @ApiProperty({ format: 'date-time', example: '2026-11-07T10:15:30.000Z' })

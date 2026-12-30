@@ -21,6 +21,8 @@ export const APPLICATION_LIMITS = {
   nextStepLabelMaxLength: 200,
   /** Longest accepted notes text; matches `applications.notes varchar(10000)`. */
   notesMaxLength: 10_000,
+  /** Exact length of a logo key: a SHA-256 hash in hex; matches `applications.logo_key char(64)`. */
+  logoKeyLength: 64,
 } as const;
 
 /**
@@ -97,4 +99,8 @@ export const APPLICATION_FORMATS = {
    */
   nextStepAtPattern:
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/,
+  /** Logo key: a SHA-256 hash as lowercase hex, `APPLICATION_LIMITS.logoKeyLength` long. */
+  logoKeyPattern: /^[0-9a-f]{64}$/,
+  /** Validation message for `logoKeyPattern`. */
+  logoKeyMessage: 'logoKey must be 64 lowercase hexadecimal characters',
 } as const;

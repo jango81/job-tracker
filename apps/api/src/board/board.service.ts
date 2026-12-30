@@ -48,6 +48,7 @@ export class BoardService {
         role: true,
         nextStepAt: true,
         nextStepLabel: true,
+        logoKey: true,
         status: true,
         position: true,
       },

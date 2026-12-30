@@ -1,12 +1,12 @@
 # Applications
 
-Last updated: 2026-12-27
+Last updated: 2026-12-31
 
 How the Job Tracker API stores and changes job applications, the cards of the kanban board: the data model, the validation rules, the CRUD, move and history endpoints, the list of all contacts, the position invariant and the per-user lock that keeps it consistent under concurrent requests. The error responses are described in [errors.md, "Application errors"](./errors.md#application-errors); this document does not repeat their bodies.
 
 Entry points:
 
-- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the three controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions
+- `apps/api/src/applications/applications.module.ts` (`ApplicationsModule`): registers the three controllers, both services, the three mappers and the three entities (`Application`, `StatusHistoryEntry`, `RecruiterContact`); imports `BoardModule` for the board lock and the column positions, and `LogosModule` for the logo claim check
 - `apps/api/src/applications/applications.controller.ts` (`ApplicationsController`): the `/api/v1/applications/...` endpoints
 - `apps/api/src/applications/applications.service.ts` (`ApplicationsService`): create, read, update, move and delete, with the board transactions
 - `apps/api/src/applications/recruiter-contacts.controller.ts` (`RecruiterContactsController`): the `/api/v1/applications/:id/contacts/...` endpoints
@@ -16,6 +16,7 @@ Entry points:
 - `apps/api/src/board/board-lock.service.ts` (`BoardLockService.lock`): takes the per-user board lock and turns a missing user into `ResourceNotFoundException`
 - `apps/api/src/board/board-position.service.ts` (`BoardPositionService`): positions inside a board column
 - `apps/api/src/users/users.service.ts` (`UsersService.lockForBoardChange`): the lock query on the `users` row, used by `BoardLockService`
+- `apps/api/src/logos/logo-claims.ts` (`LogoClaims.has`): whether the user's own autofill stored a logo (see [Create](#create))
 - `apps/api/src/applications/applications.constants.ts`: routes, default status, limits (including `RECRUITER_CONTACT_LIMITS`) and formats
 - `apps/api/src/applications/entities/application.constraints.ts`: constraint names of `applications` and the shared status enum name
 - `apps/api/src/applications/entities/status-history.constraints.ts`: foreign key and index names of `status_history`
@@ -54,22 +55,25 @@ Entry points:
 
 Entity `Application` (`apps/api/src/applications/entities/application.entity.ts`), migration `apps/api/src/database/migrations/1794091937981-CreateApplications.ts`. Internal only: the API returns `ApplicationResponseDto`, never the entity.
 
+The `logo_key` column comes from the later `AddApplicationLogo` migration (see [data-model.md](../../../docs/data-model.md)).
+
 The column and the response field were named `board_order` / `boardOrder` before migration `RenameBoardOrderToPosition1794160257480`.
 
-| Column            | Type                                               | Notes                                                                    |
-| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------ |
-| `id`              | `uuid`, primary key                                | Assigned by the app before the insert; `gen_random_uuid()` is a fallback |
-| `user_id`         | `uuid`, not null                                   | Foreign key to `users.id`, `ON DELETE CASCADE`                           |
-| `company`         | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
-| `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                      |
-| `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)              |
-| `status`          | `application_status`, not null, default `wishlist` | The board column                                                         |
-| `position`        | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                |
-| `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                     |
-| `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                               |
-| `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                 |
-| `created_at`      | `timestamptz`, not null, default `now()`           |                                                                          |
-| `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)     |
+| Column            | Type                                               | Notes                                                                             |
+| ----------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `id`              | `uuid`, primary key                                | Assigned by the app before the insert; `gen_random_uuid()` is a fallback          |
+| `user_id`         | `uuid`, not null                                   | Foreign key to `users.id`, `ON DELETE CASCADE`                                    |
+| `company`         | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                               |
+| `role`            | `varchar(200)`, not null                           | Not blank (`CHECK`)                                                               |
+| `vacancy_url`     | `varchar(2048)`, nullable                          | When set, must start with `http://` or `https://` (`CHECK`)                       |
+| `status`          | `application_status`, not null, default `wishlist` | The board column                                                                  |
+| `position`        | `integer`, not null                                | Zero-based position in the column; not negative (`CHECK`)                         |
+| `notes`           | `varchar(10000)`, nullable                         | Free multi-line text                                                              |
+| `next_step_at`    | `timestamptz`, nullable                            | When the next step happens                                                        |
+| `next_step_label` | `varchar(200)`, nullable                           | What the next step is, for example "Technical interview"                          |
+| `logo_key`        | `character(64)`, nullable                          | Object key of the company logo (see [data-model.md](../../../docs/data-model.md)) |
+| `created_at`      | `timestamptz`, not null, default `now()`           |                                                                                   |
+| `updated_at`      | `timestamptz`, not null, default `now()`           | Set by TypeORM on update; kept when a card only moves up (see below)              |
 
 Constraints (names in `entities/application.constraints.ts`):
 
@@ -80,6 +84,7 @@ Constraints (names in `entities/application.constraints.ts`):
 | `CHK_applications_company_not_blank`     | `btrim(company) <> ''`                                                                                                                                                                               |
 | `CHK_applications_role_not_blank`        | `btrim(role) <> ''`                                                                                                                                                                                  |
 | `CHK_applications_vacancy_url_http`      | `vacancy_url ~* '^https?://'` (a `NULL` link passes)                                                                                                                                                 |
+| `CHK_applications_logo_key_sha256`       | `logo_key` is 64 lowercase hex characters (a `NULL` key passes)                                                                                                                                      |
 | `FK_applications_user_id`                | `user_id` references `users(id)` `ON DELETE CASCADE`                                                                                                                                                 |
 
 There is no separate index on `user_id`: the unique constraint leads with it.
@@ -139,7 +144,7 @@ An application has at most 20 contacts (`RECRUITER_CONTACT_LIMITS.maxPerApplicat
 
 ## Validation
 
-`CreateApplicationDto` (`apps/api/src/applications/dto/create-application.dto.ts`) defines the rules; `UpdateApplicationDto` reuses them. The global `ValidationPipe` rejects unknown fields (`forbidNonWhitelisted`), so `userId`, `position` or any other extra property gives `400 validation-error`. Every invalid field is listed in `errors[]`, and rejected values are never echoed.
+`CreateApplicationDto` (`apps/api/src/applications/dto/create-application.dto.ts`) defines the rules; `UpdateApplicationDto` reuses them, except for `logoKey` (see [Update](#update)). The global `ValidationPipe` rejects unknown fields (`forbidNonWhitelisted`), so `userId`, `position` or any other extra property gives `400 validation-error`. Every invalid field is listed in `errors[]`, and rejected values are never echoed.
 
 | Field           | Required | Rules                                                                                                                                                                                                                                                              |
 | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -150,6 +155,7 @@ An application has at most 20 contacts (`RECRUITER_CONTACT_LIMITS.maxPerApplicat
 | `nextStepAt`    | no       | String or `null`: an RFC 3339 date-time with an explicit offset (`Z` or `+hh:mm`/`-hh:mm`), for example `2026-11-20T14:00:00+01:00`. Seconds and a fraction are optional; impossible dates (month 13, February 30) are rejected. Precision is kept to milliseconds |
 | `nextStepLabel` | no       | String or `null`, trimmed, 1 to 200 characters, no control or bidirectional formatting characters                                                                                                                                                                  |
 | `notes`         | no       | String or `null`, at most 10000 characters, kept as sent (not trimmed). Tab, line feed and carriage return are allowed; other control characters and bidirectional formatting characters are not. An empty or whitespace-only value is stored as `null`            |
+| `logoKey`       | no       | `null` or exactly 64 lowercase hex characters, the SHA-256 of the logo image; `null` or omitted means no logo. On update only `null` is accepted                                                                                                                   |
 
 Notes on the rules:
 
@@ -191,7 +197,7 @@ All routes live under `/api/v1/applications` (`APPLICATIONS_ROUTE`; the contact 
 | `DELETE /api/v1/applications/:id/contacts/:contactId` | `204`, empty body                     | 400, 401, 404, 429, 503      |
 | `GET /api/v1/contacts`                                | `200`, `ContactListResponseDto`       | 401, 429, 503                |
 
-`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `createdAt` and `updatedAt`. Unset optional fields are `null`. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
+`ApplicationResponseDto` (`apps/api/src/applications/dto/application-response.dto.ts`, built by `ApplicationMapper.toResponse`) has `id`, `company`, `role`, `vacancyUrl`, `status`, `position`, `nextStepAt`, `nextStepLabel`, `notes`, `logoKey`, `createdAt` and `updatedAt`. Unset optional fields are `null`. `logoKey` is a `string | null`: the key, not a URL; the web app builds the same-origin path `/logos/<key>` from it. It never contains the owner id. `GET /api/v1/applications/:id` returns `ApplicationDetailResponseDto` (`dto/application-detail-response.dto.ts`), the same fields plus `contacts` (see [Read](#read)); create, update and move return the plain `ApplicationResponseDto`.
 
 Error cases:
 
@@ -204,14 +210,16 @@ Error cases:
 
 ### Create
 
-`POST /api/v1/applications`, body `CreateApplicationDto`. `ApplicationsService.create`, in one transaction:
+`POST /api/v1/applications`, body `CreateApplicationDto`. `ApplicationsService.create` first resolves the logo: for a `logoKey` in the body it asks `LogoClaims.has(userId, key)`. This happens before the transaction, so a slow Redis (the check waits at most 2 s) never holds the board lock. Then, in one transaction:
 
 1. Takes the user's board lock (`BoardLockService.lock`); no user row gives `404 resource-not-found`.
 2. Computes the position after the last card of the target column (`BoardPositionService.nextPosition`: `COALESCE(MAX(position) + 1, 0)` over the user's cards in that column).
-3. Inserts the application with that `position` (`status` defaults to `wishlist`).
+3. Inserts the application with that `position` (`status` defaults to `wishlist`) and the resolved `logoKey`.
 4. Inserts the first status history entry, `from_status = NULL`, `to_status = status`.
 
 The history is read through [the history endpoint](#history).
+
+**Logo claim:** the user's own autofill writes a claim on a stored logo, which lasts 24 hours. A valid `logoKey` without the user's claim, or a claim check that fails or times out, saves `logoKey: null`; the request still succeeds with `201` and there is no extra error type. A client sees this by reading `logoKey` in the response. A full Redis outage still gives `503` for the request, because rate limiting fails closed (see [errors.md](./errors.md#authentication-errors)).
 
 ### Read
 
@@ -225,10 +233,11 @@ Both services live in `ApplicationsModule`, so `ApplicationsService` injects `Re
 
 ### Update
 
-`PATCH /api/v1/applications/:id`, body `UpdateApplicationDto` (`apps/api/src/applications/dto/update-application.dto.ts`): any subset of the create fields except `status`.
+`PATCH /api/v1/applications/:id`, body `UpdateApplicationDto` (`apps/api/src/applications/dto/update-application.dto.ts`): any subset of the create fields except `status`, with `logoKey` limited to `null`.
 
 - An **omitted** field stays unchanged.
 - **`null` clears** a nullable field: `vacancyUrl`, `nextStepAt`, `nextStepLabel`, `notes`. A blank `notes` also clears it. An empty string for `vacancyUrl` or `nextStepLabel` is rejected; send `null` instead.
+- **`logoKey` accepts only `null`**, which removes the logo from the application; any other value gives `400 validation-error`. A logo cannot be added or replaced on edit. The stored image is not deleted. Changing `company` leaves the logo in place.
 - `company` and `role` **cannot be `null`**.
 - `status` and `position` **cannot be changed** here and are rejected as unknown fields; the card moves only through [the move endpoint](#move).
 - An **empty body** is allowed: nothing is written and the current application is returned.
@@ -372,8 +381,8 @@ For every user and column, the `position` values are dense: `0, 1, ..., n-1`, wi
 
 ## Tests
 
-- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, the `contacts` of `GET /applications/:id` (empty for a new application, creation order, no contacts of other applications or users), and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
-- `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end, the HTTP contract: the response shape, one happy-path move inside a column and one to another column (response and resulting board state), status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases. The positioning matrix (clamping, empty columns, dense positions, other users' cards) is not repeated here; it is owned by `board-position.e2e-spec.ts`.
+- `apps/api/test/applications.e2e-spec.ts`: the endpoints end to end, including ownership (`404` for another user's application, identical to a missing one), position handling on create and delete, `updated_at` on shifted cards, the `contacts` of `GET /applications/:id` (empty for a new application, creation order, no contacts of other applications or users), the logo (the user's own claimed key saved and returned on create and read; a key claimed by another user or by nobody saves `null`; a malformed key gives `400` without an echo; `PATCH` with `null` removes it, `PATCH` with a key gives `400` and keeps it; removing another user's logo gives `404`), and two concurrency tests (five concurrent creates in one column get positions 0 to 4; a concurrent create and delete keep the column dense). The concurrency tests use `ArrivalBarrier` (`apps/api/test/utils/arrival-barrier.ts`) to make every request reach the lock before any continues.
+- `apps/api/test/application-move.e2e-spec.ts`: `PATCH /applications/:id/move` end to end, the HTTP contract: the response shape, one happy-path move inside a column and one to another column (response and resulting board state), status history (one entry per column change, none for a reorder or a no-op), `updated_at` of a no-op, a repeated request, a move keeping the logo, ownership (`404` identical to a missing id, the foreign card, column and history unchanged) and the `400`/`401` cases. The positioning matrix (clamping, empty columns, dense positions, other users' cards) is not repeated here; it is owned by `board-position.e2e-spec.ts`.
 - `apps/api/test/application-history.e2e-spec.ts`: `GET /applications/:id/history` end to end: the strict response shape, the single `fromStatus: null` entry of a new application, chronological entries after cross-column moves, no entry for a same-column move, no entries of other applications or users, ownership (`404` identical to a missing id) and the `400`/`401` cases.
 - `apps/api/test/database/board-lock.e2e-spec.ts`: the lock blocks a second board change of the same user, does not block a session insert, and returns `false` for a missing user.
 - `apps/api/test/database/board-position.e2e-spec.ts`: `BoardPositionService.moveCard` against a real PostgreSQL (columns seeded with `ApplicationSeeder` from `apps/api/test/utils/seed-applications.ts`). It owns the positioning matrix: moves inside a column and to another one, clamping, empty columns, dense positions, `updated_at` of shifted and moved cards, the no-op, and another user's columns.

@@ -6,9 +6,11 @@ import { Application } from '@/applications/entities/application.entity.js';
 import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
+import { LogoClaims } from '@/logos/logo-claims.js';
 import {
   APPLICATION_COMPANY,
   APPLICATION_ROLE,
+  LOGO_KEY,
 } from './builders/application.builder.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { type RegisteredUser, registerUser } from './utils/test-users.js';
@@ -164,10 +166,29 @@ describe('PATCH /applications/:id/move (e2e)', () => {
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
+        logoKey: null,
         createdAt: expect.stringMatching(ISO_DATE_PATTERN),
         updatedAt: expect.stringMatching(ISO_DATE_PATTERN),
       });
       expect(String(response.body.id)).toMatch(UUID_PATTERN);
+    });
+  });
+
+  describe('logo', () => {
+    it('keeps the logo in the response', async () => {
+      await app.get(LogoClaims).add(owner.userId, LOGO_KEY);
+      const created = await request(app.getHttpServer())
+        .post(APPLICATIONS_PATH)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send({ ...MINIMAL_BODY, logoKey: LOGO_KEY });
+
+      const response = await move(owner, String(created.body.id), {
+        status: ApplicationStatus.APPLIED,
+        position: 0,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body.logoKey).toBe(LOGO_KEY);
     });
   });
 

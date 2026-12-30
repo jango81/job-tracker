@@ -6,11 +6,13 @@ import { Application } from '@/applications/entities/application.entity.js';
 import { StatusHistoryEntry } from '@/applications/entities/status-history-entry.entity.js';
 import { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
 import { API_PREFIX, API_VERSION } from '@/common/constants.js';
+import { LogoClaims } from '@/logos/logo-claims.js';
 import { UsersService } from '@/users/users.service.js';
 import {
   APPLICATION_COMPANY,
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
+  LOGO_KEY,
 } from './builders/application.builder.js';
 import { ArrivalBarrier } from './utils/arrival-barrier.js';
 import { createTestApp } from './utils/create-test-app.js';
@@ -165,6 +167,20 @@ describe('applications endpoints (e2e)', () => {
     return String(response.body.id);
   }
 
+  /** Claims the test logo for the user, as their autofill would. */
+  async function claimLogo(user: RegisteredUser): Promise<void> {
+    expect(await app.get(LogoClaims).add(user.userId, LOGO_KEY)).toBe(true);
+  }
+
+  /** The stored logo key of an application. */
+  async function storedLogoKey(id: string): Promise<string | null> {
+    const stored = await app
+      .get(DataSource)
+      .getRepository(Application)
+      .findOneByOrFail({ id });
+    return stored.logoKey;
+  }
+
   /**
    * Holds every board lock attempt until `parties` concurrent requests have arrived, so
    * they reach the lock together. The barrier sits before the real lock: placed after it,
@@ -206,6 +222,7 @@ describe('applications endpoints (e2e)', () => {
         nextStepAt: '2026-11-20T13:00:00.000Z',
         nextStepLabel: 'Technical interview',
         notes: 'Referred by a former colleague.',
+        logoKey: null,
         createdAt: expect.stringMatching(ISO_DATE_PATTERN),
         updatedAt: expect.stringMatching(ISO_DATE_PATTERN),
       });
@@ -219,6 +236,7 @@ describe('applications endpoints (e2e)', () => {
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
+        logoKey: null,
       });
     });
 
@@ -443,6 +461,91 @@ describe('applications endpoints (e2e)', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.type).toBe(UNAUTHENTICATED_TYPE);
+    });
+  });
+
+  describe('logo', () => {
+    const BODY_WITH_LOGO = { ...MINIMAL_BODY, logoKey: LOGO_KEY };
+
+    it('saves a logo the user has claimed and returns it on create and read', async () => {
+      await claimLogo(owner);
+
+      const created = await create(owner, BODY_WITH_LOGO);
+      const read = await get(owner, String(created.body.id));
+
+      expect(created.status).toBe(201);
+      expect(created.body.logoKey).toBe(LOGO_KEY);
+      expect(read.body.logoKey).toBe(LOGO_KEY);
+    });
+
+    it('saves no logo for a key claimed by another user', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      await claimLogo(other);
+
+      const response = await create(owner, BODY_WITH_LOGO);
+
+      expect(response.status).toBe(201);
+      expect(response.body.logoKey).toBeNull();
+      expect(await storedLogoKey(String(response.body.id))).toBeNull();
+    });
+
+    it('saves no logo for a key nobody claimed', async () => {
+      const response = await create(owner, BODY_WITH_LOGO);
+
+      expect(response.status).toBe(201);
+      expect(response.body.logoKey).toBeNull();
+    });
+
+    it('rejects a malformed key with 400 without echoing it', async () => {
+      const malformed = LOGO_KEY.toUpperCase();
+
+      const response = await create(owner, {
+        ...MINIMAL_BODY,
+        logoKey: malformed,
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.type).toBe(VALIDATION_ERROR_TYPE);
+      expect(response.body.errors).toEqual([
+        expect.objectContaining({ pointer: '#/logoKey' }),
+      ]);
+      expect(JSON.stringify(response.body)).not.toContain(malformed);
+    });
+
+    it('removes the logo when PATCH sends null', async () => {
+      await claimLogo(owner);
+      const id = await createdId(owner, BODY_WITH_LOGO);
+
+      const response = await patch(owner, id, { logoKey: null });
+
+      expect(response.status).toBe(200);
+      expect(response.body.logoKey).toBeNull();
+      expect(await storedLogoKey(id)).toBeNull();
+    });
+
+    it('rejects a key in PATCH with 400 and keeps the logo', async () => {
+      await claimLogo(owner);
+      const id = await createdId(owner, BODY_WITH_LOGO);
+
+      const response = await patch(owner, id, { logoKey: LOGO_KEY });
+
+      expect(response.status).toBe(400);
+      expect(response.body.errors).toEqual([
+        expect.objectContaining({ pointer: '#/logoKey' }),
+      ]);
+      expect(await storedLogoKey(id)).toBe(LOGO_KEY);
+    });
+
+    it('answers 404 when removing the logo of another user and keeps it', async () => {
+      const other = await registerUser(app, OTHER_EMAIL);
+      await claimLogo(other);
+      const foreignId = await createdId(other, BODY_WITH_LOGO);
+
+      const response = await patch(owner, foreignId, { logoKey: null });
+
+      expect(response.status).toBe(404);
+      expect(response.body.type).toBe(APPLICATION_NOT_FOUND_TYPE);
+      expect(await storedLogoKey(foreignId)).toBe(LOGO_KEY);
     });
   });
 

@@ -1,5 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
+import { LOGO_KEY } from '../../../test/builders/application.builder.js';
 import { DtoValidator } from '../../../test/utils/dto-validator.js';
 import { UpdateApplicationDto } from './update-application.dto.js';
 
@@ -34,6 +35,22 @@ describe('UpdateApplicationDto', () => {
       expect(await invalidProperties({ [field]: null })).toEqual([]);
     },
   );
+
+  it('accepts a null logoKey to remove the logo', async () => {
+    expect(await invalidProperties({ logoKey: null })).toEqual([]);
+  });
+
+  it.each([
+    ['a valid key', LOGO_KEY],
+    ['an empty string', ''],
+    ['the string "null"', 'null'],
+    ['false', false],
+    ['zero', 0],
+    ['an array holding null', [null]],
+    ['an object', {}],
+  ])('rejects %s as logoKey', async (_name, logoKey) => {
+    expect(await invalidProperties({ logoKey })).toEqual(['logoKey']);
+  });
 
   it('keeps the create rules for the fields it inherits', async () => {
     const body = {

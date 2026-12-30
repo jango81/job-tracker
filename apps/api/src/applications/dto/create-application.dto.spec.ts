@@ -3,6 +3,7 @@ import {
   APPLICATION_COMPANY,
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
+  LOGO_KEY,
 } from '../../../test/builders/application.builder.js';
 import { DtoValidator } from '../../../test/utils/dto-validator.js';
 import { APPLICATION_LIMITS } from '../applications.constants.js';
@@ -290,4 +291,30 @@ describe('CreateApplicationDto', () => {
       expect(await invalidProperties(body)).toEqual([field]);
     },
   );
+
+  describe('logoKey', () => {
+    it.each([
+      ['a 64 character lowercase hex key', LOGO_KEY],
+      ['null', null],
+    ])('accepts %s', async (_name, logoKey) => {
+      expect(await invalidProperties({ ...MINIMAL_BODY, logoKey })).toEqual([]);
+    });
+
+    it.each([
+      ['an empty string', ''],
+      ['uppercase hex', LOGO_KEY.toUpperCase()],
+      ['63 characters', LOGO_KEY.slice(1)],
+      ['65 characters', `${LOGO_KEY}a`],
+      ['a non-hex character', `${LOGO_KEY.slice(1)}g`],
+      ['a trailing newline', `${LOGO_KEY}\n`],
+      ['surrounding spaces', ` ${LOGO_KEY} `],
+      ['an array holding a valid key', [LOGO_KEY]],
+      ['a number', 1],
+      ['false', false],
+    ])('rejects %s', async (_name, logoKey) => {
+      expect(await invalidProperties({ ...MINIMAL_BODY, logoKey })).toEqual([
+        'logoKey',
+      ]);
+    });
+  });
 });
