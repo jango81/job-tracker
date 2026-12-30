@@ -16,6 +16,9 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 | `fsd-reviewer`       | Feature-Sliced Design rules in `apps/web` (layers, imports, APIs) | No                           |
 | `qa-tester`          | Manual testing in a real browser (Playwright MCP), user-triggered | No                           |
 | `doc-updater`        | README, `docs/` codemaps, API docs                                | Yes (docs only)              |
+| `test-runner`        | Runs the full suite and reports the results                       | No                           |
+| `neon`               | Production PostgreSQL checks (Neon)                               | No                           |
+| `render`             | Production API checks (Render)                                    | No                           |
 
 ## General rules
 
@@ -26,8 +29,8 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - **Run reviewers in parallel**: `code-reviewer`, `security-reviewer` and `fsd-reviewer` are read-only and independent; launch them in the same turn. In every workflow, `fsd-reviewer` joins the end-of-PR round when the diff changes slices, public APIs (`index.ts`) or imports in `apps/web`, and only then.
 - **Hand off explicitly**: pass the approved plan to the implementer; pass review findings back to the agent that wrote the code. Prompts must be self-contained: goal, relevant files, constraints, expected output.
 - **One review round per PR**, at the end of that PR. After the fixes, re-check only the critical and high findings. If any of them remain after that, stop and ask the user. Exception: `security-reviewer` checks migrations and auth changes right after that step, before work goes on; the round at the end does not repeat that unless that code changed since.
-- **Final feature PR**: the PR from `feature/<name>` into `main` gets only a short review of how the parts fit together, plus one full suite run. This replaces the usual round, since the code was already reviewed per step.
-- **Tests**: developers run only the tests for the files they touched, plus lint and type check of their app. The main session runs the full suite once before a commit and passes the results to the reviewers: lint, type check and all tests of every affected app, including `pnpm --filter @job-tracker/api test:e2e` when `apps/api` changed and `make e2e` when `apps/web` or `apps/e2e` changed.
+- **Final feature PR**: the PR from `feature/<name>` into `main` gets only a short review of how the parts fit together, plus one full suite run by `test-runner`. This replaces the usual round, since the code was already reviewed per step.
+- **Tests**: developers run only the tests for the files they touched, plus lint and type check of their app. `test-runner` runs the full suite once before a commit: format check (`pnpm format:check`), lint, type check and all tests of every affected app, including `pnpm --filter @job-tracker/api test:e2e` when `apps/api` changed and `make e2e` when `apps/web` or `apps/e2e` changed. The main session passes its report to the reviewers and sends failures to the developer. The e2e stack is shared by all worktrees, so only one `test-runner` e2e run goes at a time. Its databases only get pending migrations: when the report says the stack may be stale, the main session decides on `make e2e-down` and a rerun.
 - **Branches and PR size**: one PR per plan step, and a large feature split between agents uses a `feature/<name>` branch with part branches. Pass the PR base branch to the reviewers. See [git-workflow.md](git-workflow.md#branches) and [its "Pull requests" section](git-workflow.md#pull-requests).
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
 - **Subagents never commit or merge**. The main session commits at plan checkpoints (see `git-workflow.md`). After the workflow, summarize the commits made and the review results; the user decides about pushing and merging.
@@ -41,6 +44,7 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
   - no new logic (only texts, styles, renames, small review fixes).
 - When in doubt, use `sonnet`. If a `haiku` run fails the checks on its first try, the next run uses `sonnet`.
 - The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
+- `test-runner`, `neon` and `render` run on `haiku`. `neon` and `render` are read-only. When a task needs a change, SQL, query-performance analysis or more than one diagnostic pass, they return `ESCALATE: <reason + proposed steps>` and stop. The main session asks the user, and only after an OK relaunches the agent with the `sonnet` override, stating in the brief that the user approved the diagnosis, or quoting the exact approved commands.
 
 ## graphify
 
@@ -118,3 +122,11 @@ If the feature needs an API change, `backend-developer` does it first in its own
 
 1. `code-reviewer` always; in parallel `security-reviewer` if any trigger area is in the diff, and `fsd-reviewer` if the diff changes slices, public APIs or imports in `apps/web`.
 2. Report findings grouped by severity; fix only what the user approves.
+
+**9. Production checks (Neon, Render)**
+
+1. `neon` (database, branches, roles) or `render` (service, deploys, logs, `render.yaml` validation) checks read-only and reports.
+2. On `ESCALATE`, the main session shows the reason and the proposed steps to the user. After an OK it relaunches the agent on `sonnet` and states the approval in the brief: the diagnosis or the exact commands.
+3. File changes go to the usual agents (`devops-engineer` for `render.yaml` and CI, `backend-developer` for migrations); migrations and deploys run only through CI.
+
+The `ask` rules in `.claude/settings.json` prompt before the commands that change something or print secrets. They match command text and file paths, so both the `ask` and `deny` rules are a safety net, not a security boundary. The `deny` rules also block reading the CLI login files in `~/.config/neon` and `~/.render`.

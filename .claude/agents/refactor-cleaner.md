@@ -58,7 +58,7 @@ One category per batch (for example: unused dependencies, then unused exports in
 2. `pnpm build` (or `pnpm typecheck`)
 3. The tests of the touched files and their importers (`pnpm --filter <package> test <path>`)
 
-The main session runs the full suite before the commit.
+`test-runner` runs the full suite before the commit.
 
 If anything fails, revert that batch's edits in the working tree (restore the files you changed in this batch; do not use history-rewriting commands) and mark the item as RISKY in the report.
 
