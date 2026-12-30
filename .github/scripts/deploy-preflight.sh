@@ -3,8 +3,8 @@
 # bad secret by name and never prints a value. The rules follow
 # apps/api/src/config/env.validation.ts, and some are stricter on purpose (no whitespace
 # anywhere, bare host names, one origin without a port). LLM_API_KEY is optional: empty
-# turns vacancy autofill off. Then checks, read-only, that the Render key can access the
-# service.
+# turns vacancy autofill off. Without both S3 credentials company logos are off. Then checks,
+# read-only, that the Render key can access the service.
 set -euo pipefail
 
 api_url="${RENDER_API_URL:-https://api.render.com/v1}"
@@ -47,6 +47,14 @@ if [[ -z "${LLM_API_KEY:-}" ]]; then
 else
   # The C locale makes the range plain ASCII.
   LC_ALL=C check LLM_API_KEY '^[!-~]+$' 'must contain only printable ASCII characters'
+fi
+
+if [[ -z "${S3_ACCESS_KEY_ID:-}${S3_SECRET_ACCESS_KEY:-}" ]]; then
+  echo 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are empty: company logos will be off.'
+else
+  for name in S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+    LC_ALL=C check "$name" '^[!-~]+$' 'must contain only printable ASCII characters'
+  done
 fi
 
 if [[ -n "${POSTGRES_USER:-}" && "$POSTGRES_USER" == "${MIGRATION_POSTGRES_USER:-}" ]]; then
