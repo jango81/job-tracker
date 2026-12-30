@@ -20,6 +20,12 @@ type RunValues = Omit<
   'sampleId' | 'runIndex' | 'attempts' | 'usage'
 >;
 
+/**
+ * Address of every eval page. The samples are stored files without an address, so a relative
+ * logo link resolves against this placeholder; the eval does not score logos.
+ */
+const SAMPLE_PAGE_URL = new URL('https://sample.invalid/vacancy');
+
 /** Values of a run that stopped before a result was produced. Attempts and usage come from the progress. */
 const EMPTY_RUN_VALUES: RunValues = {
   draft: null,
@@ -63,7 +69,7 @@ export class SampleRunner {
     const progress = new RunProgress();
     let page: VacancyPage;
     try {
-      page = this.parser.parse(sample.html, undefined);
+      page = this.parser.parse(sample.html, undefined, SAMPLE_PAGE_URL);
     } catch {
       return this.outcome(base, progress, { errorReason: 'page-parse' });
     }

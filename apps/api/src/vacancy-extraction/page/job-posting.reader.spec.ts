@@ -8,7 +8,11 @@ const EXPECTED: JobPosting = {
   title: 'Backend Developer',
   companyName: null,
   description: null,
+  logoLink: null,
 };
+/** Final address of the page that the postings are read from. */
+const PAGE_URL = new URL('https://jobs.acme.test/vacancies/backend');
+const LOGO_LINK = 'https://cdn.acme.test/logo.png';
 
 describe('JobPostingReader.read', () => {
   const reader = new JobPostingReader(
@@ -16,7 +20,22 @@ describe('JobPostingReader.read', () => {
   );
 
   function read(...values: unknown[]): JobPosting | null {
-    return reader.read(values.map((value) => JSON.stringify(value)));
+    return reader.read(
+      values.map((value) => JSON.stringify(value)),
+      PAGE_URL,
+    );
+  }
+
+  /** Reads a posting of "Acme Oy" with the given `logo` value of its organization. */
+  function readWithLogo(
+    logo: unknown,
+    pageUrl: URL = PAGE_URL,
+  ): JobPosting | null {
+    const organization = { name: 'Acme Oy', logo };
+    return reader.read(
+      [JSON.stringify({ ...POSTING, hiringOrganization: organization })],
+      pageUrl,
+    );
   }
 
   function readDescription(description: unknown) {
@@ -71,7 +90,10 @@ describe('JobPostingReader.read', () => {
 
   it('ignores a malformed script next to a valid one', () => {
     expect(
-      reader.read(['{"@type": "JobPosting",', JSON.stringify(POSTING)]),
+      reader.read(
+        ['{"@type": "JobPosting",', JSON.stringify(POSTING)],
+        PAGE_URL,
+      ),
     ).toEqual(EXPECTED);
   });
 
@@ -79,7 +101,7 @@ describe('JobPostingReader.read', () => {
     const script =
       '{"@type": "JobPosting",\r\n"title": "Backend\n\tDeveloper"}';
 
-    expect(reader.read([script])).toEqual(EXPECTED);
+    expect(reader.read([script], PAGE_URL)).toEqual(EXPECTED);
   });
 
   it('leaves out only the field that is nested too deep', () => {
@@ -96,7 +118,7 @@ describe('JobPostingReader.read', () => {
     });
 
     expect(() =>
-      new JobPostingReader(html).read([JSON.stringify(POSTING)]),
+      new JobPostingReader(html).read([JSON.stringify(POSTING)], PAGE_URL),
     ).toThrow(bug);
   });
 
@@ -115,7 +137,10 @@ describe('JobPostingReader.read', () => {
 
   it('returns null when the page has too many scripts', () => {
     expect(
-      reader.read([JSON.stringify(POSTING), ...Array<string>(100).fill('{}')]),
+      reader.read(
+        [JSON.stringify(POSTING), ...Array<string>(100).fill('{}')],
+        PAGE_URL,
+      ),
     ).toBeNull();
   });
 
@@ -129,6 +154,115 @@ describe('JobPostingReader.read', () => {
     ).toBe('Kuukivi Oy');
   });
 
+  describe('logo', () => {
+    const OTHER_LOGO_LINK = 'https://cdn.acme.test/other.png';
+
+    it.each([
+      { label: 'a string', logo: LOGO_LINK },
+      {
+        label: 'an ImageObject, with contentUrl before url',
+        logo: {
+          '@type': 'ImageObject',
+          contentUrl: LOGO_LINK,
+          url: OTHER_LOGO_LINK,
+        },
+      },
+      {
+        label: 'an ImageObject with only url',
+        logo: { '@type': 'ImageObject', url: LOGO_LINK },
+      },
+      {
+        label: 'the first item of a list',
+        logo: [LOGO_LINK, OTHER_LOGO_LINK],
+      },
+    ])('reads the logo from $label', ({ logo }) => {
+      expect(readWithLogo(logo)).toEqual({
+        ...EXPECTED,
+        companyName: 'Acme Oy',
+        logoLink: LOGO_LINK,
+      });
+    });
+
+    it('uses url when contentUrl is blank', () => {
+      expect(readWithLogo({ contentUrl: '  ', url: LOGO_LINK })?.logoLink).toBe(
+        LOGO_LINK,
+      );
+    });
+
+    it.each([
+      { label: 'an empty string', logo: '' },
+      { label: 'a blank string', logo: ' \t ' },
+      { label: 'an ImageObject with blank values', logo: { url: ' ' } },
+      { label: 'an empty list', logo: [] },
+    ])('treats the logo as absent for $label', ({ logo }) => {
+      expect(readWithLogo(logo)?.logoLink).toBeNull();
+    });
+
+    it.each([
+      {
+        label: 'a relative path',
+        logo: 'img/logo.png',
+        expected: 'https://jobs.acme.test/vacancies/img/logo.png',
+      },
+      {
+        label: 'a link without a scheme',
+        logo: '//cdn.acme.test/logo.png',
+        expected: 'https://cdn.acme.test/logo.png',
+      },
+    ])('resolves $label against the page address', ({ logo, expected }) => {
+      expect(readWithLogo(logo)?.logoLink).toBe(expected);
+    });
+
+    it('resolves a relative link against the page address it is given', () => {
+      const otherPage = new URL('https://careers.acme.test/jobs/42');
+
+      expect(readWithLogo('img/logo.png', otherPage)?.logoLink).toBe(
+        'https://careers.acme.test/jobs/img/logo.png',
+      );
+    });
+
+    it.each([
+      { label: 'a data URL', logo: 'data:image/png;base64,iVBORw0KGgo=' },
+      { label: 'a javascript URL', logo: 'javascript:alert(1)' },
+      { label: 'an ftp link', logo: 'ftp://cdn.acme.test/logo.png' },
+      { label: 'a mailto link', logo: 'mailto:jobs@acme.test' },
+    ])('refuses $label and keeps the posting', ({ logo }) => {
+      expect(readWithLogo(logo)).toEqual({
+        ...EXPECTED,
+        companyName: 'Acme Oy',
+        logoLink: null,
+      });
+    });
+
+    it.each([
+      { label: 'a string', logo: LOGO_LINK },
+      {
+        label: 'an ImageObject',
+        logo: { '@type': 'ImageObject', url: LOGO_LINK },
+      },
+    ])(
+      'returns null for a posting that has only $label as logo',
+      ({ logo }) => {
+        expect(
+          read({
+            '@type': 'JobPosting',
+            hiringOrganization: { logo },
+          }),
+        ).toBeNull();
+      },
+    );
+
+    it('ignores the logo of a page with no posting', () => {
+      expect(
+        read({
+          '@type': 'Organization',
+          name: 'Acme Oy',
+          logo: LOGO_LINK,
+        }),
+      ).toBeNull();
+    });
+  });
+
   it('decodes entities in the title and the company', () => {
     expect(
       read({
@@ -140,6 +274,7 @@ describe('JobPostingReader.read', () => {
       title: 'R&D Engineer',
       companyName: 'Lumi & Sons',
       description: null,
+      logoLink: null,
     });
   });
 
