@@ -23,6 +23,11 @@ export class LogoImageNormalizer {
   private readonly acceptedFormats = new Set<string>(LOGO_INPUT_FORMATS);
   /** Start-of-scan marker (FF DA) of a JPEG. */
   private readonly jpegScanMarker = Buffer.from([0xff, 0xda]);
+  /**
+   * The last conversion scheduled. Each new conversion waits for it, so only one image is
+   * decoded at a time. `convert` never rejects, so this chain never breaks.
+   */
+  private lastConversion: Promise<Buffer | null> = Promise.resolve(null);
 
   constructor() {
     this.configureSharp();
@@ -34,11 +39,15 @@ export class LogoImageNormalizer {
    * orientation from EXIF is applied. An image is never enlarged. The same input always
    * gives the same bytes.
    *
-   * Returns `null` for any input that is not an acceptable image: an unsupported or
-   * unknown format, a truncated or corrupt file, an image above the input pixel limit,
-   * a JPEG with more scans than `maxJpegScans`, an image whose conversion runs past the
-   * time limit, or an output larger than 32 KB at the single quality. The time limit and
-   * the scan cap cover different things; see `encode` and `hasTooManyJpegScans`.
+   * Conversions run one after another in this process, so hostile images cannot fill
+   * the thread pool of Node. An input above `maxInputBytes` is refused before any
+   * conversion is queued.
+   *
+   * Returns `null` for any input that is not an acceptable image: an oversized input, an
+   * unsupported or unknown format, a truncated or corrupt file, an image above the input
+   * pixel limit, a JPEG with more scans than `maxJpegScans`, an image whose conversion runs
+   * past the time limit, or an output larger than 32 KB at the single quality. The time
+   * limit and the scan cap cover different things; see `encode` and `hasTooManyJpegScans`.
    * Decoder errors are never thrown and their text is not logged, because it can
    * contain parts of the untrusted input.
    *
@@ -46,6 +55,21 @@ export class LogoImageNormalizer {
    * @returns The WebP bytes, or `null` when the input is not an acceptable image.
    */
   async normalize(input: Buffer): Promise<Buffer | null> {
+    if (input.length > LOGO_IMAGE_LIMITS.maxInputBytes) {
+      return null;
+    }
+    const conversion = this.lastConversion.then(() => this.convert(input));
+    this.lastConversion = conversion;
+    return conversion;
+  }
+
+  /**
+   * Runs one conversion and turns every failure into `null`.
+   *
+   * @param input - Image bytes, not yet checked.
+   * @returns The WebP bytes, or `null` when the input is not an acceptable image.
+   */
+  protected async convert(input: Buffer): Promise<Buffer | null> {
     try {
       if (!(await this.isAcceptedImage(input))) {
         return null;

@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from '@/config/env.validation.js';
+import { LogoDraftStore } from './logo-draft.store.js';
 import { LogoStorage } from './logo-storage.js';
 import { LogoStorageError } from './logo-storage.error.js';
 import { LogoStorageErrorReason } from './enums/logo-storage-error-reason.enum.js';
@@ -47,6 +48,7 @@ async function buildModule(s3: Record<string, string | undefined>) {
       process.env[name] = value;
     }
   }
+  // The drafts store needs the global Redis client, which this module test does not start.
   const moduleRef = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({
@@ -56,7 +58,10 @@ async function buildModule(s3: Record<string, string | undefined>) {
       }),
       CompanyLogosModule,
     ],
-  }).compile();
+  })
+    .overrideProvider(LogoDraftStore)
+    .useValue({})
+    .compile();
   return moduleRef;
 }
 
