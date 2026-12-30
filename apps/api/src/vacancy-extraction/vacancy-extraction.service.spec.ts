@@ -42,6 +42,15 @@ import type { ExtractionQuotaChargeResult } from './quota/interfaces/extraction-
 import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
+import { CompanyNameMatcher } from '@/common/utils/company-name-matcher.js';
+import { LogoDraftStore } from '@/company-logos/logo-draft.store.js';
+import { LogoImageNormalizer } from '@/company-logos/logo-image.normalizer.js';
+import { FakeLogoStorage } from '../../test/doubles/fake-logo-storage.js';
+import { LogoResult } from './enums/logo-result.enum.js';
+import { CompanyLogoLoader } from './page/company-logo-loader.js';
+import { VacancyLogoFinder } from './vacancy-logo-finder.js';
+import { VACANCY_EXTRACTION_LIMITS } from './vacancy-extraction.constants.js';
+import sharp from 'sharp';
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
 import { FakeVacancyPageReader } from '../../test/doubles/fake-vacancy-page-reader.js';
 import {
@@ -133,11 +142,41 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
+/** The logo finder of one test, with the loader and the draft store that it uses. */
+interface LogoDoubles {
+  readonly finder: VacancyLogoFinder;
+  /** Spy target for `load`; the real download is never made. */
+  readonly loader: CompanyLogoLoader;
+  /** Spy target for `stage`; nothing is written to Redis. */
+  readonly drafts: LogoDraftStore;
+}
+
+/**
+ * Builds the logo finder with logos on or off. The loader and the draft store are objects
+ * made from their prototypes, so their constructors (network, Redis) are skipped. Tests spy
+ * on their methods.
+ */
+function buildLogoDoubles(configured: boolean): LogoDoubles {
+  const loader: CompanyLogoLoader = Object.create(CompanyLogoLoader.prototype);
+  const drafts: LogoDraftStore = Object.create(LogoDraftStore.prototype);
+  const finder = new VacancyLogoFinder(
+    new FakeLogoStorage(configured),
+    loader,
+    new LogoImageNormalizer(),
+    new CompanyNameMatcher(new TextNormalizer()),
+    drafts,
+    new DeadlineRunner(),
+    new TimeoutRunner(),
+  );
+  return { finder, loader, drafts };
+}
+
 /** Builds the service with real collaborators, a fake model and page reader, and the quota stub. */
 function buildService(
   llm: FakeLlmClient,
   reader: VacancyPageReader,
   quota: QuotaStub,
+  logos: VacancyLogoFinder = buildLogoDoubles(false).finder,
 ): VacancyExtractionService {
   const textLimiter = new TextLimiter();
   const sanitizer = new TextSanitizer();
@@ -157,6 +196,7 @@ function buildService(
     extractor,
     quota,
     window,
+    logos,
   );
   return new VacancyExtractionService(
     llm,
@@ -301,6 +341,7 @@ describe('VacancyExtractionService', () => {
           notesShortened: false,
         },
         quota: QUOTA_AFTER_CHARGE,
+        logo: null,
       });
     });
 
@@ -344,6 +385,147 @@ describe('VacancyExtractionService', () => {
       const written = JSON.stringify(log.mock.calls);
       expect(written).not.toContain('secret-token');
       expect(written).not.toContain(VACANCY_PAGE_TEXT);
+    });
+  });
+
+  describe('extract: company logo', () => {
+    const LOGO_LINK = 'https://cdn.example.com/acme-logo.png';
+    const LOGO_DRAFT_ID = '6f1c2b8e-3d4a-4e5f-9a7b-1c2d3e4f5a6b';
+    let png: Buffer;
+    let logo: LogoDoubles;
+
+    /** Builds a service whose page declares a posting with the given logo link and company. */
+    function serviceWithLogoPage(
+      posting: Parameters<typeof buildJobPosting>[0] = {},
+    ): void {
+      reader.respondWith(
+        buildVacancyPage({
+          jobPosting: buildJobPosting({ logoLink: LOGO_LINK, ...posting }),
+        }),
+      );
+    }
+
+    beforeAll(async () => {
+      png = await sharp({
+        create: { width: 40, height: 20, channels: 3, background: '#ff0000' },
+      })
+        .png()
+        .toBuffer();
+    });
+
+    beforeEach(() => {
+      logo = buildLogoDoubles(true);
+      service = buildService(llm, reader, quota, logo.finder);
+    });
+
+    it('returns the logo draft with the outcome and logs the ready result', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      serviceWithLogoPage();
+      vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
+      vi.spyOn(logo.drafts, 'stage').mockResolvedValue(LOGO_DRAFT_ID);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const outcome = await extract();
+
+      expect(outcome.logo?.draftId).toBe(LOGO_DRAFT_ID);
+      expect(outcome.logo?.dataUrl).toMatch(/^data:image\/webp;base64,/);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ logoResult: LogoResult.READY }),
+      );
+    });
+
+    it('returns the draft and the unchanged quota when the logo cannot be loaded, and refunds nothing', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      serviceWithLogoPage();
+      vi.spyOn(logo.loader, 'load').mockRejectedValue(new Error('broken host'));
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const outcome = await extract();
+
+      expect(outcome.logo).toBeNull();
+      expect(outcome.quota).toEqual(QUOTA_AFTER_CHARGE);
+      expect(outcome.draft.company).toBe('Acme Oy');
+      expect(quota.refundOf).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ logoResult: LogoResult.NOT_LOADED }),
+      );
+    });
+
+    it('returns the draft without the logo when the logo passes its time limit', async () => {
+      serviceWithLogoPage();
+      const load = vi
+        .spyOn(logo.loader, 'load')
+        .mockReturnValue(new Promise<never>(() => undefined));
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const pending = extract();
+      await flush();
+      expect(load).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(
+        VACANCY_EXTRACTION_LIMITS.logoLoadTimeoutMs,
+      );
+      const outcome = await pending;
+
+      expect(outcome.logo).toBeNull();
+      expect(outcome.quota).toEqual(QUOTA_AFTER_CHARGE);
+    });
+
+    it('aborts the logo load and stores nothing when the model call fails', async () => {
+      serviceWithLogoPage();
+      const load = vi
+        .spyOn(logo.loader, 'load')
+        .mockReturnValue(new Promise<never>(() => undefined));
+      const stage = vi.spyOn(logo.drafts, 'stage');
+      llm.queue(
+        new LlmClientError(LlmClientErrorReason.HTTP_STATUS, { status: 500 }),
+      );
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        DependencyUnavailableException,
+      );
+
+      expect(load.mock.calls[0]?.[1].aborted).toBe(true);
+      expect(stage).not.toHaveBeenCalled();
+      expect(quota.refundOf).toHaveBeenCalledWith(RECEIPT);
+    });
+
+    it('does not store the logo of a recruiting agency and logs name-mismatch', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      serviceWithLogoPage({ companyName: 'Recruit Agency Oy' });
+      vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
+      const stage = vi.spyOn(logo.drafts, 'stage');
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const outcome = await extract();
+
+      expect(outcome.logo).toBeNull();
+      expect(stage).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ logoResult: LogoResult.NAME_MISMATCH }),
+      );
+    });
+
+    it('writes the logo result to the log line without the logo link', async () => {
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      serviceWithLogoPage({
+        logoLink: 'https://cdn.example.com/private-token-logo.png',
+      });
+      vi.spyOn(logo.loader, 'load').mockResolvedValue(png);
+      vi.spyOn(logo.drafts, 'stage').mockResolvedValue(LOGO_DRAFT_ID);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      await extract();
+
+      expect(JSON.stringify(log.mock.calls)).toContain('"logoResult":"ready"');
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-token');
     });
   });
 

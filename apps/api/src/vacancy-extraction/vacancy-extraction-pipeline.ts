@@ -14,6 +14,7 @@ import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-o
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
+import { VacancyLogoFinder } from './vacancy-logo-finder.js';
 import { VacancyPageReader } from './page/vacancy-page-reader.js';
 
 /** Shown in the problem detail when the user has no attempts left today. */
@@ -22,10 +23,13 @@ const USER_LIMIT_DETAIL =
 
 /**
  * The steps of one extraction, in order: model configured, attempts left, page read,
- * enough content, attempt charged, model call, draft check. It owns no timing and no
- * refunds, except for a charge that completes after the caller gave up: that attempt is
- * returned here, because the caller may already have stopped. Every step that can refuse
- * throws a domain exception or the error of the collaborator, unchanged.
+ * enough content, attempt charged, model call and draft check. The company logo is loaded
+ * in parallel with the model call, and it is stored as a draft after the draft is known.
+ * The logo never fails the run and never changes the quota. The load is aborted when no
+ * draft comes out, and nothing is stored once the caller gave up. The pipeline owns no
+ * timing and no refunds, except for a charge that completes after the caller gave up: that
+ * attempt is returned here, because the caller may already have stopped. Every step that
+ * can refuse throws a domain exception or the error of the collaborator, unchanged.
  */
 @Injectable()
 export class VacancyExtractionPipeline {
@@ -36,6 +40,7 @@ export class VacancyExtractionPipeline {
    * @param extractor - Checks the content and asks the model.
    * @param quota - Daily attempts of the user and the application.
    * @param window - Turns the reset time of the quota into seconds for `Retry-After`.
+   * @param logos - Finds the company logo of the page and stores it as a draft.
    */
   constructor(
     private readonly llm: LlmClient,
@@ -44,6 +49,7 @@ export class VacancyExtractionPipeline {
     private readonly extractor: VacancyExtractor,
     private readonly quota: ExtractionQuotaService,
     private readonly window: ExtractionQuotaWindow,
+    private readonly logos: VacancyLogoFinder,
   ) {}
 
   /**
@@ -55,7 +61,7 @@ export class VacancyExtractionPipeline {
    * @param language - Language of `notes`.
    * @param signal - Cancels every call and is the caller's deadline.
    * @param record - Collects what happened for the log; it also receives the model progress.
-   * @returns The draft and the user's quota after the charge.
+   * @returns The draft, the user's quota after the charge and the logo, or `null` when there is none.
    * @throws DependencyUnavailableException when the model is not configured or the storage fails.
    * @throws RateLimitedException when the user has no attempts left.
    * @throws ExtractionUnavailableTodayException when the application's attempts are used up.
@@ -86,11 +92,35 @@ export class VacancyExtractionPipeline {
       record.setRefunded(await this.quota.refund(charged.receipt));
       signal.throwIfAborted();
     }
-    const draft = await this.extractor.extract(page, language, signal, record);
-    if (draft === null) {
-      throw new VacancyNotRecognizedException();
+    const logoAbort = new AbortController();
+    const logoLoad = this.logos.load(
+      page.jobPosting,
+      AbortSignal.any([signal, logoAbort.signal]),
+    );
+    try {
+      const draft = await this.extractor.extract(
+        page,
+        language,
+        signal,
+        record,
+      );
+      if (draft === null) {
+        throw new VacancyNotRecognizedException();
+      }
+      const load = await logoLoad;
+      signal.throwIfAborted();
+      const { result, logo } = await this.logos.stage(
+        userId,
+        page.jobPosting,
+        draft.company,
+        load,
+      );
+      record.setLogoResult(result);
+      return { draft, quota: charged.quota, logo };
+    } finally {
+      // Stops a load that is still running when no draft came out.
+      logoAbort.abort();
     }
-    return { draft, quota: charged.quota };
   }
 
   /**

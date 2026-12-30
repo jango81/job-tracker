@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ExtractionAvailabilityResponseDto } from './dto/extraction-availability-response.dto.js';
 import type { ExtractionQuotaDto } from './dto/extraction-quota.dto.js';
 import { VacancyExtractionResponseDto } from './dto/vacancy-extraction-response.dto.js';
+import { VacancyLogoDto } from './dto/vacancy-logo.dto.js';
 import type { ExtractionQuota } from './quota/interfaces/extraction-quota.interface.js';
 import type { VacancyExtractionAvailability } from './interfaces/vacancy-extraction-availability.interface.js';
 import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
+import type { VacancyLogo } from './interfaces/vacancy-logo.interface.js';
 
 /** Turns the service results into the public response DTOs. */
 @Injectable()
@@ -22,6 +24,7 @@ export class VacancyExtractionResponseMapper {
       notes: outcome.draft.notes,
       notesShortened: outcome.draft.notesShortened,
       quota: this.toQuotaDto(outcome.quota),
+      logo: this.toLogoDto(outcome.logo),
     };
   }
 
@@ -39,6 +42,13 @@ export class VacancyExtractionResponseMapper {
           ? null
           : this.toQuotaDto(availability.quota),
     };
+  }
+
+  /** Copies the draft id and the image; nothing else leaves the API. */
+  private toLogoDto(logo: VacancyLogo | null): VacancyLogoDto | null {
+    return logo === null
+      ? null
+      : { draftId: logo.draftId, dataUrl: logo.dataUrl };
   }
 
   /** Copies the three quota fields; nothing else of the internal shape leaves the API. */
