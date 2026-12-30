@@ -29,6 +29,16 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
 - **Subagents never commit or merge**. The main session commits at plan checkpoints (see `git-workflow.md`). After the workflow, summarize the commits made and the review results; the user decides about pushing and merging.
 
+## Model choice
+
+- Developers (`backend-developer`, `frontend-developer`) run on `sonnet` by default, one plan step per agent run.
+- The main session passes the `haiku` override at launch only when ALL of these hold:
+  - at most 2 files and about 50 changed lines;
+  - no migration, auth, ownership check or API contract change;
+  - no new logic (only texts, styles, renames, small review fixes).
+- When in doubt, use `sonnet`. If a `haiku` run fails the checks on its first try, the next run uses `sonnet`.
+- The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
+
 ## graphify
 
 The project has a knowledge graph at `graphify-out/` with god nodes, community structure, and cross-file relationships.
