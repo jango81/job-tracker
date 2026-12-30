@@ -1,6 +1,6 @@
 # Web UI kit and theming
 
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 How the web app is themed and which shared building blocks exist: design tokens, light and dark themes, the self-hosted font, `shared/lib` helpers and the `shared/ui` component kit. Pages, routing and data fetching are not covered here; the delivery plan is in [mvp-plan.md](../apps/web/docs/mvp-plan.md).
 
@@ -39,6 +39,7 @@ Tokens are CSS custom properties in `apps/web/src/app/styles/tokens.css`:
 | Theme colors      | `--bg`, `--surface`, `--surface2`, `--border`, `--text`, `--muted`, `--accent`, `--danger`, `--warn` (plus `-soft` variants) | Defined twice: light on `:root`, dark on `[data-theme='dark']`.                                                                                                                                                      |
 | Stage dots        | `--stage-wishlist` to `--stage-rejected`                                                                                     | Wishlist is teal for contrast. `--stage-rejected` is below 3:1 on purpose because the dot always sits next to the stage name.                                                                                        |
 | Shadows and scrim | `--shadow`, `--shadow-overlay`, `--shadow-toast`, `--shadow-drag`, `--shadow-card-hover`, `--overlay`                        | `--shadow` is per theme; the others and `--overlay` are the same in both themes.                                                                                                                                     |
+| Logo ground       | `--logo-bg`                                                                                                                  | The light background behind a company logo, the same in both themes.                                                                                                                                                 |
 | Typography        | `--font-sans`, `--font-size-body`, `--font-size-label`, `--font-size-chip`, `--font-size-title`, `--font-size-page-title`    | `--font-sans` starts with `Inter Variable`, from `@fontsource-variable/inter` (self-hosted, imported in `global.css`). `--font-size-page-title` is the 24px desktop page title (16px `--font-size-title` on mobile). |
 | Shape and spacing | `--radius-sm` to `--radius-pill`, `--space-1` to `--space-5`                                                                 | Theme-independent.                                                                                                                                                                                                   |
 | Interaction       | `--focus-ring`, `--focus-ring-offset`, `--control-height` (44px), `--duration`                                               | `--duration` becomes `0ms` under `prefers-reduced-motion: reduce`.                                                                                                                                                   |

@@ -121,6 +121,18 @@ async function pickUpWithMouse(link: HTMLElement, stageSize = 2) {
 }
 
 describe('BoardPage drag and drop with the mouse', () => {
+  it('drags a card pressed on its logo', async () => {
+    const logoKey = '0123456789abcdef'.repeat(4);
+    await renderDesktopBoard(
+      buildBoard({ applied: [{ ...acme, logoKey }, lumo] }),
+    );
+    const image = screen.getByRole('presentation', { hidden: true });
+
+    await pickUpWithMouse(image);
+
+    fireEvent.mouseUp(image, { clientX: 340, clientY: 70 });
+  });
+
   it('opens the application on a plain click', async () => {
     const { link, router } = await renderDesktopBoard();
     const user = userEvent.setup();

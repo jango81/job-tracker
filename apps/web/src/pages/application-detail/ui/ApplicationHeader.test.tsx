@@ -17,15 +17,18 @@ const APPLICATION_ID = '5c7e9f2a-1b3d-4e6f-8a9b-0c1d2e3f4a5b';
 function renderHeader({
   status = 'interview',
   applied = { kind: 'date', label: 'Nov 7' },
+  logoKey = null,
 }: {
   status?: ApplicationStatus;
   applied?: Parameters<typeof ApplicationHeader>[0]['applied'];
+  logoKey?: string | null;
 } = {}) {
   const application = buildApplication({
     id: APPLICATION_ID,
     company: 'Lumo Health',
     role: 'Software Engineer',
     status,
+    logoKey,
   });
   const headingRef = createRef<HTMLHeadingElement>();
   renderRoutes([
@@ -44,6 +47,16 @@ function renderHeader({
 }
 
 describe('ApplicationHeader', () => {
+  it('shows the logo of the application', () => {
+    const logoKey = '0123456789abcdef'.repeat(4);
+    renderHeader({ logoKey });
+
+    expect(screen.getByRole('presentation', { hidden: true })).toHaveAttribute(
+      'src',
+      `/logos/${logoKey}`,
+    );
+  });
+
   it.each([
     { status: 'applied' as const, href: '/' },
     { status: 'interview' as const, href: '/?stage=interview' },

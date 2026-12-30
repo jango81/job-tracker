@@ -64,6 +64,20 @@ describe('moveCardLocally', () => {
     expect(companies(moved, 'applied')).toEqual(['a', 'c']);
   });
 
+  it('moves the card with its logo key', () => {
+    const logoKey = '0123456789abcdef'.repeat(4);
+    const board = buildBoard({ applied: [{ ...a, logoKey }] });
+
+    const moved = moveCardLocally(board, a.id, {
+      status: 'offer',
+      position: 0,
+    });
+
+    expect(
+      moved.columns.find((column) => column.status === 'offer')?.cards,
+    ).toEqual([{ ...a, logoKey }]);
+  });
+
   it('keeps the stages it does not touch and leaves the input unchanged', () => {
     const board = sampleBoard();
 

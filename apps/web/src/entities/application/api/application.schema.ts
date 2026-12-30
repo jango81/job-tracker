@@ -16,6 +16,9 @@ export const applicationSchema = z.object({
   nextStepAt: z.iso.datetime({ offset: true }).nullable(),
   nextStepLabel: z.string().nullable(),
   notes: z.string().nullable(),
+  // Defaulted so the web also works with an API that does not send the key yet. Not checked for
+  // shape: an odd key only costs the image, which then falls back to the initials.
+  logoKey: z.string().nullable().default(null),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });
