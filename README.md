@@ -66,7 +66,7 @@ You need Node.js 24, pnpm 12, Docker with Docker Compose, and GNU `make`. On Win
 3. Create the tables and start the apps:
 
    ```sh
-   make migrate   # starts PostgreSQL and Redis in Docker, then applies the migrations
+   make migrate   # starts PostgreSQL, Redis and the logo storage in Docker, then applies the migrations
    make dev       # runs the API and the web app with hot reload
    ```
 
@@ -78,16 +78,16 @@ To run the API as a Docker container or open the app on a phone, see [Local deve
 
 ## 📜 Scripts
 
-| Command                       | What it does                                     |
-| ----------------------------- | ------------------------------------------------ |
-| `make dev`                    | Start PostgreSQL, Redis, the API and the web app |
-| `make down`                   | Stop the containers                              |
-| `make migrate`                | Apply pending database migrations                |
-| `pnpm build`                  | Build all workspaces                             |
-| `pnpm lint`, `pnpm typecheck` | Run the linters, check the types                 |
-| `pnpm format`                 | Format the code with Prettier                    |
-| `pnpm test`                   | Run the unit tests                               |
-| `make test-e2e`, `make e2e`   | Run the API or the browser end-to-end tests      |
+| Command                       | What it does                                                       |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `make dev`                    | Start PostgreSQL, Redis, the logo storage, the API and the web app |
+| `make down`                   | Stop the containers                                                |
+| `make migrate`                | Apply pending database migrations                                  |
+| `pnpm build`                  | Build all workspaces                                               |
+| `pnpm lint`, `pnpm typecheck` | Run the linters, check the types                                   |
+| `pnpm format`                 | Format the code with Prettier                                      |
+| `pnpm test`                   | Run the unit tests                                                 |
+| `make test-e2e`, `make e2e`   | Run the API or the browser end-to-end tests                        |
 
 `make help` lists the rest.
 
