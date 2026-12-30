@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
+import { LOGO_DATA_URL, LOGO_DRAFT_ID } from '../support/company-logos.ts';
 import {
   DRAFT,
   fulfillDraft,
+  fulfillDraftWithLogo,
   fulfillShortenedDraft,
   fulfillUnavailable,
   stubAvailability,
@@ -210,4 +212,54 @@ test('says when some details did not fit in Notes, until Undo', async ({
 
   await expect(page.getByText(SENTENCE)).toHaveCount(0);
   await expect(textbox(page, 'Notes')).toHaveValue('');
+});
+
+test('shows the logo of the page under the Company field, and Remove logo takes it away', async ({
+  page,
+  user: _user,
+}) => {
+  await stubExtraction(page, fulfillDraftWithLogo);
+  await openWithLink(page);
+
+  await pressAutofill(page);
+
+  await expect(page.getByRole('button', { name: 'Remove logo' })).toBeVisible();
+  // The tile is decorative, so it has no role: it is the only image of the form.
+  const logo = page.locator('img');
+  await expect(logo).toHaveAttribute('src', LOGO_DATA_URL);
+  // The data URL must decode, not only be allowed by the CSP.
+  await expect
+    .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Remove logo' }).click();
+
+  await expect(logo).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove logo' })).toHaveCount(
+    0,
+  );
+  await expect(textbox(page, 'Company')).toBeFocused();
+});
+
+test('sends the logo draft id with the save, which works without a saved logo', async ({
+  page,
+  user: _user,
+}) => {
+  await stubExtraction(page, fulfillDraftWithLogo);
+  await openWithLink(page);
+  await pressAutofill(page);
+  await expect(page.getByRole('button', { name: 'Remove logo' })).toBeVisible();
+  const posted = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' &&
+      /\/api\/v1\/applications$/.test(request.url()),
+  );
+
+  await addToBoard(page);
+
+  expect((await posted).postDataJSON()).toMatchObject({
+    logoDraftId: LOGO_DRAFT_ID,
+  });
+  // Logos are off in the e2e api, so the application is saved and has no logo.
+  await expect(page.locator('img')).toHaveCount(0);
 });

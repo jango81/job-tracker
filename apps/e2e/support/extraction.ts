@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { LOGO_DATA_URL, LOGO_DRAFT_ID } from './company-logos.ts';
 
 // The e2e api runs with blank LLM_* settings, so autofill is `disabled` there. These stubs answer
 // the two extraction endpoints in the browser, so no model and no vacancy site is ever called.
@@ -40,6 +41,17 @@ export async function stubExtraction(
 
 export async function fulfillDraft(route: Route): Promise<void> {
   await route.fulfill({ json: { ...DRAFT, quota: quota(26) } });
+}
+
+/** The answer when the page has a logo: the draft with the logo the save will attach. */
+export async function fulfillDraftWithLogo(route: Route): Promise<void> {
+  await route.fulfill({
+    json: {
+      ...DRAFT,
+      quota: quota(26),
+      logo: { draftId: LOGO_DRAFT_ID, dataUrl: LOGO_DATA_URL },
+    },
+  });
 }
 
 /** The answer when the API had to leave some facts out of the notes. */

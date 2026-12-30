@@ -5,7 +5,7 @@
   gap: var(--space-3);
 }
 
-/* The box of the company tile: 48 px, as the form design has it. The logo fills it on a white tile. */
+/* The box of the company tile: 48 px, the size the plan gives the form tile (there is no mockup). The logo fills it on a white tile. */
 .tile {
   display: flex;
   flex: none;
