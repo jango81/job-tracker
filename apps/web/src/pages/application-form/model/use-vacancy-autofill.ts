@@ -64,8 +64,20 @@ function draftLogo(draft: VacancyDraft): DraftLogo | null {
   };
 }
 
-/** The fields before a result arrived, and the logo that was there, for Undo. */
-type Snapshot = AutofillSnapshot & { logo: DraftLogo | null };
+/**
+ * The fields before the last result arrived, for Undo, and the logo Undo puts back.
+ *
+ * `logo` is the logo before the last result. Undo of the result restores it, because Undo also reverts
+ * the Company field, and the logo belongs to that company. A Use this of Company sets `logo` to the
+ * logo now, since its offer survives an Undo and needs the logo it had. A Use this of another field
+ * keeps `logo` as it is, except after an Undo (`undone`): then it starts from the logo now, so a logo
+ * removed after the Undo never comes back.
+ */
+type Snapshot = AutofillSnapshot & {
+  logo: DraftLogo | null;
+  /** An Undo ran since the last result or Use this. */
+  undone: boolean;
+};
 
 export interface AutofillMessage {
   kind: AutofillMessageKind;
@@ -272,6 +284,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       values,
       marks: marksRef.current,
       logo: logoRef.current,
+      undone: false,
     };
     write(applied.changes);
     setMarks(applied.marks);
@@ -403,12 +416,16 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       // Undo must bring back the text as it is now, not as it was when the result arrived.
       const { values, marks: before } = snapshot.current;
       snapshot.current = {
-        ...snapshot.current,
         values: { ...values, [field]: form.getValues(field) },
         marks: {
           ...before,
           [field]: { suggestion, ...(shortened && { shortened }) },
         },
+        logo:
+          field === 'company' || snapshot.current.undone
+            ? logoRef.current
+            : snapshot.current.logo,
+        undone: false,
       };
       write({ [field]: suggestion });
       setMarks({ ...marksRef.current, [field]: { tagged: true } });
@@ -429,6 +446,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       write(undone.changes);
       setMarks(undone.marks);
       setLogo(snapshot.current.logo);
+      snapshot.current = { ...snapshot.current, undone: true };
       setNotice(null);
       setAnnouncement(UNDONE_ANNOUNCEMENT);
     },

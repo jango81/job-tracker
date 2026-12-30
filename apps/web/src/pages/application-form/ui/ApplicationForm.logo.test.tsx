@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -160,6 +166,8 @@ describe('ApplicationForm company logo on create', () => {
     const { user } = await renderCreateWithLink(
       buildDraft({ logo: buildDraftLogo() }),
     );
+    // Typed text is the user's: Undo of the company suggestion leaves the Role alone.
+    await user.type(field('Role'), 'Engineer');
     await user.type(field('Company'), 'Globex');
     await press(user);
     const group = await screen.findByRole('group', {
@@ -225,6 +233,280 @@ describe('ApplicationForm company logo on create', () => {
     expect(tile()).not.toBeInTheDocument();
     expect(screen.getByText('NO')).toBeInTheDocument();
     expect(removeButton()).toBeInTheDocument();
+  });
+
+  it('keeps the logo when Use this is pressed again after an Undo of the company', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    // Typed text is the user's: Undo of the company suggestion leaves the Role alone.
+    await user.type(field('Role'), 'Engineer');
+    await user.type(field('Company'), 'Globex');
+    await press(user);
+    const group = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(group).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    const again = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(again).getByRole('button', { name: 'Use this' }));
+
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    ).toBeVisible();
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  const OTHER_DRAFT_ID = '3e8a1f0c-5d2b-4a6e-8f17-9b0c4d2e6a71';
+
+  it('restores the logo of the previous result when Undo reverts a Role suggestion of a result with another company', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    await user.clear(field('Role'));
+    await user.type(field('Role'), 'Own role');
+    server.use(
+      extractReturns(
+        buildDraft({
+          company: 'Acme Oy',
+          logo: buildDraftLogo({ draftId: OTHER_DRAFT_ID }),
+        }),
+      ),
+    );
+    await press(user);
+    const group = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+
+    await user.click(within(group).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    // Undo puts the company back, so the logo of that company comes back with it.
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    ).toBeVisible();
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  it('restores the logo of the previous result when the result after it has no logo', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    await user.clear(field('Role'));
+    await user.type(field('Role'), 'Own role');
+    server.use(extractReturns(buildDraft({ logo: null })));
+    await press(user);
+    const group = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+
+    await user.click(within(group).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    ).toBeVisible();
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  it('keeps a logo removed after an Undo out of the saved form, and does not send it', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    await user.clear(field('Role'));
+    await user.type(field('Role'), 'Own role');
+    server.use(extractReturns(buildDraft({ logo: null })));
+    await press(user);
+    const first = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+    await user.click(within(first).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    );
+
+    const second = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+    await user.click(within(second).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(removeButton()).not.toBeInTheDocument();
+    expect(await saveCreate(user)).not.toHaveProperty('logoDraftId');
+  });
+
+  it('keeps the logo after Company is taken, then Role, then Undo, and Company is offered again', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await user.type(field('Role'), 'Own role');
+    await user.type(field('Company'), 'Globex');
+    await press(user);
+    const company = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(company).getByRole('button', { name: 'Use this' }));
+    const role = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+    await user.click(within(role).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    const again = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(again).getByRole('button', { name: 'Use this' }));
+
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  it('keeps the logo after Role is taken, then Company, then Undo, and Company is offered again', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await user.type(field('Role'), 'Own role');
+    await user.type(field('Company'), 'Globex');
+    await press(user);
+    const role = await screen.findByRole('group', {
+      name: 'Role found on the page',
+    });
+    await user.click(within(role).getByRole('button', { name: 'Use this' }));
+    const company = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(company).getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    const again = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(again).getByRole('button', { name: 'Use this' }));
+
+    expect(field('Company')).toHaveValue('Northwind Oy');
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  it('restores the logo that the last result replaced when Undo follows a removal', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    server.use(
+      extractReturns(
+        buildDraft({
+          logo: buildDraftLogo({
+            draftId: '3e8a1f0c-5d2b-4a6e-8f17-9b0c4d2e6a71',
+          }),
+        }),
+      ),
+    );
+    await press(user);
+    await user.click(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    ).toBeVisible();
+    expect(await saveCreate(user)).toHaveProperty('logoDraftId', LOGO_DRAFT_ID);
+  });
+
+  it('keeps a logo removed after Use this when the company suggestion is undone', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    // Typed text is the user's: Undo of the company suggestion leaves the Role alone.
+    await user.type(field('Role'), 'Engineer');
+    await user.type(field('Company'), 'Globex');
+    await press(user);
+    const group = await screen.findByRole('group', {
+      name: 'Company found on the page',
+    });
+    await user.click(within(group).getByRole('button', { name: 'Use this' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Remove logo' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(field('Company')).toHaveValue('Globex');
+    expect(removeButton()).not.toBeInTheDocument();
+    expect(await saveCreate(user)).not.toHaveProperty('logoDraftId');
+  });
+
+  it('moves the focus to Company when an answer without a logo removes the logo while its button has the focus', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(EXTRACT_URL, async () => {
+        await held;
+        return HttpResponse.json(buildDraft({ logo: null }));
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Autofill from link' }),
+    );
+    act(() => {
+      screen.getByRole('button', { name: 'Remove logo' }).focus();
+    });
+
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(() => {
+      expect(removeButton()).not.toBeInTheDocument();
+    });
+    expect(field('Company')).toHaveFocus();
+  });
+
+  it('leaves the focus where it is when the logo goes and its button did not have the focus', async () => {
+    const { user } = await renderCreateWithLink(
+      buildDraft({ logo: buildDraftLogo() }),
+    );
+    await press(user);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(EXTRACT_URL, async () => {
+        await held;
+        return HttpResponse.json(buildDraft({ logo: null }));
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Autofill from link' }),
+    );
+
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(() => {
+      expect(removeButton()).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('button', { name: 'Autofill from link' }),
+    ).toHaveFocus();
   });
 
   it.each([
@@ -317,6 +599,19 @@ describe('ApplicationForm company logo on edit', () => {
     expect(tile()).not.toBeInTheDocument();
     expect(removeButton()).not.toBeInTheDocument();
     expect(await saveEdit(user)).not.toHaveProperty('logoUrl');
+  });
+
+  it('removes the saved logo and changes the company, and sends both', async () => {
+    const { user } = await renderEdit();
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }));
+
+    await user.clear(field('Company'));
+    await user.type(field('Company'), 'Globex');
+
+    expect(await saveEdit(user)).toMatchObject({
+      company: 'Globex',
+      logoUrl: null,
+    });
   });
 
   it('keeps the removal after a failed save, so the retry still clears the logo', async () => {

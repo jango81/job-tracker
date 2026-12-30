@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react';
 import type { FocusEvent } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useNavigate, useNavigation } from 'react-router';
 import {
   type Application,
@@ -29,8 +29,8 @@ import {
   toFormValues,
   toUpdateApplicationBody,
 } from '../model/application-form-values';
-import { companyMatches } from '../model/company-match';
 import { describeSaveFailure } from '../model/application-save-errors';
+import { useCompanyLogo } from '../model/use-company-logo';
 import { useSaveApplication } from '../model/use-save-application';
 import { useVacancyAutofill } from '../model/use-vacancy-autofill';
 import styles from './ApplicationForm.module.css';
@@ -111,34 +111,19 @@ export function ApplicationForm(props: ApplicationFormProps) {
     enabled: props.mode === 'create',
   });
 
-  // A logo applies only while the Company field names its company: a draft logo is the one the API
-  // matched to the page's company, and a saved logo is the one of the saved company. The save then
-  // keeps or clears it by the same rule, so no field for it is needed.
-  const companyNow = useWatch({ control: form.control, name: 'company' });
-  const [savedLogoRemoved, setSavedLogoRemoved] = useState(false);
-  const draftLogo =
-    props.mode === 'create' &&
-    autofill.logo !== null &&
-    companyMatches(companyNow, autofill.logo.company)
-      ? autofill.logo
-      : null;
-  const savedLogoUrl =
-    props.mode === 'edit' &&
-    props.application.logoUrl !== null &&
-    !savedLogoRemoved &&
-    companyMatches(companyNow, props.application.company)
-      ? props.application.logoUrl
-      : null;
-  const logoUrl = draftLogo?.dataUrl ?? savedLogoUrl;
-  // The button goes with the tile, so the focus moves to the field the logo belonged to.
-  const removeLogo = () => {
-    if (props.mode === 'create') {
-      autofill.removeLogo();
-    } else {
-      setSavedLogoRemoved(true);
-    }
-    form.setFocus('company');
-  };
+  // The logo follows the Company field: the hook derives what to show and what to send.
+  const logo = useCompanyLogo({
+    form,
+    draftLogo: props.mode === 'create' ? autofill.logo : null,
+    removeDraftLogo: autofill.removeLogo,
+    savedLogo:
+      props.mode === 'edit' && props.application.logoUrl !== null
+        ? {
+            logoUrl: props.application.logoUrl,
+            company: props.application.company,
+          }
+        : null,
+  });
 
   // The availability can arrive while the user is in the link or role field. Both are then mounted
   // anew, which drops the focus, so it is put back.
@@ -201,15 +186,12 @@ export function ApplicationForm(props: ApplicationFormProps) {
         props.mode === 'create'
           ? {
               mode: 'create' as const,
-              body: toCreateApplicationBody(values, draftLogo?.draftId ?? null),
+              body: toCreateApplicationBody(values, logo.draftId),
             }
           : {
               mode: 'edit' as const,
               id: props.application.id,
-              body: toUpdateApplicationBody(
-                values,
-                props.application.logoUrl !== null && savedLogoRemoved,
-              ),
+              body: toUpdateApplicationBody(values, logo.savedRemoved),
             };
       // A late answer must not change a form that is being saved.
       autofill.cancel();
@@ -345,11 +327,12 @@ export function ApplicationForm(props: ApplicationFormProps) {
               />
             )}
           </FormField>
-          {logoUrl !== null ? (
+          {logo.logoUrl !== null ? (
             <CompanyLogoPreview
-              company={companyNow}
-              logoUrl={logoUrl}
-              onRemove={removeLogo}
+              company={logo.company}
+              logoUrl={logo.logoUrl}
+              onRemove={logo.removeLogo}
+              onFocusLost={logo.focusCompany}
             />
           ) : null}
         </div>
