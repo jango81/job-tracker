@@ -10,6 +10,9 @@ import { PageDecoder } from './page-decoder.js';
 import { VacancyPageParser } from './vacancy-page-parser.js';
 
 const HTML = 'text/html; charset=utf-8';
+const PAGE_URL = new URL('https://jobs.test/ad');
+/** What every parsed page without images has besides its content. */
+const NO_IMAGES = { images: [], url: 'https://jobs.test/ad' };
 /** Size limit of the page loader. */
 const TWO_MEGABYTES = 2 * 1024 * 1024;
 
@@ -26,12 +29,16 @@ describe('VacancyPageParser.parse', () => {
   );
 
   function parse(source: string): VacancyPage {
-    return parser.parse(Buffer.from(source), HTML);
+    return parser.parse(Buffer.from(source), HTML, PAGE_URL);
+  }
+
+  function parseFixture(name: string): VacancyPage {
+    return parser.parse(readFixture(name), HTML, PAGE_URL);
   }
 
   describe('fixtures', () => {
     it('reads a page that has its vacancy only in JSON-LD', () => {
-      expect(parser.parse(readFixture('json-ld-only.html'), HTML)).toEqual({
+      expect(parseFixture('json-ld-only.html')).toEqual({
         title: 'Backend Developer | Northwind Jobs',
         siteName: 'Northwind Jobs',
         text: '',
@@ -39,38 +46,50 @@ describe('VacancyPageParser.parse', () => {
           title: 'Backend Developer',
           companyName: 'Lumikki Systems Oy',
           description: 'Build APIs in TypeScript.\nPostgreSQL\nTests & reviews',
+          logoUrl: null,
         },
+        ...NO_IMAGES,
       });
     });
 
     it('reads a page that has its vacancy only in the text', () => {
-      expect(parser.parse(readFixture('text-only.html'), HTML)).toEqual({
+      expect(parseFixture('text-only.html')).toEqual({
         title: 'Ohjelmistokehittäjä - Kuukivi Oy',
         siteName: null,
         text: 'Ohjelmistokehittäjä\nKuukivi Oy hakee kehittäjää Tampereelle.\nNode.js\nPostgreSQL',
         jobPosting: null,
+        ...NO_IMAGES,
       });
     });
 
     it('reads a page that has only a menu', () => {
-      expect(parser.parse(readFixture('menu-only.html'), HTML)).toEqual({
+      expect(parseFixture('menu-only.html')).toEqual({
         title: 'Fabrikam Careers',
         siteName: null,
         text: 'Home\nJobs\nLog in',
         jobPosting: null,
+        ...NO_IMAGES,
       });
     });
 
     it('returns a placeholder title as it is', () => {
-      expect(parser.parse(readFixture('placeholder-title.html'), HTML)).toEqual(
-        {
-          title: 'page_title',
-          siteName: null,
-          text: 'Data Engineer\nContoso Analytics is hiring in Oulu.',
-          jobPosting: null,
-        },
-      );
+      expect(parseFixture('placeholder-title.html')).toEqual({
+        title: 'page_title',
+        siteName: null,
+        text: 'Data Engineer\nContoso Analytics is hiring in Oulu.',
+        jobPosting: null,
+        ...NO_IMAGES,
+      });
     });
+  });
+
+  it('returns the images and the address of the page', () => {
+    const page = parse('<img src="/a.png">');
+
+    expect(page.images).toEqual([
+      { dataSrc: null, src: '/a.png', alt: null, title: null },
+    ]);
+    expect(page.url).toBe('https://jobs.test/ad');
   });
 
   describe('title and site name', () => {
@@ -80,6 +99,7 @@ describe('VacancyPageParser.parse', () => {
         siteName: null,
         text: '',
         jobPosting: null,
+        ...NO_IMAGES,
       });
     });
 
@@ -257,6 +277,7 @@ describe('VacancyPageParser.parse', () => {
         title: 'Tester',
         companyName: null,
         description: null,
+        logoUrl: null,
       });
     });
 

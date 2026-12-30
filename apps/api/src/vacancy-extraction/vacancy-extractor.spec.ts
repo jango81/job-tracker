@@ -13,6 +13,7 @@ import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.j
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
+import { TextNormalizer } from './text-normalizer.js';
 import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
 import { TextLimiter } from './extractor/text-limiter.js';
@@ -74,7 +75,7 @@ function buildExtractor(llm: FakeLlmClient): VacancyExtractor {
     llm,
     new VacancyPromptBuilder(pageInput),
     new ExtractionAnswerReader(),
-    new DraftGrounder(),
+    new DraftGrounder(new TextNormalizer()),
     new DraftCleaner(limiter, sanitizer),
     new NotesComposer(limiter),
   );

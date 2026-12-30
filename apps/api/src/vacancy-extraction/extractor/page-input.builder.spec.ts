@@ -1,5 +1,6 @@
 import {
   buildJobPosting,
+  buildPageImage,
   buildVacancyPage,
 } from '../../../test/builders/vacancy-page.builder.js';
 import { PageInputBuilder } from './page-input.builder.js';
@@ -61,6 +62,19 @@ describe('PageInputBuilder.build', () => {
     );
     expect(pageInput.build(withoutPosting, 1_000)).toBe(
       '{"title":"Careers","siteName":"Jobs","jobPosting":null,"text":"Visible text"}',
+    );
+  });
+
+  it('sends nothing about images, the logo or the address of the page', () => {
+    const plain = buildVacancyPage({ jobPosting: buildJobPosting() });
+    const withLogo = buildVacancyPage({
+      jobPosting: buildJobPosting({ logoUrl: 'https://cdn.test/logo.png' }),
+      images: [buildPageImage({ src: '/logo.png', alt: 'Acme logo' })],
+      url: 'https://jobs.test/ad?token=secret',
+    });
+
+    expect(pageInput.build(withLogo, 10_000)).toBe(
+      pageInput.build(plain, 10_000),
     );
   });
 

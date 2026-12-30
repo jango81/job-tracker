@@ -14,6 +14,13 @@ export const DEFAULT_PAGE_LOADER_OPTIONS: PageLoaderOptions = {
   deadlineMs: 10_000,
 };
 
+/** Limits of the image data kept from a page, so a hostile page cannot grow it. */
+export const PAGE_IMAGE_LIMITS = {
+  maxImages: 300,
+  maxUrlLength: 2048,
+  maxTextLength: 300,
+} as const;
+
 /** Name of the loader in `robots.txt` rules. */
 export const PAGE_LOADER_PRODUCT_TOKEN = 'JobTracker';
 

@@ -8,6 +8,7 @@ const EXPECTED: JobPosting = {
   title: 'Backend Developer',
   companyName: null,
   description: null,
+  logoUrl: null,
 };
 
 describe('JobPostingReader.read', () => {
@@ -21,6 +22,11 @@ describe('JobPostingReader.read', () => {
 
   function readDescription(description: unknown) {
     return read({ ...POSTING, description })?.description;
+  }
+
+  function readLogo(logo: unknown) {
+    return read({ ...POSTING, hiringOrganization: { name: 'Acme', logo } })
+      ?.logoUrl;
   }
 
   it.each([
@@ -140,6 +146,54 @@ describe('JobPostingReader.read', () => {
       title: 'R&D Engineer',
       companyName: 'Lumi & Sons',
       description: null,
+      logoUrl: null,
+    });
+  });
+
+  describe('logo', () => {
+    const URL_ONE = 'https://cdn.test/one.png';
+
+    it.each([
+      { label: 'a string', logo: ` ${URL_ONE} ` },
+      { label: 'url of an ImageObject', logo: { url: URL_ONE } },
+      { label: 'contentUrl of an ImageObject', logo: { contentUrl: URL_ONE } },
+      {
+        label: 'contentUrl when url is unusable',
+        logo: { url: ' ', contentUrl: URL_ONE },
+      },
+      { label: 'the first usable item of a list', logo: [5, {}, URL_ONE] },
+      { label: 'a list of objects', logo: [{ url: URL_ONE }] },
+    ])('is read from $label', ({ logo }) => {
+      expect(readLogo(logo)).toBe(URL_ONE);
+    });
+
+    it.each([
+      { label: 'missing', logo: undefined },
+      { label: 'blank', logo: '  ' },
+      { label: 'a number', logo: 5 },
+      { label: 'a data URL', logo: 'data:image/png;base64,AA' },
+      { label: 'too long', logo: `https://cdn.test/${'a'.repeat(2_048)}` },
+      { label: 'in a nested list', logo: [[URL_ONE]] },
+      { label: 'far down a list', logo: [1, 2, 3, 4, 5, URL_ONE] },
+    ])('is null when it is $label', ({ logo }) => {
+      expect(readLogo(logo)).toBeNull();
+    });
+
+    it('comes from the organisation that gives the company name', () => {
+      const organizations = [
+        { name: 'Acme' },
+        { name: 'Other', logo: URL_ONE },
+      ];
+
+      expect(
+        read({ ...POSTING, hiringOrganization: organizations })?.logoUrl,
+      ).toBeNull();
+    });
+
+    it('does not make a posting with nothing else count', () => {
+      expect(
+        read({ '@type': 'JobPosting', hiringOrganization: { logo: URL_ONE } }),
+      ).toBeNull();
     });
   });
 
