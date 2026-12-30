@@ -129,4 +129,4 @@ If the feature needs an API change, `backend-developer` does it first in its own
 2. On `ESCALATE`, the main session shows the reason and the proposed steps to the user. After an OK it relaunches the agent on `sonnet` and states the approval in the brief: the diagnosis or the exact commands.
 3. File changes go to the usual agents (`devops-engineer` for `render.yaml` and CI, `backend-developer` for migrations); migrations and deploys run only through CI.
 
-The `ask` rules in `.claude/settings.json` prompt before the commands that change something or print secrets. They match command text, so they are a safety net, not a security boundary.
+The `ask` rules in `.claude/settings.json` prompt before the commands that change something or print secrets. They match command text and file paths, so both the `ask` and `deny` rules are a safety net, not a security boundary. The `deny` rules also block reading the CLI login files in `~/.config/neon` and `~/.render`.

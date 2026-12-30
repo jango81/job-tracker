@@ -7,7 +7,9 @@
       "Read(**/coverage/**)",
       "Read(**/.turbo/**)",
       "Read(**/playwright-report/**)",
-      "Read(**/test-results/**)"
+      "Read(**/test-results/**)",
+      "Read(~/.config/neon/**)",
+      "Read(~/.render/**)"
     ],
     "ask": [
       "Bash(neon* * create*)",
