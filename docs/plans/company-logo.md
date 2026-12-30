@@ -2,7 +2,7 @@
 
 > - **Status:** in progress. Logos are off in production.
 >   - **Merged:** Phase A ([#80](https://github.com/jango81/job-tracker/pull/80)) and Phase B ([#81](https://github.com/jango81/job-tracker/pull/81)).
->   - **In progress:** Phase S on `chore/logo-storage-deploy`. The bucket, the credential, both GitHub secrets and the deploy settings are ready. A test upload with the credential and the CSP change are not done.
+>   - **Ready on its branch:** Phase S, `chore/logo-storage-deploy`. It waits for the pull request, the merge and the smoke check after the deploy. Logos turn on with that deploy.
 >   - **Not started:** Phase 0 (measurement) and Phase C.
 > - **Size:** 4 pull requests, 16 steps (one commit each), plus one manual production setup. Two new API dependencies, one migration, six environment variables. Phase D is optional.
 > - **Base:** `main` at `393e111`. Context: [vacancy-autofill.md](./vacancy-autofill.md), [vacancy-extraction.md](../../apps/api/docs/vacancy-extraction.md), [applications.md](../../apps/api/docs/applications.md), [deployment.md](../deployment.md).
@@ -210,21 +210,22 @@ Review: `code-reviewer`, `security-reviewer` (including both dependencies).
 
 Review: `code-reviewer`, `security-reviewer`.
 
-### Phase S. Production setup: `chore/logo-storage-deploy` (in progress)
+### Phase S. Production setup: `chore/logo-storage-deploy` (ready, not merged)
 
-**Manual part, done by the user. It must finish before the pull request is merged. Only step 4 is still open:**
+**Manual part, done by the user. All steps are done:**
 
 1. **Done.** Create a new Free project, only for logos, in `aws-eu-central-1` (Frankfurt, the same city as the API on Render).
 2. **Done.** Create the bucket `company-logos` on its default branch with public read. **The access level cannot be changed later.**
 3. **Done.** Create a credential for that branch with only `storage:write` and no expiry date, because an expired one silently stops new logos.
-4. **To do.** The user runs the storage client's check against the real bucket with one small test file. The e2e guard forbids non-local storage, so this is a separate manual command. It must show the upload, a download without credentials, and both headers. This is where checksum problems would appear.
+4. **Done.** The user runs the storage client's check against the real bucket with one small test file. The e2e guard forbids non-local storage, so this is a separate manual command. It must show the upload, a download without credentials, and both headers. This is where checksum problems would appear.
    - Access without credentials was checked on 2026-12-30: listing objects, listing buckets and an upload answer `403`, a missing file `404`. So `public_read` does not open listing.
+   - The check with the real credential passed on 2026-12-30. The API's own `S3LogoStorage` uploaded a WebP, and a download without credentials gave `200`, `image/webp`, `public, max-age=31536000, immutable` and the same bytes. The test file was deleted.
 5. **Done.** The user sets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` with `gh secret set <NAME> --env production`. Values never go into chat.
 
 **Commits:**
 
 1. **Deploy settings** (`devops-engineer`)
-   - Files: `.github/workflows/ci.yml` (preflight and deploy), `.github/scripts/deploy-preflight.sh` (both credentials or neither), `.github/scripts/render-env-vars.sh` (all six in the optional list, one "Company logos: on/off" line), `docs/deployment.md`.
+   - Files: `.github/workflows/ci.yml` (preflight and deploy), `.github/scripts/deploy-preflight.sh` (both credentials or neither), `.github/scripts/render-env-vars.sh` (all six are required once a credential is set, otherwise optional; one "Company logos: on/off" line), `docs/deployment.md`.
    - `render-env-vars.sh` replaces the whole list, so a missing name is deleted on Render.
    - Risk: Medium. Commit: `chore: pass the logo storage settings to the api`
 2. **CSP** (`frontend-developer`)
@@ -310,6 +311,6 @@ A logo table, an image endpoint, a lookup cache by link or company, cleanup of u
 - [ ] Without `S3_*` credentials the API starts and the initials show.
 - [ ] The same image in two applications gives one stored file.
 - [ ] No logo appears when the posting names another organization than the draft.
-- [ ] `sharp` runs in the production image, and the storage client is proven against Neon.
+- [x] `sharp` runs in the production image, and the storage client is proven against Neon.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, the API e2e tests and Playwright pass.
 - [ ] `vacancy-extraction.md`, `applications.md`, `board.md`, `testing.md`, `data-model.md`, `frontend.md`, `local-development.md`, `deployment.md`, `README.md` and `.env.example` are up to date.
