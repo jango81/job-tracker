@@ -11,7 +11,7 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 - Only the main session commits. Subagents never run `git commit`; they report the changed files and a proposed commit message.
 - Checkpoints come from the approved plan: the `planner` lists one commit per step. Approving the plan approves these commits.
 - Commit a checkpoint only when all of these hold:
-  - lint, type check and tests for the affected app pass;
+  - the full suite passes, run once by the main session: lint, type check and all tests of every affected app (see "General rules" in [agent-workflows.md](agent-workflows.md));
   - the change is one complete logical step, with its code, tests and docs;
   - files are staged explicitly by path (never `git add -A` or `git add .`);
   - the diff has no secrets, `.env` files, debug code or placeholder TODOs.

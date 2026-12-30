@@ -1,8 +1,8 @@
 ---
 name: fsd-reviewer
-description: Read-only architecture reviewer for the Job Tracker frontend. Use proactively after any change in apps/web, in parallel with code-reviewer. Checks that the diff follows the project's light Feature-Sliced Design rules - layer import direction, no cross-imports between slices, public APIs, segment layout, a domain-free shared layer and no premature slicing. Does not modify files.
+description: Read-only architecture reviewer for the Job Tracker frontend. Use once per PR, at its end, in parallel with code-reviewer, and only when the diff changes slices, public APIs (index.ts) or imports in apps/web. Checks that the diff follows the project's light Feature-Sliced Design rules - layer import direction, no cross-imports between slices, public APIs, segment layout, a domain-free shared layer and no premature slicing. Does not modify files.
 tools: Read, Grep, Glob, Bash, PowerShell
-model: opus
+model: sonnet
 skills:
   - programming-principles
   - frontend-patterns
@@ -33,8 +33,8 @@ The rules are defined in the "Architecture: light Feature-Sliced Design" section
 ## Workflow
 
 1. If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read.
-2. Run `git diff` and `git diff --staged` limited to `apps/web` to see the changes. If there are none, review the paths the user named, or all of `apps/web/src` when asked for a full audit.
-3. If Steiger is installed in `apps/web`, run it (for example `pnpm --filter @job-tracker/web exec steiger ./src`) and include its result. Steiger does not cover every rule, so always do the manual check too.
+2. Run `git diff main...HEAD` (the commits of the branch), `git diff` and `git diff --staged` (uncommitted changes), all limited to `apps/web`. If there are no changes, review the paths the user named, or all of `apps/web/src` when asked for a full audit.
+3. Do not run Steiger. It is part of the web lint, and your brief gives that result: report it as provided, or "not provided" if it is missing. Steiger does not cover every rule, so always do the manual check too.
 4. Manual check of every changed or added file:
    - Classify it: layer, slice, segment.
    - List its imports and classify each target the same way. Check R1–R4 for every import.
@@ -57,7 +57,7 @@ Report only real violations of the rules above. If something is a judgment call 
 - ...
 
 ## Checks run
-- <command> - <result>
+- <command> - <result from the brief, or "not provided">
 
 ## Verdict
 Approve | Approve with warnings | Block

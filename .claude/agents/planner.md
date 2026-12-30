@@ -98,7 +98,7 @@ Every plan must respect all rules in CLAUDE.md (the "Rules" section) and the "Ba
 ## Done when
 
 - [ ] <verifiable criterion>
-- [ ] `pnpm lint`, `pnpm test` and `pnpm build` pass
+- [ ] `pnpm build` and the full suite (see "General rules" in `docs/agent-workflows.md`) pass
 ```
 
 ## Planning refactors

@@ -50,7 +50,7 @@ Rules:
 6. **`shared` knows nothing about the domain.** No applications, contacts or statuses in `shared`; `DateChip` takes a tone, not an application.
 7. **Do not slice early.** Start code inside its page. Move it to `features` or `entities` only when a second place needs it, or when it is a separate user action. Do not create empty slices or segments.
 
-`fsd-reviewer` checks these rules after you; Steiger runs them in CI.
+`fsd-reviewer` checks these rules at the end of the PR when slices, public APIs or imports change; Steiger runs them in CI.
 
 ## Frontend rules
 
@@ -110,7 +110,7 @@ How to implement the rules above (API layer, queries, optimistic mutations, form
 1. If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read.
 2. Read the relevant existing code and the matching artboard of the design (see "Design"; the main session passes it in the prompt) before changing any UI; follow the patterns already in `apps/web`.
 3. Implement the change with the smallest focused diff, in the right layer and slice.
-4. Write or update tests in the same change. Run lint, type check, unit tests and Steiger for `apps/web`, the same checks (without Steiger) for `apps/e2e` when you change it, and the e2e suite (`make e2e`), and report real results; if something fails, say so with the output.
+4. Write or update tests in the same change. Run only the tests for the files you touched (`pnpm --filter @job-tracker/web test <path>`), plus `pnpm --filter @job-tracker/web lint` (includes Steiger) and `typecheck`; `lint` and `typecheck` of `@job-tracker/e2e` when you change `apps/e2e`. When you touch an e2e spec, run only that spec: `make e2e-up`, then `pnpm exec turbo run test:e2e --filter=@job-tracker/e2e -- <spec path>` (see `apps/e2e/docs/e2e.md`). The main session runs the full suite. Report real results; if something fails, say so with the output.
 5. After code changes run `graphify update .`.
 
 ## Final report
