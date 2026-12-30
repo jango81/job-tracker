@@ -15,7 +15,7 @@ Use these sections, in this order. Skip a section only when it does not exist ye
 
 1. **Title and one-line description.** What the app is, in one sentence. Right after it, without a heading, comes the live demo link with a short note that the free server sleeps and the first load can take up to a minute.
 2. **Overview.** Two to four sentences: the problem (a job search gets messy) and the solution (applications move across a kanban board through hiring stages; each stores company, vacancy link, notes, recruiter contacts and the next step date). Optionally one line that this is the first feature of a larger job-search helper.
-3. **Features.** A short bullet list of what the user can do and the key behaviors from CLAUDE.md that exist in code (drag and drop between columns, optimistic updates with rollback, overdue and upcoming next step highlighting, per-user data isolation).
+3. **Features.** A short bullet list of the main features that exist in code (for example, drag and drop between columns, overdue and upcoming next step highlighting) and the ownership and consistency behaviors of rule 4 in CLAUDE.md (per-user data isolation, optimistic updates with rollback).
 4. **Tech stack.** A compact list grouped by backend, frontend and testing.
 5. **Getting started.**
    - Prerequisites (Node, pnpm, Docker, with versions if the project pins them)
