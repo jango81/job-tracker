@@ -15,6 +15,10 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@job-tracker/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.github/workflows/ci.yml"]
+    },
     "@job-tracker/e2e#test": {
       "dependsOn": ["^build"],
       "inputs": [
