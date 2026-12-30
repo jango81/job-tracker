@@ -41,6 +41,7 @@ export function buildApplication(
     nextStepAt: null,
     nextStepLabel: null,
     notes: null,
+    logoKey: null,
     createdAt: APPLICATION_CREATED_AT,
     updatedAt: APPLICATION_CREATED_AT,
     ...overrides,
