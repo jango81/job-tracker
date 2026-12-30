@@ -8,7 +8,7 @@ Rules for commits, branches and versions in Job Tracker. The short version lives
 
 Commit during a workflow at checkpoints, so a branch tells the story in small steps instead of one large commit at the end.
 
-- Only the main session commits. Subagents never run `git commit`; they report the changed files and a proposed commit message.
+- Only the main session commits. Subagents never run `git commit`; they report the changed files and a proposed commit message. A session started for a parallel step is the main session of its own branch (see [Parallel sessions](agent-workflows.md#parallel-sessions)).
 - Checkpoints come from the approved plan: the `planner` lists one commit per step. Approving the plan approves these commits.
 - Commit a checkpoint only when all of these hold:
   - the full suite passes, run once by `test-runner`: format check, lint, type check and all tests of every affected app (see "General rules" in [agent-workflows.md](agent-workflows.md));

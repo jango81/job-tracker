@@ -47,6 +47,15 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
 - `test-runner`, `neon` and `render` run on `haiku`. `neon` and `render` are read-only. When a task needs a change, SQL, query-performance analysis or more than one diagnostic pass, they return `ESCALATE: <reason + proposed steps>` and stop. The main session asks the user, and only after an OK relaunches the agent with the `sonnet` override, stating in the brief that the user approved the diagnosis, or quoting the exact approved commands.
 
+## Parallel sessions
+
+- **Start**: when an approved plan or doc marks a group in its "Parallel sessions" table, the main session starts one separate session per step by itself (`start_session`, own worktree, base branch from the plan) as soon as the "Starts after" condition holds. Approving the plan approves these sessions, so it does not ask again. It first checks that the marks still match the code. At most 3 run at once, and unmarked work never gets a session this way. If `start_session` is not available, it runs the steps one after another and tells the user.
+- **Brief**: self-contained, with the doc path and step number, goal, branch and base branch, files it may touch, done criteria and report format. It points to the doc and does not paste it, so the doc must be committed on the base branch for the new worktree to have it.
+- **Started session**: it is the orchestrator of its step. It follows `CLAUDE.md`, runs its own subagents, tests and review round, and commits to its own branch. It does not start more sessions, push or merge.
+- **Report back**: at most 10 lines with status, branch, commits, test result, open critical or high findings, and questions. No diffs, logs or file contents.
+- **Small context**: the main session keeps only the step, session, branch and status. It does not poll, read the sessions' transcripts or load their full diffs. It checks a report with `git log` and `git diff --stat`, and sends questions and fixes back to the session that owns the step.
+- **e2e takes turns**: the API e2e suite (as `test-runner` runs it) and `make e2e` use the same e2e stack in every worktree. A session reports "ready for e2e" and waits for the main session to give it the turn.
+
 ## graphify
 
 The project has a knowledge graph at `graphify-out/` with god nodes, community structure, and cross-file relationships.
