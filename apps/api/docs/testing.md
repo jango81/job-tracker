@@ -1,17 +1,17 @@
 # Testing the API
 
-Last updated: 2026-12-30
+Last updated: 2026-12-27
 
 How the API tests are organized and what they need to run. Entry points: `apps/api/vitest.config.e2e.ts` (e2e configuration) and `apps/api/test/setup/global-setup.ts` (e2e database provisioning).
 
 ## Test types
 
-| Type | Files                            | Command                                                       | Needs                                                   |
-| ---- | -------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
-| Unit | `apps/api/src/**/*.spec.ts`      | `pnpm test` (all workspaces) or `make test`                   | nothing                                                 |
-| E2E  | `apps/api/test/**/*.e2e-spec.ts` | `make test-e2e`, or `pnpm --filter @job-tracker/api test:e2e` | PostgreSQL, Redis and S3-compatible storage (SeaweedFS) |
+| Type | Files                            | Command                                                       | Needs                |
+| ---- | -------------------------------- | ------------------------------------------------------------- | -------------------- |
+| Unit | `apps/api/src/**/*.spec.ts`      | `pnpm test` (all workspaces) or `make test`                   | nothing              |
+| E2E  | `apps/api/test/**/*.e2e-spec.ts` | `make test-e2e`, or `pnpm --filter @job-tracker/api test:e2e` | PostgreSQL and Redis |
 
-Unit tests mock their collaborators. E2E tests boot the real Nest app with the production HTTP pipeline (`configureApp` from `apps/api/src/app.setup.ts`, through `apps/api/test/utils/create-test-app.ts`) and run against a **real PostgreSQL and Redis**. The logo storage suite also runs against a **real S3-compatible service** (SeaweedFS).
+Unit tests mock their collaborators. E2E tests boot the real Nest app with the production HTTP pipeline (`configureApp` from `apps/api/src/app.setup.ts`, through `apps/api/test/utils/create-test-app.ts`) and run against a **real PostgreSQL and Redis**.
 
 ## Running the e2e tests locally
 
@@ -22,11 +22,9 @@ Unit tests mock their collaborators. E2E tests boot the real Nest app with the p
    make test-e2e
    ```
 
-   This target first runs `make infra`, which starts the `postgres`, `redis` and `seaweedfs` containers (`docker compose --env-file apps/api/.env up -d --wait postgres redis seaweedfs`), and then `pnpm --filter @job-tracker/api test:e2e`.
+   This target first runs `make infra`, which starts only the `postgres` and `redis` containers (`docker compose --env-file apps/api/.env up -d --wait postgres redis`), and then `pnpm --filter @job-tracker/api test:e2e`.
 
-   If the containers are already running (for example after `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
-
-   The e2e suite can also run against the isolated test stack of `docker-compose.e2e.yml` (`docker compose -f docker-compose.e2e.yml up -d --wait`). That stack uses other host ports (PostgreSQL 15432, Redis 16379, SeaweedFS 18333) and its own S3 key and secret, so the ports and the storage values differ from the [E2E environment](#e2e-environment) fallbacks. Pass them explicitly in the environment, as the `env` block of the "API e2e tests" step in `.github/workflows/ci.yml` does. Values from the process environment win over `apps/api/.env`, and `apps/api/.env` wins over the fallbacks.
+   If PostgreSQL and Redis are already running (for example after `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
 
 The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
@@ -34,15 +32,8 @@ The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
 `apps/api/vitest.config.e2e.ts` builds the test environment:
 
-- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from fallbacks: `localhost` on the default ports 5432 and 6379, with the PostgreSQL user `test` and the two passwords of `docker-compose.e2e.yml`. Only the ports differ from that stack (15432 and 16379), so run it with those ports set explicitly. With an `apps/api/.env` the tests use its values; without one they use the fallbacks.
-- **Storage settings** (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`) use the same order. A blank value counts as not set and falls through to the next source, because `.env.example` leaves the credentials empty. The storage fallbacks are the dev compose defaults (the `seaweedfs` service of `docker-compose.yml`: `http://localhost:8333` and key `job_tracker_local`), not the isolated e2e stack, whose key is `job_tracker_e2e`.
-- **Everything else is fixed**, so the tests behave the same everywhere: `NODE_ENV=test`, `LOG_LEVEL=silent`, a test `JWT_ACCESS_SECRET`, `CORS_ORIGIN=http://allowed.test`, the two isolated databases below, and the logo bucket settings (`S3_REGION=us-east-1`, `S3_BUCKET=company-logos`, `S3_PUBLIC_URL` = the endpoint plus `/company-logos`).
-
-### Logo storage in the e2e suite
-
-Logo storage is **on** in the e2e suite: `apps/api/test/logo-storage.e2e-spec.ts` uploads to the real SeaweedFS and reads the file back without credentials. It checks the image type and the year-long cache, that the key is the SHA-256 of the bytes, that a repeated save gives the same key, and that an upload without credentials, a wrong secret and an unreachable endpoint are refused with the safe `LogoStorageError`. The suite deletes its object in `afterAll`.
-
-A local run writes to the developer's own bucket, so the suite refuses to start unless the endpoint is `localhost` or `127.0.0.1`. The check is `LoopbackEndpointCheck` (`apps/api/test/setup/loopback-endpoint.check.ts`), called when `vitest.config.e2e.ts` loads, before any test. Its message names the variable and never the value. A developer's production storage settings in the shell or in `.env` therefore cannot receive test files.
+- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from CI-style fallbacks. Locally this means the tests use the same credentials as `make infra`.
+- **Everything else is fixed**, so the tests behave the same everywhere: `NODE_ENV=test`, `LOG_LEVEL=silent`, a test `JWT_ACCESS_SECRET`, `CORS_ORIGIN=http://allowed.test`, and the two isolated databases below.
 
 ### Isolated databases
 
@@ -93,7 +84,6 @@ A rule is tested at one level (see the `backend-testing` skill). For `PATCH /app
 The `Unit and e2e tests` job in `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`:
 
 - **PostgreSQL and Redis** come from `docker-compose.e2e.yml`, the stack of the web e2e suite, with throwaway test-only credentials. The images are pinned only in the compose files, where Dependabot updates them.
-- **Object storage** is the SeaweedFS service of the same stack. The e2e step passes its `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, which must be loopback (see [Logo storage in the e2e suite](#logo-storage-in-the-e2e-suite)).
 - The e2e step passes the matching `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_PORT` and `REDIS_PASSWORD`; there is no `.env` file in CI, so the remaining connection settings use the fallbacks from `vitest.config.e2e.ts`.
 
 ## Related docs

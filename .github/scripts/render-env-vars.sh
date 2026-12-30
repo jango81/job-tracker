@@ -6,13 +6,10 @@ set -euo pipefail
 api_url="${RENDER_API_URL:-https://api.render.com/v1}"
 
 # PORT is not here on purpose: Render sets it. An empty required variable is an error; an
-# empty optional one is left out, so Render deletes it. An S3 credential makes all S3
-# variables required, because the API does not start with only some of them.
+# empty optional one is left out, so Render deletes it.
 body="$(jq --null-input '
   def is_empty: (env[.] // "") == "";
   def entry: {key: ., value: env[.]};
-  def required: if is_empty then error("\(.) is not set") else entry end;
-  def optional: select(is_empty | not) | entry;
   ([
     "NODE_ENV",
     "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER",
@@ -21,15 +18,10 @@ body="$(jq --null-input '
     "JWT_ACCESS_SECRET", "JWT_ACCESS_TTL_SECONDS",
     "ORIGIN_SECRET", "REQUIRE_ORIGIN_SECRET",
     "CORS_ORIGIN"
-  ] | map(required))
+  ] | map(if is_empty then error("\(.) is not set") else entry end))
   +
-  (["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_EXTRA_BODY"] | map(optional))
-  +
-  ([
-    "S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_PUBLIC_URL",
-    "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"
-  ] | if all("S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"; is_empty)
-      then map(optional) else map(required) end)')"
+  (["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_EXTRA_BODY"]
+    | map(select(is_empty | not) | entry))')"
 
 # The key and the body go through pipes, so they never appear in process arguments.
 # The response echoes the values back, so tail keeps only the status line. (With
@@ -57,9 +49,4 @@ if [[ -n "${LLM_API_KEY:-}" ]]; then
   echo 'Vacancy autofill: on.'
 else
   echo 'Vacancy autofill: off (LLM_API_KEY is empty).'
-fi
-if [[ -n "${S3_ACCESS_KEY_ID:-}" ]]; then
-  echo 'Company logos: on.'
-else
-  echo 'Company logos: off (S3_ACCESS_KEY_ID is empty).'
 fi

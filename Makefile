@@ -4,7 +4,7 @@
 # The recipes need a POSIX shell, so do not run make from cmd.exe or plain PowerShell.
 
 COMPOSE := docker compose --env-file apps/api/.env
-# PostgreSQL, Redis and logo storage of the web e2e suite: test-only values, no env file needed.
+# PostgreSQL and Redis of the web e2e suite: test-only values, no env file needed.
 E2E_COMPOSE := docker compose -f docker-compose.e2e.yml
 API     := pnpm --filter @job-tracker/api
 E2E     := pnpm --filter @job-tracker/e2e
@@ -33,7 +33,7 @@ $(ENV_FILE):
 	@echo "Missing $(ENV_FILE). Run: cp apps/api/.env.example $(ENV_FILE) and fill in the empty secrets." >&2
 	@exit 1
 
-up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis, seaweedfs) in the background
+up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis) in the background
 	$(COMPOSE) up --build -d --wait
 
 down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
@@ -42,10 +42,10 @@ down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
 logs: $(ENV_FILE) ## Follow the stack logs (limit to one service: make logs s=api)
 	$(COMPOSE) logs -f $(s)
 
-infra: $(ENV_FILE) ## Start only postgres, redis and seaweedfs (the api runs on the host)
-	$(COMPOSE) up -d --wait postgres redis seaweedfs
+infra: $(ENV_FILE) ## Start only postgres and redis (the api runs on the host)
+	$(COMPOSE) up -d --wait postgres redis
 
-dev: infra ## Start the infra containers, then run the api and the web app on the host with hot reload
+dev: infra ## Start postgres and redis, then run the api and the web app on the host with hot reload
 	pnpm dev
 
 build: ## Build all workspaces
@@ -63,21 +63,21 @@ format: ## Format the code with Prettier
 test: ## Run the unit tests of all workspaces
 	pnpm test
 
-test-e2e: infra ## Start the infra containers, then run the api e2e tests
+test-e2e: infra ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
 
 # Turbo builds the api and the web app first (see "@job-tracker/e2e#test:e2e" in turbo.json).
-e2e: e2e-up ## Start the e2e containers, build, then run the web e2e tests (Playwright)
+e2e: e2e-up ## Start the e2e postgres and redis, build, then run the web e2e tests (Playwright)
 	pnpm exec turbo run test:e2e --filter=@job-tracker/e2e
 
-e2e-ui: e2e-up ## Start the e2e containers, build, then open the web e2e tests in the Playwright UI
+e2e-ui: e2e-up ## Start the e2e postgres and redis, build, then open the web e2e tests in the Playwright UI
 	pnpm exec turbo run build --filter=@job-tracker/web --filter=@job-tracker/api
 	$(E2E) test:e2e:ui
 
-e2e-up: ## Start the test-only PostgreSQL, Redis and SeaweedFS of the web e2e suite (data in memory)
+e2e-up: ## Start the test-only PostgreSQL and Redis of the web e2e suite (data in memory)
 	$(E2E_COMPOSE) up -d --wait
 
-e2e-down: ## Stop and remove the web e2e containers (their data is deleted)
+e2e-down: ## Stop and remove the web e2e PostgreSQL and Redis (their data is deleted)
 	$(E2E_COMPOSE) down
 
 migrate: infra ## Apply pending migrations

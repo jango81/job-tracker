@@ -28,19 +28,6 @@ export class BoardCardDto {
   })
   role: string;
 
-  /**
-   * Public address of the company logo; `null` when the application has no logo or logo
-   * storage is off. The same address as `logoUrl` of the application.
-   */
-  @ApiProperty({
-    type: String,
-    format: 'uri',
-    nullable: true,
-    example:
-      'https://storage.example.com/company-logos/bd25bde9fc4427cd6f3babcb8f888fe6174ca48881c103e243d4c6f83f30aab6.webp',
-  })
-  logoUrl: string | null;
-
   /** When the next step happens (ISO 8601, UTC); `null` when none is planned. */
   @ApiProperty({
     type: String,

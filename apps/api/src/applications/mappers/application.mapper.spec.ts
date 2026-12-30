@@ -6,12 +6,6 @@ import {
   APPLICATION_VACANCY_URL,
   buildApplication,
 } from '../../../test/builders/application.builder.js';
-import {
-  buildLogoUrlBuilder,
-  buildLogoUrlBuilderWithStorageOff,
-  LOGO_KEY,
-  LOGO_PUBLIC_URL,
-} from '../../../test/builders/logo.builder.js';
 import { USER_ID } from '../../../test/builders/user.builder.js';
 import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
@@ -43,7 +37,7 @@ const buildCreateDto = (
 const UPDATED_AT = new Date('2026-02-03T12:30:00.000Z');
 
 describe('ApplicationMapper.toResponse', () => {
-  const mapper = new ApplicationMapper(buildLogoUrlBuilder());
+  const mapper = new ApplicationMapper();
 
   it('returns an ApplicationResponseDto with every public field', () => {
     const application = buildApplication({
@@ -68,39 +62,10 @@ describe('ApplicationMapper.toResponse', () => {
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: 'Technical interview',
         notes: 'Bring the portfolio.',
-        logoUrl: null,
         createdAt: APPLICATION_CREATED_AT,
         updatedAt: UPDATED_AT,
       }),
     );
-  });
-
-  it('returns the public address of the stored logo key', () => {
-    const dto = mapper.toResponse(buildApplication({ logoKey: LOGO_KEY }));
-
-    expect(dto.logoUrl).toBe(`${LOGO_PUBLIC_URL}/${LOGO_KEY}.webp`);
-  });
-
-  it('returns null logoUrl for an application without a logo key', () => {
-    const dto = mapper.toResponse(buildApplication({ logoKey: null }));
-
-    expect(dto.logoUrl).toBeNull();
-  });
-
-  it('returns null logoUrl for a stored logo key while storage is off', () => {
-    const offMapper = new ApplicationMapper(
-      buildLogoUrlBuilderWithStorageOff(),
-    );
-
-    const dto = offMapper.toResponse(buildApplication({ logoKey: LOGO_KEY }));
-
-    expect(dto.logoUrl).toBeNull();
-  });
-
-  it('never exposes the logo key as its own field', () => {
-    const dto = mapper.toResponse(buildApplication({ logoKey: LOGO_KEY }));
-
-    expect(dto).not.toHaveProperty('logoKey');
   });
 
   it('keeps unset optional fields as null', () => {
@@ -122,7 +87,7 @@ describe('ApplicationMapper.toResponse', () => {
 });
 
 describe('ApplicationMapper.toDetailResponse', () => {
-  const mapper = new ApplicationMapper(buildLogoUrlBuilder());
+  const mapper = new ApplicationMapper();
 
   it('returns the public fields with the given contacts in the given order', () => {
     const contacts = [
@@ -151,7 +116,6 @@ describe('ApplicationMapper.toDetailResponse', () => {
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
-        logoUrl: null,
         createdAt: APPLICATION_CREATED_AT,
         updatedAt: APPLICATION_CREATED_AT,
         contacts,
@@ -167,7 +131,7 @@ describe('ApplicationMapper.toDetailResponse', () => {
 });
 
 describe('ApplicationMapper.toNewApplication', () => {
-  const mapper = new ApplicationMapper(buildLogoUrlBuilder());
+  const mapper = new ApplicationMapper();
 
   it('returns every body field with nextStepAt as the same moment', () => {
     const dto = buildCreateDto({
@@ -220,7 +184,7 @@ describe('ApplicationMapper.toNewApplication', () => {
 });
 
 describe('ApplicationMapper.toChanges', () => {
-  const mapper = new ApplicationMapper(buildLogoUrlBuilder());
+  const mapper = new ApplicationMapper();
 
   it('converts nextStepAt to the same moment as a Date', () => {
     const dto = Object.assign(new UpdateApplicationDto(), {
@@ -244,12 +208,6 @@ describe('ApplicationMapper.toChanges', () => {
     const toChanges = () => mapper.toChanges(dto);
 
     expect(toChanges).toThrow('not a parseable date-time');
-  });
-
-  it('clears the logo key for a null logoUrl', () => {
-    const dto = Object.assign(new UpdateApplicationDto(), { logoUrl: null });
-
-    expect(mapper.toChanges(dto)).toStrictEqual({ logoKey: null });
   });
 
   it.each([

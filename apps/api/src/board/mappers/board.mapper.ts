@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Application } from '@/applications/entities/application.entity.js';
 import type { ApplicationStatus } from '@/applications/enums/application-status.enum.js';
-import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { BoardCardDto } from '../dto/board-card.dto.js';
 import { BoardColumnDto } from '../dto/board-column.dto.js';
 import { BoardResponseDto } from '../dto/board-response.dto.js';
@@ -9,22 +8,18 @@ import { BoardResponseDto } from '../dto/board-response.dto.js';
 /** Maps stored applications to the DTOs of the board. */
 @Injectable()
 export class BoardMapper {
-  /** @param logoUrls - Builds the public address of a stored logo from its key. */
-  constructor(private readonly logoUrls: LogoUrlBuilder) {}
-
   /**
    * Copies only the public card fields, so a new entity column never leaks by accident.
    *
    * @param application - The stored application.
    * @param contactCount - Number of contacts of the application.
-   * @returns The card: no notes, link, owner id, logo key or position.
+   * @returns The card: no notes, link, owner id or position.
    */
   toCard(application: Application, contactCount: number): BoardCardDto {
     const card = new BoardCardDto();
     card.id = application.id;
     card.company = application.company;
     card.role = application.role;
-    card.logoUrl = this.logoUrls.build(application.logoKey);
     card.nextStepAt = application.nextStepAt;
     card.nextStepLabel = application.nextStepLabel;
     card.contactCount = contactCount;

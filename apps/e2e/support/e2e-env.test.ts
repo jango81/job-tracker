@@ -69,8 +69,6 @@ describe('apiEnv', () => {
       JWT_ACCESS_SECRET: 'e2e-only-jwt-secret-not-for-production-use',
       CORS_ORIGIN: E2E_WEB_URL,
       LLM_API_KEY: '',
-      S3_ACCESS_KEY_ID: '',
-      S3_SECRET_ACCESS_KEY: '',
     });
   });
 });

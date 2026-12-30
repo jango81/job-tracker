@@ -1,5 +1,4 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
-import type { LogoResult } from './enums/logo-result.enum.js';
 import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
@@ -31,8 +30,6 @@ interface VacancyExtractionRecordSummary {
   readonly refunded: boolean | null;
   /** `true` when the draft's notes were shortened. Never the notes text. */
   readonly notesShortened: boolean;
-  /** Result of the company logo step, or `null` when the step was not reached. Never the link. */
-  readonly logoResult: LogoResult | null;
 }
 
 /**
@@ -53,7 +50,6 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   private modelNetworkCode: string | null = null;
   private refunded: boolean | null = null;
   private notesShortened = false;
-  private logoResult: LogoResult | null = null;
 
   /**
    * @param url - The link the user gave; only its host is kept.
@@ -79,11 +75,6 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   /** Records whether the page declared a `JobPosting`. */
   setJobPostingFound(found: boolean): void {
     this.jobPostingFound = found;
-  }
-
-  /** Records the result of the company logo step. The logo link itself is never recorded. */
-  setLogoResult(result: LogoResult): void {
-    this.logoResult = result;
   }
 
   /** Records whether the draft's notes were shortened. The text itself is never recorded. */
@@ -143,7 +134,6 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
       networkCode: this.modelNetworkCode,
       refunded: this.refunded,
       notesShortened: this.notesShortened,
-      logoResult: this.logoResult,
     };
   }
 }

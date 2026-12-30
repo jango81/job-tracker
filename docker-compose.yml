@@ -1,4 +1,4 @@
-# Local stack: PostgreSQL, Redis, SeaweedFS (S3 storage for company logos) and the API.
+# Local stack: PostgreSQL, Redis and the API.
 #
 # Configuration comes from the variables documented in apps/api/.env.example.
 # Compose reads variables for ${...} substitution from the project directory (.env at
@@ -10,16 +10,15 @@
 # Run only the infrastructure and start the API on the host (hot reload with
 # `pnpm dev:api`) - the api service is simply not started:
 #
-#   docker compose --env-file apps/api/.env up postgres redis seaweedfs
+#   docker compose --env-file apps/api/.env up postgres redis
 #
-# This file publishes no database or storage ports. docker-compose.override.yml, which
-# Compose loads automatically, publishes postgres, redis and the S3 port of seaweedfs on
-# 127.0.0.1 for local development only. Do not use it in production:
-# `docker compose -f docker-compose.yml up` skips it.
+# This file publishes no database ports. docker-compose.override.yml, which Compose
+# loads automatically, publishes postgres and redis on 127.0.0.1 for local development
+# only. Do not use it in production: `docker compose -f docker-compose.yml up` skips it.
 #
-# Inside the stack the API reaches the other services by name, so POSTGRES_HOST,
-# REDIS_HOST and S3_ENDPOINT (localhost in .env for host runs) are overridden below. The
-# api port is bound to 127.0.0.1 only, so nothing is exposed to the network.
+# Inside the stack the API reaches the databases by service name, so POSTGRES_HOST and
+# REDIS_HOST (localhost in .env for host runs) are overridden below. The api port is
+# bound to 127.0.0.1 only, so nothing is exposed to the network.
 #
 # Generate passwords and secrets with: openssl rand -base64 24
 # (JWT_ACCESS_SECRET needs at least 32 characters: openssl rand -base64 48).
@@ -81,59 +80,6 @@ services:
       retries: 5
       start_period: 5s
 
-  # Company logos, for local use only; production uses hosted object storage. The bucket
-  # is created on start, and docker/seaweedfs/s3.json lets anyone read files in it.
-  # The api does not wait for this service, because logos are optional.
-  seaweedfs:
-    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    user: seaweed
-    cap_drop:
-      - ALL
-    read_only: true
-    environment:
-      # The server's only key. The defaults are not secrets: they let the service start
-      # when the env file has no S3 credentials (the api then has logos off).
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-job_tracker_local}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-job-tracker-local-only}
-      S3_BUCKET: company-logos
-    # Never publish another port of this service: the filer (8888) can read, write and
-    # delete every file without credentials.
-    command:
-      - mini
-      - -s3.config=/etc/seaweedfs/s3.json
-      # A wrong bucket name must fail instead of creating a new bucket.
-      - -s3.autoCreateBucket=false
-      # Extra services are off, the admin server is loopback-only, and telemetry is off.
-      - -s3.port.iceberg=0
-      - -s3.port.lance=0
-      - -admin.ui=false
-      - -admin.allowInsecureBind=false
-      - -webdav=false
-      - -mq.broker=false
-      - -vector=false
-      - -master.telemetry=false
-    volumes:
-      - seaweedfs-data:/data
-      - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
-    tmpfs:
-      - /tmp
-    healthcheck:
-      # Healthy means that S3 answers, the bucket exists and it can be read without
-      # credentials. A missing bucket is also a 404, so the error code is checked.
-      test:
-        [
-          'CMD-SHELL',
-          'curl -s http://127.0.0.1:8333/company-logos/healthcheck | grep -q NoSuchKey',
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-      start_interval: 1s
-
   api:
     build:
       context: .
@@ -170,14 +116,6 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_EXTRA_BODY: ${LLM_EXTRA_BODY:-}
-      # Optional: without credentials company logos are off. The endpoint and the bucket are
-      # fixed, because they belong to the seaweedfs service above.
-      S3_ENDPOINT: http://seaweedfs:8333
-      S3_REGION: ${S3_REGION:-us-east-1}
-      S3_BUCKET: company-logos
-      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:${S3_PORT:-8333}/company-logos}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
     ports:
       - '127.0.0.1:${PORT:-3000}:${PORT:-3000}'
     # The image needs no write access and no extra privileges.
@@ -192,4 +130,3 @@ services:
 volumes:
   postgres-data:
   redis-data:
-  seaweedfs-data:

@@ -4,8 +4,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
-import { CompanyNameMatcher } from '@/common/utils/company-name-matcher.js';
-import { LogoAttacher } from '@/company-logos/logo-attacher.js';
 import { DEFAULT_APPLICATION_STATUS } from './applications.constants.js';
 import type { ApplicationDetailResponseDto } from './dto/application-detail-response.dto.js';
 import type { ApplicationResponseDto } from './dto/application-response.dto.js';
@@ -17,7 +15,6 @@ import { Application } from './entities/application.entity.js';
 import { StatusHistoryEntry } from './entities/status-history-entry.entity.js';
 import type { ApplicationStatus } from './enums/application-status.enum.js';
 import { ApplicationNotFoundException } from './exceptions/application-not-found.exception.js';
-import type { ApplicationChanges } from './interfaces/application-changes.interface.js';
 import { ApplicationMapper } from './mappers/application.mapper.js';
 import { StatusHistoryMapper } from './mappers/status-history.mapper.js';
 import { RecruiterContactsService } from './recruiter-contacts.service.js';
@@ -46,15 +43,12 @@ export class ApplicationsService {
     private readonly history: Pick<Repository<StatusHistoryEntry>, 'find'>,
     private readonly historyMapper: StatusHistoryMapper,
     private readonly recruiterContacts: RecruiterContactsService,
-    private readonly logoAttacher: LogoAttacher,
-    private readonly companyMatcher: CompanyNameMatcher,
   ) {}
 
   /**
    * Creates an application at the end of its column (`wishlist` when no status is
    * given) and writes its first status history entry (`null` to the status), in one
-   * transaction. A `logoDraftId` is attached before the transaction, so no board lock is held
-   * during the upload; a logo that cannot be attached leaves the application without one.
+   * transaction.
    *
    * @param userId - The authenticated user, owner of the new application.
    * @param dto - Validated request body.
@@ -67,9 +61,6 @@ export class ApplicationsService {
     dto: CreateApplicationDto,
   ): Promise<ApplicationResponseDto> {
     const status = dto.status ?? DEFAULT_APPLICATION_STATUS;
-    const logoKey = dto.logoDraftId
-      ? await this.logoAttacher.attach(userId, dto.logoDraftId)
-      : null;
     const application = await this.dataSource.transaction(async (manager) => {
       await this.boardLock.lock(manager, userId);
       const position = await this.boardPosition.nextPosition(
@@ -77,11 +68,13 @@ export class ApplicationsService {
         userId,
         status,
       );
-      const id = await this.insertApplication(manager, userId, dto, {
+      const id = await this.insertApplication(
+        manager,
+        userId,
+        dto,
         status,
         position,
-        logoKey,
-      });
+      );
       await this.recordStatusChange(manager, id, null, status);
       return manager.findOneByOrFail(Application, { id });
     });
@@ -122,9 +115,7 @@ export class ApplicationsService {
    * Changes the fields present in the body; omitted fields stay as they are and `null`
    * clears a nullable field. Status and board position are never touched here (only a
    * move changes them), and the write is a column-level `UPDATE` scoped by owner, so it
-   * cannot overwrite a concurrent move. `updated_at` is set by the update. `logoUrl: null`
-   * removes the logo; a `company` that does not match the stored one removes it too (see
-   * `changesFor`).
+   * cannot overwrite a concurrent move. `updated_at` is set by the update.
    *
    * @param userId - The authenticated user.
    * @param id - Application id.
@@ -137,7 +128,7 @@ export class ApplicationsService {
     id: string,
     dto: UpdateApplicationDto,
   ): Promise<ApplicationResponseDto> {
-    const changes = await this.changesFor(userId, id, dto);
+    const changes = this.mapper.toChanges(dto);
     const fields = Object.keys(changes);
     if (fields.length === 0) {
       // TypeORM rejects an UPDATE without columns; an empty PATCH is a plain read.
@@ -278,59 +269,21 @@ export class ApplicationsService {
     return application;
   }
 
-  /**
-   * Builds the column values of a PATCH. A new company that does not match the stored one
-   * clears the logo. The stored company is read only when the body has `company`, and the
-   * read is scoped by owner, so another user's application is still a `404`.
-   *
-   * Known limit: the comparison is with the company stored now, so a chain of small changes can
-   * keep the logo for another company; `logoUrl: null` removes it.
-   *
-   * @param userId - The authenticated user.
-   * @param id - Application id.
-   * @param dto - Validated update body.
-   * @returns The column values to write.
-   * @throws ApplicationNotFoundException when the user has no application with this id.
-   */
-  private async changesFor(
-    userId: string,
-    id: string,
-    dto: UpdateApplicationDto,
-  ): Promise<ApplicationChanges> {
-    const changes = this.mapper.toChanges(dto);
-    if (dto.company !== undefined) {
-      const stored = await this.findOwned(userId, id);
-      if (
-        stored.logoKey !== null &&
-        !this.companyMatcher.matches(stored.company, dto.company)
-      ) {
-        changes.logoKey = null;
-      }
-    }
-    return changes;
-  }
-
-  /**
-   * Inserts a new application row and returns its id; unset fields become `null`.
-   *
-   * @param placement - The column, the position and the logo key (`null` for no logo).
-   */
+  /** Inserts a new application row and returns its id; unset fields become `null`. */
   private async insertApplication(
     manager: EntityManager,
     userId: string,
     dto: CreateApplicationDto,
-    placement: {
-      readonly status: ApplicationStatus;
-      readonly position: number;
-      readonly logoKey: string | null;
-    },
+    status: ApplicationStatus,
+    position: number,
   ): Promise<string> {
     const id = randomUUID();
     await manager.insert(Application, {
       id,
       userId,
       ...this.mapper.toNewApplication(dto),
-      ...placement,
+      status,
+      position,
     });
     return id;
   }

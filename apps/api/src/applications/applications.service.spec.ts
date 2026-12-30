@@ -3,10 +3,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import { BoardLockService } from '@/board/board-lock.service.js';
 import { BoardPositionService } from '@/board/board-position.service.js';
-import { CompanyNameMatcher } from '@/common/utils/company-name-matcher.js';
-import { TextNormalizer } from '@/common/utils/text-normalizer.js';
-import { LogoAttacher } from '@/company-logos/logo-attacher.js';
-import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { ResourceNotFoundException } from '@/exceptions/generic/resource-not-found.exception.js';
 import {
   APPLICATION_COMPANY,
@@ -15,10 +11,6 @@ import {
   buildApplication,
   OTHER_USER_ID,
 } from '../../test/builders/application.builder.js';
-import {
-  buildLogoUrlBuilder,
-  LOGO_KEY,
-} from '../../test/builders/logo.builder.js';
 import {
   buildStatusHistoryEntry,
   STATUS_HISTORY_CHANGED_AT,
@@ -43,9 +35,6 @@ const accountGone = () =>
 
 /** The smallest valid create body. */
 const MINIMAL_DTO = { company: APPLICATION_COMPANY, role: APPLICATION_ROLE };
-
-/** Id of the logo draft sent with a create body. */
-const DRAFT_ID = '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f';
 
 /** Ids of the history entries in the `getHistory` tests. */
 const FIRST_ENTRY_ID = '11111111-1111-4111-8111-111111111111';
@@ -98,10 +87,8 @@ describe('ApplicationsService', () => {
   let listContacts: ReturnType<
     typeof vi.fn<RecruiterContactsService['listForApplication']>
   >;
-  let attach: ReturnType<typeof vi.fn<LogoAttacher['attach']>>;
 
   beforeEach(async () => {
-    attach = vi.fn<LogoAttacher['attach']>().mockResolvedValue(null);
     findOneBy = vi
       .fn<Repository<Application>['findOneBy']>()
       .mockResolvedValue(buildApplication());
@@ -139,10 +126,6 @@ describe('ApplicationsService', () => {
         ApplicationsService,
         ApplicationMapper,
         StatusHistoryMapper,
-        { provide: LogoUrlBuilder, useValue: buildLogoUrlBuilder() },
-        { provide: LogoAttacher, useValue: { attach } },
-        CompanyNameMatcher,
-        TextNormalizer,
         { provide: DataSource, useValue: { transaction } },
         { provide: BoardLockService, useValue: { lock } },
         {
@@ -266,53 +249,6 @@ describe('ApplicationsService', () => {
 
       await expect(create).rejects.toThrow(ResourceNotFoundException);
       expect(manager.insert).not.toHaveBeenCalled();
-    });
-
-    it('attaches the logo of the draft before the board lock is taken', async () => {
-      attach.mockResolvedValue(LOGO_KEY);
-
-      await service.create(USER_ID, { ...MINIMAL_DTO, logoDraftId: DRAFT_ID });
-
-      expect(attach).toHaveBeenCalledWith(USER_ID, DRAFT_ID);
-      expect(attach.mock.invocationCallOrder[0]).toBeLessThan(
-        lock.mock.invocationCallOrder[0],
-      );
-    });
-
-    it('stores the attached logo key with the new row', async () => {
-      attach.mockResolvedValue(LOGO_KEY);
-
-      await service.create(USER_ID, { ...MINIMAL_DTO, logoDraftId: DRAFT_ID });
-
-      expect(manager.insert).toHaveBeenCalledWith(
-        Application,
-        expect.objectContaining({ logoKey: LOGO_KEY }),
-      );
-    });
-
-    it('does not try to attach a logo when the body has no logoDraftId', async () => {
-      await service.create(USER_ID, MINIMAL_DTO);
-
-      expect(attach).not.toHaveBeenCalled();
-      expect(manager.insert).toHaveBeenCalledWith(
-        Application,
-        expect.objectContaining({ logoKey: null }),
-      );
-    });
-
-    it('creates the application without a logo when the logo cannot be attached', async () => {
-      attach.mockResolvedValue(null);
-
-      const created = await service.create(USER_ID, {
-        ...MINIMAL_DTO,
-        logoDraftId: DRAFT_ID,
-      });
-
-      expect(manager.insert).toHaveBeenCalledWith(
-        Application,
-        expect.objectContaining({ logoKey: null }),
-      );
-      expect(created).toMatchObject({ company: APPLICATION_COMPANY });
     });
   });
 
@@ -448,73 +384,6 @@ describe('ApplicationsService', () => {
         { id: APPLICATION_ID, userId: USER_ID },
         { company: 'Globex' },
       );
-    });
-
-    it('does not read the stored application before the update when the body has no company', async () => {
-      await service.update(USER_ID, APPLICATION_ID, { notes: 'Called back.' });
-
-      expect(findOneBy).toHaveBeenCalledTimes(1);
-    });
-
-    it('reads the stored application before the update when the body has a company', async () => {
-      await service.update(USER_ID, APPLICATION_ID, { company: 'Globex' });
-
-      expect(findOneBy).toHaveBeenCalledTimes(2);
-      expect(findOneBy).toHaveBeenCalledWith({
-        id: APPLICATION_ID,
-        userId: USER_ID,
-      });
-    });
-
-    it('keeps the logo when the new company is the stored one without its legal form', async () => {
-      findOneBy.mockResolvedValue(
-        buildApplication({ company: 'Acme Oy', logoKey: LOGO_KEY }),
-      );
-
-      await service.update(USER_ID, APPLICATION_ID, { company: 'Acme' });
-
-      expect(update).toHaveBeenCalledWith(
-        { id: APPLICATION_ID, userId: USER_ID },
-        { company: 'Acme' },
-      );
-    });
-
-    it('clears the stored logo key when the new company is another company', async () => {
-      findOneBy.mockResolvedValue(buildApplication({ logoKey: LOGO_KEY }));
-
-      await service.update(USER_ID, APPLICATION_ID, { company: 'Globex' });
-
-      expect(update).toHaveBeenCalledWith(
-        { id: APPLICATION_ID, userId: USER_ID },
-        { company: 'Globex', logoKey: null },
-      );
-    });
-
-    it('does not write a logo key on a company change when the application has no logo', async () => {
-      await service.update(USER_ID, APPLICATION_ID, { company: 'Globex' });
-
-      const [, changes] = update.mock.calls[0];
-      expect(changes).not.toHaveProperty('logoKey');
-    });
-
-    it('removes the logo when logoUrl is null', async () => {
-      await service.update(USER_ID, APPLICATION_ID, { logoUrl: null });
-
-      expect(update).toHaveBeenCalledWith(
-        { id: APPLICATION_ID, userId: USER_ID },
-        { logoKey: null },
-      );
-    });
-
-    it('throws ApplicationNotFoundException and changes nothing when a company change targets an application of another user', async () => {
-      findOneBy.mockResolvedValue(null);
-
-      const change = service.update(OTHER_USER_ID, APPLICATION_ID, {
-        company: 'Globex',
-      });
-
-      await expect(change).rejects.toThrow(ApplicationNotFoundException);
-      expect(update).not.toHaveBeenCalled();
     });
 
     it('passes null through to clear nullable fields', async () => {

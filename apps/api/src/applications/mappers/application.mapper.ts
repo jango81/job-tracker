@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { LogoUrlBuilder } from '@/company-logos/logo-url.builder.js';
 import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
 import { ApplicationResponseDto } from '../dto/application-response.dto.js';
 import type { CreateApplicationDto } from '../dto/create-application.dto.js';
@@ -28,9 +27,6 @@ const EDITABLE_FIELDS = [
 /** Maps between the internal `Application` entity and its DTOs. */
 @Injectable()
 export class ApplicationMapper {
-  /** @param logoUrls - Builds the public address of a stored logo from its key. */
-  constructor(private readonly logoUrls: LogoUrlBuilder) {}
-
   /**
    * Copies only the public fields, so a new entity column never leaks by accident.
    *
@@ -74,7 +70,6 @@ export class ApplicationMapper {
     dto.nextStepAt = application.nextStepAt;
     dto.nextStepLabel = application.nextStepLabel;
     dto.notes = application.notes;
-    dto.logoUrl = this.logoUrls.build(application.logoKey);
     dto.createdAt = application.createdAt;
     dto.updatedAt = application.updatedAt;
     return dto;
@@ -106,8 +101,7 @@ export class ApplicationMapper {
    * Turns an update body into column values. Only properties present in the body are
    * included; `null` is kept (it clears the field) and `nextStepAt` becomes a `Date`.
    * Only the listed editable fields are copied, so nothing outside the editable set
-   * can get in. A `null` `logoUrl` clears the logo key; a string never reaches here, the
-   * DTO refuses it.
+   * can get in.
    *
    * @param dto - Validated update body.
    * @returns The values to write; empty when the body changes nothing.
@@ -124,9 +118,6 @@ export class ApplicationMapper {
     if (dto.nextStepAt !== undefined) {
       changes.nextStepAt =
         dto.nextStepAt === null ? null : this.toNextStepAt(dto.nextStepAt);
-    }
-    if (dto.logoUrl === null) {
-      changes.logoKey = null;
     }
     return changes;
   }

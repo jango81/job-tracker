@@ -4,7 +4,6 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
-  IsUUID,
   Length,
   Matches,
   MaxLength,
@@ -153,23 +152,4 @@ export class CreateApplicationDto {
   @MaxLength(APPLICATION_LIMITS.notesMaxLength)
   @Matches(MULTI_LINE_TEXT_PATTERN, { message: MULTI_LINE_TEXT_MESSAGE })
   notes?: string | null;
-
-  /**
-   * Id of the company logo that the vacancy autofill returned with its draft. The logo
-   * waits for 24 hours and is saved with the application when it can be. A missing, expired
-   * or another user's draft, or a storage problem, saves the application without a logo;
-   * it never fails the save. `null` and an omitted field both mean "no logo".
-   */
-  @ApiPropertyOptional({
-    type: String,
-    format: 'uuid',
-    nullable: true,
-    description:
-      'Id of the logo returned by the vacancy autofill (`logo.draftId`), valid for 24 hours. ' +
-      'A logo that cannot be saved does not fail the request: the application is saved without one.',
-    example: '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f',
-  })
-  @IsOptional()
-  @IsUUID()
-  logoDraftId?: string | null;
 }

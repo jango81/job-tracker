@@ -58,23 +58,6 @@ describe('CreateApplicationDto', () => {
     expect(await invalidProperties(body)).toEqual([]);
   });
 
-  it('accepts a logoDraftId that is a UUID, and null', async () => {
-    const draftId = '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f';
-
-    expect(
-      await invalidProperties({ ...MINIMAL_BODY, logoDraftId: draftId }),
-    ).toEqual([]);
-    expect(
-      await invalidProperties({ ...MINIMAL_BODY, logoDraftId: null }),
-    ).toEqual([]);
-  });
-
-  it('rejects a logoDraftId that is not a UUID', async () => {
-    const body = { ...MINIMAL_BODY, logoDraftId: 'not-a-uuid' };
-
-    expect(await invalidProperties(body)).toEqual(['logoDraftId']);
-  });
-
   it('rejects a body without company and role', async () => {
     expect(await invalidProperties({})).toEqual(['company', 'role']);
   });
