@@ -1,11 +1,17 @@
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { APPLICATIONS_ROUTE } from '@/applications/applications.constants.js';
 import { Application } from '@/applications/entities/application.entity.js';
 import { BOARD_ROUTE } from '@/board/board.constants.js';
-import { API_PREFIX, API_VERSION, HEALTH_PATH } from '@/common/constants.js';
+import {
+  API_PREFIX,
+  API_VERSION,
+  HEALTH_PATH,
+  REDIS_CLIENT,
+} from '@/common/constants.js';
 import { LogoDraftStore } from '@/company-logos/logo-draft.store.js';
 import { LogoStorage } from '@/company-logos/logo-storage.js';
 import { LogoStorageSettingsReader } from '@/company-logos/logo-storage-settings.reader.js';
@@ -54,12 +60,14 @@ describe('application logos (e2e)', () => {
   let owner: RegisteredUser;
   let drafts: LogoDraftStore;
   let storage: LogoStorage;
+  let redis: Redis;
 
   beforeAll(async () => {
     app = await createTestApp();
     infrastructure = new TestInfrastructure(app);
     drafts = app.get(LogoDraftStore);
     storage = app.get(LogoStorage);
+    redis = app.get<Redis>(REDIS_CLIENT);
   });
 
   beforeEach(async () => {
@@ -229,6 +237,18 @@ describe('application logos (e2e)', () => {
         ...MINIMAL_BODY,
         logoDraftId: UNKNOWN_DRAFT_ID,
       });
+
+      expect(response.status).toBe(201);
+      expect(response.body.logoUrl).toBeNull();
+      expect(await storedLogoKey(String(response.body.id))).toBeNull();
+    });
+
+    it('saves without a logo when the draft has expired', async () => {
+      const logoDraftId = await stageLogo(owner);
+      // The draft lives 24 hours; deleting its key is the same state as an expired one.
+      await redis.del(`logo-draft:v1:${owner.userId}:${logoDraftId}`);
+
+      const response = await create(owner, { ...MINIMAL_BODY, logoDraftId });
 
       expect(response.status).toBe(201);
       expect(response.body.logoUrl).toBeNull();
