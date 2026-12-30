@@ -35,6 +35,23 @@ describe('UpdateApplicationDto', () => {
     },
   );
 
+  it('accepts a null logoUrl, which removes the logo', async () => {
+    expect(await invalidProperties({ logoUrl: null })).toEqual([]);
+  });
+
+  it.each(['https://storage.example.test/company-logos/x.webp', ''])(
+    'rejects a logoUrl string %j',
+    async (logoUrl) => {
+      expect(await invalidProperties({ logoUrl })).toEqual(['logoUrl']);
+    },
+  );
+
+  it('rejects logoDraftId, which is accepted only on create', async () => {
+    const body = { logoDraftId: '9d2c1a7e-3b4f-4c5d-8e6f-7a8b9c0d1e2f' };
+
+    expect(await invalidProperties(body)).toEqual(['logoDraftId']);
+  });
+
   it('keeps the create rules for the fields it inherits', async () => {
     const body = {
       vacancyUrl: 'javascript:alert(1)',

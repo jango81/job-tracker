@@ -18,6 +18,9 @@ const MAX_HTML_PASSES = 3;
 /** Real pages have a few; parsing tens of thousands of broken ones takes long. */
 const MAX_SCRIPTS = 100;
 
+/** The only schemes of a logo link that the page may give. */
+const HTTP_PROTOCOLS: readonly string[] = ['http:', 'https:'];
+
 type JsonObject = Readonly<Record<string, unknown>>;
 
 /** Reads the schema.org `JobPosting` that a page declares in JSON-LD. */
@@ -28,12 +31,14 @@ export class JobPostingReader {
   /**
    * Looks at top-level values, arrays and `@graph`. A posting nested in another entity,
    * for example in a list of similar jobs, is not the subject of the page and is ignored.
+   * A logo alone does not make a posting: it needs a title, a company or a description.
    *
    * @param scripts - Contents of the JSON-LD scripts; malformed ones are ignored.
-   * @returns The posting, or `null` when there is not exactly one, it is empty
-   * or the page has too many scripts to tell.
+   * @param pageUrl - Final address of the page. A relative logo link is resolved against it.
+   * @returns The posting, or `null` when there is not exactly one, it has none of the text
+   * fields or the page has too many scripts to tell.
    */
-  read(scripts: readonly string[]): JobPosting | null {
+  read(scripts: readonly string[], pageUrl: URL): JobPosting | null {
     if (scripts.length > MAX_SCRIPTS) {
       return null;
     }
@@ -42,14 +47,15 @@ export class JobPostingReader {
     if (posting === undefined || postings.length > 1) {
       return null;
     }
-    const result: JobPosting = {
+    const organization = this.firstOf(posting['hiringOrganization']);
+    const fields = {
       title: this.toLine(posting['title']),
-      companyName: this.readCompanyName(posting['hiringOrganization']),
+      companyName: this.readCompanyName(organization),
       description: this.toText(posting['description']),
     };
-    return Object.values(result).every((value) => value === null)
+    return Object.values(fields).every((value) => value === null)
       ? null
-      : result;
+      : { ...fields, logoLink: this.readLogoLink(organization, pageUrl) };
   }
 
   /** Iterative, because the nesting depth is chosen by the page. Stops at the second one. */
@@ -102,11 +108,39 @@ export class JobPostingReader {
     );
   }
 
+  /** The first item when the value is a list, otherwise the value itself. */
+  private firstOf(value: unknown): unknown {
+    const [first]: unknown[] = Array.isArray(value) ? value : [value];
+    return first;
+  }
+
   private readCompanyName(organization: unknown): string | null {
-    const [first]: unknown[] = Array.isArray(organization)
-      ? organization
-      : [organization];
-    return this.toLine(this.isObject(first) ? first['name'] : first);
+    return this.toLine(
+      this.isObject(organization) ? organization['name'] : organization,
+    );
+  }
+
+  /**
+   * Reads the employer logo link of `hiringOrganization.logo`, given as a string, as an
+   * `ImageObject` (`contentUrl`, then `url`) or as the first item of a list. A blank value is
+   * absent: it would resolve to the page itself. The link is resolved against the page and kept
+   * only when it is an absolute http or https address, so `data:` and `javascript:` links are absent.
+   */
+  private readLogoLink(organization: unknown, pageUrl: URL): string | null {
+    const logo = this.isObject(organization)
+      ? this.firstOf(organization['logo'])
+      : undefined;
+    const candidates = this.isObject(logo)
+      ? [logo['contentUrl'], logo['url']]
+      : [logo];
+    const link = candidates.find(
+      (value): value is string =>
+        typeof value === 'string' && value.trim() !== '',
+    );
+    const resolved = link === undefined ? null : URL.parse(link, pageUrl);
+    return resolved !== null && HTTP_PROTOCOLS.includes(resolved.protocol)
+      ? resolved.href
+      : null;
   }
 
   private toLine(value: unknown): string | null {

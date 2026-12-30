@@ -1,3 +1,4 @@
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { CreateApplicationDto } from '@/applications/dto/create-application.dto.js';
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
 import { RecordingExtractionProgress } from '../../test/doubles/recording-extraction-progress.js';
@@ -74,7 +75,7 @@ function buildExtractor(llm: FakeLlmClient): VacancyExtractor {
     llm,
     new VacancyPromptBuilder(pageInput),
     new ExtractionAnswerReader(),
-    new DraftGrounder(),
+    new DraftGrounder(new TextNormalizer()),
     new DraftCleaner(limiter, sanitizer),
     new NotesComposer(limiter),
   );

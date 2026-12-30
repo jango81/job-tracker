@@ -172,6 +172,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
           remaining: USER_LIMIT - 1,
           resetsAt: matching(RESETS_AT_PATTERN),
         },
+        logo: null,
       });
       expect(await applicationRows()).toBe(rowsBefore);
     });

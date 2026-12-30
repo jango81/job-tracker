@@ -5,6 +5,7 @@ import {
   LOGO_IMAGE_LIMITS,
   LOGO_INPUT_FORMATS,
 } from './company-logos.constants.js';
+import { PngChunkFilter } from './png-chunk-filter.js';
 
 /**
  * Turns an image downloaded from the internet into a small, clean WebP logo.
@@ -23,6 +24,13 @@ export class LogoImageNormalizer {
   private readonly acceptedFormats = new Set<string>(LOGO_INPUT_FORMATS);
   /** Start-of-scan marker (FF DA) of a JPEG. */
   private readonly jpegScanMarker = Buffer.from([0xff, 0xda]);
+  /** Drops the PNG chunks the picture does not need, before sharp reads them. */
+  private readonly pngChunkFilter = new PngChunkFilter();
+  /**
+   * The last conversion scheduled. Each new conversion waits for it, so only one image is
+   * decoded at a time. `convert` never rejects, so this chain never breaks.
+   */
+  private lastConversion: Promise<Buffer | null> = Promise.resolve(null);
 
   constructor() {
     this.configureSharp();
@@ -34,23 +42,62 @@ export class LogoImageNormalizer {
    * orientation from EXIF is applied. An image is never enlarged. The same input always
    * gives the same bytes.
    *
-   * Returns `null` for any input that is not an acceptable image: an unsupported or
-   * unknown format, a truncated or corrupt file, an image above the input pixel limit,
-   * a JPEG with more scans than `maxJpegScans`, an image whose conversion runs past the
-   * time limit, or an output larger than 32 KB at the single quality. The time limit and
-   * the scan cap cover different things; see `encode` and `hasTooManyJpegScans`.
+   * Conversions run one after another in this process, so hostile images cannot fill
+   * the thread pool of Node. An input above `maxInputBytes` is refused before any
+   * conversion is queued. PNG text chunks are removed before sharp reads the file, because
+   * libvips would inflate them into memory (see `PngChunkFilter`).
+   *
+   * An optional `signal` lets the caller give up on a conversion that is still waiting in
+   * the queue: when it is aborted before its turn comes, the input is not decoded and the
+   * result is `null`, so abandoned work does not delay other users. A conversion that
+   * already runs is not stopped; sharp has no way to cancel a decode in progress, so it
+   * finishes and its result is returned.
+   *
+   * Returns `null` for any input that is not an acceptable image: an oversized input, an
+   * unsupported or unknown format, a truncated or corrupt file, an image above the input
+   * pixel limit, a JPEG with more scans than `maxJpegScans`, an image whose conversion runs
+   * past the time limit, or an output larger than 32 KB at the single quality. The time
+   * limit and the scan cap cover different things; see `encode` and `hasTooManyJpegScans`.
    * Decoder errors are never thrown and their text is not logged, because it can
    * contain parts of the untrusted input.
    *
    * @param input - Image bytes as downloaded. They are not trusted.
+   * @param signal - Optional. Aborting it before the conversion's turn gives `null`.
    * @returns The WebP bytes, or `null` when the input is not an acceptable image.
    */
-  async normalize(input: Buffer): Promise<Buffer | null> {
+  async normalize(input: Buffer, signal?: AbortSignal): Promise<Buffer | null> {
+    if (input.length > LOGO_IMAGE_LIMITS.maxInputBytes) {
+      return null;
+    }
+    const conversion = this.lastConversion.then(() =>
+      this.convert(input, signal),
+    );
+    this.lastConversion = conversion;
+    return conversion;
+  }
+
+  /**
+   * Runs one conversion and turns every failure into `null`. An aborted signal is checked
+   * first, so the input is not decoded at all. Then the PNG text chunks are removed, which
+   * happens before the first sharp call.
+   *
+   * @param input - Image bytes, not yet checked.
+   * @param signal - The caller's signal, if any.
+   * @returns The WebP bytes, or `null` when the input is not an acceptable image.
+   */
+  protected async convert(
+    input: Buffer,
+    signal?: AbortSignal,
+  ): Promise<Buffer | null> {
     try {
-      if (!(await this.isAcceptedImage(input))) {
+      if (signal?.aborted) {
         return null;
       }
-      return await this.encodeWithinLimit(input);
+      const picture = this.pngChunkFilter.filter(input);
+      if (picture === null || !(await this.isAcceptedImage(picture))) {
+        return null;
+      }
+      return await this.encodeWithinLimit(picture);
     } catch {
       return null;
     }

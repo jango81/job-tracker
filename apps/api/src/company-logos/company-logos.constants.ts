@@ -2,6 +2,8 @@
 export const LOGO_IMAGE_LIMITS = {
   /** Longest edge of a stored logo in pixels. Larger images are scaled down, never up. */
   maxEdgePixels: 128,
+  /** Largest input the decoder accepts, in bytes. Larger downloads are refused before decoding. */
+  maxInputBytes: 512 * 1024,
   /** Largest input the decoder accepts, in pixels (width times height). */
   maxInputPixels: 4_000_000,
   /** Largest stored logo in bytes. */
@@ -12,6 +14,20 @@ export const LOGO_IMAGE_LIMITS = {
   maxJpegScans: 100,
   /** WebP quality of the single encoding attempt, from 1 to 100. */
   webpQuality: 80,
+} as const;
+
+/** Redis storage of the logos that wait for an application to be saved. */
+export const LOGO_DRAFT = {
+  /** Key prefix, versioned. The full key is `<keyPrefix>:<userId>:<draftId>`. */
+  keyPrefix: 'logo-draft:v1',
+  /** How long a draft waits for its save, in seconds (24 hours). */
+  lifetimeSeconds: 24 * 60 * 60,
+} as const;
+
+/** Limit of attaching a waiting logo on save: the Redis read and the upload together. */
+export const LOGO_ATTACH = {
+  /** Total time limit in milliseconds. Passing it gives no logo, and the save goes on. */
+  timeoutMilliseconds: 3_000,
 } as const;
 
 /** Formats the decoder may report for an input. Every other format is refused. */

@@ -67,7 +67,8 @@ export class VacancyExtractionService {
   }
 
   /**
-   * Reads a vacancy from the link. Saves nothing. The whole operation, including the wait for
+   * Reads a vacancy from the link. Saves nothing in the database or in storage; a company logo
+   * waits in Redis for 24 hours. The whole operation, including the wait for
    * a page-read slot, has one time limit. A user has one extraction at a time: a second one is
    * refused before any page is read. A client disconnect stops the work and returns no attempt
    * once it was charged.

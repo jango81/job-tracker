@@ -1,14 +1,15 @@
 # Vacancy extraction
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
-How the Job Tracker API reads a vacancy from a link: it loads the public page, asks an AI model for the company, the role and short notes, and returns them as a draft for the create form. **Nothing is saved.** The user checks the draft and creates the application with `POST /api/v1/applications` (see [applications.md](./applications.md)). The page text is sent to an external AI service.
+How the Job Tracker API reads a vacancy from a link: it loads the public page, asks an AI model for the company, the role and short notes, and returns them as a draft for the create form, with the employer's logo when the page gives one. **Nothing is saved in the database or in storage.** The user checks the draft and creates the application with `POST /api/v1/applications` (see [applications.md](./applications.md)). A logo waits 24 hours in Redis for that save. The page text is sent to an external AI service.
 
 Entry points:
 
 - `apps/api/src/vacancy-extraction/vacancy-extraction.controller.ts` (`VacancyExtractionController`): both endpoints
 - `apps/api/src/vacancy-extraction/vacancy-extraction.service.ts` (`VacancyExtractionService`): one request under the total time limit, the refund and the log line
 - `apps/api/src/vacancy-extraction/vacancy-extraction-pipeline.ts` (`VacancyExtractionPipeline`): the order of the steps
+- `apps/api/src/vacancy-extraction/vacancy-logo-finder.ts` (`VacancyLogoFinder`): the company logo, from the posting to the draft in Redis (see [Company logo](#company-logo))
 - `apps/api/src/vacancy-extraction/vacancy-extraction-failure-policy.ts` (`VacancyExtractionFailurePolicy`): for every failure, the log result, the refund and the error the client gets
 - `apps/api/src/vacancy-extraction/quota/extraction-quota.service.ts` (`ExtractionQuotaService`): the daily limits in Redis
 - `apps/api/src/vacancy-extraction/user-extraction-slots.ts` (`UserExtractionSlots`): one running extraction per user
@@ -46,11 +47,15 @@ The error types, and how to tell apart the cases of `429` and `503`, are in [err
   "role": "Backend Developer",
   "notes": "**Location:** Helsinki, hybrid\n**Employment:** Full-time\n\n**Requirements**\n- Python\n- PostgreSQL",
   "notesShortened": false,
-  "quota": { "limit": 30, "remaining": 27, "resetsAt": "2026-12-29T00:00:00Z" }
+  "quota": { "limit": 30, "remaining": 27, "resetsAt": "2026-12-29T00:00:00Z" },
+  "logo": {
+    "draftId": "6f1c2b8e-3d4a-4e5f-9a7b-1c2d3e4f5a6b",
+    "dataUrl": "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA="
+  }
 }
 ```
 
-`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items to show, or because a value did not settle while it was cleaned; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC.
+`company`, `role` and `notes` can each be `null`, but at least one of `company` and `role` is set. `notes` is text in the [format below](#notes-format). `notesShortened` is `true` when a fact was cut to its limit, dropped for length, or left out because a list had more than 15 items to show, or because a value did not settle while it was cleaned; repeated items do not count, and it is `false` when `notes` is `null`. The text of the notes is never logged. `quota` is the user's quota after this attempt; `resetsAt` is the next midnight UTC. `logo` is the [company logo](#company-logo) waiting for the save, or `null`; a logo problem never changes the rest of the answer.
 
 ### Availability
 
@@ -73,8 +78,9 @@ It reads the state and changes nothing.
 7. One attempt is charged to the user and to the application, in one atomic Redis script. The limits are checked again here, so parallel requests never exceed them.
 8. The page text goes to the model. An unusable answer (not the expected JSON) is retried once; a timeout, a network error or an error status is not.
 9. The answer is checked against the page and cleaned (see [Company rule](#company-rule)). No single vacancy, or neither company nor role, is `422 vacancy-not-recognized`.
+10. The company logo is loaded in parallel with step 8 and stored as a draft once step 9 gave a draft. It is never part of a refusal (see [Company logo](#company-logo)).
 
-When the client disconnects, the page read and the model call are cancelled, and nothing is answered.
+When the client disconnects, the page read and the model call are cancelled, and nothing is answered. When no draft comes out, the logo load is cancelled and nothing is stored.
 
 ## When an attempt is spent
 
@@ -106,6 +112,8 @@ An attempt is spent when the page text goes to the model.
 | Page reads at the same time           | 4, with 20 more waiting; then `503`                                                         | `VACANCY_EXTRACTION_LIMITS`                |
 | Whole extraction                      | 35 s, queue and retry included                                                              | `VACANCY_EXTRACTION_LIMITS`                |
 | Loading a page                        | 10 s, `robots.txt` and redirects included                                                   | `DEFAULT_PAGE_LOADER_OPTIONS`              |
+| Loading and converting a logo         | 4 s, download and conversion together; it runs next to the model call                       | `VACANCY_EXTRACTION_LIMITS`                |
+| Storing a logo draft in Redis         | 1 s; a slower Redis gives no logo                                                           | `VACANCY_EXTRACTION_LIMITS`                |
 | DNS query                             | 1 s per try, 2 tries                                                                        | `DEFAULT_HOST_RESOLVER_OPTIONS`            |
 | Model call                            | 15 s per call, at most 2 calls                                                              | `LLM_REQUEST`, `VACANCY_EXTRACTION_LIMITS` |
 | Page size                             | 2 MiB                                                                                       | `DEFAULT_PAGE_LOADER_OPTIONS`              |
@@ -139,9 +147,33 @@ The link is untrusted, so every fetch goes through `GuardedHttpClient`. Any new 
 - **No DNS rebinding.** The socket connects to the addresses that were checked, with no second lookup.
 - **DNS cannot block the API.** `HostResolver` sends its own DNS queries with a short time limit and cancels them with the request. The system lookup would hold a worker thread that password hashing at login also needs.
 - **Redirects are followed by hand**, and each target passes the same checks as the first link.
-- **Narrow requests.** Only `http` and `https`, only ports 80 and 443, no credentials, TLS certificates always verified, and only uncompressed HTML (`text/html` or `application/xhtml+xml`).
+- **Narrow requests.** Only `http` and `https`, only ports 80 and 443, no credentials, TLS certificates always verified, and only uncompressed HTML (`text/html` or `application/xhtml+xml`). The logo request is the one exception: it accepts images (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, at most 512 KiB), and the image decoder decides the type, not the response header.
 - **`robots.txt` is respected** on every hop, for the agent `JobTracker`. A 4xx other than `429` means there are no rules. If `robots.txt` cannot be read for another reason, the page is not read.
 - **One answer for every failure.** An internal address, a dead link and a `robots.txt` refusal all return the same `422 vacancy-page-unavailable`, so the response does not tell which internal hosts exist. The reason is only in the log.
+
+## Company logo
+
+The page's `JobPosting` may name the employer's logo (`hiringOrganization.logo`). The API keeps that logo as a small WebP, so that the create form can show it and the save can attach it. Logos are off when object storage is not configured: without `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` nothing is requested and `logo` is always `null`. The `S3_*` variables are described in [`.env.example`](../.env.example).
+
+- **Source.** Only the posting's logo link, resolved against the final page address. Never `og:image`, a favicon or the icon of a job board. The link is downloaded by `CompanyLogoLoader` through `GuardedHttpClient`, with the same address rules and `robots.txt` as a page.
+- **Match.** The logo is used only when the employer named on the posting is the company of the draft (`CompanyNameMatcher`): after legal forms are dropped, the names are equal, or one is the leading words of the other. The company of the draft is the final one, because a posting may name a recruiting agency. An empty name never matches, and a name longer than 200 characters never matches (it is refused, not cut). A company whose whole name is a legal form matches itself, so `SAS` matches `SAS`.
+- **Safety.** At most 512 KiB is downloaded. The decoder accepts PNG, JPEG, WebP and GIF (first frame only); SVG, ICO and every other format are refused. The image is scaled to fit 128 by 128 pixels, is not enlarged, has no metadata, and is at most 32 KiB as WebP. Conversions run one at a time in the process. See [Image safety](../../../docs/plans/company-logo.md#3-image-safety) for the design.
+- **Waiting.** The WebP is stored in Redis under `logo-draft:v1:{userId}:{draftId}` for 24 hours. The user id in the key is the ownership check: only the user who asked for the extraction can attach the draft. Nothing is written to the database or to storage here.
+- **Never a failure.** A logo problem never fails the extraction, never changes the quota and never refunds an attempt. The draft is returned without the logo.
+
+`logoResult` in the log line says what happened (`null` when the step was not reached):
+
+| `logoResult`    | Meaning                                                                | `logo`   |
+| --------------- | ---------------------------------------------------------------------- | -------- |
+| `ready`         | The logo is stored as a draft                                          | returned |
+| `off`           | Object storage is not configured; nothing was requested                | `null`   |
+| `none`          | The posting names no logo link                                         | `null`   |
+| `name-mismatch` | The logo belongs to another company, for example a recruiting agency   | `null`   |
+| `not-loaded`    | The download failed, was refused, or passed the 4 s limit              | `null`   |
+| `bad-image`     | The file is not an accepted image, or it is too large after conversion | `null`   |
+| `not-staged`    | Redis did not store the draft in time or failed                        | `null`   |
+
+The logo link itself is never logged.
 
 ## Prompt injection
 
@@ -189,7 +221,9 @@ Three more fields hold the cause of a model failure. Each is `null` when it does
 
 A page that was not read adds a line with the host and the reason (`PageFailureReason`), as a warning for an internal address. A `503` is also logged once by the global filter, like every 5xx.
 
-**Never logged:** the full link, the page text, the prompt, the model's answer, the draft and the API key.
+`logoResult` is the result of the logo step (see [Company logo](#company-logo)), or `null` when the step was not reached.
+
+**Never logged:** the full link, the logo link, the page text, the prompt, the model's answer, the draft and the API key.
 
 ## Settings
 
@@ -237,11 +271,14 @@ pnpm --filter @job-tracker/api eval:vacancies
 - **Hidden text.** Text hidden by an attribute or an inline style is dropped even when a script would show it later. Text hidden by a stylesheet is not detected and reaches the model.
 - **Sites that forbid robots** in `robots.txt`, need a login or block the server cannot be read. The user fills the form by hand.
 - **A wrong draft is possible.** `notes` are not checked against the page, so the user must read the draft before saving.
+- **A logo can delay the answer.** The logo is awaited after the draft is known, for at most its own 4 s limit that started with the model call. Then the draft is stored in Redis, for at most 1 s. If the draft arrives in the last seconds of the 35 s limit, the logo wait and the Redis write together can push the request past the limit. The user then gets the usual `503`, with the attempt returned.
+- **A waiting logo is not cleaned up.** A draft that is never saved stays in Redis until its 24 hours pass. Its file is at most 32 KiB.
 
 ## Tests
 
 - `apps/api/test/vacancy-extraction.e2e-spec.ts`: both endpoints with a fake page reader and a fake model: statuses, limits, refunds, client disconnect and the disabled feature.
-- Unit tests next to the code: quota, page read limiter, time limit, failure policy, log line, service, extractor, and the loader and parser in `page/`.
+- `apps/api/test/vacancy-logo.e2e-spec.ts`: the logo in the answer with the real image conversion, the match, the draft in Redis under the user, and a failed download that keeps the attempt spent. The loader is a fake.
+- Unit tests next to the code: quota, page read limiter, time limit, failure policy, log line, service, extractor, the company logo finder (`vacancy-logo-finder.spec.ts`), and the loader and parser in `page/`.
 
 ## Related docs
 
