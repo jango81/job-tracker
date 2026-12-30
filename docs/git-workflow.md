@@ -11,7 +11,7 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 - Only the main session commits. Subagents never run `git commit`; they report the changed files and a proposed commit message.
 - Checkpoints come from the approved plan: the `planner` lists one commit per step. Approving the plan approves these commits.
 - Commit a checkpoint only when all of these hold:
-  - lint, type check and tests for the affected app pass;
+  - the full suite passes, run once by the main session: lint, type check and all tests of every affected app (see "General rules" in [agent-workflows.md](agent-workflows.md));
   - the change is one complete logical step, with its code, tests and docs;
   - files are staged explicitly by path (never `git add -A` or `git add .`);
   - the diff has no secrets, `.env` files, debug code or placeholder TODOs.
@@ -32,14 +32,25 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 ## Branches
 
 - `main` holds only merged, working code. Never commit directly to `main`.
-- Do each feature, fix or other change in its own branch created from an up-to-date `main`. One branch per logical change.
+- Do each feature, fix or other change in its own branch created from an up-to-date `main`, except the part branches of a large feature (below) and a branch for a blocked step (see "Pull requests"). One branch per logical change.
 - Name branches `type/short-kebab-description`, matching the commit types (`feature/` stands for `feat`):
   - `feature/authentication`, `feature/kanban-board`
   - `fix/position-recalculation`
   - `docs/api-error-format`
   - `refactor/...`, `test/...`, `chore/...`
+- When a large feature is split between agents on separate branches:
+  - the main feature branch is `feature/<name>`, created from an up-to-date `main`;
+  - the part branches are `feature/<name>-api`, `feature/<name>-web` and so on, created from an up-to-date `feature/<name>`. Not `feature/<name>/api`: git cannot hold both refs;
+  - a part with several plan steps uses one branch per step, with a descriptive suffix: `feature/<name>-api-<step>`;
+  - every part PR goes into `feature/<name>`. The user reviews and merges them; then `feature/<name>` goes into `main` by the user's decision.
 - If work starts while on `main`, create the branch first, before any changes.
 - Never merge, rebase onto `main`, or delete a branch on your own initiative. Merging happens only when the user explicitly decides and asks for it.
+
+## Pull requests
+
+- One PR per plan step, so a feature part with several steps gets several PRs.
+- A step that depends on an earlier one waits until the earlier PR is merged. Branch from the earlier step's branch only when waiting really blocks the work.
+- Split a step that is likely to exceed either about 15 files or about 400 changed lines, tests not counted.
 
 ## Versions and releases
 

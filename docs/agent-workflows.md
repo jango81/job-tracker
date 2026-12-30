@@ -23,11 +23,24 @@ Agents live in `.claude/agents/`. The main session orchestrates them: it picks t
 - **`qa-tester` runs only on the user's decision**: never start it on your own.
 - **Plan first** when a task touches more than ~3 files, adds an entity or migration, or changes an API contract. Show the plan to the user and wait for approval before implementing.
 - **Stay in scope**: never ask an agent to work outside its domain. Split cross-domain tasks (e.g. a health endpoint for Docker: `backend-developer` adds the endpoint, `devops-engineer` wires the healthcheck).
-- **Run reviewers in parallel**: `code-reviewer`, `security-reviewer` and `fsd-reviewer` are read-only and independent; launch them in the same turn. `fsd-reviewer` runs on every change in `apps/web`.
+- **Run reviewers in parallel**: `code-reviewer`, `security-reviewer` and `fsd-reviewer` are read-only and independent; launch them in the same turn. In every workflow, `fsd-reviewer` joins the end-of-PR round when the diff changes slices, public APIs (`index.ts`) or imports in `apps/web`, and only then.
 - **Hand off explicitly**: pass the approved plan to the implementer; pass review findings back to the agent that wrote the code. Prompts must be self-contained: goal, relevant files, constraints, expected output.
-- **Limit review loops** to two rounds. If critical findings remain, stop and ask the user.
+- **One review round per PR**, at the end of that PR. After the fixes, re-check only the critical and high findings. If any of them remain after that, stop and ask the user. Exception: `security-reviewer` checks migrations and auth changes right after that step, before work goes on; the round at the end does not repeat that unless that code changed since.
+- **Final feature PR**: the PR from `feature/<name>` into `main` gets only a short review of how the parts fit together, plus one full suite run. This replaces the usual round, since the code was already reviewed per step.
+- **Tests**: developers run only the tests for the files they touched, plus lint and type check of their app. The main session runs the full suite once before a commit and passes the results to the reviewers: lint, type check and all tests of every affected app, including `pnpm --filter @job-tracker/api test:e2e` when `apps/api` changed and `make e2e` when `apps/web` or `apps/e2e` changed.
+- **Branches and PR size**: one PR per plan step, and a large feature split between agents uses a `feature/<name>` branch with part branches. Pass the PR base branch to the reviewers. See [git-workflow.md](git-workflow.md#branches) and [its "Pull requests" section](git-workflow.md#pull-requests).
 - **Include the graphify rule** (see "graphify" below) in every agent prompt that explores code.
 - **Subagents never commit or merge**. The main session commits at plan checkpoints (see `git-workflow.md`). After the workflow, summarize the commits made and the review results; the user decides about pushing and merging.
+
+## Model choice
+
+- Developers (`backend-developer`, `frontend-developer`) run on `sonnet` by default, one plan step per agent run.
+- The main session passes the `haiku` override at launch only when ALL of these hold:
+  - at most 2 files and about 50 changed lines;
+  - no migration, auth, ownership check or API contract change;
+  - no new logic (only texts, styles, renames, small review fixes).
+- When in doubt, use `sonnet`. If a `haiku` run fails the checks on its first try, the next run uses `sonnet`.
+- The model is chosen before launch and never switched mid-run. `planner` suggests a model for every plan step; the main session makes the final choice by these rules.
 
 ## graphify
 
@@ -41,7 +54,7 @@ The project has a knowledge graph at `graphify-out/` with god nodes, community s
 
 ## Security review triggers
 
-Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ownership checks, config or env variables, raw or complex database queries, user-supplied links or free text, CORS or HTTP headers, Docker or CI, dependencies.
+Run `security-reviewer` at the end of a PR that changes any of these, and right after the step for migrations and auth changes: endpoints, DTOs, guards or auth, ownership checks, config or env variables, raw or complex database queries, user-supplied links or free text, CORS or HTTP headers, Docker or CI, dependencies. Skip the end-of-PR run when the only trigger is migration or auth code already checked after its step and unchanged since.
 
 ## Workflows by scenario
 
@@ -49,19 +62,19 @@ Run `security-reviewer` after any change to: endpoints, DTOs, guards or auth, ow
 
 1. `planner` → user approves the plan.
 2. `backend-developer` implements code, migration and tests.
-3. `code-reviewer` + `security-reviewer` in parallel.
-4. `backend-developer` fixes findings (max two rounds).
+3. `security-reviewer` right after a step with a migration or auth change.
+4. At the end of the PR: `code-reviewer`, plus `security-reviewer` in parallel if a trigger applies (see "Security review triggers"); `backend-developer` fixes findings (one review round).
 5. `doc-updater` if the API, env variables or architecture changed.
 
 **1a. Frontend feature** (page, widget, feature or entity in `apps/web`)
 
 1. `planner` → user approves the plan (skip for a small change inside one slice).
 2. `frontend-developer` implements code and tests, following the light Feature-Sliced Design rules in its agent file.
-3. `code-reviewer` + `fsd-reviewer` in parallel; add `security-reviewer` if a trigger area is touched (auth, tokens, user-supplied links or free text, dependencies).
-4. `frontend-developer` fixes findings (max two rounds).
+3. `security-reviewer` right after a step with an auth change. At the end of the PR: `code-reviewer` in parallel with `fsd-reviewer` (if slices, public APIs or imports changed), plus `security-reviewer` if a trigger applies (see "Security review triggers").
+4. `frontend-developer` fixes findings (one review round).
 5. `doc-updater` if routes, frontend architecture or setup changed.
-6. `qa-tester` is optional and runs only when the user decides it is needed. Never start it on your own; at the end of the phase you may mention that it is available, then wait for the user. When the user asks for it, start it only when every reviewer's verdict is Approve or Approve with warnings, all fixable findings are fixed, and lint, type check, unit and e2e tests pass. It is the most token-heavy agent: run it once per request, never between review rounds. Skip it for changes with no visible behavior.
-7. If `qa-tester` (run at the user's request) finds bugs: `frontend-developer` adds a test that reproduces each bug, then fixes it; `code-reviewer` (+ `fsd-reviewer`) checks only the fix diff; `qa-tester` re-checks only the failed scenarios (max two rounds). The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request.
+6. `qa-tester` is optional and runs only when the user decides it is needed. Never start it on your own; at the end of the phase you may mention that it is available, then wait for the user. When the user asks for it, start it only when the review is finished with no critical or high findings left, all fixable findings are fixed, and lint, type check, unit and e2e tests pass. It is the most token-heavy agent: run it once per request, never before the review is finished. Skip it for changes with no visible behavior.
+7. If `qa-tester` (run at the user's request) finds bugs: `frontend-developer` adds a test that reproduces each bug, then fixes it; `code-reviewer` checks the fix diff only if the fixed bug was critical; `qa-tester` re-checks only the failed scenarios, once. If any still fail, stop and ask the user. The repeatable checks live in the Playwright e2e suite, which runs in CI on every pull request.
 
 If the feature needs an API change, `backend-developer` does it first in its own branch (workflow 1).
 
@@ -69,31 +82,32 @@ If the feature needs an API change, `backend-developer` does it first in its own
 
 1. Small and local: `backend-developer` or `frontend-developer` fixes it, depending on the area, starting with a failing test that reproduces the bug.
 2. Unclear cause or several modules: `planner` first to locate the cause and plan the fix.
-3. `code-reviewer`; `security-reviewer` if the bug is security-related or touches a trigger area.
+3. `security-reviewer` right after a fix with a migration or auth change. At the end of the PR: `code-reviewer`, plus `security-reviewer` if the bug is security-related or a trigger applies (see "Security review triggers").
 
 **3. Schema change or migration**
 
 1. `planner` (data migration, indexes, locking, backward compatibility).
 2. `backend-developer` adds a NEW migration and updates entities, DTOs and tests.
-3. `code-reviewer` + `security-reviewer` in parallel.
-4. `doc-updater` if the data model docs changed.
+3. `security-reviewer` right after the migration step.
+4. At the end of the PR: `code-reviewer` (+ `security-reviewer` if that code changed since step 3 or another trigger area is touched).
+5. `doc-updater` if the data model docs changed.
 
 **4. Docker or CI/CD**
 
 1. `devops-engineer` implements. If it reports a required app change, delegate that to `backend-developer`.
-2. `security-reviewer` (secrets, base images, permissions in workflows).
-3. `devops-engineer` fixes findings; `doc-updater` if setup or run instructions changed beyond the "Running" section.
+2. At the end of the PR: `security-reviewer` (secrets, base images, permissions in workflows).
+3. `devops-engineer` fixes findings; `doc-updater` if setup or run instructions changed beyond the "Getting started" section of the README.
 
 **5. Refactoring**
 
-1. Dead code or duplicates: `refactor-cleaner` → `code-reviewer`.
-2. Structural refactor (moving modules, changing abstractions): `planner` → `backend-developer` or `frontend-developer` → `code-reviewer` (+ `fsd-reviewer` for `apps/web`).
+1. Dead code or duplicates: `refactor-cleaner` → `code-reviewer` (at the end of the PR).
+2. Structural refactor (moving modules, changing abstractions): `planner` → `backend-developer` or `frontend-developer` → `code-reviewer` (+ `fsd-reviewer` if slices, public APIs or imports in `apps/web` changed) at the end of the PR.
 3. `doc-updater` if module structure changed.
 
 **6. Dependency changes** (add, upgrade or remove a package)
 
 1. `backend-developer`, `frontend-developer` or `devops-engineer` makes the change, depending on the area.
-2. `security-reviewer` (audit, licenses, supply-chain risk).
+2. At the end of the PR: `security-reviewer` (audit, licenses, supply-chain risk).
 3. `refactor-cleaner` when the goal is removing unused packages.
 
 **7. Documentation only**
@@ -102,5 +116,5 @@ If the feature needs an API change, `backend-developer` does it first in its own
 
 **8. Pre-commit check** (user asks "review before commit")
 
-1. `code-reviewer` always; in parallel `security-reviewer` if any trigger area is in the diff, and `fsd-reviewer` if `apps/web` is in the diff.
+1. `code-reviewer` always; in parallel `security-reviewer` if any trigger area is in the diff, and `fsd-reviewer` if the diff changes slices, public APIs or imports in `apps/web`.
 2. Report findings grouped by severity; fix only what the user approves.

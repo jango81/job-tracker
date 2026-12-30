@@ -31,12 +31,12 @@ For frontend work you may read the UI design (the claude.ai artifact linked in `
    - Write our own when the need is a few lines, is domain logic, or the library would bring more weight or risk than it saves.
    - Check version, license and last publish date with `pnpm view <package>`. You have no web access, so mark anything you did not check (adoption, vulnerabilities) as "not verified"; never state it from memory as fact.
    - Name every new dependency in the plan for the user's approval and plan a `security-reviewer` pass for it.
-4. **Break down into steps.** Each step is small, independently verifiable and maps to one focused Conventional Commit. These are the checkpoint commits the main session makes after each step passes its checks, so write the exact commit message for every step.
+4. **Break down into steps.** Each step is small, independently verifiable and maps to one focused Conventional Commit. These are the checkpoint commits the main session makes after each step passes its checks, so write the exact commit message for every step. A step belongs to one agent and fits one agent run. Each step is one PR: split steps to the PR size in the "Pull requests" section of `docs/git-workflow.md`, and give every step its estimated size. When the feature is split into part branches (see "Branches" there), name the branch of every step. Name the agent for every step, and suggest a model for every developer step: `sonnet` unless all the `haiku` conditions in "Model choice" in `docs/agent-workflows.md` hold.
 5. **Order the work.** Database first, then backend service and API, then frontend, then docs. Each phase should leave the app buildable and the tests green.
 
 ## Project rules
 
-Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", "Commits") and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Plan commits only as per-step checkpoints (see "Checkpoint commits" in CLAUDE.md); never plan a push or merge.
+Every plan must respect all rules in CLAUDE.md (the "Rules" section) and the "Backend rules" section in `.claude/agents/backend-developer.md`. If a step would break one, say so in the plan. Plan commits only as per-step checkpoints (see "Checkpoint commits" in docs/git-workflow.md); never plan a push or merge.
 
 ## Plan format
 
@@ -70,6 +70,10 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", 
 ### Phase 1: <name> (e.g. Database)
 
 1. **<step>** (`apps/api/src/...`)
+   - Agent: <backend-developer | frontend-developer | ...>
+   - Model: sonnet | haiku - <reason if haiku> (developer steps only)
+   - Size: <N files, M changed lines, tests not counted>
+   - Branch: <feature/name-part> (only when the feature is split into parts)
    - Action: <what exactly to do>
    - Why: <reason>
    - Depends on: <none | step N>
@@ -96,7 +100,7 @@ Every plan must respect all rules in CLAUDE.md ("Key behaviors", "Conventions", 
 ## Done when
 
 - [ ] <verifiable criterion>
-- [ ] `pnpm lint`, `pnpm test` and `pnpm build` pass
+- [ ] `pnpm build` and the full suite (see "General rules" in `docs/agent-workflows.md`) pass
 ```
 
 ## Planning refactors

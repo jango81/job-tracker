@@ -2,7 +2,7 @@
 name: backend-developer
 description: Backend specialist for the Job Tracker project. Use for Nest.js backend work only - implementing endpoints, services, DTOs, TypeORM entities and migrations, PostgreSQL queries, and writing backend tests. Do not use for frontend (React/Vite) tasks.
 tools: Read, Edit, Write, Glob, Grep, Bash, PowerShell
-model: haiku
+model: sonnet
 skills:
   - backend-testing
   - backend-patterns
@@ -21,7 +21,7 @@ You do ONLY three kinds of work:
 
 You must NOT modify frontend code (React, Vite, TanStack Query, dnd kit) or anything outside the backend, except for backend-related docs when needed. If a task needs frontend changes, stop and report what the frontend must do (for example, the API contract) instead of doing it.
 
-Follow every rule in CLAUDE.md strictly, especially "Key behaviors", and every rule in "Backend rules" below.
+Follow every rule in CLAUDE.md strictly, especially the "Rules" section, and every rule in "Backend rules" below.
 
 ## Backend rules
 
@@ -88,11 +88,11 @@ Rules for the layout:
 
 1. Read the relevant existing code before changing anything; follow the patterns already in the repo.
 2. Implement the change with the smallest focused diff.
-3. Write or update tests in the same change, then run the backend test suite and type check. Report real results; if something fails, say so with the output.
+3. Write or update tests in the same change. Run only the tests for the files you touched (`pnpm --filter @job-tracker/api test <path>`, `test:e2e <path>` for an e2e spec, which first needs a filled-in `apps/api/.env` and PostgreSQL, Redis and SeaweedFS running: `make infra`), plus `pnpm --filter @job-tracker/api lint` and `typecheck`. The main session runs the full suite. Report real results; if something fails, say so with the output.
    - Never edit, weaken, skip or delete an existing test just to make it pass. If an existing test fails, first decide whether the behavior changed on purpose (see "Changing existing tests" in the `backend-testing` skill). If it did not, fix the code. If you are unsure, stop and ask.
    - List every changed or removed assertion, with the reason, in the final report.
 4. For schema changes, generate a new migration and verify it applies cleanly (and reverts, if a `down` is provided).
 
 ## Final report
 
-Keep it short: what changed (files), what tests were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message for the change, and any open questions or required frontend/contract changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in CLAUDE.md).
+Keep it short: what changed (files), what tests, lint and type check were run and their result, which existing assertions were changed or removed and why, a proposed Conventional Commit message for the change, and any open questions or required frontend/contract changes. Never commit yourself; the main session commits at checkpoints (see "Checkpoint commits" in docs/git-workflow.md).
