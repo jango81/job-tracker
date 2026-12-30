@@ -1,3 +1,4 @@
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { DraftCleaner } from '@/vacancy-extraction/extractor/draft-cleaner.js';
 import { DraftGrounder } from '@/vacancy-extraction/extractor/draft-grounder.js';
@@ -40,7 +41,7 @@ export class EvalWiring {
       llm,
       new VacancyPromptBuilder(new PageInputBuilder(limiter, sanitizer)),
       new ExtractionAnswerReader(),
-      new DraftGrounder(),
+      new DraftGrounder(new TextNormalizer()),
       new DraftCleaner(limiter, sanitizer),
       new NotesComposer(limiter),
     );

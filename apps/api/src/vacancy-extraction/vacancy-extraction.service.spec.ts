@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from './quota/extraction-quota.constants.js';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import { TimeoutRunner } from '@/common/utils/timeout-runner.js';
 import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
 import { ClientDisconnectedError } from '@/common/cancellation/client-disconnected.error.js';
@@ -144,7 +145,7 @@ function buildService(
     llm,
     new VacancyPromptBuilder(new PageInputBuilder(textLimiter, sanitizer)),
     new ExtractionAnswerReader(),
-    new DraftGrounder(),
+    new DraftGrounder(new TextNormalizer()),
     new DraftCleaner(textLimiter, sanitizer),
     new NotesComposer(textLimiter),
   );

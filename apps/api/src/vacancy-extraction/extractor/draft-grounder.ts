@@ -1,12 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { TextNormalizer } from '@/common/utils/text-normalizer.js';
 import type { VacancyPage } from '../interfaces/vacancy-page.interface.js';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
-
-/** Combining marks. Removed before and after decomposition, so a long run never reaches NFKD. */
-const COMBINING_MARK = /\p{M}+/gu;
-
-/** Punctuation, symbols and whitespace: each run becomes one space. Linear. */
-const SEPARATOR_RUN = /[\p{P}\p{S}\s]+/gu;
 
 /**
  * Decides whether a value the model gave really comes from the page. A value counts as found
@@ -18,15 +13,20 @@ const SEPARATOR_RUN = /[\p{P}\p{S}\s]+/gu;
 @Injectable()
 export class DraftGrounder {
   /**
+   * @param normalizer - Shared text normalisation, also used for company name matching.
+   */
+  constructor(private readonly normalizer: TextNormalizer) {}
+
+  /**
    * @param page - The untrusted page.
    * @returns The normalised title and the start of the visible text, joined with spaces at both
    * ends and between them, so a whole-word search can match at either end.
    */
   prepare(page: VacancyPage): string {
-    const title = this.normalize(
+    const title = this.normalizer.normalize(
       (page.title ?? '').slice(0, VACANCY_EXTRACTION_LIMITS.maxTitleLength),
     );
-    const text = this.normalize(
+    const text = this.normalizer.normalize(
       page.text.slice(0, VACANCY_EXTRACTION_LIMITS.groundingTextLength),
     );
     return ` ${title} ${text} `;
@@ -51,25 +51,10 @@ export class DraftGrounder {
 
   /** Whole-word search of the normalised value in the prepared page. */
   private isOnPage(value: string, haystack: string): boolean {
-    const needle = this.normalize(value);
+    const needle = this.normalizer.normalize(value);
     if (needle === '') {
       return false;
     }
     return haystack.includes(` ${needle} `);
-  }
-
-  /**
-   * Removes combining marks, decomposes, removes the marks the decomposition produced, lower-
-   * cases and collapses separators. Marks go first so that a long run never reaches NFKD, which
-   * is slow on such runs.
-   */
-  private normalize(value: string): string {
-    return value
-      .replace(COMBINING_MARK, '')
-      .normalize('NFKD')
-      .replace(COMBINING_MARK, '')
-      .toLowerCase()
-      .replace(SEPARATOR_RUN, ' ')
-      .trim();
   }
 }
