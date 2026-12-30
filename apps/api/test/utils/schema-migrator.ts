@@ -10,7 +10,8 @@ const MIGRATIONS_TABLE = 'migrations';
 
 /**
  * Drives the real migrations against the e2e database: reverts them all, applies them
- * again and lists the application tables. Used to prove that every `down` works.
+ * again and lists the application tables. Used to prove that every `down` works and
+ * that migrations cope with states an earlier schema left behind.
  */
 export class SchemaMigrator {
   private dataSource: DataSource | undefined;
@@ -44,15 +45,54 @@ export class SchemaMigrator {
     await this.dataSource?.destroy();
   }
 
-  /** Applies every pending migration. */
-  async applyAll(): Promise<void> {
-    await this.connection().runMigrations({ transaction: 'each' });
+  /**
+   * Applies every pending migration.
+   *
+   * @param transaction - One transaction per migration, or one for the whole run (the
+   *   default of the TypeORM CLI).
+   */
+  async applyAll(transaction: 'each' | 'all' = 'each'): Promise<void> {
+    await this.connection().runMigrations({ transaction });
+  }
+
+  /** Reverts the migration TypeORM considers the last one. */
+  async revertLast(): Promise<void> {
+    await this.connection().undoLastMigration({ transaction: 'each' });
+  }
+
+  /** Reverts migrations, newest first, until the named one is no longer applied. */
+  async revertThrough(name: string): Promise<void> {
+    while ((await this.appliedMigrationNames()).includes(name)) {
+      await this.revertLast();
+    }
+  }
+
+  /** Names of the applied migrations, in the order they were recorded. */
+  async appliedMigrationNames(): Promise<string[]> {
+    const rows = await this.query<{ name: string }>(
+      `SELECT name FROM "${MIGRATIONS_TABLE}" ORDER BY id`,
+    );
+    return rows.map((row) => row.name);
+  }
+
+  /**
+   * Drops everything in the e2e database and applies every migration again, so the full
+   * schema is restored whatever state a test left behind.
+   */
+  async restore(): Promise<void> {
+    await this.connection().dropDatabase();
+    await this.applyAll();
+  }
+
+  /** Runs one SQL statement on the e2e database and returns its rows. */
+  async query<Row>(sql: string, parameters?: unknown[]): Promise<Row[]> {
+    return this.connection().query(sql, parameters);
   }
 
   /** Reverts the applied migrations one by one, newest first, until none is left. */
   async revertAll(): Promise<void> {
     while (await this.hasAppliedMigrations()) {
-      await this.connection().undoLastMigration({ transaction: 'each' });
+      await this.revertLast();
     }
   }
 
