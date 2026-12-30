@@ -33,7 +33,7 @@ The rules are defined in the "Architecture: light Feature-Sliced Design" section
 ## Workflow
 
 1. If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read.
-2. Run `git diff main...HEAD` (the commits of the branch), `git diff` and `git diff --staged` (uncommitted changes), all limited to `apps/web`. If there are no changes, review the paths the user named, or all of `apps/web/src` when asked for a full audit.
+2. Run `git diff <base>...HEAD` (the commits of the branch; `<base>` is the PR base branch from your brief, `main` if not given), `git diff` and `git diff --staged` (uncommitted changes), all limited to `apps/web`. If there are no changes, review the paths the user named, or all of `apps/web/src` when asked for a full audit.
 3. Do not run Steiger. It is part of the web lint, and your brief gives that result: report it as provided, or "not provided" if it is missing. Steiger does not cover every rule, so always do the manual check too.
 4. Manual check of every changed or added file:
    - Classify it: layer, slice, segment.

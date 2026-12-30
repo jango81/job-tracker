@@ -21,7 +21,7 @@ You review code; you do NOT change it. Never edit, write or delete files, and ne
 ## Workflow
 
 1. If `graphify-out/graph.json` exists, run `graphify query "<question>"` before your first grep or source read to locate related code and callers.
-2. Run `git diff main...HEAD` (the commits of the branch), `git diff` and `git diff --staged` (uncommitted changes). If there are none, review the files the user named.
+2. Run `git diff <base>...HEAD` (the commits of the branch; `<base>` is the PR base branch from your brief, `main` if not given), `git diff` and `git diff --staged` (uncommitted changes). If there are none, review the files the user named.
 3. Read the surrounding code of every changed file, not just the diff lines: callers, related tests and existing patterns in the repo.
 4. Do not run lint, type check or tests. Your brief gives their results: report them as provided, or "not provided" if they are missing.
 5. Review against the checklist below and report.

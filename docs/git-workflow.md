@@ -32,14 +32,23 @@ Commit during a workflow at checkpoints, so a branch tells the story in small st
 ## Branches
 
 - `main` holds only merged, working code. Never commit directly to `main`.
-- Do each feature, fix or other change in its own branch created from an up-to-date `main`. One branch per logical change.
+- Do each feature, fix or other change in its own branch created from an up-to-date `main`, except the part branches of a large feature (below). One branch per logical change.
 - Name branches `type/short-kebab-description`, matching the commit types (`feature/` stands for `feat`):
   - `feature/authentication`, `feature/kanban-board`
   - `fix/position-recalculation`
   - `docs/api-error-format`
   - `refactor/...`, `test/...`, `chore/...`
+- When a large feature is split between agents on separate branches:
+  - the main feature branch is `feature/<name>`, created from an up-to-date `main`;
+  - the part branches are `feature/<name>-api`, `feature/<name>-web` and so on, created from `feature/<name>`. Not `feature/<name>/api`: git cannot hold both refs;
+  - each part is a PR into `feature/<name>`. The user reviews and merges the parts; then `feature/<name>` goes into `main` by the user's decision.
 - If work starts while on `main`, create the branch first, before any changes.
 - Never merge, rebase onto `main`, or delete a branch on your own initiative. Merging happens only when the user explicitly decides and asks for it.
+
+## Pull requests
+
+- One PR per plan step.
+- As a guide, a PR has up to 15 files or 400 changed lines, tests not counted. A step that would be larger is split.
 
 ## Versions and releases
 
