@@ -15,7 +15,7 @@ import { HttpsOrLoopbackUrlRule } from './https-or-loopback-url.rule.js';
  */
 @ValidatorConstraint({ name: 'productionHttpsOrigins' })
 export class ProductionHttpsOriginsValidator implements ValidatorConstraintInterface {
-  /** The https-or-loopback rule, shared with the LLM base URL validator. */
+  /** The https-or-loopback rule, shared with the base URL validator. */
   private readonly urlRule = new HttpsOrLoopbackUrlRule();
 
   /**

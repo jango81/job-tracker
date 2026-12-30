@@ -27,10 +27,11 @@ import {
 import { LOG_LEVELS } from '@/common/constants.js';
 import { Environment } from '@/common/enums/environment.enum.js';
 import type { LogLevel } from '@/common/types.js';
-import { LlmBaseUrlValidator } from './validators/llm-base-url.validator.js';
+import { BaseUrlValidator } from './validators/base-url.validator.js';
 import { LlmSettingsRequiredValidator } from './validators/llm-settings-required.validator.js';
 import { OriginSecretRequiredValidator } from './validators/origin-secret-required.validator.js';
 import { ProductionHttpsOriginsValidator } from './validators/production-https-origins.validator.js';
+import { S3SettingsRequiredValidator } from './validators/s3-settings-required.validator.js';
 
 /** A CORS origin: scheme and host (optional port), no path and no wildcard. */
 const CORS_ORIGIN_PATTERN = /^https?:\/\/[^/\s]+$/;
@@ -47,11 +48,17 @@ const MIN_ORIGIN_SECRET_LENGTH = 32;
 /** A value without any whitespace. HTTP trims header values, so a secret with spaces can never match. */
 const NO_WHITESPACE_PATTERN = /^\S+$/;
 
-/** Printable ASCII without spaces. The LLM API key goes into an HTTP header, where other characters break the request. */
+/** Printable ASCII without spaces. API and access keys go into HTTP headers, where other characters break the request. */
 const PRINTABLE_ASCII_NO_SPACE_PATTERN = /^[\x21-\x7E]+$/;
 
-/** One or more trailing slashes, all removed from the LLM base URL so the request path joins cleanly. */
+/** One or more trailing slashes, all removed from a service base URL so the request path joins cleanly. */
 const TRAILING_SLASHES_PATTERN = /\/+$/;
+
+/** An S3 bucket name: 3-63 characters, starting and ending with a letter or digit. */
+const S3_BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+/** An S3 region name, such as `us-east-1`. */
+const S3_REGION_PATTERN = /^[a-z0-9-]+$/;
 
 /**
  * Validates a required string that must not be empty or whitespace-only.
@@ -350,7 +357,7 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
     stripTrailingSlashes(blankToUndefined(trimString(value))),
   )
   @IsOptional()
-  @Validate(LlmBaseUrlValidator)
+  @Validate(BaseUrlValidator)
   LLM_BASE_URL?: string;
 
   /**
@@ -376,6 +383,61 @@ export class EnvironmentVariables extends DatabaseEnvironmentVariables {
   @IsOptional()
   @IsObject({ message: '$property must be a JSON object' })
   LLM_EXTRA_BODY?: Record<string, unknown>;
+
+  /**
+   * Endpoint of the S3-compatible storage for company logos. Trimmed, trailing slashes removed.
+   * The same URL rules as `LLM_BASE_URL`. Required together with `S3_ACCESS_KEY_ID`.
+   */
+  @Transform(({ value }: { value: unknown }) =>
+    stripTrailingSlashes(blankToUndefined(trimString(value))),
+  )
+  @IsOptional()
+  @Validate(BaseUrlValidator)
+  S3_ENDPOINT?: string;
+
+  /** Region the requests are signed for. Required together with `S3_ACCESS_KEY_ID`. */
+  @Transform(({ value }: { value: unknown }) =>
+    blankToUndefined(trimString(value)),
+  )
+  @IsOptional()
+  @Matches(S3_REGION_PATTERN, {
+    message:
+      '$property must contain only lowercase letters, digits and hyphens',
+  })
+  S3_REGION?: string;
+
+  /** Bucket the logos are stored in. Required together with `S3_ACCESS_KEY_ID`. */
+  @Transform(({ value }: { value: unknown }) =>
+    blankToUndefined(trimString(value)),
+  )
+  @IsOptional()
+  @Matches(S3_BUCKET_PATTERN, {
+    message:
+      '$property must be an S3 bucket name: 3-63 lowercase letters, digits, dots or hyphens, starting and ending with a letter or digit',
+  })
+  S3_BUCKET?: string;
+
+  /**
+   * Access key id of the storage. Blank or missing means logo storage is off. When set, all
+   * other `S3_*` variables are required. Printable ASCII without whitespace. Never logged.
+   */
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
+  @IsOptional()
+  @Matches(PRINTABLE_ASCII_NO_SPACE_PATTERN, {
+    message:
+      '$property must contain only printable ASCII characters without whitespace',
+  })
+  @Validate(S3SettingsRequiredValidator)
+  S3_ACCESS_KEY_ID?: string;
+
+  /** Secret key of the storage. Printable ASCII without whitespace. Never logged. */
+  @Transform(({ value }: { value: unknown }) => blankToUndefined(value))
+  @IsOptional()
+  @Matches(PRINTABLE_ASCII_NO_SPACE_PATTERN, {
+    message:
+      '$property must contain only printable ASCII characters without whitespace',
+  })
+  S3_SECRET_ACCESS_KEY?: string;
 }
 
 /** Flattens nested validation errors into `PROPERTY: message, message` lines. */

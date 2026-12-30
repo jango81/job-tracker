@@ -763,3 +763,84 @@ describe('validateEnv', () => {
     });
   });
 });
+
+describe('validateEnv logo storage settings', () => {
+  const S3 = {
+    S3_ENDPOINT: 'https://storage.example.test/s3',
+    S3_REGION: 'us-east-1',
+    S3_BUCKET: 'company-logos',
+    S3_ACCESS_KEY_ID: 'access-key-id',
+    S3_SECRET_ACCESS_KEY: 'secret-access-key',
+  };
+  const COMPANIONS = [
+    'S3_ENDPOINT',
+    'S3_REGION',
+    'S3_BUCKET',
+    'S3_SECRET_ACCESS_KEY',
+  ] as const;
+  const NAMES = [...COMPANIONS, 'S3_ACCESS_KEY_ID'] as const;
+
+  it('leaves every variable unset when blank', () => {
+    const blank = Object.fromEntries(NAMES.map((name) => [name, '  ']));
+
+    const env = validateEnv(buildRawEnv(blank));
+
+    expect(NAMES.map((name) => env[name])).toEqual(NAMES.map(() => undefined));
+  });
+
+  it('accepts a full configuration, trimmed and without trailing slashes', () => {
+    const env = validateEnv(
+      buildRawEnv({
+        ...S3,
+        S3_ENDPOINT: ` ${S3.S3_ENDPOINT}// `,
+        S3_REGION: ' us-east-1 ',
+        S3_BUCKET: ' company-logos ',
+      }),
+    );
+
+    expect(env).toMatchObject(S3);
+  });
+
+  it.each(COMPANIONS)('refuses the access key without %s', (name) => {
+    const raw = buildRawEnv({ ...S3, [name]: '' });
+
+    expect(() => validateEnv(raw)).toThrow(
+      `${name} must be set when S3_ACCESS_KEY_ID is set`,
+    );
+  });
+
+  it.each(['http://127.0.0.1:8333', 'http://localhost:8333'])(
+    'accepts the loopback endpoint %s',
+    (endpoint) => {
+      const env = validateEnv(buildRawEnv({ ...S3, S3_ENDPOINT: endpoint }));
+
+      expect(env.S3_ENDPOINT).toBe(endpoint);
+    },
+  );
+
+  it.each([
+    ['S3_ENDPOINT', 'http://storage.example.test'],
+    ['S3_ENDPOINT', 'https://user:password@storage.example.test'],
+    ['S3_ENDPOINT', 'https://storage.example.test?token=abc'],
+    ['S3_ENDPOINT', 'https://storage.example.test#part'],
+    ['S3_ENDPOINT', 'https://storage.example.test/a b'],
+    ['S3_ENDPOINT', 'storage.example.test'],
+    ['S3_REGION', 'US East'],
+    ['S3_BUCKET', 'zq'],
+    ['S3_BUCKET', 'a'.repeat(64)],
+    ['S3_BUCKET', 'Company_Logos'],
+    ['S3_BUCKET', '-company-logos'],
+    ['S3_BUCKET', 'company-logos.'],
+    ['S3_ACCESS_KEY_ID', 'key with spaces'],
+    ['S3_SECRET_ACCESS_KEY', 'secret\nsecond-line'],
+  ])('refuses %s = %j without quoting it', (name, value) => {
+    const raw = buildRawEnv({ ...S3, [name]: value });
+
+    expect(() => validateEnv(raw)).toThrow(name);
+    expect(() => validateEnv(raw)).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining(value),
+      }),
+    );
+  });
+});

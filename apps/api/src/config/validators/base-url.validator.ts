@@ -15,18 +15,18 @@ const QUERY_OR_FRAGMENT_PATTERN = /[?#]/;
 const WHITESPACE_PATTERN = /\s/;
 
 /**
- * Checks `LLM_BASE_URL`: an absolute https URL (or http for loopback, in every environment),
- * with no credentials, query, fragment or whitespace. A path is allowed, for example
- * `https://host/v1`. Credentials are rejected because the URL may hold secrets, and the
- * message never quotes it.
+ * Checks the base URL of an outbound service (`LLM_BASE_URL`, `S3_ENDPOINT`): an absolute https
+ * URL (or http for loopback, in every environment), with no credentials, query, fragment or
+ * whitespace. A path is allowed, for example `https://host/v1`. Credentials are rejected because
+ * the URL may hold secrets, and the message never quotes it.
  */
-@ValidatorConstraint({ name: 'llmBaseUrl' })
-export class LlmBaseUrlValidator implements ValidatorConstraintInterface {
+@ValidatorConstraint({ name: 'baseUrl' })
+export class BaseUrlValidator implements ValidatorConstraintInterface {
   /** The https-or-loopback rule, shared with the CORS origin validator. */
   private readonly urlRule = new HttpsOrLoopbackUrlRule();
 
   /**
-   * @param value - The normalized `LLM_BASE_URL`.
+   * @param value - The normalized URL.
    * @returns `true` when the value is an allowed URL without credentials, query, fragment or
    * whitespace.
    */
