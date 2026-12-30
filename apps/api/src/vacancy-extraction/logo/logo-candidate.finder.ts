@@ -25,6 +25,39 @@ const FILE_EXTENSION = /\.[^.]*$/;
  */
 const MAX_SEARCH_LENGTH = 2048;
 
+/** Characters outside ASCII. */
+const NON_ASCII_RUN = /\P{ASCII}+/gu;
+
+/**
+ * Parsing a host with many different non-ASCII characters takes quadratic time, so their
+ * number squared, divided by this, is added to the length of a source.
+ */
+const NON_ASCII_COST_DIVISOR = 16;
+
+/**
+ * What one search reads of the images. Parsing, normalising and matching are synchronous,
+ * so no deadline can interrupt them.
+ */
+const IMAGE_BUDGET = {
+  /** Cost of the parsed sources, about one unit per character of an ASCII one. */
+  sourceCharacters: 400_000,
+  /**
+   * Characters of texts, raw and normalised together. Raw ones count because removed
+   * marks and separators take time too.
+   */
+  textCharacters: 200_000,
+} as const;
+
+/** What is left of {@link IMAGE_BUDGET} in one search. */
+type ImageBudget = { -readonly [Key in keyof typeof IMAGE_BUDGET]: number };
+
+/** The address of the page, read once per search. */
+interface PageAddress {
+  readonly url: string;
+  /** Without the fragment; `null` when the address cannot be parsed. */
+  readonly href: string | null;
+}
+
 /** A usable image with its texts, each normalised once. */
 interface SearchedImage {
   readonly url: string;
@@ -52,6 +85,8 @@ export class LogoCandidateFinder {
   /**
    * The declared `JobPosting` logo comes first, then images that name the company: those
    * with the word "logo", then those named exactly like the company, both in page order.
+   * Images are read only while the budget of the call lasts; the declared logo does not
+   * depend on it.
    *
    * @param page - The untrusted page.
    * @param companyName - Company of the draft, or `null`; images need it.
@@ -60,16 +95,27 @@ export class LogoCandidateFinder {
    */
   find(page: VacancyPage, companyName: string | null): readonly string[] {
     const name = this.matcher.parse(companyName);
-    const declared = this.declaredLogo(page, name);
-    const images = name === null ? [] : this.matchingImages(page, name);
+    const address = this.pageAddress(page.url);
+    const declared = this.declaredLogo(page, name, address);
+    const images =
+      name === null ? [] : this.matchingImages(page.images, name, address);
     const urls = declared === null ? images : [declared, ...images];
     return [...new Set(urls)].slice(0, MAX_CANDIDATES);
+  }
+
+  private pageAddress(url: string): PageAddress {
+    const parsed = URL.parse(url);
+    if (parsed !== null) {
+      parsed.hash = '';
+    }
+    return { url, href: parsed?.href ?? null };
   }
 
   /** A posting of another company is probably from an agency, so its logo is skipped. */
   private declaredLogo(
     page: VacancyPage,
     name: CompanyName | null,
+    address: PageAddress,
   ): string | null {
     const posting = page.jobPosting;
     if (posting === null || posting.logoUrl === null) {
@@ -83,22 +129,31 @@ export class LogoCandidateFinder {
     ) {
       return null;
     }
-    return this.resolve(posting.logoUrl, page.url);
+    return this.resolve(posting.logoUrl, address);
   }
 
   /** Images with "logo" and the name, then images named exactly like the company. */
-  private matchingImages(page: VacancyPage, name: CompanyName): string[] {
+  private matchingImages(
+    images: readonly PageImage[],
+    name: CompanyName,
+    address: PageAddress,
+  ): string[] {
+    const budget: ImageBudget = { ...IMAGE_BUDGET };
     const withLogo: string[] = [];
     const exactlyNamed: string[] = [];
-    for (const image of page.images) {
-      const searched = this.searchedImage(image, page.url);
+    for (const image of images) {
+      // The image that uses up the text budget is still read: its texts are limited.
+      if (budget.sourceCharacters <= 0 || budget.textCharacters <= 0) {
+        break;
+      }
+      const searched = this.searchedImage(image, address, budget);
       if (searched === null || !this.isNamed(searched, name)) {
         continue;
       }
       const { url, labels, normalizedPaths } = searched;
       if ([...labels, ...normalizedPaths].some((text) => this.hasLogo(text))) {
         withLogo.push(url);
-      } else if (this.isNamedExactly(searched, name)) {
+      } else if (this.isNamedExactly(searched, name, budget)) {
         exactlyNamed.push(url);
       }
     }
@@ -108,12 +163,10 @@ export class LogoCandidateFinder {
   /** @returns `null` when the image has no usable source. */
   private searchedImage(
     image: PageImage,
-    pageUrl: string,
+    address: PageAddress,
+    budget: ImageBudget,
   ): SearchedImage | null {
-    const sources = [image.dataSrc, image.src]
-      .filter((source) => source !== null)
-      .map((source) => ({ source, url: this.resolve(source, pageUrl) }))
-      .filter(({ url }) => url !== null);
+    const sources = this.usableSources(image, address, budget);
     const url = sources[0]?.url;
     if (!url) {
       return null;
@@ -123,10 +176,36 @@ export class LogoCandidateFinder {
       url,
       labels: [image.alt, image.title]
         .filter((label) => label !== null)
-        .map((label) => this.toSearchText(label)),
+        .map((label) => this.toSearchText(label, budget)),
       paths,
-      normalizedPaths: paths.map((path) => this.toSearchText(path)),
+      normalizedPaths: paths.map((path) => this.toSearchText(path, budget)),
     };
+  }
+
+  /** `data-src` first. A source is read only while the source budget lasts. */
+  private usableSources(
+    image: PageImage,
+    address: PageAddress,
+    budget: ImageBudget,
+  ): { source: string; url: string }[] {
+    const usable: { source: string; url: string }[] = [];
+    for (const source of [image.dataSrc, image.src]) {
+      if (source === null || budget.sourceCharacters <= 0) {
+        continue;
+      }
+      // Charged before the parse, which is the slow part.
+      budget.sourceCharacters -= this.parseCost(source);
+      const url = this.resolve(source, address);
+      if (url !== null) {
+        usable.push({ source, url });
+      }
+    }
+    return usable;
+  }
+
+  private parseCost(source: string): number {
+    const nonAscii = source.length - source.replace(NON_ASCII_RUN, '').length;
+    return source.length + nonAscii ** 2 / NON_ASCII_COST_DIVISOR;
   }
 
   private isNamed(image: SearchedImage, name: CompanyName): boolean {
@@ -137,7 +216,11 @@ export class LogoCandidateFinder {
   }
 
   /** File names are read only when no label is the name. */
-  private isNamedExactly(image: SearchedImage, name: CompanyName): boolean {
+  private isNamedExactly(
+    image: SearchedImage,
+    name: CompanyName,
+    budget: ImageBudget,
+  ): boolean {
     const isName = (text: string): boolean => {
       const other = this.matcher.parseNormalized(text);
       return other !== null && this.matcher.isSameCompany(name, other);
@@ -146,7 +229,7 @@ export class LogoCandidateFinder {
       image.labels.some(isName) ||
       (this.matcher.canMatchUrl(name) &&
         image.paths.some((path) =>
-          isName(this.toSearchText(this.readFileName(path))),
+          isName(this.toSearchText(this.readFileName(path), budget)),
         ))
     );
   }
@@ -155,8 +238,8 @@ export class LogoCandidateFinder {
    * @returns The absolute URL, or `null` when it cannot be loaded as a public image or is
    * the page itself, as a source such as `#icon` is.
    */
-  private resolve(value: string, pageUrl: string): string | null {
-    const url = URL.parse(value, pageUrl);
+  private resolve(value: string, address: PageAddress): string | null {
+    const url = URL.parse(value, address.url);
     if (
       url === null ||
       !WEB_PROTOCOLS.has(url.protocol) ||
@@ -166,11 +249,7 @@ export class LogoCandidateFinder {
       return null;
     }
     url.hash = '';
-    const page = URL.parse(pageUrl);
-    if (page !== null) {
-      page.hash = '';
-    }
-    return url.href !== page?.href &&
+    return url.href !== address.href &&
       url.href.length <= PAGE_IMAGE_LIMITS.maxUrlLength
       ? url.href
       : null;
@@ -194,7 +273,9 @@ export class LogoCandidateFinder {
     return ` ${text} `.includes(' logo ');
   }
 
-  private toSearchText(value: string): string {
-    return this.normalizer.normalize(value).slice(0, MAX_SEARCH_LENGTH);
+  private toSearchText(value: string, budget: ImageBudget): string {
+    const normalized = this.normalizer.normalize(value);
+    budget.textCharacters -= value.length + normalized.length;
+    return normalized.slice(0, MAX_SEARCH_LENGTH);
   }
 }

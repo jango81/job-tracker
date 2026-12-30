@@ -7,13 +7,22 @@ import { API_PREFIX, API_VERSION, REDIS_CLIENT } from '@/common/constants.js';
 import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
 import { LlmClient } from '@/llm/llm-client.js';
 import { LlmClientError } from '@/llm/llm-client.error.js';
+import { LogoStorageErrorReason } from '@/logos/enums/logo-storage-error-reason.enum.js';
+import { LogoStorageError } from '@/logos/logo-storage.error.js';
+import { LogoStorage } from '@/logos/logo-storage.js';
+import { LogoImageLoader } from '@/vacancy-extraction/logo/logo-image-loader.js';
 import { ExtractionQuotaService } from '@/vacancy-extraction/quota/extraction-quota.service.js';
 import { VacancyPageReader } from '@/vacancy-extraction/page/vacancy-page-reader.js';
 import { VacancyPageUnavailableException } from '@/vacancy-extraction/exceptions/vacancy-page-unavailable.exception.js';
 import { ExtractionAvailabilityStatus } from '@/vacancy-extraction/enums/extraction-availability-status.enum.js';
 import { DEFAULT_EXTRACTION_QUOTA_LIMITS } from '@/vacancy-extraction/quota/extraction-quota.constants.js';
-import { buildVacancyPage } from './builders/vacancy-page.builder.js';
+import {
+  buildPageImage,
+  buildVacancyPage,
+} from './builders/vacancy-page.builder.js';
 import { FakeLlmClient, HANG } from './doubles/fake-llm-client.js';
+import { FakeLogoImageLoader } from './doubles/fake-logo-image-loader.js';
+import { FakeLogoStorage } from './doubles/fake-logo-storage.js';
 import { FakeVacancyPageReader } from './doubles/fake-vacancy-page-reader.js';
 import { createTestApp } from './utils/create-test-app.js';
 import { registerUser, type RegisteredUser } from './utils/test-users.js';
@@ -60,10 +69,19 @@ const EMPTY_ANSWER = {
 const USAGE = { inputTokens: 1200, outputTokens: 90 };
 const RESETS_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T00:00:00Z$/;
 
-/** Starts an app whose model and page reader are the given doubles. */
+/** A page whose image names the company of `VACANCY_ANSWER`. */
+const PAGE_WITH_LOGO = buildVacancyPage({
+  images: [buildPageImage({ src: '/acme-logo.png' })],
+});
+
+/**
+ * Starts an app whose model and page reader are the given doubles. Logo storage and downloads
+ * are always doubles, so nothing reaches the network or a real storage.
+ */
 async function startApp(
   model: FakeLlmClient,
   pageReader: FakeVacancyPageReader,
+  logoStorage: FakeLogoStorage = new FakeLogoStorage(),
 ): Promise<NestExpressApplication> {
   return createTestApp({
     override: (builder) =>
@@ -71,7 +89,11 @@ async function startApp(
         .overrideProvider(LlmClient)
         .useValue(model)
         .overrideProvider(VacancyPageReader)
-        .useValue(pageReader),
+        .useValue(pageReader)
+        .overrideProvider(LogoStorage)
+        .useValue(logoStorage)
+        .overrideProvider(LogoImageLoader)
+        .useValue(new FakeLogoImageLoader()),
   });
 }
 
@@ -97,6 +119,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
   let redis: Redis;
   let llm: FakeLlmClient;
   let reader: FakeVacancyPageReader;
+  let logoStorage: FakeLogoStorage;
   let quota: ExtractionQuotaService;
   let alice: RegisteredUser;
   let bob: RegisteredUser;
@@ -137,7 +160,8 @@ describe('vacancy extraction endpoints (e2e)', () => {
   beforeAll(async () => {
     llm = new FakeLlmClient();
     reader = new FakeVacancyPageReader();
-    app = await startApp(llm, reader);
+    logoStorage = new FakeLogoStorage();
+    app = await startApp(llm, reader, logoStorage);
     infrastructure = new TestInfrastructure(app);
     redis = app.get<Redis>(REDIS_CLIENT);
     quota = app.get(ExtractionQuotaService);
@@ -146,6 +170,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
   beforeEach(async () => {
     await infrastructure.reset();
     reader.reset();
+    logoStorage.reset();
     alice = await registerUser(app, 'alice.extract@example.com');
     bob = await registerUser(app, 'bob.extract@example.com');
   });
@@ -167,6 +192,7 @@ describe('vacancy extraction endpoints (e2e)', () => {
         role: 'Backend Developer',
         notes: '**Location:** Helsinki, hybrid work.',
         notesShortened: false,
+        logoKey: null,
         quota: {
           limit: USER_LIMIT,
           remaining: USER_LIMIT - 1,
@@ -174,6 +200,42 @@ describe('vacancy extraction endpoints (e2e)', () => {
         },
       });
       expect(await applicationRows()).toBe(rowsBefore);
+    });
+
+    it('answers the key of a stored logo and claims it for the user for a limited time', async () => {
+      reader.respondWith(PAGE_WITH_LOGO);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const response = await postExtract(alice);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        logoKey: matching(/^[0-9a-f]{64}$/),
+      });
+      const claim = `logo:claim:v1:${alice.userId}:${String(response.body.logoKey)}`;
+      expect(await redis.exists(claim)).toBe(1);
+      expect(await redis.ttl(claim)).toBeGreaterThan(0);
+    });
+
+    it('keeps the draft and the quota and answers logoKey null when the logo cannot be stored', async () => {
+      reader.respondWith(PAGE_WITH_LOGO);
+      logoStorage.failWith(
+        new LogoStorageError(LogoStorageErrorReason.HTTP_STATUS, 500),
+      );
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+
+      const response = await postExtract(alice);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        company: 'Acme Oy',
+        role: 'Backend Developer',
+        logoKey: null,
+        quota: { remaining: USER_LIMIT - 1 },
+      });
+      expect((await getAvailability(alice)).body.quota.remaining).toBe(
+        USER_LIMIT - 1,
+      );
     });
 
     it('answers notesShortened true when the answer is too long for the notes', async () => {

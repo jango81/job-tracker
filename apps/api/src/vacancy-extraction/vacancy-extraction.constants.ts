@@ -3,6 +3,8 @@ import type { VacancyFacts } from './interfaces/vacancy-facts.interface.js';
 
 /** Limits of the model input, the answer and the draft. Field caps are in UTF-16 units. */
 export const VACANCY_EXTRACTION_LIMITS = {
+  /** Time limit of the whole logo step, which runs after the extraction's own time limit. */
+  logoTimeoutMs: 5_000,
   /** Visible text shorter than this, without a `JobPosting`, is not sent to the model. */
   minPageTextLength: 200,
   /** Largest model input: system message, label and page data together. */

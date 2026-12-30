@@ -11,7 +11,8 @@ interface PageReadWaiter {
  * Limits how many vacancy pages are read (and parsed) at the same time in this process,
  * because parsing a hostile page can block the event loop for a moment. Waiting requests
  * leave the queue when their signal aborts; a full queue refuses at once. A slot is always
- * released, also when the task fails. The model call is not limited here.
+ * released, also when the task fails. Logo downloads use the same slots. The model call is not
+ * limited here.
  */
 @Injectable()
 export class PageReadLimiter {

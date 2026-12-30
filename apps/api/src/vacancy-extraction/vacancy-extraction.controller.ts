@@ -32,8 +32,8 @@ import { VacancyExtractionService } from './vacancy-extraction.service.js';
 
 /**
  * Vacancy extraction: reads a vacancy from a link and returns a draft for the create form.
- * Nothing is saved. Only the text of the page is sent to an external AI service; the draft
- * comes back to the caller and is not stored.
+ * No application is saved, and the draft is not stored; a found company logo image is stored.
+ * Only the text of the page is sent to an external AI service.
  */
 @ApiTags('applications')
 @ApiBearerAuth()
@@ -51,7 +51,8 @@ export class VacancyExtractionController {
     summary: 'Read a vacancy from a link',
     description:
       'Loads the public vacancy page, asks an AI model for the company, role and notes, and returns them as a draft. ' +
-      'It saves nothing: the client fills the create form and the user saves it. ' +
+      'It saves no application: the client fills the create form and the user saves it. ' +
+      'A company logo found on the page is stored as an image, and its `logoKey` is returned; a logo problem never fails the request. ' +
       "The page text is sent to an external AI service. An attempt of the caller's daily quota and one of the " +
       'application-wide daily attempts are used only when that text is sent. An attempt is returned when the model ' +
       'call fails or times out, up to 5 times a day per user; after that the attempt stays spent. It is not returned when ' +
