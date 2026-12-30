@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { RequestListener } from 'node:http';
 import { DeadlineRunner } from '@/common/cancellation/deadline-runner.js';
+import { buildVacancyPage } from '../../../test/builders/vacancy-page.builder.js';
 import { VacancyPageUnavailableException } from '../exceptions/vacancy-page-unavailable.exception.js';
 import { LocalServers } from './__fixtures__/local-servers.helper-spec.js';
 import {
@@ -134,9 +135,25 @@ describe('HttpVacancyPageReader.read', () => {
         siteName: null,
         text: 'Secret page text',
         jobPosting: null,
+        images: [],
+        url: `http://jobs.test:${port}/ad`,
       });
       expect(info).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('gives the address that answered after a redirect', async () => {
+      const port = await serveSite({
+        '/old': redirectTo('/ad?ref=1'),
+        '/ad?ref=1': servePage,
+      });
+
+      const page = await createReader([port]).read(
+        `http://jobs.test:${port}/old`,
+        caller.signal,
+      );
+
+      expect(page.url).toBe(`http://jobs.test:${port}/ad?ref=1`);
     });
 
     it('asks robots.txt before the page, once for all hops of a site', async () => {
@@ -402,7 +419,7 @@ describe('HttpVacancyPageReader.read', () => {
       const parser = createParser();
       vi.spyOn(parser, 'parse').mockImplementation(() => {
         caller.abort(reason);
-        return { title: null, siteName: null, text: '', jobPosting: null };
+        return buildVacancyPage();
       });
       const port = await serveSite({ '/ad': servePage });
 

@@ -24,6 +24,7 @@ import { VacancyPageReader } from './page/vacancy-page-reader.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
+import { TextNormalizer } from './text-normalizer.js';
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
 import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
@@ -144,7 +145,7 @@ function buildService(
     llm,
     new VacancyPromptBuilder(new PageInputBuilder(textLimiter, sanitizer)),
     new ExtractionAnswerReader(),
-    new DraftGrounder(),
+    new DraftGrounder(new TextNormalizer()),
     new DraftCleaner(textLimiter, sanitizer),
     new NotesComposer(textLimiter),
   );

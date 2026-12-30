@@ -16,12 +16,13 @@ export class VacancyPageParser {
   /**
    * @param body - Raw page. It is parsed synchronously, so the caller limits its size.
    * @param contentType - Raw `Content-Type` header, for the encoding.
+   * @param url - Address that answered, after redirects.
    * @returns The content of the page; scripts, comments and hidden elements are left out.
    * @throws PageLoadError with `PageFailureReason.TOO_DEEP` when elements are nested too
    * deep to be parsed safely.
    */
-  parse(body: Buffer, contentType: string | undefined): VacancyPage {
-    const { title, siteName, text, jsonLd } = this.html.extract(
+  parse(body: Buffer, contentType: string | undefined, url: URL): VacancyPage {
+    const { title, siteName, text, jsonLd, images } = this.html.extract(
       this.decoder.decode(body, contentType),
     );
     return {
@@ -29,6 +30,8 @@ export class VacancyPageParser {
       siteName,
       text,
       jobPosting: this.jobPostings.read(jsonLd),
+      images,
+      url: url.href,
     };
   }
 }

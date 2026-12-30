@@ -13,6 +13,7 @@ import { HtmlContentExtractor } from '@/vacancy-extraction/page/html-content.ext
 import { JobPostingReader } from '@/vacancy-extraction/page/job-posting.reader.js';
 import { PageDecoder } from '@/vacancy-extraction/page/page-decoder.js';
 import { VacancyPageParser } from '@/vacancy-extraction/page/vacancy-page-parser.js';
+import { TextNormalizer } from '@/vacancy-extraction/text-normalizer.js';
 
 /**
  * Builds the production classes the eval measures: the page parser and the extractor with its
@@ -40,7 +41,7 @@ export class EvalWiring {
       llm,
       new VacancyPromptBuilder(new PageInputBuilder(limiter, sanitizer)),
       new ExtractionAnswerReader(),
-      new DraftGrounder(),
+      new DraftGrounder(new TextNormalizer()),
       new DraftCleaner(limiter, sanitizer),
       new NotesComposer(limiter),
     );

@@ -131,6 +131,17 @@ The daily counters live in Redis, so all API instances share them, and they fail
 
 The first check stops invented values. The model goes before `JobPosting` because a recruiting agency often names itself there, while the user needs the employer.
 
+## Finding the company logo
+
+The API can already pick the addresses that may hold the company's logo, but nothing loads them yet: **the endpoint does not return a logo.** `LogoCandidateFinder` gives at most 3 different addresses, best first:
+
+1. The `logo` of `hiringOrganization` in the `JobPosting` (a URL, an `ImageObject` or a list of them), unless that organisation is clearly another company than the one in the draft, such as an agency. A logo alone does not make a `JobPosting`.
+2. Visible `<img>` elements, only when the draft has a company. The name must be in the path of `data-src` or `src`, or in `alt` or `title`, and either the word "logo" is in one of them or the file name, `alt` or `title` equals the name. Images with "logo" come first, then page order.
+
+Names are compared without case, accents, punctuation and legal forms at the end, such as "Oy", "Ltd" or "GmbH". At the start only "Oy", "Ab", "A/S", "OÜ" and "GmbH" are dropped, and only the first 300 characters of a name are read. A name written as one word also matches. The host, query and fragment of a source are ignored. Names shorter than 3 characters are searched only in `alt` and `title`. Non-Latin names are not matched with transliterated file names.
+
+Only the first 300 images with a usable source are kept. A source of more than 2,048 characters or a `data:` URL is ignored, and `alt` and `title` are cut to 300 characters. Addresses are resolved against the URL that answered after redirects; only `http` and `https` without credentials are accepted, and never the address of the page itself (a source such as `#icon`). The address of the page, the images and the logo are never sent to the model. The full address is never logged (the host is), and neither are the images and the logo.
+
 ## Loading a link safely
 
 The link is untrusted, so every fetch goes through `GuardedHttpClient`. Any new code that fetches a user's link must use it too.

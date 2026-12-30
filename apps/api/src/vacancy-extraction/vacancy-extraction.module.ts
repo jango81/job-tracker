@@ -19,6 +19,7 @@ import {
 import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './quota/extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
+import { TextNormalizer } from './text-normalizer.js';
 import { UserExtractionSlots } from './user-extraction-slots.js';
 import { VacancyExtractionController } from './vacancy-extraction.controller.js';
 import { VacancyExtractionFailurePolicy } from './vacancy-extraction-failure-policy.js';
@@ -48,6 +49,7 @@ import { VacancyExtractor } from './vacancy-extractor.js';
     PageReadLimiter,
     DraftCleaner,
     DraftGrounder,
+    TextNormalizer,
     ExtractionAnswerReader,
     NotesComposer,
     PageInputBuilder,
