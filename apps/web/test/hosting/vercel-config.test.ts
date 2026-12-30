@@ -57,6 +57,11 @@ const indexHtml = readFileSync(
   'utf8',
 );
 
+const ciWorkflow = readFileSync(
+  join(import.meta.dirname, '../../../../.github/workflows/ci.yml'),
+  'utf8',
+);
+
 const [
   healthRoute,
   proxyRoute,
@@ -81,6 +86,13 @@ function parseCsp(policy: string): Map<string, string> {
         return [name ?? '', values.join(' ')];
       }),
   );
+}
+
+/** The bucket path of the logos as the deploy sends it to the API (`S3_PUBLIC_URL` in ci.yml), with a trailing slash. */
+function logoBucketSource(): string {
+  const url = /^[ \t]*S3_PUBLIC_URL:[ \t]*(\S+)[ \t]*$/m.exec(ciWorkflow)?.[1];
+  if (url === undefined) throw new Error('ci.yml has no S3_PUBLIC_URL value');
+  return `${url.replace(/\/$/, '')}/`;
 }
 
 /** The hash of the inline script text of index.html, over LF text as browsers hash it. */
@@ -249,7 +261,7 @@ describe('vercel.json headers', () => {
         ['default-src', "'self'"],
         ['script-src', `'self' '${expectedInlineScriptHash()}'`],
         ['style-src', "'self' 'unsafe-inline'"],
-        ['img-src', "'self' data:"],
+        ['img-src', `'self' data: ${logoBucketSource()}`],
         ['font-src', "'self'"],
         ['connect-src', "'self'"],
         ['base-uri', "'self'"],

@@ -145,7 +145,7 @@ The "saves nothing" contract becomes: "Saves nothing in the database or in stora
 
 ### 11. Content Security Policy
 
-- `img-src` in `apps/web/vercel.json` is `'self' data:`. The autofill preview already works. Saved logos need the storage address, limited to the bucket path: `https://<storage-host>/company-logos/`.
+- `img-src` in `apps/web/vercel.json` is `'self' data: https://<storage-host>/company-logos/`, limited to the bucket path. The autofill preview works with `'self' data:`; saved logos need the storage address.
 - The file is static, so the address is a literal. A test compares it with `S3_PUBLIC_URL` in `ci.yml`, so the two cannot drift apart.
 - The change ships in Phase S, before the web code of Phase C.
 - `vite dev` has no CSP, so local SeaweedFS works there. `vite preview` uses the production CSP and blocks local logos; Playwright therefore serves a stubbed image at the production address.
