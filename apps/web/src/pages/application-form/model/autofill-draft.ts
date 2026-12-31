@@ -141,22 +141,27 @@ export function noticeText(
   conflicts: AutofillField[],
   logoAdded = false,
 ): string {
-  let text = filled.length
-    ? `Filled in ${list(filled)} from the job ad. Check ${isPlural(filled) ? 'them' : 'it'} before you save.`
-    : logoAdded
-      ? LOGO_ADDED_TEXT
-      : 'Nothing new to fill in.';
-  if (filled.length && logoAdded) {
-    text += ` ${LOGO_ADDED_TEXT}`;
+  const sentences: string[] = [];
+  if (filled.length) {
+    sentences.push(
+      `Filled in ${list(filled)} from the job ad. Check ${isPlural(filled) ? 'them' : 'it'} before you save.`,
+    );
+  } else if (!logoAdded) {
+    sentences.push('Nothing new to fill in.');
   }
+  if (logoAdded) sentences.push(LOGO_ADDED_TEXT);
   if (missing.length) {
     const names = list(missing);
-    text += ` ${names.charAt(0).toUpperCase()}${names.slice(1)} ${isPlural(missing) ? 'weren’t' : 'wasn’t'} on the page.`;
+    sentences.push(
+      `${names.charAt(0).toUpperCase()}${names.slice(1)} ${isPlural(missing) ? 'weren’t' : 'wasn’t'} on the page.`,
+    );
   }
   if (conflicts.length) {
-    text += ` Your ${list(conflicts)} ${isPlural(conflicts) ? 'differ' : 'differs'} from the page. Choose which to keep.`;
+    sentences.push(
+      `Your ${list(conflicts)} ${isPlural(conflicts) ? 'differ' : 'differs'} from the page. Choose which to keep.`,
+    );
   }
-  return text;
+  return sentences.join(' ');
 }
 
 /** "notes" is a plural word on its own. */
