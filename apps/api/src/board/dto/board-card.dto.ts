@@ -1,9 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  APPLICATION_FORMATS,
-  APPLICATION_LIMITS,
-} from '@/applications/applications.constants.js';
-import { LOGO_KEY } from '@/logos/logos.constants.js';
+import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
+import { LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
 
 /**
  * A card on the board: the summary of one application. It has no `notes`, link, owner
@@ -52,11 +49,7 @@ export class BoardCardDto {
 
   /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
   @ApiProperty({
-    type: String,
-    pattern: LOGO_KEY.PATTERN.source,
-    minLength: LOGO_KEY.LENGTH,
-    maxLength: LOGO_KEY.LENGTH,
-    nullable: true,
+    ...LOGO_KEY_SCHEMA,
     example: null,
   })
   logoKey: string | null;

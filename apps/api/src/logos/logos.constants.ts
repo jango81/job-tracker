@@ -23,3 +23,12 @@ export const LOGO_KEY = {
   /** Validation message for `PATTERN`. */
   MESSAGE: 'logoKey must be 64 lowercase hexadecimal characters',
 } as const;
+
+/** OpenAPI options shared by every nullable `logoKey` property that holds a key. */
+export const LOGO_KEY_SCHEMA = {
+  type: String,
+  pattern: LOGO_KEY.PATTERN.source,
+  minLength: LOGO_KEY.LENGTH,
+  maxLength: LOGO_KEY.LENGTH,
+  nullable: true,
+} as const;

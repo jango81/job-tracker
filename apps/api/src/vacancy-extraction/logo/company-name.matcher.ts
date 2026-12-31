@@ -69,8 +69,8 @@ const START_FORMS: ReadonlySet<string> = new Set([
  */
 const MAX_NAME_LENGTH = 300;
 
-/** Words in the longest legal form. */
-const MAX_FORM_WORDS = 4;
+/** Numbers of words in a legal form, longest first, so that `gmbh co kg` wins over `kg`. */
+const FORM_SIZES = [4, 3, 2, 1] as const;
 
 /** Shorter names are too common in URLs, for example as country or language codes. */
 const MIN_URL_NAME_LENGTH = 3;
@@ -104,21 +104,8 @@ export class CompanyNameMatcher {
       return null;
     }
     const words = full.split(' ');
-    let start = 0;
-    let end = words.length;
-    let size = 0;
-    do {
-      end -= size;
-      size = this.formSize(END_FORMS, end - start, (length) =>
-        words.slice(end - length, end),
-      );
-    } while (size > 0);
-    do {
-      start += size;
-      size = this.formSize(START_FORMS, end - start, (length) =>
-        words.slice(start, start + length),
-      );
-    } while (size > 0);
+    const end = this.findEnd(words);
+    const start = this.findStart(words, end);
     return { core: words.slice(start, end).join(' '), full };
   }
 
@@ -146,24 +133,35 @@ export class CompanyNameMatcher {
     return this.join(name.core).length >= MIN_URL_NAME_LENGTH;
   }
 
-  /**
-   * @param forms - The legal forms accepted at this end.
-   * @param available - Words that are left.
-   * @param edge - The given number of words at one end of them.
-   * @returns Words in the legal form at that end, or 0 when there is none or dropping it
-   * would leave nothing.
-   */
-  private formSize(
-    forms: ReadonlySet<string>,
-    available: number,
-    edge: (length: number) => readonly string[],
-  ): number {
-    for (let length = MAX_FORM_WORDS; length > 0; length -= 1) {
-      if (available > length && forms.has(edge(length).join(' '))) {
-        return length;
+  /** @returns Where the legal forms at the end begin; at least one word is before them. */
+  private findEnd(words: readonly string[]): number {
+    let end = words.length;
+    for (;;) {
+      const size = FORM_SIZES.find(
+        (count) =>
+          count < end && END_FORMS.has(words.slice(end - count, end).join(' ')),
+      );
+      if (size === undefined) {
+        return end;
       }
+      end -= size;
     }
-    return 0;
+  }
+
+  /** @returns Where the name begins after the legal forms at the start; always before `end`. */
+  private findStart(words: readonly string[], end: number): number {
+    let start = 0;
+    for (;;) {
+      const size = FORM_SIZES.find(
+        (count) =>
+          start + count < end &&
+          START_FORMS.has(words.slice(start, start + count).join(' ')),
+      );
+      if (size === undefined) {
+        return start;
+      }
+      start += size;
+    }
   }
 
   private join(words: string): string {

@@ -1,9 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { LOGO_KEY } from '@/logos/logos.constants.js';
-import {
-  APPLICATION_FORMATS,
-  APPLICATION_LIMITS,
-} from '../applications.constants.js';
+import { LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
+import { APPLICATION_LIMITS } from '../applications.constants.js';
 import { ApplicationStatus } from '../enums/application-status.enum.js';
 
 /** Public view of a job application. Never contains the owner id. */
@@ -80,11 +77,7 @@ export class ApplicationResponseDto {
 
   /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
   @ApiProperty({
-    type: String,
-    pattern: LOGO_KEY.PATTERN.source,
-    minLength: LOGO_KEY.LENGTH,
-    maxLength: LOGO_KEY.LENGTH,
-    nullable: true,
+    ...LOGO_KEY_SCHEMA,
     example: null,
   })
   logoKey: string | null;

@@ -5,9 +5,7 @@ import type { VacancyPage } from '../interfaces/vacancy-page.interface.js';
 import { PAGE_IMAGE_LIMITS } from '../page/page.constants.js';
 import { TextNormalizer } from '../text-normalizer.js';
 import { CompanyNameMatcher } from './company-name.matcher.js';
-
-/** Downloads are expensive, so only the best candidates are tried. */
-const MAX_CANDIDATES = 3;
+import { LOGO_DOWNLOAD_LIMITS } from './logo.constants.js';
 
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
 
@@ -100,7 +98,7 @@ export class LogoCandidateFinder {
     const images =
       name === null ? [] : this.matchingImages(page.images, name, address);
     const urls = declared === null ? images : [declared, ...images];
-    return [...new Set(urls)].slice(0, MAX_CANDIDATES);
+    return [...new Set(urls)].slice(0, LOGO_DOWNLOAD_LIMITS.maxAttempts);
   }
 
   private pageAddress(url: string): PageAddress {

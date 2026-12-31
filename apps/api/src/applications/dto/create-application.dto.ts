@@ -18,7 +18,7 @@ import {
   SINGLE_LINE_TEXT_MESSAGE,
   SINGLE_LINE_TEXT_PATTERN,
 } from '@/common/validation/text-patterns.js';
-import { LOGO_KEY } from '@/logos/logos.constants.js';
+import { LOGO_KEY, LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
 import {
   APPLICATION_FORMATS,
   APPLICATION_LIMITS,
@@ -159,11 +159,7 @@ export class CreateApplicationDto {
    * the user holds a claim on it (see `ApplicationsService.create`).
    */
   @ApiPropertyOptional({
-    type: String,
-    pattern: LOGO_KEY.PATTERN.source,
-    minLength: LOGO_KEY.LENGTH,
-    maxLength: LOGO_KEY.LENGTH,
-    nullable: true,
+    ...LOGO_KEY_SCHEMA,
     description:
       "Logo key returned by autofill. Attached only when the user's own autofill " +
       'found this logo in the last 24 h, otherwise the application is saved ' +

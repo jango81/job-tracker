@@ -13,6 +13,7 @@ export const LOGO_IMAGE_LIMITS = {
 
 export const LOGO_DOWNLOAD_LIMITS = {
   maxBodyBytes: 256 * 1024,
+  /** Images tried per page. Downloads are expensive, so only the best candidates are kept. */
   maxAttempts: 3,
 } as const;
 

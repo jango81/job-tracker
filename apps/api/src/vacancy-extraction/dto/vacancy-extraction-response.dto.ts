@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { LOGO_KEY } from '@/logos/logos.constants.js';
+import { LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
 import { ExtractionQuotaDto } from './extraction-quota.dto.js';
 
 /**
@@ -47,11 +47,7 @@ export class VacancyExtractionResponseDto {
    * logo; it is valid for the caller for 24 hours.
    */
   @ApiProperty({
-    type: String,
-    nullable: true,
-    pattern: LOGO_KEY.PATTERN.source,
-    minLength: LOGO_KEY.LENGTH,
-    maxLength: LOGO_KEY.LENGTH,
+    ...LOGO_KEY_SCHEMA,
     description:
       'Key of the stored company logo. Send it back on `POST /applications` to attach the logo. It is valid for the caller for 24 hours. Null when no logo was found or stored.',
     example: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
