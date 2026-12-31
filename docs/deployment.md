@@ -359,7 +359,7 @@ Delete the objects that do not match; initials show until autofill stores the sa
 For an unwanted or illegal image. It comes from a page a user chose, the app never deletes it, and our origin serves it as `immutable` for a year. `KEY` is the 64 hex characters of its image address.
 
 1. In the production database: `UPDATE applications SET logo_key = NULL WHERE logo_key = '<KEY>';`
-2. In the Neon project `job-tracker-logos`, delete the object `<KEY>` from the bucket `company-logos` (console steps not verified).
+2. In the Neon project `job-tracker-logos`, delete the object `<KEY>` from the bucket `company-logos`.
 3. Purge the Vercel CDN cache.
 4. Check that neither `<LOGO_BASE_URL>/<KEY>` nor `<web address>/logos/<KEY>` returns the image (403 or 404 expected).
 
