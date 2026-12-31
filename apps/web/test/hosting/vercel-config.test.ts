@@ -134,6 +134,7 @@ describe('vercel.json routes', () => {
         headers: {
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'none'; sandbox",
+          'Cross-Origin-Resource-Policy': 'same-origin',
           'x-vercel-enable-rewrite-caching': '1',
         },
       },

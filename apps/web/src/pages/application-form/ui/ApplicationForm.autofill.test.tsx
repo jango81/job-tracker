@@ -193,6 +193,9 @@ describe('ApplicationForm autofill', () => {
     expect(field('Vacancy link')).toHaveAccessibleDescription(
       /The page text is sent to an external AI service\./,
     );
+    expect(field('Vacancy link')).toHaveAccessibleDescription(
+      /No application is saved until you add it to the board\./,
+    );
   });
 
   it('moves the focus to the link when pressed without one', async () => {

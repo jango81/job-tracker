@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingHttpHeaders } from 'node:http';
 import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -119,6 +119,27 @@ async function startPreview(): Promise<RunningServer> {
   });
   return { port: portOf(vite.httpServer), close: () => vite.close() };
 }
+
+// The local proxies do not add the headers of vercel.json, so the file itself is checked.
+describe('the logo route of vercel.json', () => {
+  it('lets only our own origin embed a logo', () => {
+    const config: unknown = JSON.parse(
+      readFileSync(join(webRoot, 'vercel.json'), 'utf8'),
+    );
+
+    expect(config).toHaveProperty(
+      'routes',
+      expect.arrayContaining([
+        expect.objectContaining({
+          dest: '$LOGO_BASE_URL/$1',
+          headers: expect.objectContaining({
+            'Cross-Origin-Resource-Policy': 'same-origin',
+          }),
+        }),
+      ]),
+    );
+  });
+});
 
 describe.each([
   ['dev server', () => startDev('development')],

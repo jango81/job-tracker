@@ -13,9 +13,10 @@ import {
 const EXTRACTION_TIMEOUT_MS = 45_000;
 
 /**
- * Reads a vacancy page and returns a draft; nothing is saved. The request can spend one of the
- * user's daily attempts, so it is never sent again on a failure: only the client's 401 retry
- * repeats it, and the API refuses that first send before it reads anything.
+ * Reads a vacancy page and returns a draft; no application is saved, though the API may store the
+ * company logo. The request can spend one of the user's daily attempts, so it is never sent again
+ * on a failure: only the client's 401 retry repeats it, and the API refuses that first send before
+ * it reads anything.
  */
 export async function extractVacancy(
   url: string,
