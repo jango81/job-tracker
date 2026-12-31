@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { APPLICATION_LIMITS } from '@/applications/applications.constants.js';
+import { LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
 
 /**
  * A card on the board: the summary of one application. It has no `notes`, link, owner
@@ -45,6 +46,13 @@ export class BoardCardDto {
     example: 'Technical interview',
   })
   nextStepLabel: string | null;
+
+  /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
+  @ApiProperty({
+    ...LOGO_KEY_SCHEMA,
+    example: null,
+  })
+  logoKey: string | null;
 
   /** Number of recruiter contacts of the application; `0` when it has none. */
   @ApiProperty({ type: 'integer', minimum: 0, example: 2 })

@@ -5,6 +5,7 @@ import {
   APPLICATION_ROLE,
   APPLICATION_VACANCY_URL,
   buildApplication,
+  LOGO_KEY,
 } from '../../../test/builders/application.builder.js';
 import { USER_ID } from '../../../test/builders/user.builder.js';
 import { ApplicationDetailResponseDto } from '../dto/application-detail-response.dto.js';
@@ -46,6 +47,7 @@ describe('ApplicationMapper.toResponse', () => {
       nextStepAt: NEXT_STEP_AT,
       nextStepLabel: 'Technical interview',
       notes: 'Bring the portfolio.',
+      logoKey: LOGO_KEY,
       updatedAt: UPDATED_AT,
     });
 
@@ -62,6 +64,7 @@ describe('ApplicationMapper.toResponse', () => {
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: 'Technical interview',
         notes: 'Bring the portfolio.',
+        logoKey: LOGO_KEY,
         createdAt: APPLICATION_CREATED_AT,
         updatedAt: UPDATED_AT,
       }),
@@ -116,6 +119,7 @@ describe('ApplicationMapper.toDetailResponse', () => {
         nextStepAt: null,
         nextStepLabel: null,
         notes: null,
+        logoKey: null,
         createdAt: APPLICATION_CREATED_AT,
         updatedAt: APPLICATION_CREATED_AT,
         contacts,
@@ -141,7 +145,7 @@ describe('ApplicationMapper.toNewApplication', () => {
       notes: 'Bring the portfolio.',
     });
 
-    const values = mapper.toNewApplication(dto);
+    const values = mapper.toNewApplication(dto, LOGO_KEY);
 
     expect(values).toStrictEqual({
       company: APPLICATION_COMPANY,
@@ -150,11 +154,20 @@ describe('ApplicationMapper.toNewApplication', () => {
       nextStepAt: NEXT_STEP_AT,
       nextStepLabel: 'Technical interview',
       notes: 'Bring the portfolio.',
+      logoKey: LOGO_KEY,
     });
   });
 
+  it('never takes the logo key from the body', () => {
+    const dto = buildCreateDto({ logoKey: LOGO_KEY });
+
+    const values = mapper.toNewApplication(dto, null);
+
+    expect(values.logoKey).toBeNull();
+  });
+
   it('sets omitted optional fields to null', () => {
-    const values = mapper.toNewApplication(buildCreateDto());
+    const values = mapper.toNewApplication(buildCreateDto(), null);
 
     expect(values).toMatchObject({
       vacancyUrl: null,
@@ -169,7 +182,7 @@ describe('ApplicationMapper.toNewApplication', () => {
       nextStepAt: '2026-11-20T13:00:00.123456789Z',
     });
 
-    const values = mapper.toNewApplication(dto);
+    const values = mapper.toNewApplication(dto, null);
 
     expect(values.nextStepAt).toEqual(new Date('2026-11-20T13:00:00.123Z'));
   });
@@ -177,7 +190,7 @@ describe('ApplicationMapper.toNewApplication', () => {
   it('throws instead of returning an Invalid Date for an unparseable nextStepAt', () => {
     const dto = buildCreateDto({ nextStepAt: UNPARSEABLE_NEXT_STEP_AT });
 
-    const toNewApplication = () => mapper.toNewApplication(dto);
+    const toNewApplication = () => mapper.toNewApplication(dto, null);
 
     expect(toNewApplication).toThrow('not a parseable date-time');
   });
@@ -230,6 +243,12 @@ describe('ApplicationMapper.toChanges', () => {
       expect(mapper.toChanges(dto)).toStrictEqual({ [field]: null });
     },
   );
+
+  it('keeps a null logoKey to remove the logo', () => {
+    const dto = Object.assign(new UpdateApplicationDto(), { logoKey: null });
+
+    expect(mapper.toChanges(dto)).toStrictEqual({ logoKey: null });
+  });
 
   it('returns an empty object for an empty body', () => {
     const changes = mapper.toChanges(new UpdateApplicationDto());

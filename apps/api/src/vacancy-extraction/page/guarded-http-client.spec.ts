@@ -456,6 +456,7 @@ describe('GuardedHttpClient.get', () => {
     it.each([
       { label: 'raw', path: 'a'.repeat(2048) },
       { label: 'only after percent-encoding', path: '"'.repeat(700) },
+      { label: 'only before parsing', path: 'a/../'.repeat(500) },
     ])(
       'does not request a target that is too long $label',
       async ({ path }) => {

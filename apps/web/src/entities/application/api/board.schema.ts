@@ -12,6 +12,9 @@ export const boardCardSchema = z.object({
   nextStepAt: z.iso.datetime({ offset: true }).nullable(),
   nextStepLabel: z.string().nullable(),
   contactCount: z.number().int(),
+  // Defaulted for an API that does not send it yet. A plain string: one odd key must not reject
+  // the whole board.
+  logoKey: z.string().nullable().default(null),
 });
 
 /** Mirrors `apps/api/src/board/dto/board-column.dto.ts`. */

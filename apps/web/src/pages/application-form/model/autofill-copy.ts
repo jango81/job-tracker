@@ -51,6 +51,8 @@ export const AUTOFILL_MESSAGES: Record<
 export const INVALID_LINK_MESSAGE =
   'Enter a full link that starts with https://';
 export const NOT_USED_NOTE = 'This didn’t use an autofill.';
+/** In the notice when a result brings a new company logo. */
+export const LOGO_ADDED_TEXT = 'Added the company logo.';
 /** Added to the notice when the API had to leave some facts out of the notes. */
 export const NOTES_SHORTENED_TEXT =
   'Some details didn’t fit in Notes. Check the vacancy page for the rest.';

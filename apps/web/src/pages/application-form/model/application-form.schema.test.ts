@@ -15,6 +15,7 @@ const VALID: ApplicationFormValues = {
   nextStepDate: '',
   nextStepTime: '',
   notes: '',
+  logoKey: null,
 };
 
 const HIDDEN_MESSAGE =

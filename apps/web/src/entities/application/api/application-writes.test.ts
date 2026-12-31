@@ -242,7 +242,11 @@ describe('patchCachedApplication', () => {
 describe('patchCachedCard', () => {
   it('changes the given fields of one card and keeps its stage and place', () => {
     const queryClient = newQueryClient();
-    const acme = buildBoardCard({ id: 'card-1', company: 'Acme Corp' });
+    const acme = buildBoardCard({
+      id: 'card-1',
+      company: 'Acme Corp',
+      logoKey: '0123456789abcdef'.repeat(4),
+    });
     const lumo = buildBoardCard({ id: 'card-2', company: 'Lumo Health' });
     queryClient.setQueryData(
       applicationKeys.board(),

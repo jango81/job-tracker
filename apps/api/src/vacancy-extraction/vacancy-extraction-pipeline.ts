@@ -10,8 +10,8 @@ import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
 import { ExtractionQuotaWindow } from './quota/extraction-quota-window.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import type { ExtractionQuotaCharged } from './quota/interfaces/extraction-quota-charge-result.type.js';
-import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-outcome.interface.js';
 import type { VacancyPage } from './interfaces/vacancy-page.interface.js';
+import type { VacancyPipelineOutcome } from './interfaces/vacancy-pipeline-outcome.interface.js';
 import { VacancyExtractor } from './vacancy-extractor.js';
 import { VacancyExtractionRecord } from './vacancy-extraction-record.js';
 import { VacancyPageReader } from './page/vacancy-page-reader.js';
@@ -55,7 +55,7 @@ export class VacancyExtractionPipeline {
    * @param language - Language of `notes`.
    * @param signal - Cancels every call and is the caller's deadline.
    * @param record - Collects what happened for the log; it also receives the model progress.
-   * @returns The draft and the user's quota after the charge.
+   * @returns The draft, the user's quota after the charge and the page.
    * @throws DependencyUnavailableException when the model is not configured or the storage fails.
    * @throws RateLimitedException when the user has no attempts left.
    * @throws ExtractionUnavailableTodayException when the application's attempts are used up.
@@ -68,7 +68,7 @@ export class VacancyExtractionPipeline {
     language: ExtractionLanguage,
     signal: AbortSignal,
     record: VacancyExtractionRecord,
-  ): Promise<VacancyExtractionOutcome> {
+  ): Promise<VacancyPipelineOutcome> {
     if (!this.llm.isConfigured) {
       throw new DependencyUnavailableException();
     }
@@ -90,7 +90,7 @@ export class VacancyExtractionPipeline {
     if (draft === null) {
       throw new VacancyNotRecognizedException();
     }
-    return { draft, quota: charged.quota };
+    return { draft, quota: charged.quota, page };
   }
 
   /**

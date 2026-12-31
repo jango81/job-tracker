@@ -11,6 +11,9 @@ import { RunProgress } from './run-progress.js';
 import { RecordingLlmClient } from './recording-llm-client.js';
 import { RawAnswerReader } from './raw-answer.reader.js';
 
+/** A sample has no address of its own; nothing that is scored depends on it. */
+const SAMPLE_PAGE_URL = new URL('https://eval.invalid/');
+
 /**
  * The run fields that a run sets itself. Attempts and usage are not here: they come from the
  * progress object, for every outcome.
@@ -63,7 +66,7 @@ export class SampleRunner {
     const progress = new RunProgress();
     let page: VacancyPage;
     try {
-      page = this.parser.parse(sample.html, undefined);
+      page = this.parser.parse(sample.html, undefined, SAMPLE_PAGE_URL);
     } catch {
       return this.outcome(base, progress, { errorReason: 'page-parse' });
     }

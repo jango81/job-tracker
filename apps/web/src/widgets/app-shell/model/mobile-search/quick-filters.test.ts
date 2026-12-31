@@ -17,6 +17,7 @@ function card(nextStepAt: string | null): BoardCard {
     nextStepAt,
     nextStepLabel: null,
     contactCount: 0,
+    logoKey: null,
   };
 }
 

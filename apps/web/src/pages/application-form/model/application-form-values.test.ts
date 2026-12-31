@@ -26,7 +26,9 @@ const FILLED: ApplicationFormValues = {
   nextStepDate: '2026-11-20',
   nextStepTime: '14:30',
   notes: 'Bring the case study.',
+  logoKey: null,
 };
+const LOGO = 'a'.repeat(64);
 
 describe('createDefaultValues', () => {
   it('starts every field empty and takes the given stage', () => {
@@ -39,6 +41,7 @@ describe('createDefaultValues', () => {
       nextStepDate: '',
       nextStepTime: '',
       notes: '',
+      logoKey: null,
     });
   });
 });
@@ -100,6 +103,16 @@ describe('toCreateApplicationBody', () => {
     expect(body.nextStepAt).toBeNull();
   });
 
+  it('sends the logo key when there is a logo', () => {
+    const body = toCreateApplicationBody({ ...FILLED, logoKey: LOGO });
+
+    expect(body.logoKey).toBe(LOGO);
+  });
+
+  it('has no logo key property without a logo', () => {
+    expect(toCreateApplicationBody(FILLED)).not.toHaveProperty('logoKey');
+  });
+
   it('sends the stage of a new application even when it is the default', () => {
     const body = toCreateApplicationBody({
       ...createDefaultValues('applied'),
@@ -113,7 +126,7 @@ describe('toCreateApplicationBody', () => {
 
 describe('toUpdateApplicationBody', () => {
   it('sends the same fields without a status, because the stage never changes on update', () => {
-    const body = toUpdateApplicationBody(FILLED);
+    const body = toUpdateApplicationBody(FILLED, null);
 
     expect(body).toEqual({
       company: 'Lumo Health',
@@ -125,6 +138,18 @@ describe('toUpdateApplicationBody', () => {
     });
     expect(body).not.toHaveProperty('status');
   });
+
+  it('sends a null logo key when the saved logo was removed', () => {
+    const body = toUpdateApplicationBody(FILLED, LOGO);
+
+    expect(body).toHaveProperty('logoKey', null);
+  });
+
+  it('never sends a key, and nothing for an untouched logo', () => {
+    const body = toUpdateApplicationBody({ ...FILLED, logoKey: LOGO }, LOGO);
+
+    expect(body).not.toHaveProperty('logoKey');
+  });
 });
 
 describe('toFormValues', () => {
@@ -135,6 +160,7 @@ describe('toFormValues', () => {
       nextStepAt: '2026-11-20T13:30:00.000Z',
       nextStepLabel: 'Technical interview',
       notes: 'Bring the case study.',
+      logoKey: LOGO,
     });
 
     expect(toFormValues(application)).toEqual({
@@ -146,6 +172,7 @@ describe('toFormValues', () => {
       nextStepDate: '2026-11-20',
       nextStepTime: '14:30',
       notes: 'Bring the case study.',
+      logoKey: LOGO,
     });
   });
 

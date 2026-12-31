@@ -4,6 +4,7 @@ import {
   APPLICATION_ID,
   APPLICATION_ROLE,
   buildApplication,
+  LOGO_KEY,
 } from '../../../test/builders/application.builder.js';
 import { BoardCardDto } from '../dto/board-card.dto.js';
 import { BoardColumnDto } from '../dto/board-column.dto.js';
@@ -33,6 +34,7 @@ describe('BoardMapper', () => {
         nextStepLabel: NEXT_STEP_LABEL,
         notes: 'Private note',
         position: 3,
+        logoKey: LOGO_KEY,
       });
 
       const card = mapper.toCard(application, CONTACT_COUNT);
@@ -41,6 +43,7 @@ describe('BoardMapper', () => {
         'company',
         'contactCount',
         'id',
+        'logoKey',
         'nextStepAt',
         'nextStepLabel',
         'role',
@@ -51,6 +54,7 @@ describe('BoardMapper', () => {
         role: APPLICATION_ROLE,
         nextStepAt: NEXT_STEP_AT,
         nextStepLabel: NEXT_STEP_LABEL,
+        logoKey: LOGO_KEY,
         contactCount: CONTACT_COUNT,
       });
     });

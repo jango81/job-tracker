@@ -3,7 +3,7 @@
  * (never overwritten) or still tagged as filled by autofill (replaced by a new result).
  */
 
-import { NOTES_SHORTENED_TEXT } from './autofill-copy';
+import { LOGO_ADDED_TEXT, NOTES_SHORTENED_TEXT } from './autofill-copy';
 
 export const AUTOFILL_FIELDS = ['company', 'role', 'notes'] as const;
 export type AutofillField = (typeof AUTOFILL_FIELDS)[number];
@@ -26,6 +26,7 @@ export type FieldMarks = Record<AutofillField, FieldMark>;
 export type FieldValues = Record<AutofillField, string>;
 export type AutofillDraft = Record<AutofillField, string | null> & {
   notesShortened: boolean;
+  logoKey: string | null;
 };
 
 /** The mark of an offered Notes text; `shortened` is kept only when it is true. */
@@ -45,16 +46,19 @@ export function withNotesShortened(notice: string): string {
 
 export const NO_MARKS: FieldMarks = { company: {}, role: {}, notes: {} };
 
-/** The fields before a result arrived, for Undo. */
+/** The fields and the logo before a result arrived, for Undo. */
 export interface AutofillSnapshot {
   values: FieldValues;
   marks: FieldMarks;
+  logoKey: string | null;
 }
 
 export interface AppliedDraft {
   /** Only the fields whose value changes. */
   changes: Partial<FieldValues>;
   marks: FieldMarks;
+  /** The logo of the result, which always replaces the current one. */
+  logoKey: string | null;
   /** The notice above the fields, also announced to screen readers. */
   notice: string;
 }
@@ -63,6 +67,7 @@ export function applyDraft(
   values: FieldValues,
   marks: FieldMarks,
   draft: AutofillDraft,
+  logoKey: string | null,
 ): AppliedDraft {
   const changes: Partial<FieldValues> = {};
   const next: FieldMarks = { company: {}, role: {}, notes: {} };
@@ -97,22 +102,28 @@ export function applyDraft(
     }
   }
 
-  const text = noticeText(filled, missing, conflicts);
+  const logoAdded = draft.logoKey !== null && draft.logoKey !== logoKey;
+  const text = noticeText(filled, missing, conflicts, logoAdded);
   return {
     changes,
     marks: next,
+    logoKey: draft.logoKey,
     notice: draft.notesShortened ? withNotesShortened(text) : text,
   };
 }
 
 /**
  * Restores the fields that still have the "From link" tag, and those the last result cleared that
- * the user has not edited. Everything else stays as it is.
+ * the user has not edited. Everything else stays as it is. The logo goes back to the snapshot's.
  */
 export function undoDraft(
   marks: FieldMarks,
   snapshot: AutofillSnapshot,
-): { changes: Partial<FieldValues>; marks: FieldMarks } {
+): {
+  changes: Partial<FieldValues>;
+  marks: FieldMarks;
+  logoKey: string | null;
+} {
   const changes: Partial<FieldValues> = {};
   const next: FieldMarks = { company: {}, role: {}, notes: {} };
   for (const field of AUTOFILL_FIELDS) {
@@ -121,25 +132,36 @@ export function undoDraft(
       next[field] = snapshot.marks[field];
     }
   }
-  return { changes, marks: next };
+  return { changes, marks: next, logoKey: snapshot.logoKey };
 }
 
 export function noticeText(
   filled: AutofillField[],
   missing: AutofillField[],
   conflicts: AutofillField[],
+  logoAdded = false,
 ): string {
-  let text = filled.length
-    ? `Filled in ${list(filled)} from the job ad. Check ${isPlural(filled) ? 'them' : 'it'} before you save.`
-    : 'Nothing new to fill in.';
+  const sentences: string[] = [];
+  if (filled.length) {
+    sentences.push(
+      `Filled in ${list(filled)} from the job ad. Check ${isPlural(filled) ? 'them' : 'it'} before you save.`,
+    );
+  } else if (!logoAdded) {
+    sentences.push('Nothing new to fill in.');
+  }
+  if (logoAdded) sentences.push(LOGO_ADDED_TEXT);
   if (missing.length) {
     const names = list(missing);
-    text += ` ${names.charAt(0).toUpperCase()}${names.slice(1)} ${isPlural(missing) ? 'weren’t' : 'wasn’t'} on the page.`;
+    sentences.push(
+      `${names.charAt(0).toUpperCase()}${names.slice(1)} ${isPlural(missing) ? 'weren’t' : 'wasn’t'} on the page.`,
+    );
   }
   if (conflicts.length) {
-    text += ` Your ${list(conflicts)} ${isPlural(conflicts) ? 'differ' : 'differs'} from the page. Choose which to keep.`;
+    sentences.push(
+      `Your ${list(conflicts)} ${isPlural(conflicts) ? 'differ' : 'differs'} from the page. Choose which to keep.`,
+    );
   }
-  return text;
+  return sentences.join(' ');
 }
 
 /** "notes" is a plural word on its own. */

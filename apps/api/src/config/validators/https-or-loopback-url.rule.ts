@@ -17,7 +17,7 @@ const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set([
 /**
  * Checks that a value is an absolute URL that may be used without TLS only on loopback:
  * `https://` anywhere, or `http://` for `localhost` and `127.0.0.1`. Shared by the CORS
- * origin validator and the LLM base URL validator, so both use one definition of a safe URL.
+ * origin validator and the base URL validator, so both use one definition of a safe URL.
  */
 export class HttpsOrLoopbackUrlRule {
   /**

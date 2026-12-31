@@ -1,4 +1,5 @@
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
+import type { LogoLogResult } from './enums/logo-log-result.enum.js';
 import type { ExtractionQuotaReceipt } from './quota/interfaces/extraction-quota-receipt.interface.js';
 import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.js';
 import type { VacancyExtractionProgress } from './interfaces/vacancy-extraction-progress.interface.js';
@@ -30,6 +31,8 @@ interface VacancyExtractionRecordSummary {
   readonly refunded: boolean | null;
   /** `true` when the draft's notes were shortened. Never the notes text. */
   readonly notesShortened: boolean;
+  /** What happened to the logo, or `null` when the logo step was not reached. Never its key. */
+  readonly logoResult: LogoLogResult | null;
 }
 
 /**
@@ -50,6 +53,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   private modelNetworkCode: string | null = null;
   private refunded: boolean | null = null;
   private notesShortened = false;
+  private logoResult: LogoLogResult | null = null;
 
   /**
    * @param url - The link the user gave; only its host is kept.
@@ -80,6 +84,11 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
   /** Records whether the draft's notes were shortened. The text itself is never recorded. */
   setNotesShortened(shortened: boolean): void {
     this.notesShortened = shortened;
+  }
+
+  /** Records what happened to the logo. Its key and address are never recorded. */
+  setLogoResult(result: LogoLogResult): void {
+    this.logoResult = result;
   }
 
   /** Counts a model call when it starts, so a call that never returns is still counted. */
@@ -134,6 +143,7 @@ export class VacancyExtractionRecord implements VacancyExtractionProgress {
       networkCode: this.modelNetworkCode,
       refunded: this.refunded,
       notesShortened: this.notesShortened,
+      logoResult: this.logoResult,
     };
   }
 }

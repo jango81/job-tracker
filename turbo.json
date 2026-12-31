@@ -30,7 +30,8 @@
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["API_PROXY_TARGET", "LOGO_PROXY_TARGET"]
     },
     "lint:fix": {
       "cache": false

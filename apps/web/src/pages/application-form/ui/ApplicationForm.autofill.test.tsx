@@ -6,6 +6,7 @@ import {
   applicationReturns,
   buildApplication,
   createSucceeds,
+  updateSucceeds,
 } from '../../../../test/msw/handlers/application';
 import { unavailableResponse } from '../../../../test/msw/handlers/auth';
 import {
@@ -173,7 +174,7 @@ describe('ApplicationForm autofill', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('27 of 30 autofills left today')).toBeVisible();
     expect(field('Vacancy link')).toHaveAccessibleDescription(
-      'Paste the link from the job ad. Autofill can then fill in company, role and notes.',
+      'Paste the link from the job ad. Autofill can then fill in company, role and notes, and add the company logo.',
     );
   });
 
@@ -191,6 +192,9 @@ describe('ApplicationForm autofill', () => {
 
     expect(field('Vacancy link')).toHaveAccessibleDescription(
       /The page text is sent to an external AI service\./,
+    );
+    expect(field('Vacancy link')).toHaveAccessibleDescription(
+      /No application is saved until you add it to the board\./,
     );
   });
 
@@ -1325,5 +1329,229 @@ describe('ApplicationForm autofill when some details did not fit in Notes', () =
       expect(announcement()).toHaveTextContent('Autofill finished.'),
     );
     expect(shortenedNotices()).toHaveLength(0);
+  });
+});
+
+const FIRST_LOGO = 'a'.repeat(64);
+const SECOND_LOGO = 'b'.repeat(64);
+
+const removeLogoButton = () =>
+  screen.queryByRole('button', { name: 'Remove logo' });
+// The image is decorative, so it has no role or name to find it by.
+const logoSource = () =>
+  document.querySelector('form img')?.getAttribute('src') ?? null;
+
+/** Records the body of each `POST /applications`; the answer has no logo. */
+function capturedCreate() {
+  const bodies: unknown[] = [];
+  const handler = createSucceeds(
+    buildApplication({ id: APPLICATION_ID }),
+    async (request) => {
+      bodies.push(await request.json());
+    },
+  );
+  return { bodies, handler };
+}
+
+/** The create form after an autofill that brought the first logo. */
+async function renderWithLogo() {
+  server.use(extractReturns(buildDraft({ logoKey: FIRST_LOGO })));
+  const rendered = await renderWithLink();
+  await press(rendered.user);
+  await screen.findByRole('button', { name: 'Remove logo' });
+  return rendered;
+}
+
+const submit = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'Add to board' }));
+
+describe('ApplicationForm company logo', () => {
+  it('shows the found logo, says so and saves its key', async () => {
+    const create = capturedCreate();
+    server.use(create.handler);
+    const { user } = await renderWithLogo();
+
+    expect(logoSource()).toBe(`/logos/${FIRST_LOGO}`);
+    expect(screen.getByText('Company logo')).toBeVisible();
+    expect(announcement()).toHaveTextContent('Added the company logo.');
+    await submit(user);
+
+    await screen.findByRole('heading', { name: 'Application detail' });
+    expect(create.bodies[0]).toMatchObject({ logoKey: FIRST_LOGO });
+  });
+
+  it('removes the logo, moves the focus to Company and saves without a key', async () => {
+    const create = capturedCreate();
+    server.use(create.handler);
+    const { user } = await renderWithLogo();
+
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }));
+
+    expect(removeLogoButton()).not.toBeInTheDocument();
+    expect(field('Company')).toHaveFocus();
+    await submit(user);
+    await screen.findByRole('heading', { name: 'Application detail' });
+    expect(create.bodies[0]).not.toHaveProperty('logoKey');
+  });
+
+  it('keeps the logo when the company is edited', async () => {
+    const { user } = await renderWithLogo();
+
+    await user.clear(field('Company'));
+    await user.type(field('Company'), 'Other name');
+
+    expect(logoSource()).toBe(`/logos/${FIRST_LOGO}`);
+  });
+
+  it('replaces the logo with the next result, and Undo restores the earlier one', async () => {
+    const { user } = await renderWithLogo();
+    server.use(extractReturns(buildDraft({ logoKey: SECOND_LOGO })));
+    await press(user);
+    await waitFor(() => expect(logoSource()).toBe(`/logos/${SECOND_LOGO}`));
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(logoSource()).toBe(`/logos/${FIRST_LOGO}`);
+  });
+
+  it('brings no logo back on Undo after it was removed', async () => {
+    const { user } = await renderWithLogo();
+    server.use(extractReturns(buildDraft({ logoKey: SECOND_LOGO })));
+    await press(user);
+    await waitFor(() => expect(logoSource()).toBe(`/logos/${SECOND_LOGO}`));
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }));
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(removeLogoButton()).not.toBeInTheDocument();
+  });
+
+  it('keeps the earlier logo for Undo after a value is taken', async () => {
+    const { user } = await renderWithLogo();
+    await user.type(field('Role'), ' (senior)');
+    server.use(extractReturns(buildDraft({ logoKey: SECOND_LOGO })));
+    await press(user);
+    await screen.findByRole('group', { name: 'Role found on the page' });
+
+    await user.click(screen.getByRole('button', { name: 'Use this' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(logoSource()).toBe(`/logos/${FIRST_LOGO}`);
+  });
+
+  it('shows no logo and sends no key when an older API leaves the field out', async () => {
+    const create = capturedCreate();
+    const { logoKey: _omitted, ...oldDraft } = buildDraft();
+    server.use(
+      create.handler,
+      http.post(EXTRACT_URL, () => HttpResponse.json(oldDraft)),
+    );
+    const { user } = await renderWithLink();
+    await press(user);
+    await screen.findByDisplayValue('Northwind Oy');
+
+    expect(removeLogoButton()).not.toBeInTheDocument();
+    expect(announcement()).not.toHaveTextContent('logo');
+    await submit(user);
+
+    await screen.findByRole('heading', { name: 'Application detail' });
+    expect(create.bodies[0]).not.toHaveProperty('logoKey');
+  });
+
+  it('sets no logo from a cancelled request', async () => {
+    const extraction = heldExtraction(buildDraft({ logoKey: FIRST_LOGO }));
+    server.use(extraction.handler);
+    const { user, queryClient } = await renderWithLink();
+    await press(user);
+    await user.click(screen.getByRole('button', { name: 'Cancel autofill' }));
+
+    extraction.release();
+    await waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()[0]?.state.status).toBe(
+        'error',
+      ),
+    );
+
+    expect(removeLogoButton()).not.toBeInTheDocument();
+  });
+
+  it('leaves for the detail page without caching the sent key when the API saved no logo', async () => {
+    const create = capturedCreate();
+    server.use(create.handler);
+    const { user, queryClient } = await renderWithLogo();
+
+    await submit(user);
+
+    await screen.findByRole('heading', { name: 'Application detail' });
+    expect(create.bodies[0]).toMatchObject({ logoKey: FIRST_LOGO });
+    const cached = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.state.data);
+    expect(JSON.stringify(cached)).not.toContain(FIRST_LOGO);
+  });
+});
+
+describe('ApplicationForm company logo on edit', () => {
+  const saved = (logoKey: string | null) =>
+    buildApplication({ id: APPLICATION_ID, logoKey });
+
+  async function renderEdit(logoKey: string | null) {
+    const bodies: unknown[] = [];
+    server.use(
+      applicationReturns(saved(logoKey)),
+      updateSucceeds(saved(logoKey), async (request) => {
+        bodies.push(await request.json());
+      }),
+    );
+    const rendered = renderForm(`/applications/${APPLICATION_ID}/edit`);
+    await screen.findByRole('textbox', { name: 'Company' });
+    const save = async () => {
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await screen.findByRole('heading', { name: 'Application detail' });
+    };
+    const user = userEvent.setup();
+    return { ...rendered, user, bodies, save };
+  }
+
+  it('shows the saved logo and sends nothing about it when untouched', async () => {
+    const { bodies, save } = await renderEdit(FIRST_LOGO);
+
+    expect(logoSource()).toBe(`/logos/${FIRST_LOGO}`);
+    await save();
+
+    expect(bodies[0]).not.toHaveProperty('logoKey');
+  });
+
+  it('sends a null logo key after the logo was removed', async () => {
+    const { user, bodies, save } = await renderEdit(FIRST_LOGO);
+
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }));
+    await save();
+
+    expect(bodies[0]).toHaveProperty('logoKey', null);
+  });
+
+  it('shows no preview for an application without a logo', async () => {
+    await renderEdit(null);
+
+    expect(removeLogoButton()).not.toBeInTheDocument();
+    expect(screen.queryByText('Company logo')).not.toBeInTheDocument();
+  });
+
+  it('does not remove a logo that arrived after the form was opened', async () => {
+    const { bodies, save, queryClient } = await renderEdit(null);
+    let refetched = 0;
+    server.use(
+      applicationReturns(saved(FIRST_LOGO), () => {
+        refetched += 1;
+      }),
+    );
+    await act(() => queryClient.refetchQueries());
+    expect(refetched).toBe(1);
+
+    await save();
+
+    expect(bodies[0]).not.toHaveProperty('logoKey');
   });
 });

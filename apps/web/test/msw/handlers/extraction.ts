@@ -30,6 +30,7 @@ export function buildDraft(
     role: 'AI Developer',
     notes: 'Python, Azure. Hybrid, Vantaa.',
     notesShortened: false,
+    logoKey: null,
     quota: buildQuota({ remaining: 26 }),
     ...overrides,
   };

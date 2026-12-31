@@ -21,7 +21,7 @@ $(error name is required, for example: make migration-generate name=CreateUsers)
 endif
 endif
 
-.PHONY: help up down logs infra dev build lint typecheck format test test-e2e \
+.PHONY: help up down logs db infra dev build lint typecheck format test test-e2e \
         e2e e2e-ui e2e-up e2e-down migrate migration-generate migrate-revert db-reset
 
 help: ## Show this help
@@ -33,7 +33,7 @@ $(ENV_FILE):
 	@echo "Missing $(ENV_FILE). Run: cp apps/api/.env.example $(ENV_FILE) and fill in the empty secrets." >&2
 	@exit 1
 
-up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis) in the background
+up: $(ENV_FILE) ## Build and start the full stack (api, postgres, redis, storage) in the background
 	$(COMPOSE) up --build -d --wait
 
 down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
@@ -42,10 +42,13 @@ down: $(ENV_FILE) ## Stop the stack (data volumes are kept)
 logs: $(ENV_FILE) ## Follow the stack logs (limit to one service: make logs s=api)
 	$(COMPOSE) logs -f $(s)
 
-infra: $(ENV_FILE) ## Start only postgres and redis (the api runs on the host)
+db: $(ENV_FILE) ## Start only postgres and redis
 	$(COMPOSE) up -d --wait postgres redis
 
-dev: infra ## Start postgres and redis, then run the api and the web app on the host with hot reload
+infra: $(ENV_FILE) ## Start only postgres, redis and storage (the api runs on the host)
+	$(COMPOSE) up -d --wait postgres redis storage
+
+dev: infra ## Start postgres, redis and storage, then run the api and the web app on the host with hot reload
 	pnpm dev
 
 build: ## Build all workspaces
@@ -63,7 +66,7 @@ format: ## Format the code with Prettier
 test: ## Run the unit tests of all workspaces
 	pnpm test
 
-test-e2e: infra ## Start postgres and redis, then run the api e2e tests
+test-e2e: db ## Start postgres and redis, then run the api e2e tests
 	$(API) test:e2e
 
 # Turbo builds the api and the web app first (see "@job-tracker/e2e#test:e2e" in turbo.json).
@@ -80,13 +83,13 @@ e2e-up: ## Start the test-only PostgreSQL and Redis of the web e2e suite (data i
 e2e-down: ## Stop and remove the web e2e PostgreSQL and Redis (their data is deleted)
 	$(E2E_COMPOSE) down
 
-migrate: infra ## Apply pending migrations
+migrate: db ## Apply pending migrations
 	$(API) migration:run
 
-migration-generate: infra ## Generate a migration from entity changes: make migration-generate name=CreateUsers
+migration-generate: db ## Generate a migration from entity changes: make migration-generate name=CreateUsers
 	$(API) migration:generate src/database/migrations/$(name)
 
-migrate-revert: infra ## Revert the last applied migration
+migrate-revert: db ## Revert the last applied migration
 	$(API) migration:revert
 
 db-reset: $(ENV_FILE) ## Delete ALL postgres data and re-apply the migrations (asks first)

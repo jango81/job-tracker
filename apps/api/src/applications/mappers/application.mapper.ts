@@ -19,6 +19,7 @@ const EDITABLE_FIELDS = [
   'vacancyUrl',
   'nextStepLabel',
   'notes',
+  'logoKey',
 ] as const satisfies readonly Exclude<
   keyof ApplicationChanges & keyof UpdateApplicationDto,
   'nextStepAt'
@@ -70,6 +71,7 @@ export class ApplicationMapper {
     dto.nextStepAt = application.nextStepAt;
     dto.nextStepLabel = application.nextStepLabel;
     dto.notes = application.notes;
+    dto.logoKey = application.logoKey;
     dto.createdAt = application.createdAt;
     dto.updatedAt = application.updatedAt;
     return dto;
@@ -80,10 +82,15 @@ export class ApplicationMapper {
    * omitted or sent as `null` become `null`, and `nextStepAt` becomes a `Date`.
    *
    * @param dto - Validated create body.
+   * @param logoKey - The logo the caller checked for this user; `dto.logoKey` is never
+   *   copied, because the body alone does not prove the user may attach it.
    * @returns The values to insert, without `id`, `userId`, `status` and `position`.
    * @throws Error when `nextStepAt` is not a parseable date-time (a validation gap).
    */
-  toNewApplication(dto: CreateApplicationDto): NewApplicationValues {
+  toNewApplication(
+    dto: CreateApplicationDto,
+    logoKey: string | null,
+  ): NewApplicationValues {
     return {
       company: dto.company,
       role: dto.role,
@@ -94,6 +101,7 @@ export class ApplicationMapper {
           : this.toNextStepAt(dto.nextStepAt),
       nextStepLabel: dto.nextStepLabel ?? null,
       notes: dto.notes ?? null,
+      logoKey,
     };
   }
 

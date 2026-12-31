@@ -1,4 +1,4 @@
-import { LlmBaseUrlValidator } from '@/config/validators/llm-base-url.validator.js';
+import { BaseUrlValidator } from '@/config/validators/base-url.validator.js';
 import type { EvalSettingsResult } from './interfaces/eval-settings-result.type.js';
 
 /** Trailing slashes of the base URL, removed as the production settings do. */
@@ -9,7 +9,7 @@ const TRAILING_SLASHES = /\/+$/;
  * settings. It never reads a `.env` file and never puts a value into a message.
  */
 export class EvalSettingsReader {
-  private readonly baseUrlValidator = new LlmBaseUrlValidator();
+  private readonly baseUrlValidator = new BaseUrlValidator();
 
   /**
    * @param env - The process environment.

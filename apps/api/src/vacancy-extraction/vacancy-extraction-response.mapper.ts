@@ -21,6 +21,7 @@ export class VacancyExtractionResponseMapper {
       role: outcome.draft.role,
       notes: outcome.draft.notes,
       notesShortened: outcome.draft.notesShortened,
+      logoKey: outcome.logoKey,
       quota: this.toQuotaDto(outcome.quota),
     };
   }

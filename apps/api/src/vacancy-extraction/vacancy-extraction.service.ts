@@ -4,6 +4,7 @@ import { LlmClient } from '@/llm/llm-client.js';
 import { ExtractionAvailabilityStatus } from './enums/extraction-availability-status.enum.js';
 import { ExtractionLanguage } from './enums/extraction-language.enum.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
+import { VacancyLogoService } from './logo/vacancy-logo.service.js';
 import { ExtractionQuotaService } from './quota/extraction-quota.service.js';
 import { ExtractionTimeoutError } from './exceptions/extraction-timeout.error.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
@@ -19,9 +20,9 @@ import type { VacancyExtractionOutcome } from './interfaces/vacancy-extraction-o
 
 /**
  * Vacancy extraction for the authenticated user: availability, and one extraction under the
- * total time limit, one at a time per user. It runs the pipeline, gives the outcome to the
- * failure policy, returns a charged attempt when the policy says so, and writes the one log
- * line of the request.
+ * total time limit, one at a time per user. It runs the pipeline and then the logo step,
+ * gives a failure to the failure policy, returns a charged attempt when the policy says so,
+ * and writes the one log line of the request.
  */
 @Injectable()
 export class VacancyExtractionService {
@@ -33,6 +34,7 @@ export class VacancyExtractionService {
    * @param slots - One running extraction per user.
    * @param failures - Decides the result, the refund and the error of a failure.
    * @param logs - Writes the log line of the request.
+   * @param logo - Stores the company logo of a successful extraction.
    */
   constructor(
     private readonly llm: LlmClient,
@@ -42,6 +44,7 @@ export class VacancyExtractionService {
     private readonly slots: UserExtractionSlots,
     private readonly failures: VacancyExtractionFailurePolicy,
     private readonly logs: VacancyExtractionLogger,
+    private readonly logo: VacancyLogoService,
   ) {}
 
   /**
@@ -67,15 +70,17 @@ export class VacancyExtractionService {
   }
 
   /**
-   * Reads a vacancy from the link. Saves nothing. The whole operation, including the wait for
-   * a page-read slot, has one time limit. A user has one extraction at a time: a second one is
-   * refused before any page is read. A client disconnect stops the work and returns no attempt
-   * once it was charged.
+   * Reads a vacancy from the link. Saves no application, but stores a found company logo. The
+   * extraction, including the wait for a page-read slot, has one time limit; the logo step
+   * that follows has its own and never changes the draft or the quota. A user has one
+   * extraction at a time: a second one is refused before any page is read. A client disconnect
+   * stops the work and returns no attempt once it was charged; during the logo step the
+   * request still counts as a success.
    *
    * @param userId - The authenticated user.
    * @param dto - The validated link and optional language.
    * @param clientSignal - Aborts when the client disconnects.
-   * @returns The draft and the quota after the attempt.
+   * @returns The draft, the quota after the attempt and the logo key.
    * @throws ExtractionAlreadyRunningException when the user already has an extraction running or queued.
    * @throws The client's abort reason, unchanged, when the client disconnects.
    * @throws Domain exceptions for every other refusal and failure (see the failure policy).
@@ -90,16 +95,25 @@ export class VacancyExtractionService {
     const startedAt = Date.now();
     try {
       // The user's slot is held around the deadline, so it is freed as soon as the deadline
-      // settles. A retry after an abort therefore does not wait for the abandoned work.
-      const outcome = await this.slots.run(userId, () =>
-        this.deadline.run(
+      // settles. A retry after an abort therefore does not wait for the abandoned work. The
+      // logo step also holds the slot, but is outside the deadline and has its own limit.
+      const outcome = await this.slots.run(userId, async () => {
+        const { draft, quota, page } = await this.deadline.run(
           clientSignal,
           VACANCY_EXTRACTION_LIMITS.totalTimeoutMs,
           () => new ExtractionTimeoutError(),
           (signal) =>
             this.pipeline.run(userId, dto.url, language, signal, record),
-        ),
-      );
+        );
+        const logo = await this.logo.attach(
+          userId,
+          page,
+          draft.company,
+          clientSignal,
+        );
+        record.setLogoResult(logo.result);
+        return { draft, quota, logoKey: logo.key };
+      });
       record.setResult(ExtractionLogResult.SUCCESS);
       record.setNotesShortened(outcome.draft.notesShortened);
       return outcome;

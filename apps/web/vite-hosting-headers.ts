@@ -35,6 +35,8 @@ const routeSchema = z.union([
       dest: z.string(),
       check: z.boolean().optional(),
       caseSensitive: z.boolean().optional(),
+      // Vercel only: the preview plans by path and does not enforce the methods.
+      methods: z.array(z.string()).optional(),
       env: z.array(z.string()).optional(),
       headers: headerMapSchema.optional(),
       transforms: z.array(z.unknown()).optional(),
@@ -92,8 +94,9 @@ function compileRoute(route: z.infer<typeof routeSchema>): Entry {
     return { kind: 'headers', match, headers: route.headers };
   }
 
-  // The API origin is an environment variable (`$API_ORIGIN`). The preview server hands those
-  // paths to the Vite proxy; the file's headers and transforms are Vercel's, not the preview's.
+  // An external origin is an environment variable (`$API_ORIGIN`, `$LOGO_BASE_URL`). The preview
+  // server hands those paths to the Vite proxy; the file's headers and transforms are Vercel's,
+  // not the preview's.
   if (route.dest.startsWith('$')) return { kind: 'proxy', match };
   if (route.dest.startsWith('/') && route.headers === undefined) {
     return { kind: 'rewrite', match, target: route.dest };
@@ -223,8 +226,8 @@ function setHeaders(res: ServerResponse, headers: Headers): void {
 
 /**
  * Preview-only plugin. Runs the routes of vercel.json for every request before the preview's own
- * middlewares: status answers, the API proxy hand-off, the security headers, the static files, the
- * SPA fallback and the cache headers of hashed assets.
+ * middlewares: status answers, the hand-off to the API and logo proxies, the security headers,
+ * the static files, the SPA fallback and the cache headers of hashed assets.
  */
 export function hostingHeaders(
   vercelConfigPath = fileURLToPath(new URL('./vercel.json', import.meta.url)),

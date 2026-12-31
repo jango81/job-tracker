@@ -4,6 +4,7 @@ import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
 import { HtmlContentExtractor } from './html-content.extractor.js';
 import type { HtmlContent } from './interfaces/html-content.interface.js';
+import { ImageValueReader } from './image-value.reader.js';
 
 /** Names of the type in JSON-LD: short, prefixed and as a full URL. */
 const JOB_POSTING_TYPE =
@@ -18,11 +19,16 @@ const MAX_HTML_PASSES = 3;
 /** Real pages have a few; parsing tens of thousands of broken ones takes long. */
 const MAX_SCRIPTS = 100;
 
+/** Logos looked at in a list of them. */
+const MAX_LOGOS = 5;
+
 type JsonObject = Readonly<Record<string, unknown>>;
 
 /** Reads the schema.org `JobPosting` that a page declares in JSON-LD. */
 @Injectable()
 export class JobPostingReader {
+  private readonly imageValues = new ImageValueReader();
+
   constructor(private readonly html: HtmlContentExtractor) {}
 
   /**
@@ -30,8 +36,8 @@ export class JobPostingReader {
    * for example in a list of similar jobs, is not the subject of the page and is ignored.
    *
    * @param scripts - Contents of the JSON-LD scripts; malformed ones are ignored.
-   * @returns The posting, or `null` when there is not exactly one, it is empty
-   * or the page has too many scripts to tell.
+   * @returns The posting, or `null` when there is not exactly one, it is empty (a logo
+   * alone does not count) or the page has too many scripts to tell.
    */
   read(scripts: readonly string[]): JobPosting | null {
     if (scripts.length > MAX_SCRIPTS) {
@@ -42,14 +48,20 @@ export class JobPostingReader {
     if (posting === undefined || postings.length > 1) {
       return null;
     }
-    const result: JobPosting = {
-      title: this.toLine(posting['title']),
-      companyName: this.readCompanyName(posting['hiringOrganization']),
-      description: this.toText(posting['description']),
-    };
-    return Object.values(result).every((value) => value === null)
-      ? null
-      : result;
+    const organization = this.readOrganization(posting['hiringOrganization']);
+    const title = this.toLine(posting['title']);
+    const companyName = this.toLine(
+      this.isObject(organization) ? organization['name'] : organization,
+    );
+    const description = this.toText(posting['description']);
+    // A logo alone is no vacancy: it must not lead to a paid model call.
+    if ([title, companyName, description].every((value) => value === null)) {
+      return null;
+    }
+    const logoUrl = this.isObject(organization)
+      ? this.readLogo(organization['logo'])
+      : null;
+    return { title, companyName, description, logoUrl };
   }
 
   /** Iterative, because the nesting depth is chosen by the page. Stops at the second one. */
@@ -102,11 +114,27 @@ export class JobPostingReader {
     );
   }
 
-  private readCompanyName(organization: unknown): string | null {
-    const [first]: unknown[] = Array.isArray(organization)
-      ? organization
-      : [organization];
-    return this.toLine(this.isObject(first) ? first['name'] : first);
+  /** The organisation that hires; of several, the first one. */
+  private readOrganization(value: unknown): unknown {
+    const [first]: unknown[] = Array.isArray(value) ? value : [value];
+    return first;
+  }
+
+  /** A URL, an `ImageObject` or a list of those; lists are not nested. */
+  private readLogo(logo: unknown): string | null {
+    const items: unknown[] = Array.isArray(logo)
+      ? logo.slice(0, MAX_LOGOS)
+      : [logo];
+    for (const item of items) {
+      const url = this.isObject(item)
+        ? (this.imageValues.readSource(item['url']) ??
+          this.imageValues.readSource(item['contentUrl']))
+        : this.imageValues.readSource(item);
+      if (url !== null) {
+        return url;
+      }
+    }
+    return null;
   }
 
   private toLine(value: unknown): string | null {

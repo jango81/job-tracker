@@ -38,6 +38,7 @@ function buildCard(overrides: Partial<BoardCard> = {}): BoardCard {
     nextStepAt: localDay(1).toISOString(),
     nextStepLabel: null,
     contactCount: 3,
+    logoKey: null,
     ...overrides,
   };
 }
@@ -120,6 +121,16 @@ describe('ApplicationCard', () => {
     renderCard(buildCard());
 
     expect(screen.getByText('LH')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows the logo of the card', () => {
+    const logoKey = '0123456789abcdef'.repeat(4);
+    renderCard(buildCard({ logoKey }));
+
+    expect(screen.getByRole('presentation', { hidden: true })).toHaveAttribute(
+      'src',
+      `/logos/${logoKey}`,
+    );
   });
 
   it('names the Move button by the company and keeps it out of the link', () => {

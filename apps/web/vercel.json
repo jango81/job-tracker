@@ -30,6 +30,19 @@
       ]
     },
     {
+      "src": "^/logos/([0-9a-f]{64})$",
+      "caseSensitive": true,
+      "methods": ["GET", "HEAD"],
+      "dest": "$LOGO_BASE_URL/$1",
+      "env": ["LOGO_BASE_URL"],
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "x-vercel-enable-rewrite-caching": "1"
+      }
+    },
+    {
       "src": "^/(.*)$",
       "headers": {
         "X-Content-Type-Options": "nosniff",

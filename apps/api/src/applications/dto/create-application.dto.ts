@@ -18,6 +18,7 @@ import {
   SINGLE_LINE_TEXT_MESSAGE,
   SINGLE_LINE_TEXT_PATTERN,
 } from '@/common/validation/text-patterns.js';
+import { LOGO_KEY, LOGO_KEY_SCHEMA } from '@/logos/logos.constants.js';
 import {
   APPLICATION_FORMATS,
   APPLICATION_LIMITS,
@@ -152,4 +153,22 @@ export class CreateApplicationDto {
   @MaxLength(APPLICATION_LIMITS.notesMaxLength)
   @Matches(MULTI_LINE_TEXT_PATTERN, { message: MULTI_LINE_TEXT_MESSAGE })
   notes?: string | null;
+
+  /**
+   * Object key of the company logo found by autofill. The service stores it only when
+   * the user holds a claim on it (see `ApplicationsService.create`).
+   */
+  @ApiPropertyOptional({
+    ...LOGO_KEY_SCHEMA,
+    description:
+      "Logo key returned by autofill. Attached only when the user's own autofill " +
+      'found this logo in the last 24 h, otherwise the application is saved ' +
+      'without a logo.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(LOGO_KEY.PATTERN, {
+    message: LOGO_KEY.MESSAGE,
+  })
+  logoKey?: string | null;
 }

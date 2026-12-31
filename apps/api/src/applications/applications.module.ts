@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BoardModule } from '@/board/board.module.js';
+import { LogosModule } from '@/logos/logos.module.js';
 import { ApplicationsController } from './applications.controller.js';
 import { ApplicationsService } from './applications.service.js';
 import { ContactsController } from './contacts.controller.js';
@@ -19,7 +20,8 @@ import { RecruiterContactsService } from './recruiter-contacts.service.js';
  * recruiters and other contacts of an application), the `/applications` endpoints, the
  * `/applications/:id/contacts` endpoints and the `/contacts` list.
  * `DataSource` comes from the global TypeORM root module; `BoardModule` provides the
- * per-user board lock and the positions inside a column.
+ * per-user board lock and the positions inside a column; `LogosModule` provides the logo
+ * claims checked on create.
  */
 @Module({
   imports: [
@@ -29,6 +31,7 @@ import { RecruiterContactsService } from './recruiter-contacts.service.js';
       RecruiterContact,
     ]),
     BoardModule,
+    LogosModule,
   ],
   controllers: [
     ApplicationsController,

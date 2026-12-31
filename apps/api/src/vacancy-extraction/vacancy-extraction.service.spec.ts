@@ -24,6 +24,14 @@ import { VacancyPageReader } from './page/vacancy-page-reader.js';
 import { PageReadLimiter } from './page-read-limiter.js';
 import { DraftCleaner } from './extractor/draft-cleaner.js';
 import { DraftGrounder } from './extractor/draft-grounder.js';
+import { TextNormalizer } from './text-normalizer.js';
+import { CompanyNameMatcher } from './logo/company-name.matcher.js';
+import { LogoCandidateFinder } from './logo/logo-candidate.finder.js';
+import type { LogoImageLoader } from './logo/logo-image-loader.js';
+import { VacancyLogoService } from './logo/vacancy-logo.service.js';
+import type { LogoClaims } from '@/logos/logo-claims.js';
+import { LogoStorageError } from '@/logos/logo-storage.error.js';
+import { LogoStorageErrorReason } from '@/logos/enums/logo-storage-error-reason.enum.js';
 import { ExtractionAnswerReader } from './extractor/extraction-answer.reader.js';
 import { NotesComposer } from './extractor/notes-composer.js';
 import { PageInputBuilder } from './extractor/page-input.builder.js';
@@ -44,7 +52,13 @@ import type { LlmTokenUsage } from '@/llm/interfaces/llm-token-usage.interface.j
 import { FakeLlmClient, HANG } from '../../test/doubles/fake-llm-client.js';
 import { FakeVacancyPageReader } from '../../test/doubles/fake-vacancy-page-reader.js';
 import {
+  FAKE_LOGO,
+  FakeLogoImageLoader,
+} from '../../test/doubles/fake-logo-image-loader.js';
+import { FakeLogoStorage } from '../../test/doubles/fake-logo-storage.js';
+import {
   buildJobPosting,
+  buildPageImage,
   buildVacancyPage,
   VACANCY_PAGE_TEXT,
 } from '../../test/builders/vacancy-page.builder.js';
@@ -137,6 +151,8 @@ function buildService(
   llm: FakeLlmClient,
   reader: VacancyPageReader,
   quota: QuotaStub,
+  storage: FakeLogoStorage = new FakeLogoStorage(),
+  loader: FakeLogoImageLoader = new FakeLogoImageLoader(),
 ): VacancyExtractionService {
   const textLimiter = new TextLimiter();
   const sanitizer = new TextSanitizer();
@@ -144,18 +160,28 @@ function buildService(
     llm,
     new VacancyPromptBuilder(new PageInputBuilder(textLimiter, sanitizer)),
     new ExtractionAnswerReader(),
-    new DraftGrounder(),
+    new DraftGrounder(new TextNormalizer()),
     new DraftCleaner(textLimiter, sanitizer),
     new NotesComposer(textLimiter),
   );
   const window = new ExtractionQuotaWindow();
+  const limiter = new PageReadLimiter();
   const pipeline = new VacancyExtractionPipeline(
     llm,
     reader,
-    new PageReadLimiter(),
+    limiter,
     extractor,
     quota,
     window,
+  );
+  const normalizer = new TextNormalizer();
+  const logo = new VacancyLogoService(
+    storage,
+    new LogoCandidateFinder(new CompanyNameMatcher(normalizer), normalizer),
+    loader as unknown as LogoImageLoader,
+    { add: async () => true } as unknown as LogoClaims,
+    limiter,
+    new DeadlineRunner(),
   );
   return new VacancyExtractionService(
     llm,
@@ -165,6 +191,7 @@ function buildService(
     new UserExtractionSlots(),
     new VacancyExtractionFailurePolicy(),
     new VacancyExtractionLogger(),
+    logo,
   );
 }
 
@@ -300,6 +327,7 @@ describe('VacancyExtractionService', () => {
           notesShortened: false,
         },
         quota: QUOTA_AFTER_CHARGE,
+        logoKey: null,
       });
     });
 
@@ -878,6 +906,136 @@ describe('VacancyExtractionService', () => {
 
       expect(quota.chargeOf).not.toHaveBeenCalled();
       expect(llm.requests).toHaveLength(0);
+    });
+  });
+
+  describe('extract: the company logo', () => {
+    const PAGE_WITH_LOGO = buildVacancyPage({
+      images: [buildPageImage({ src: '/acme-logo.png' })],
+    });
+    const DRAFT = {
+      company: 'Acme Oy',
+      role: 'Backend Developer',
+      notes: '**Location:** Helsinki, hybrid work.',
+      notesShortened: false,
+    };
+
+    let storage: FakeLogoStorage;
+    let loader: FakeLogoImageLoader;
+    let log: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      storage = new FakeLogoStorage();
+      loader = new FakeLogoImageLoader();
+      reader.respondWith(PAGE_WITH_LOGO);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+      service = buildService(llm, reader, quota, storage, loader);
+    });
+
+    it('returns the key of the stored logo and logs the result, without the address or the key', async () => {
+      const outcome = await extract();
+
+      expect(outcome.logoKey).toMatch(/^[0-9a-f]{64}$/);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ logoResult: 'stored' }),
+      );
+      const written = JSON.stringify(log.mock.calls);
+      expect(written).not.toContain('acme-logo');
+      expect(written).not.toContain(outcome.logoKey);
+    });
+
+    it('keeps the draft and the quota and refunds nothing when the logo fails', async () => {
+      storage.failWith(
+        new LogoStorageError(LogoStorageErrorReason.HTTP_STATUS, 500),
+      );
+
+      const outcome = await extract();
+
+      expect(outcome).toEqual({
+        draft: DRAFT,
+        quota: QUOTA_AFTER_CHARGE,
+        logoKey: null,
+      });
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it("keeps the user's slot while the logo step runs", async () => {
+      vi.spyOn(loader, 'loadFirst').mockReturnValue(
+        new Promise<never>(() => undefined),
+      );
+      const first = extract();
+      await flush();
+
+      await expect(extract()).rejects.toBeInstanceOf(RateLimitedException);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(first).resolves.toMatchObject({ logoKey: null });
+    });
+
+    it('does not count the logo step against the 35 s of the extraction', async () => {
+      let completeCharge!: (result: ExtractionQuotaChargeResult) => void;
+      quota.chargeOf.mockReturnValue(
+        new Promise((resolve) => {
+          completeCharge = resolve;
+        }),
+      );
+      vi.spyOn(loader, 'loadFirst').mockImplementation(
+        () =>
+          new Promise((resolve) => setTimeout(() => resolve(FAKE_LOGO), 4_000)),
+      );
+      const pending = extract();
+
+      await vi.advanceTimersByTimeAsync(34_000);
+      completeCharge({
+        outcome: ExtractionQuotaChargeOutcome.CHARGED,
+        quota: QUOTA_AFTER_CHARGE,
+        receipt: RECEIPT,
+      });
+      await flush();
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await expect(pending).resolves.toMatchObject({
+        draft: DRAFT,
+        logoKey: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+      });
+    });
+
+    it('returns the draft and logs a success when the client leaves during the logo step', async () => {
+      vi.spyOn(loader, 'loadFirst').mockReturnValue(
+        new Promise<never>(() => undefined),
+      );
+      const controller = new AbortController();
+      const pending = extract({ url: LINK }, controller.signal);
+      await flush();
+
+      controller.abort(new ClientDisconnectedError());
+
+      await expect(pending).resolves.toMatchObject({ logoKey: null });
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: ExtractionLogResult.SUCCESS,
+          logoResult: 'failed',
+        }),
+      );
+      expect(quota.refundOf).not.toHaveBeenCalled();
+    });
+
+    it('does not run the logo step when the extraction fails', async () => {
+      reader.respondWith(buildVacancyPage({ text: 'Short page.' }));
+      const configured = vi.spyOn(storage, 'isConfigured');
+
+      await expect(extract()).rejects.toBeInstanceOf(
+        VacancyNotRecognizedException,
+      );
+
+      expect(configured).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ logoResult: null }),
+      );
     });
   });
 });

@@ -152,6 +152,10 @@ export function useVacancyAutofill({ form, enabled }: Options) {
     }
   }
 
+  function writeLogo(logoKey: string | null) {
+    form.setValue('logoKey', logoKey, { shouldDirty: true });
+  }
+
   async function refetchAvailability(): Promise<
     ExtractionAvailability | undefined
   > {
@@ -235,9 +239,11 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       role: form.getValues('role'),
       notes: form.getValues('notes'),
     };
-    const applied = applyDraft(values, marksRef.current, draft);
-    snapshot.current = { values, marks: marksRef.current };
+    const logoKey = form.getValues('logoKey');
+    const applied = applyDraft(values, marksRef.current, draft, logoKey);
+    snapshot.current = { values, marks: marksRef.current, logoKey };
     write(applied.changes);
+    writeLogo(applied.logoKey);
     setMarks(applied.marks);
     setNotice(applied.notice);
     setAnnouncement(`Autofill finished. ${applied.notice}`);
@@ -359,6 +365,7 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       // Undo must bring back the text as it is now, not as it was when the result arrived.
       const { values, marks: before } = snapshot.current;
       snapshot.current = {
+        ...snapshot.current,
         values: { ...values, [field]: form.getValues(field) },
         marks: {
           ...before,
@@ -382,9 +389,19 @@ export function useVacancyAutofill({ form, enabled }: Options) {
       if (!snapshot.current) return;
       const undone = undoDraft(marksRef.current, snapshot.current);
       write(undone.changes);
+      writeLogo(undone.logoKey);
       setMarks(undone.marks);
       setNotice(null);
       setAnnouncement(UNDONE_ANNOUNCEMENT);
+    },
+    /** Removes the logo, in both modes. Undo of an earlier result brings none back. */
+    removeLogo() {
+      if (snapshot.current) {
+        snapshot.current = { ...snapshot.current, logoKey: null };
+      }
+      writeLogo(null);
+      // The button leaves with the preview, so the focus moves to a field.
+      form.setFocus('company');
     },
   };
 }

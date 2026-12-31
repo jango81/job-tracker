@@ -14,7 +14,7 @@ export class HtmlContentExtractor {
 
   /**
    * @param html - Untrusted HTML; broken markup is accepted.
-   * @returns Title, site name, visible text and JSON-LD scripts.
+   * @returns Title, site name, visible text, JSON-LD scripts and images.
    * @throws PageLoadError when elements are nested too deep.
    */
   extract(html: string): HtmlContent {

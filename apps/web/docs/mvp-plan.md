@@ -1,6 +1,6 @@
 # MVP plan: frontend
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 This plan covers the frontend of the Job Tracker MVP: phases 11–20, built in `apps/web` from the [UI design](https://claude.ai/code/artifact/efb3a684-b53b-4065-aad2-53194a261130). The backend phases 0–12 are in [apps/api/docs/mvp-plan.md](../../api/docs/mvp-plan.md). All phases are done, so this file keeps only the task numbers, decisions, accepted limits and design differences. The API is the source of truth for data, limits and validation: where the design differs from it, the app follows the API.
 
@@ -25,15 +25,15 @@ On the frontend the same rule holds: the board and moving cards come first, the 
 
 The design is implemented in `apps/web`. Each screen is designed in light and dark, desktop (1440 px) and mobile (390 px):
 
-| Screen              | What it shows                                                                                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign in / sign up   | Two-pane page (product pitch + form), `Sign in` / `Create account` tabs, inline error alert                                                                                        |
-| Board               | Sidebar (Board, Contacts, disabled "Soon" items), search, next-step filter chips, stage columns with counts, cards with a next-step chip and contact count, error toast with Retry |
-| Empty board         | "Start your search" empty state with an `Add application` button                                                                                                                   |
-| Application detail  | Header with stage selector, Edit and More actions; Next step card (Reschedule, Mark done); Vacancy; Notes (inline edit); Status history; Recruiter contacts (inline add); AI slot  |
-| Create / edit form  | Company, role, vacancy link, stage (create only), next step and date, notes; inline errors with an error summary; autofill from the link (create only, 17.7)                       |
-| Contacts            | Searchable list of contacts with a detail panel                                                                                                                                    |
-| Components & states | Status badge, date chip, card and column states, contact item, timeline, form field, buttons, toast                                                                                |
+| Screen              | What it shows                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in / sign up   | Two-pane page (product pitch + form), `Sign in` / `Create account` tabs, inline error alert                                                                                                           |
+| Board               | Sidebar (Board, Contacts, disabled "Soon" items), search, next-step filter chips, stage columns with counts, cards with a next-step chip and contact count, error toast with Retry                    |
+| Empty board         | "Start your search" empty state with an `Add application` button                                                                                                                                      |
+| Application detail  | Header with stage selector, Edit and More actions; Next step card (Reschedule, Mark done); Vacancy; Notes (inline edit); Status history; Recruiter contacts (inline add); AI slot                     |
+| Create / edit form  | Company, role, vacancy link, stage (create only), next step and date, notes; inline errors with an error summary; autofill from the link (create only, 17.7); company logo preview with `Remove logo` |
+| Contacts            | Searchable list of contacts with a detail panel                                                                                                                                                       |
+| Components & states | Status badge, date chip, card and column states, contact item, timeline, form field, buttons, toast                                                                                                   |
 
 On mobile the board shows one stage at a time (stage tabs), each card is moved with its `Move` button instead of drag and drop (the desktop cards have the button too), and `New` is a floating action button.
 
@@ -108,6 +108,7 @@ Contracts shared by the frontend phases. General frontend rules (architecture, a
   - Role is a growing textarea only when autofill is on. Enter does nothing there, and a pasted line break becomes a space.
   - "Use this" and "Keep mine" move the focus to the field, and Undo moves it to the Autofill button, because the pressed button disappears.
   - Undo also restores the fields that the last run cleared, unless the user has edited them since.
+  - The form also shows the company logo with `Remove logo` (`ui/LogoPreview.tsx`), which is not in the design; the edit form uses it to remove a saved logo. After `Remove logo`, Undo brings no logo back, not even an earlier one.
 
 ## 18. Application detail
 

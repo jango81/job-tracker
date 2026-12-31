@@ -1,8 +1,11 @@
 import type { Handler } from 'htmlparser2';
+import type { PageImage } from '../interfaces/page-image.interface.js';
 import { PageFailureReason } from './enums/page-failure-reason.enum.js';
 import { PageLoadError } from './exceptions/page-load.error.js';
 import type { HiddenElementDetector } from './hidden-element.detector.js';
 import type { HtmlContent } from './interfaces/html-content.interface.js';
+import { ImageValueReader } from './image-value.reader.js';
+import { PAGE_IMAGE_LIMITS } from './page.constants.js';
 import { VisibleTextBuffer } from './visible-text.buffer.js';
 
 /** Elements that start and end a line. */
@@ -68,6 +71,8 @@ const MAX_DEPTH = 256;
 export class HtmlContentCollector implements Partial<Handler> {
   private readonly text = new VisibleTextBuffer();
   private readonly jsonLd: string[] = [];
+  private readonly images: PageImage[] = [];
+  private readonly imageValues = new ImageValueReader();
   private title: string | null = null;
   private siteName: string | null = null;
   private hasMarkup = false;
@@ -132,6 +137,7 @@ export class HtmlContentCollector implements Partial<Handler> {
       siteName: this.siteName,
       text: this.text.toText(!this.hasMarkup),
       jsonLd: this.jsonLd,
+      images: this.images,
       hasMarkup: this.hasMarkup,
     };
   }
@@ -147,6 +153,8 @@ export class HtmlContentCollector implements Partial<Handler> {
     }
     if (name === 'meta') {
       this.readMeta(attributes);
+    } else if (name === 'img') {
+      this.readImage(attributes);
     }
     this.separate(name);
   }
@@ -164,6 +172,23 @@ export class HtmlContentCollector implements Partial<Handler> {
     if (property?.trim().toLowerCase() === 'og:site_name') {
       this.siteName ??= this.toLine([attributes['content'] ?? '']);
     }
+  }
+
+  private readImage(attributes: Record<string, string>): void {
+    if (this.images.length >= PAGE_IMAGE_LIMITS.maxImages) {
+      return;
+    }
+    const dataSrc = this.imageValues.readSource(attributes['data-src']);
+    const src = this.imageValues.readSource(attributes['src']);
+    if (dataSrc === null && src === null) {
+      return;
+    }
+    this.images.push({
+      dataSrc,
+      src,
+      alt: this.imageValues.readLabel(attributes['alt']),
+      title: this.imageValues.readLabel(attributes['title']),
+    });
   }
 
   private finishRawText(name: string): void {

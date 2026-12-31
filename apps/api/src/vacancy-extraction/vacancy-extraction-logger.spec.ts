@@ -3,6 +3,7 @@ import { VACANCY_PAGE_TEXT } from '../../test/builders/vacancy-page.builder.js';
 import { LlmClientErrorReason } from '@/llm/enums/llm-client-error-reason.enum.js';
 import { LlmClientError } from '@/llm/llm-client.error.js';
 import { ExtractionLogResult } from './enums/extraction-log-result.enum.js';
+import { LogoLogResult } from './enums/logo-log-result.enum.js';
 import { VacancyExtractionFailureReason } from './enums/vacancy-extraction-failure-reason.enum.js';
 import { VacancyExtractionError } from './exceptions/vacancy-extraction.error.js';
 import { VacancyExtractionLogger } from './vacancy-extraction-logger.js';
@@ -50,8 +51,20 @@ describe('VacancyExtractionLogger.write', () => {
       networkCode: null,
       refunded: null,
       notesShortened: false,
+      logoResult: null,
       durationMs: 1234,
     });
+  });
+
+  it('logs what happened to the logo', () => {
+    const record = new VacancyExtractionRecord(LINK, 'deepseek-flash');
+    record.setLogoResult(LogoLogResult.REFUSED);
+
+    logger.write(USER_ID, record, 1);
+
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ logoResult: 'refused' }),
+    );
   });
 
   it('logs notesShortened true when the draft notes were shortened', () => {

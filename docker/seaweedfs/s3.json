@@ -1,0 +1,28 @@
+{
+  "identities": [
+    {
+      "name": "job-tracker-local",
+      "credentials": [
+        {
+          "accessKey": "job-tracker-local",
+          "secretKey": "job-tracker-local-secret"
+        }
+      ],
+      "policyNames": ["logos-read-write"]
+    },
+    {
+      "name": "anonymous",
+      "policyNames": ["logos-read"]
+    }
+  ],
+  "policies": [
+    {
+      "name": "logos-read-write",
+      "content": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":\"arn:aws:s3:::company-logos/*\"}]}"
+    },
+    {
+      "name": "logos-read",
+      "content": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::company-logos/*\"}]}"
+    }
+  ]
+}

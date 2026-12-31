@@ -22,7 +22,7 @@ A job search gets messy fast: vacancies sit in browser tabs, recruiter names in 
 - 👆 **Move cards** by dragging, or with the `Move` button from a keyboard or a phone.
 - ⏰ **See what needs attention:** next steps that are overdue or due within two days are highlighted, and each group has a filter.
 - 🔍 **Search** the board by company or role.
-- 🪄 **Autofill from a link:** paste a vacancy link and a new application gets its company, role and notes to review before you save. This is optional and off until the server has an AI model key; the page text is sent to an external AI service.
+- 🪄 **Autofill from a link:** paste a vacancy link and a new application gets its company, role, notes and, when the page has one, the company logo to review before you save. This is optional and off until the server has an AI model key; the page text is sent to an external AI service.
 - 📝 **Keep the details together:** notes, vacancy link, recruiters and the history of stage changes on one page, plus a searchable list of all contacts.
 - 📱 **Use it on desktop or mobile**, in a light or dark theme that can follow the system setting.
 
@@ -78,16 +78,16 @@ To run the API as a Docker container or open the app on a phone, see [Local deve
 
 ## 📜 Scripts
 
-| Command                       | What it does                                     |
-| ----------------------------- | ------------------------------------------------ |
-| `make dev`                    | Start PostgreSQL, Redis, the API and the web app |
-| `make down`                   | Stop the containers                              |
-| `make migrate`                | Apply pending database migrations                |
-| `pnpm build`                  | Build all workspaces                             |
-| `pnpm lint`, `pnpm typecheck` | Run the linters, check the types                 |
-| `pnpm format`                 | Format the code with Prettier                    |
-| `pnpm test`                   | Run the unit tests                               |
-| `make test-e2e`, `make e2e`   | Run the API or the browser end-to-end tests      |
+| Command                       | What it does                                                       |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `make dev`                    | Start PostgreSQL, Redis, the logo storage, the API and the web app |
+| `make down`                   | Stop the containers                                                |
+| `make migrate`                | Start PostgreSQL and Redis and apply pending database migrations   |
+| `pnpm build`                  | Build all workspaces                                               |
+| `pnpm lint`, `pnpm typecheck` | Run the linters, check the types                                   |
+| `pnpm format`                 | Format the code with Prettier                                      |
+| `pnpm test`                   | Run the unit tests                                                 |
+| `make test-e2e`, `make e2e`   | Run the API or the browser end-to-end tests                        |
 
 `make help` lists the rest.
 
