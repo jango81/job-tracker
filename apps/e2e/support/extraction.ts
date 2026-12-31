@@ -18,6 +18,22 @@ export const DRAFT = {
   notes: 'Python, PyTorch, Azure. Hybrid, Vantaa. Full-time, permanent.',
 };
 
+/** The key of the logo in the stubbed draft. The real api holds no claim for it. */
+export const LOGO_KEY = '0123456789abcdef'.repeat(4);
+
+// A 1x1 PNG: it has to decode, so the spec can tell a shown image from a broken one.
+const LOGO_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQTX4NAAIkAXSaGkHUAAAAAElFTkSuQmCC',
+  'base64',
+);
+
+/** Answers the logo requests, which the e2e stack has no storage for. */
+export async function stubLogos(page: Page): Promise<void> {
+  await page.route('**/logos/*', (route) =>
+    route.fulfill({ contentType: 'image/png', body: LOGO_PNG }),
+  );
+}
+
 /** Turns autofill on, with `remaining` attempts left. */
 export async function stubAvailability(
   page: Page,
@@ -40,6 +56,12 @@ export async function stubExtraction(
 
 export async function fulfillDraft(route: Route): Promise<void> {
   await route.fulfill({ json: { ...DRAFT, quota: quota(26) } });
+}
+
+export async function fulfillDraftWithLogo(route: Route): Promise<void> {
+  await route.fulfill({
+    json: { ...DRAFT, logoKey: LOGO_KEY, quota: quota(26) },
+  });
 }
 
 /** The answer when the API had to leave some facts out of the notes. */

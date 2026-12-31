@@ -34,6 +34,7 @@ import { useSaveApplication } from '../model/use-save-application';
 import { useVacancyAutofill } from '../model/use-vacancy-autofill';
 import styles from './ApplicationForm.module.css';
 import { autofillFieldProps } from './autofill-field-props';
+import { LogoPreview } from './LogoPreview';
 import { NotesField } from './NotesField';
 import { RoleTextarea } from './RoleTextarea';
 import { VacancyLinkField } from './VacancyLinkField';
@@ -172,7 +173,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
           : {
               mode: 'edit' as const,
               id: props.application.id,
-              body: toUpdateApplicationBody(values),
+              body: toUpdateApplicationBody(
+                values,
+                // What the form was opened with: a refetch can change `props.application`.
+                form.formState.defaultValues?.logoKey ?? null,
+              ),
             };
       // A late answer must not change a form that is being saved.
       autofill.cancel();
@@ -336,6 +341,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
           }}
         </FormField>
       </div>
+
+      <LogoPreview control={form.control} onRemove={autofill.removeLogo} />
 
       {autofill.on ? null : linkRow}
 

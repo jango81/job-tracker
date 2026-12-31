@@ -21,6 +21,7 @@ export function createDefaultValues(
     nextStepDate: '',
     nextStepTime: '',
     notes: '',
+    logoKey: null,
   };
 }
 
@@ -39,6 +40,7 @@ export function toFormValues(application: Application): ApplicationFormValues {
     nextStepDate: nextStep.date,
     nextStepTime: nextStep.time,
     notes: application.notes ?? '',
+    logoKey: application.logoKey,
   };
 }
 
@@ -72,12 +74,25 @@ function toApplicationFields(values: ApplicationFormValues): ApplicationFields {
 export function toCreateApplicationBody(
   values: ApplicationFormValues,
 ): CreateApplicationBody {
-  return { ...toApplicationFields(values), status: values.stage };
+  return {
+    ...toApplicationFields(values),
+    status: values.stage,
+    ...(values.logoKey !== null && { logoKey: values.logoKey }),
+  };
 }
 
-/** The `PATCH` body. It has no stage: the stage changes only through a move. */
+/**
+ * The `PATCH` body. It has no stage: the stage changes only through a move. `openedLogoKey` is the
+ * logo the form was opened with: `logoKey: null` is sent only when the user removed that one, so a
+ * logo that arrived after the form opened is left as it is.
+ */
 export function toUpdateApplicationBody(
   values: ApplicationFormValues,
+  openedLogoKey: string | null,
 ): UpdateApplicationBody {
-  return toApplicationFields(values);
+  const removed = openedLogoKey !== null && values.logoKey === null;
+  return {
+    ...toApplicationFields(values),
+    ...(removed && { logoKey: null }),
+  };
 }

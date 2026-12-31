@@ -24,6 +24,8 @@ export const vacancyDraftSchema = z.object({
   notes: z.string().nullable(),
   /** Some facts did not fit into `notes`. A missing flag (an older API) reads as `false`. */
   notesShortened: z.boolean().default(false),
+  /** The stored company logo of the page. A missing field (an older API) reads as `null`. */
+  logoKey: z.string().nullable().default(null),
   quota: extractionQuotaSchema,
 });
 

@@ -52,6 +52,16 @@ describe('extractVacancy', () => {
     const draft = await extractVacancy(LINK);
 
     expect(draft.notesShortened).toBe(false);
+    expect(draft.logoKey).toBeNull();
+  });
+
+  it('keeps the logo key of the response', async () => {
+    const logoKey = 'a'.repeat(64);
+    server.use(extractReturns(buildDraft({ logoKey })));
+
+    const draft = await extractVacancy(LINK);
+
+    expect(draft.logoKey).toBe(logoKey);
   });
 
   it('keeps notesShortened when the response says it', async () => {

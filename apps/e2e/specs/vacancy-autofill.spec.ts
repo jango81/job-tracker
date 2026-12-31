@@ -2,10 +2,13 @@ import type { Page } from '@playwright/test';
 import {
   DRAFT,
   fulfillDraft,
+  fulfillDraftWithLogo,
   fulfillShortenedDraft,
   fulfillUnavailable,
+  LOGO_KEY,
   stubAvailability,
   stubExtraction,
+  stubLogos,
 } from '../support/extraction.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { saveRequest } from '../support/saves.ts';
@@ -107,6 +110,60 @@ test('fills the form from a link and saves what was reviewed', async ({
   await expect(
     page.getByRole('link', { name: /\(opens in a new tab\)/ }),
   ).toHaveAttribute('href', LINK);
+});
+
+test('previews the found logo, lets it be removed and sends it', async ({
+  page,
+  user: _user,
+}) => {
+  await stubLogos(page);
+  await stubExtraction(page, fulfillDraftWithLogo);
+  await openWithLink(page);
+  // The preview is decorative (aria-hidden), so it has no role to find it by.
+  const logo = page.locator(`img[src="/logos/${LOGO_KEY}"]`);
+  const caption = page.getByText('Company logo', { exact: true });
+  const remove = page.getByRole('button', { name: 'Remove logo' });
+
+  await pressAutofill(page);
+
+  await expect(caption).toBeVisible();
+  await expect(logo).toHaveAttribute('alt', '');
+  await expect(logo).toHaveAttribute('loading', 'lazy');
+  await logo.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await expectNoSidewaysScroll(page);
+
+  await remove.click();
+
+  await expect(logo).toHaveCount(0);
+  await expect(caption).toHaveCount(0);
+  await expect(remove).toHaveCount(0);
+  await expect(textbox(page, 'Company')).toBeFocused();
+  await expect(textbox(page, 'Company')).toHaveValue(DRAFT.company);
+
+  await pressAutofill(page);
+  await expect(logo).toBeVisible();
+
+  const creating = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      /\/api\/v1\/applications$/.test(response.url()),
+  );
+  await addToBoard(page);
+  const created = await creating;
+  expect(created.request().postDataJSON()).toMatchObject({
+    logoKey: LOGO_KEY,
+  });
+  // The api has no claim for the stubbed key, so it saves the application without a logo.
+  expect(await created.json()).toMatchObject({ logoKey: null });
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: DRAFT.role }),
+  ).toBeVisible();
+  await expect(page.getByText('NO', { exact: true })).toBeVisible();
+  await expect(page.locator('img[src^="/logos/"]')).toHaveCount(0);
 });
 
 test('keeps typed text, offers the found value and can undo', async ({
