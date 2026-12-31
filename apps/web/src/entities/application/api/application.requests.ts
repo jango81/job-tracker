@@ -25,16 +25,24 @@ export interface ApplicationFields {
   notes: string | null;
 }
 
-/** `POST` body. The API defaults `status` to `wishlist`, so the client always sends it. */
+/**
+ * `POST` body. The API defaults `status` to `wishlist`, so the client always sends it. `logoKey` is
+ * sent only when there is a logo: an older API rejects a field it does not know.
+ */
 export interface CreateApplicationBody extends ApplicationFields {
   status: ApplicationStatus;
+  logoKey?: string;
 }
 
 /**
  * `PATCH` body. It has no `status`: the API never changes the stage on update (`move` does). Every
- * field is optional: an omitted field stays as it is, and `null` clears an optional one.
+ * field is optional: an omitted field stays as it is, and `null` clears an optional one. The logo
+ * can only be removed: the API accepts no key here. So `logoKey` is not one of `ApplicationFields`,
+ * which both bodies share with a value of their own.
  */
-export type UpdateApplicationBody = Partial<ApplicationFields>;
+export type UpdateApplicationBody = Partial<ApplicationFields> & {
+  logoKey?: null;
+};
 
 /** The whole board of the signed-in user, or a `ContractError` / `ProblemDetailsError`. */
 export async function fetchBoard(signal?: AbortSignal): Promise<Board> {

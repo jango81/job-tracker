@@ -11,7 +11,7 @@ import {
 } from '@/entities/application';
 
 /**
- * The application form values. Every field is a string in the form; the rules below are the
+ * The application form values. Every input's field is a string in the form; the rules below are the
  * client's copy of the API rules (lengths, link format, hidden characters). Trimmed fields are
  * trimmed here, so the submitted values are trimmed. Notes are not trimmed: they are sent as typed.
  * The date and time rules are checked on the whole object below, because a time needs its date.
@@ -60,6 +60,8 @@ export const applicationFormSchema = z
     nextStepDate: z.string(),
     nextStepTime: z.string(),
     notes: notesSchema,
+    // No input: autofill sets it and the preview removes it.
+    logoKey: z.string().nullable(),
   })
   .superRefine((values, ctx) => {
     checkNextStepDateTime(ctx, values.nextStepDate, values.nextStepTime, {

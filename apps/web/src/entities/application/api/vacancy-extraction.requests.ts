@@ -7,8 +7,8 @@ import {
 } from './vacancy-extraction.schema';
 
 /**
- * Longer than the client's default: the API reads the page and asks a model, for up to 35 s in
- * total.
+ * Longer than the client's default: the API reads the page and asks a model (up to 35 s), then
+ * fetches the logo (up to 5 s), so up to 40 s in total.
  */
 const EXTRACTION_TIMEOUT_MS = 45_000;
 

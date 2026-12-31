@@ -56,14 +56,14 @@
  * the 44px button; the bottom padding also takes the home indicator inset). 120px leaves a gap of
  * 35px to 43px above the bar, and the inset is added to the margin as it is to the bar.
  */
-.form :is(input, textarea, [role='combobox']) {
+.form :is(input, textarea, [role='combobox'], [data-scroll-clear]) {
   scroll-margin-block-start: calc(var(--top-bar-height) + var(--space-4));
   scroll-margin-block-end: calc(120px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {
   /* Desktop has no top bar: a small gap above the control. */
-  .form :is(input, textarea, [role='combobox']) {
+  .form :is(input, textarea, [role='combobox'], [data-scroll-clear]) {
     scroll-margin-block-start: var(--space-4);
   }
 
