@@ -174,7 +174,7 @@ describe('ApplicationForm autofill', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('27 of 30 autofills left today')).toBeVisible();
     expect(field('Vacancy link')).toHaveAccessibleDescription(
-      'Paste the link from the job ad. Autofill can then fill in company, role and notes.',
+      'Paste the link from the job ad. Autofill can then fill in company, role and notes, and add the company logo.',
     );
   });
 

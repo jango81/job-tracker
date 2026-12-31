@@ -23,9 +23,9 @@ interface VacancyLinkFieldProps {
 
 const PLAIN_HINT = 'Paste the link from the job ad so you can reopen it later.';
 const EMPTY_HINT =
-  'Paste the link from the job ad. Autofill can then fill in company, role and notes.';
+  'Paste the link from the job ad. Autofill can then fill in company, role and notes, and add the company logo.';
 const READY_HINT =
-  'Autofill reads the page and fills in company, role and notes. The page text is sent to an external AI service. Nothing is saved until you add it to the board.';
+  'Autofill reads the page, fills in company, role and notes, and adds the company logo if it finds one. The page text is sent to an external AI service. Nothing is saved until you add it to the board.';
 const EXHAUSTED_HINT =
   'You can still fill in the form yourself and save it as usual.';
 
