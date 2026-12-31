@@ -1,6 +1,6 @@
 # Testing the API
 
-Last updated: 2026-12-27
+Last updated: 2026-12-31
 
 How the API tests are organized and what they need to run. Entry points: `apps/api/vitest.config.e2e.ts` (e2e configuration) and `apps/api/test/setup/global-setup.ts` (e2e database provisioning).
 
@@ -22,9 +22,9 @@ Unit tests mock their collaborators. E2E tests boot the real Nest app with the p
    make test-e2e
    ```
 
-   This target first runs `make infra`, which starts only the `postgres` and `redis` containers (`docker compose --env-file apps/api/.env up -d --wait postgres redis`), and then `pnpm --filter @job-tracker/api test:e2e`.
+   This target first runs `make db`, which starts only the `postgres` and `redis` containers (`docker compose --env-file apps/api/.env up -d --wait postgres redis`), and then `pnpm --filter @job-tracker/api test:e2e`.
 
-   If PostgreSQL and Redis are already running (for example after `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
+   If PostgreSQL and Redis are already running (for example after `make db`, `make infra` or `make dev`), `pnpm --filter @job-tracker/api test:e2e` runs the tests directly.
 
 The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
@@ -32,7 +32,7 @@ The Makefile needs GNU make and a POSIX shell (Git Bash or WSL on Windows).
 
 `apps/api/vitest.config.e2e.ts` builds the test environment:
 
-- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from CI-style fallbacks. Locally this means the tests use the same credentials as `make infra`.
+- **Connection settings** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) come from the process environment first, then from `apps/api/.env`, then from CI-style fallbacks. Locally this means the tests use the same credentials as `make db`.
 - **Everything else is fixed**, so the tests behave the same everywhere: `NODE_ENV=test`, `LOG_LEVEL=silent`, a test `JWT_ACCESS_SECRET`, `CORS_ORIGIN=http://allowed.test`, and the two isolated databases below.
 
 ### Isolated databases
