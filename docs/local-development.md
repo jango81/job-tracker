@@ -6,7 +6,7 @@ The local logo storage, and two less common ways to run the project. Do the setu
 
 ## Logo storage
 
-`make infra` (so also `make dev` and `make migrate`) and `make up` start a `storage` service: SeaweedFS, an S3-compatible store for company logos, defined in [`docker-compose.yml`](../docker-compose.yml). The first start pulls about 300 MB, and a start can take up to about 40 s. Saving logos in the app is not built yet.
+`make infra` (so also `make dev`) and `make up` start a `storage` service: SeaweedFS, an S3-compatible store for company logos, defined in [`docker-compose.yml`](../docker-compose.yml). The first start pulls about 300 MB, and a start can take up to about 40 s.
 
 | Setting    | Value                      |
 | ---------- | -------------------------- |
@@ -20,7 +20,8 @@ The local logo storage, and two less common ways to run the project. Do the setu
 - The port is fixed and published on `127.0.0.1` only.
 - Anyone who can reach the port can read an object by its key, but cannot list, write or delete. The access key can only read and write objects in this bucket.
 - The files are in the Docker volume `job-tracker_storage-data`. They survive restarts and `make down`, and `make db-reset` does not touch them.
-- The API reads its settings from `apps/api/.env`.
+- To save logos with `make dev`, copy the values above into the `S3_*` variables of `apps/api/.env`. They are blank in `.env.example`, which keeps logos off. New logos are found only by [autofill](../apps/api/docs/vacancy-extraction.md), which needs the `LLM_*` variables too.
+- The Vite dev server proxies `/logos/<key>` to this storage; `LOGO_PROXY_TARGET` points it elsewhere ([`vite.config.ts`](../apps/web/vite.config.ts)).
 - The API in Docker (`make up`) keeps logos off: `localhost` there is the container itself, and the API refuses plain HTTP to other hosts. Use `make dev` for logos.
 
 ## Run the API in Docker

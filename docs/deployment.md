@@ -354,6 +354,17 @@ done
 
 Delete the objects that do not match; initials show until autofill stores the same image again. A missing object is also listed. Then purge the Vercel CDN cache, because a replaced image can stay cached.
 
+### Removing one logo
+
+For an unwanted or illegal image. It comes from a page a user chose, the app never deletes it, and our origin serves it as `immutable` for a year. `KEY` is the 64 hex characters of its image address.
+
+1. In the production database: `UPDATE applications SET logo_key = NULL WHERE logo_key = '<KEY>';`
+2. In the Neon project `job-tracker-logos`, delete the object `<KEY>` from the bucket `company-logos` (console steps not verified).
+3. Purge the Vercel CDN cache.
+4. Check that neither `<LOGO_BASE_URL>/<KEY>` nor `<web address>/logos/<KEY>` returns the image (403 or 404 expected).
+
+A browser that already loaded the image may keep it, and a new autofill of the same page can store it again.
+
 ## Rollback
 
 A rollback lasts until the next push to `main`, so also revert the bad commit there.
@@ -475,9 +486,9 @@ Run them after the first deploy with logos and after a change to `/logos` or the
 WEB=https://<project>.vercel.app
 KEY=<64 hex of a stored logo>
 FAKE=$(openssl rand -hex 32)  # a valid key without a logo
-head_of() { curl -s -D - -o /dev/null "$@" | grep -iE '^(HTTP|content-type|x-content-type|content-security|set-cookie|cache-control|x-vercel-cache|age|server|x-amz-|x-vercel-error)'; }
+head_of() { curl -s -D - -o /dev/null "$@" | grep -iE '^(HTTP|content-type|x-content-type|content-security|cross-origin-resource-policy|set-cookie|cache-control|x-vercel-cache|age|server|x-amz-|x-vercel-error)'; }
 
-# 9. A stored logo: 200, image/*, nosniff, CSP "default-src 'none'; sandbox", no Set-Cookie
+# 9. A stored logo: 200, image/*, nosniff, CSP "default-src 'none'; sandbox", Cross-Origin-Resource-Policy same-origin, no Set-Cookie
 head_of $WEB/logos/$KEY
 # 10. The same again: x-vercel-cache: HIT
 head_of $WEB/logos/$KEY

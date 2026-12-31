@@ -1,6 +1,6 @@
 # Plan: company logo from a vacancy page
 
-> **Status:** approved on 2026-12-30. Step 0 (this document) done, steps 1-3 started.
+> **Status:** approved on 2026-12-30. Steps 0-11 are done on `feature/vacancy-logo`. Left: the final PR into `main`, the deploy and the manual checks.
 
 ## Overview
 
@@ -195,18 +195,9 @@ One PR per step into `feature/vacancy-logo`; all runs on `sonnet` unless noted. 
 
 **Final PR** `feature/vacancy-logo` into `main`: short integration review and one full suite run.
 
-### Parallel sessions (at most 3 at once)
+## Parallel sessions
 
-| Group | Steps   | Starts after                                                         |
-| ----- | ------- | -------------------------------------------------------------------- |
-| A     | 1, 2, 3 | Step 0 is merged                                                     |
-| B     | 4, 5, 6 | Step 0 is merged and a session slot is free                          |
-| C     | 7, 8    | 7: steps 3 and 4 merged. 8: steps 1, 2 and 4 merged                  |
-| D     | 9, 11   | 9: steps 6 and 7 merged. 11: step 4 merged and the endpoint is known |
-
-Step 10 runs alone. API e2e and `make e2e` take turns.
-
-The project rule in `docs/agent-workflows.md` applies: each session commits to its own part branch and does not push or merge. Part branches for steps 1-3: `feature/vacancy-logo-find`, `feature/vacancy-logo-load`, `feature/vacancy-logo-migration`.
+Parallel sessions: none - steps 1-11 are done, and the final PR, the deploy and the manual checks run one after another.
 
 ## Manual steps for you
 
