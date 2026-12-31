@@ -3,6 +3,7 @@ import {
   APPLICATION_FORMATS,
   APPLICATION_LIMITS,
 } from '@/applications/applications.constants.js';
+import { LOGO_KEY } from '@/logos/logos.constants.js';
 
 /**
  * A card on the board: the summary of one application. It has no `notes`, link, owner
@@ -52,9 +53,9 @@ export class BoardCardDto {
   /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
   @ApiProperty({
     type: String,
-    pattern: APPLICATION_FORMATS.logoKeyPattern.source,
-    minLength: APPLICATION_LIMITS.logoKeyLength,
-    maxLength: APPLICATION_LIMITS.logoKeyLength,
+    pattern: LOGO_KEY.PATTERN.source,
+    minLength: LOGO_KEY.LENGTH,
+    maxLength: LOGO_KEY.LENGTH,
     nullable: true,
     example: null,
   })

@@ -18,6 +18,7 @@ import {
   SINGLE_LINE_TEXT_MESSAGE,
   SINGLE_LINE_TEXT_PATTERN,
 } from '@/common/validation/text-patterns.js';
+import { LOGO_KEY } from '@/logos/logos.constants.js';
 import {
   APPLICATION_FORMATS,
   APPLICATION_LIMITS,
@@ -159,9 +160,9 @@ export class CreateApplicationDto {
    */
   @ApiPropertyOptional({
     type: String,
-    pattern: APPLICATION_FORMATS.logoKeyPattern.source,
-    minLength: APPLICATION_LIMITS.logoKeyLength,
-    maxLength: APPLICATION_LIMITS.logoKeyLength,
+    pattern: LOGO_KEY.PATTERN.source,
+    minLength: LOGO_KEY.LENGTH,
+    maxLength: LOGO_KEY.LENGTH,
     nullable: true,
     description:
       "Logo key returned by autofill. Attached only when the user's own autofill " +
@@ -170,8 +171,8 @@ export class CreateApplicationDto {
   })
   @IsOptional()
   @IsString()
-  @Matches(APPLICATION_FORMATS.logoKeyPattern, {
-    message: APPLICATION_FORMATS.logoKeyMessage,
+  @Matches(LOGO_KEY.PATTERN, {
+    message: LOGO_KEY.MESSAGE,
   })
   logoKey?: string | null;
 }

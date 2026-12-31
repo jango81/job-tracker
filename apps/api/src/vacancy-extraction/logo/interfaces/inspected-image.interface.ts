@@ -1,4 +1,4 @@
-import type { LogoImageType } from '../enums/logo-image-type.enum.js';
+import type { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
 
 /** A file that passed the checks. */
 export interface InspectedImage {

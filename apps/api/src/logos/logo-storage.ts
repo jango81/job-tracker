@@ -1,4 +1,4 @@
-import type { LogoImage } from '@/vacancy-extraction/logo/interfaces/logo-image.interface.js';
+import type { LogoImage } from './interfaces/logo-image.interface.js';
 
 /**
  * Stores checked logo images. Callers depend on this class, which is also the Nest injection

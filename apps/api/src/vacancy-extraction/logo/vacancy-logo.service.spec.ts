@@ -17,7 +17,7 @@ import { PageReadLimiter } from '../page-read-limiter.js';
 import { TextNormalizer } from '../text-normalizer.js';
 import { VACANCY_EXTRACTION_LIMITS } from '../vacancy-extraction.constants.js';
 import { CompanyNameMatcher } from './company-name.matcher.js';
-import type { LogoImage } from './interfaces/logo-image.interface.js';
+import type { LogoImage } from '@/logos/interfaces/logo-image.interface.js';
 import { LogoCandidateFinder } from './logo-candidate.finder.js';
 import type { LogoImageLoader } from './logo-image-loader.js';
 import { VacancyLogoService } from './vacancy-logo.service.js';

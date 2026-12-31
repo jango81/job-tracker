@@ -13,3 +13,13 @@ export const LOGO_CLAIM = {
   /** Longest wait for Redis. */
   WAIT_MS: 2000,
 } as const;
+
+/** Format of a logo object key, as the API publishes and validates it. */
+export const LOGO_KEY = {
+  /** Exact length: a SHA-256 hash in hex. */
+  LENGTH: 64,
+  /** A SHA-256 hash as lowercase hex, `LENGTH` long. */
+  PATTERN: /^[0-9a-f]{64}$/,
+  /** Validation message for `PATTERN`. */
+  MESSAGE: 'logoKey must be 64 lowercase hexadecimal characters',
+} as const;

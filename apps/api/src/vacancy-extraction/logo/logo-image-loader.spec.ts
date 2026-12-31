@@ -18,7 +18,7 @@ import { RobotsTxtReducer } from '../page/robots-txt.reducer.js';
 import { jpeg } from './__fixtures__/jpeg-bytes.helper-spec.js';
 import { png, pngChunk } from './__fixtures__/png-bytes.helper-spec.js';
 import { lossyChunk, webpFile } from './__fixtures__/webp-bytes.helper-spec.js';
-import { LogoImageType } from './enums/logo-image-type.enum.js';
+import { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
 import { ImageInspector } from './image-inspector.js';
 import { JpegImageReader } from './jpeg-image.reader.js';
 import { LogoImageLoader } from './logo-image-loader.js';

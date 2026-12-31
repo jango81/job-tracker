@@ -135,6 +135,14 @@ describe('vacancy extraction endpoints (e2e)', () => {
       .send(body);
   }
 
+  /** POST /applications as the given user, with the given logo key. */
+  function postApplication(user: RegisteredUser, logoKey: string) {
+    return request(app.getHttpServer())
+      .post(APPLICATIONS_PATH)
+      .set('Authorization', `Bearer ${user.accessToken}`)
+      .send({ company: 'Acme Oy', role: 'Backend Developer', logoKey });
+  }
+
   /** GET /applications/extract/availability as the given user. */
   function getAvailability(user: RegisteredUser) {
     return request(app.getHttpServer())
@@ -215,6 +223,30 @@ describe('vacancy extraction endpoints (e2e)', () => {
       const claim = `logo:claim:v1:${alice.userId}:${String(response.body.logoKey)}`;
       expect(await redis.exists(claim)).toBe(1);
       expect(await redis.ttl(claim)).toBeGreaterThan(0);
+    });
+
+    it('attaches the returned logo key to the application the same user creates', async () => {
+      reader.respondWith(PAGE_WITH_LOGO);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+      const logoKey = String((await postExtract(alice)).body.logoKey);
+
+      const response = await postApplication(alice, logoKey);
+
+      expect(response.status).toBe(201);
+      expect(logoKey).toMatch(/^[0-9a-f]{64}$/);
+      expect(response.body).toMatchObject({ logoKey });
+    });
+
+    it('saves the application without a logo when another user sends the returned key', async () => {
+      reader.respondWith(PAGE_WITH_LOGO);
+      llm.queue({ content: VACANCY_ANSWER, usage: USAGE });
+      const logoKey = String((await postExtract(alice)).body.logoKey);
+
+      const response = await postApplication(bob, logoKey);
+
+      expect(logoKey).toMatch(/^[0-9a-f]{64}$/);
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ logoKey: null });
     });
 
     it('keeps the draft and the quota and answers logoKey null when the logo cannot be stored', async () => {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LogoStorage } from '@/logos/logo-storage.js';
-import type { LogoImage } from '@/vacancy-extraction/logo/interfaces/logo-image.interface.js';
+import type { LogoImage } from '@/logos/interfaces/logo-image.interface.js';
 
 /**
  * A configured `LogoStorage` double that keeps what it was given. The key is the content hash,

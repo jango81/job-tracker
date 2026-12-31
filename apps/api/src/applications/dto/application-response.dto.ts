@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { LOGO_KEY } from '@/logos/logos.constants.js';
 import {
   APPLICATION_FORMATS,
   APPLICATION_LIMITS,
@@ -80,9 +81,9 @@ export class ApplicationResponseDto {
   /** Object key of the company logo (SHA-256 hex); `null` when there is none. */
   @ApiProperty({
     type: String,
-    pattern: APPLICATION_FORMATS.logoKeyPattern.source,
-    minLength: APPLICATION_LIMITS.logoKeyLength,
-    maxLength: APPLICATION_LIMITS.logoKeyLength,
+    pattern: LOGO_KEY.PATTERN.source,
+    minLength: LOGO_KEY.LENGTH,
+    maxLength: LOGO_KEY.LENGTH,
     nullable: true,
     example: null,
   })

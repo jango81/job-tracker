@@ -1,5 +1,5 @@
-import { LogoImageType } from '@/vacancy-extraction/logo/enums/logo-image-type.enum.js';
-import type { LogoImage } from '@/vacancy-extraction/logo/interfaces/logo-image.interface.js';
+import { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
+import type { LogoImage } from '@/logos/interfaces/logo-image.interface.js';
 import type { LogoImageLoader } from '@/vacancy-extraction/logo/logo-image-loader.js';
 
 /** The image every fake download gives. */

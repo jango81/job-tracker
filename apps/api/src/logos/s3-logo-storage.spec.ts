@@ -7,8 +7,8 @@ import {
 } from 'node:http';
 import { inspect } from 'node:util';
 import { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
-import { LogoImageType } from '@/vacancy-extraction/logo/enums/logo-image-type.enum.js';
-import type { LogoImage } from '@/vacancy-extraction/logo/interfaces/logo-image.interface.js';
+import { LogoImageType } from './enums/logo-image-type.enum.js';
+import type { LogoImage } from './interfaces/logo-image.interface.js';
 import { LogoStorageErrorReason } from './enums/logo-storage-error-reason.enum.js';
 import { LogoStorageError } from './logo-storage.error.js';
 import { S3LogoStorage } from './s3-logo-storage.js';

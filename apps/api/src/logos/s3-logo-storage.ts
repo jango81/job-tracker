@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { ErrorCodeReader } from '@/common/utils/error-code-reader.js';
-import type { LogoImage } from '@/vacancy-extraction/logo/interfaces/logo-image.interface.js';
+import type { LogoImage } from './interfaces/logo-image.interface.js';
 import { LogoStorageErrorReason } from './enums/logo-storage-error-reason.enum.js';
 import type { S3Settings } from './interfaces/s3-settings.interface.js';
 import { LogoStorageError } from './logo-storage.error.js';

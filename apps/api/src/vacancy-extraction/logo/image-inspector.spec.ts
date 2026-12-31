@@ -25,7 +25,7 @@ import {
   webpChunk,
   webpFile,
 } from './__fixtures__/webp-bytes.helper-spec.js';
-import { LogoImageType } from './enums/logo-image-type.enum.js';
+import { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
 import { ImageInspector } from './image-inspector.js';
 import { JpegImageReader } from './jpeg-image.reader.js';
 import { PngImageReader } from './png-image.reader.js';

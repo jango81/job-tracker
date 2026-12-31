@@ -5,7 +5,7 @@ import { GuardedHttpClient } from '../page/guarded-http-client.js';
 import { RobotsPolicy } from '../page/robots-policy.js';
 import type { RobotsSession } from '../page/robots-session.js';
 import { ImageInspector } from './image-inspector.js';
-import type { LogoImage } from './interfaces/logo-image.interface.js';
+import type { LogoImage } from '@/logos/interfaces/logo-image.interface.js';
 import {
   LOGO_ACCEPT,
   LOGO_DECLARED_TYPES,

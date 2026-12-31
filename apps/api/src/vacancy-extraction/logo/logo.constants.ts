@@ -1,4 +1,4 @@
-import { LogoImageType } from './enums/logo-image-type.enum.js';
+import { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
 
 /** Pixel limits of a logo, inclusive. The viewer's browser still decodes the image. */
 export const LOGO_IMAGE_LIMITS = {

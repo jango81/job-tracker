@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { LogoImageType } from './enums/logo-image-type.enum.js';
+import { LogoImageType } from '@/logos/enums/logo-image-type.enum.js';
 import type { ImageReader } from './interfaces/image-reader.interface.js';
 import type { ImageSize } from './interfaces/image-size.interface.js';
 import type { ScannedImage } from './interfaces/scanned-image.interface.js';
